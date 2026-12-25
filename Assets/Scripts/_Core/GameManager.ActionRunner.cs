@@ -149,6 +149,7 @@ public partial class GameManager
         }
 
         ActionSetShadowCheck(ctx);
+        UnknownTargets.Check(ctx); // a foe the actor does not know of (batch 17 step 15b); nothing under open information
         AiDecision.StopKeeping(); // the action changes the game: a decision still open around it keeps no answers (batch 17 step 15)
         // The action this creature is taking now: a declined readied-action prompt's scope (combat basics step 17 review).
         NoteReadyTriggerAction(ctx);

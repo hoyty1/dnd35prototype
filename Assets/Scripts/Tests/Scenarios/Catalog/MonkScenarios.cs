@@ -73,6 +73,7 @@ namespace Tests.Scenarios
                 .Npc("monk", "human_monk_7", 11, 10, Control.Scripted)
                 .Tweak("dummy", c => { c.Stats.AdjustMaxHP(200); c.Stats.CurrentHP += 200; })
                 .Initiative("monk", "dummy")
+                .AiDecidesInStep() // Stunning Fist
                 .Turn("monk", 1, Step.Flurry("dummy"))
                 .Turn("dummy", 1, Step.Pass())
                 .Expect("The monk's flurry step is done", Expect.StepStatus("monk", 1, "Flurry", 0, "done"))
@@ -95,6 +96,7 @@ namespace Tests.Scenarios
                 .Npc("monk", "human_monk_3", 11, 10, Control.Scripted)
                 .Tweak("dummy", c => { c.Stats.AdjustMaxHP(200); c.Stats.CurrentHP += 200; })
                 .Initiative("monk", "dummy")
+                .AiDecidesInStep() // the flurry and Stunning Fist
                 .Turn("monk", 1, Step.Attack("dummy"))
                 .Turn("dummy", 1, Step.Pass())
                 .Expect("The AI flurries: two attacks at +2 (BAB 2, flurry -2, STR +2), 1d6",

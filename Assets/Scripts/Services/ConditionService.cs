@@ -356,6 +356,13 @@ public class ConditionService : MonoBehaviour
         return new List<ActiveCondition>();
     }
 
+    /// <summary>
+    /// The tracked entry of <paramref name="type"/> on <paramref name="target"/>, or null, as it stands: unlike the other getters it
+    /// syncs nothing, so a question about knowledge writes nothing (ConditionVisibility, batch 17 step 15b).
+    /// </summary>
+    internal ActiveCondition Peek(CharacterController target, CombatConditionType type)
+        => IsValidCharacter(target) ? FindActiveCondition(target, type) : null;
+
     public void CleanupOnDeath(CharacterController target)
     {
         if (target == null)

@@ -575,8 +575,12 @@ namespace Tests.Runner
             // grouping is always off (GameSettings.CurrentGroupAiTurns), so only the Play pass pins it.
             GameSettings groupSettings = playing ? GameSettings.Instance : null;
             bool savedGroupAiTurns = groupSettings != null && groupSettings.groupAiTurns;
+            // The information is open while suites run, whatever the game is set to (batch 17 step 15b); a suite that tests fair
+            // information sets the provider itself.
+            InformationMode savedInformation = groupSettings != null ? groupSettings.information : InformationMode.Open;
             if (groupSettings != null)
             {
+                groupSettings.information = InformationMode.Open;
                 groupSettings.groupAiTurns = false;
                 RefreshGroupAiTurnsLabel(report);
             }
@@ -654,6 +658,7 @@ namespace Tests.Runner
                 Random.state = savedRandom;
                 if (groupSettings != null)
                 {
+                    groupSettings.information = savedInformation;
                     groupSettings.groupAiTurns = savedGroupAiTurns;
                     RefreshGroupAiTurnsLabel(report);
                 }

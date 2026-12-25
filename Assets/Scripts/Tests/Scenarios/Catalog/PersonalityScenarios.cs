@@ -1069,6 +1069,7 @@ namespace Tests.Scenarios
             return Rules(id, title)
                 .Covers("AI-035", "batch 14 step 8", sunder ? "PHB p.158" : "PHB p.155")
                 .MaxRounds(1)
+                .Information(InformationMode.Open) // under fair information the odds read guesses, not the terms of the roll
                 .Pc("fighter", ActorSource.Stats(() => RulesScenarios.Fighter("Fighter", 6)), 10, 10, Control.Scripted)
                 .Npc("orc", "orc_berserker", 11, 10, Control.Scripted)
                 .Tweak("fighter", RulesScenarios.StripOffHand)

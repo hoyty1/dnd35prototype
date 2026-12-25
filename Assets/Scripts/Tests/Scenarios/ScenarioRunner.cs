@@ -61,6 +61,14 @@ namespace Tests.Scenarios
         /// </summary>
         public LightLevel Light = LightLevel.Bright;
         /// <summary>
+        /// info=open|sight|fair|pair: what the AI knows (GameSettings.information) in every job whose scenario pins none (batch 17
+        /// step 15b; ScenarioBuilder.Information wins). Default open, so a run does not follow the play setting. sight: perceived
+        /// squares with true numbers. pair plays each scenario in which every actor is scripted (ScenarioDef.EveryActorScripted) twice,
+        /// rep 1 open and rep 2 fair, and compares the trace hashes: information must never change a rule (DC3). The other
+        /// scenarios of the filter are left out and listed as "infoPairLeftOut".
+        /// </summary>
+        public InfoMode Info = InfoMode.Open;
+        /// <summary>
         /// probe=on: the truth probe (TruthProbe, batch 17 step 13b) reports the AI code that reads a foe's true numbers and
         /// place in a decision, in truth-probe.tsv and the summary's "truthProbe". It changes no hash; the run is slow and its
         /// aiTiming means nothing.
@@ -162,6 +170,16 @@ namespace Tests.Scenarios
                             default: error = "light must be bright, shadowy or dark"; return null;
                         }
                         break;
+                    case "info":
+                        switch (val.ToLowerInvariant())
+                        {
+                            case "open": o.Info = InfoMode.Open; break;
+                            case "sight": o.Info = InfoMode.Sight; break;
+                            case "fair": o.Info = InfoMode.Fair; break;
+                            case "pair": o.Info = InfoMode.Pair; break;
+                            default: error = "info must be open, sight, fair or pair"; return null;
+                        }
+                        break;
                     case "probe":
                         switch (val.ToLowerInvariant())
                         {
@@ -180,6 +198,11 @@ namespace Tests.Scenarios
                         return null;
                 }
             }
+            if (o.Info == InfoMode.Pair && o.Group == GroupMode.Pair)
+            {
+                error = "info=pair and group=pair cannot be combined: a difference would have two causes";
+                return null;
+            }
             return o;
         }
 
@@ -193,6 +216,7 @@ namespace Tests.Scenarios
                + (Playback.HasValue ? ";playback=" + Playback.Value.ToString().ToLowerInvariant() : "")
                + (Awareness != AwarenessMode.All ? ";awareness=" + Awareness.ToString().ToLowerInvariant() : "")
                + (Light != LightLevel.Bright ? ";light=" + Light.ToString().ToLowerInvariant() : "")
+               + (Info != InfoMode.Open ? ";info=" + Info.ToString().ToLowerInvariant() : "")
                + (Probe ? ";probe=on" : "");
 
         /// <summary>The playback a job runs with: the playback= option, else timed in watch mode and instant otherwise.</summary>
@@ -208,6 +232,16 @@ namespace Tests.Scenarios
     {
         All,
         Rule,
+    }
+
+    /// <summary>The harness's information option (RunOptions.Info; batch 17 step 15b): the settings of InformationMode, or a pair.</summary>
+    public enum InfoMode
+    {
+        Open,
+        Sight,
+        Fair,
+        /// <summary>Two reps per (scenario, seed): rep 1 open, rep 2 fair, compared.</summary>
+        Pair,
     }
 
     /// <summary>The harness's grouping option (RunOptions.Group, ScenarioBuilder.Grouping; grouped AI turns step 9).</summary>
@@ -240,6 +274,11 @@ namespace Tests.Scenarios
         public string RepeatCheck;
         /// <summary>"off" or "on": GameSettings.groupAiTurns during the job (grouped AI turns step 9); null when off and unpaired.</summary>
         public string Grouping;
+        /// <summary>"open", "sight" or "fair": what the AI knew during the job (batch 17 step 15b); null when open and unpaired.</summary>
+        public string Information;
+        /// <summary>The AI actions aimed at a foe their actor did not know of (UnknownTargets); one fails the job. Outside the trace hash.</summary>
+        public int UnknownTargetCount;
+        public List<string> UnknownTargetLines = new List<string>();
         /// <summary>The job's recorded groups (CombatPresentation.GroupLog), or 0 with grouping off.</summary>
         public int Groups;
         /// <summary>
@@ -307,6 +346,10 @@ namespace Tests.Scenarios
                 o.Set("repeat", RepeatCheck).Set("firstDiffSeq", FirstDiffSeq);
             if (Grouping != null)
                 o.Set("grouping", Grouping).Set("groups", Groups);
+            if (Information != null)
+                o.Set("information", Information);
+            if (UnknownTargetCount > 0)
+                o.Set("unknownTargets", UnknownTargetCount).Set("unknownTargetLines", UnknownTargetLines);
             if (GroupCheck != null)
                 o.Set("groupCheck", GroupCheck);
             if (PresentationCheck != null)
@@ -357,6 +400,10 @@ namespace Tests.Scenarios
         public bool GroupOn;
         /// <summary>True when this job is one rep of a group=pair (rep 1 off, rep 2 on).</summary>
         public bool Paired;
+        /// <summary>What the AI knows in this job (batch 17 step 15b): the scenario's pin, else the info= option; pair: rep 2 fair.</summary>
+        public InformationMode Information;
+        /// <summary>True when this job is one rep of an info=pair (rep 1 open, rep 2 fair).</summary>
+        public bool InfoPaired;
         /// <summary>The job's AI difficulty: the scenario's pin, else the run's difficulty= option, else Normal (batch 14 step 4).</summary>
         public AIService.AIDifficultyLevel Difficulty => Def?.AiDifficulty ?? Options?.Difficulty ?? AIService.AIDifficultyLevel.Normal;
         public ScenarioRunner Runner;
@@ -692,6 +739,8 @@ namespace Tests.Scenarios
         private float _savedAiSpeed;
         private bool _aiSpeedSaved;
         private bool _savedGroupAiTurns;
+        private InformationMode _savedInformation;
+        private bool _informationSaved;
         private PlaybackMode _savedPlayback;
         private bool _groupingSaved;
         private readonly Dictionary<string, List<string>> _firstRepPresentation = new Dictionary<string, List<string>>();
@@ -706,6 +755,26 @@ namespace Tests.Scenarios
         public static string ScenariosDir => Path.Combine(ProjectRoot, "Logs", "Scenarios");
 
         // ── Start ───────────────────────────────────────────────────────
+
+        /// <summary>The scenarios of the filter that info=pair left out (ScenarioHarness.StartDefs); null without a pair.</summary>
+        internal List<string> LeftOutOfPair;
+
+        /// <summary>Whether info=pair can compare <paramref name="def"/>: no AI chooses in it, and it pins neither its information nor a grouping pair.</summary>
+        internal static bool CanPairInformation(ScenarioDef def) => def.EveryActorScripted && !def.Information.HasValue && def.Grouping != GroupMode.Pair;
+
+        /// <summary>What the AI knows in rep <paramref name="rep"/> of <paramref name="def"/>: the scenario's pin, else the option.</summary>
+        internal static InformationMode InformationFor(ScenarioDef def, InfoMode option, int rep)
+        {
+            if (def.Information.HasValue)
+                return def.Information.Value;
+            switch (option)
+            {
+                case InfoMode.Sight: return InformationMode.Sight;
+                case InfoMode.Fair: return InformationMode.Fair;
+                case InfoMode.Pair: return rep > 1 ? InformationMode.Fair : InformationMode.Open;
+                default: return InformationMode.Open;
+            }
+        }
 
         internal void Begin(List<ScenarioDef> defs, List<int> seeds, RunOptions options, string filter, string seedsText, List<string> loadErrors = null)
         {
@@ -730,7 +799,8 @@ namespace Tests.Scenarios
                 // rep 1 off and rep 2 on, compared by RepeatCheck and PresentationCheck.
                 GroupMode group = def.Grouping ?? options.Group;
                 bool pair = group == GroupMode.Pair;
-                int reps = pair ? Math.Max(2, options.Repeat) : options.Repeat;
+                bool infoPair = options.Info == InfoMode.Pair && CanPairInformation(def);
+                int reps = pair || infoPair ? Math.Max(2, options.Repeat) : options.Repeat;
                 foreach (int seed in seeds)
                     for (int rep = 1; rep <= reps; rep++)
                         Jobs.Add(new ScenarioJob
@@ -741,6 +811,8 @@ namespace Tests.Scenarios
                             Reps = reps,
                             Paired = pair,
                             GroupOn = pair ? rep > 1 : group == GroupMode.On,
+                            InfoPaired = infoPair,
+                            Information = InformationFor(def, options.Info, rep),
                             Index = index++,
                             MaxRounds = options.MaxRounds ?? def.MaxRounds,
                             WallCapSeconds = options.WallCapSet
@@ -1107,6 +1179,7 @@ namespace Tests.Scenarios
 
             // d-g. Seed, spawn, control, hooks (the legal set's shadow record starts empty for each job)
             global::ActionSetShadow.Clear();
+            global::UnknownTargets.Clear();
             global::ActionContext.ClearProbe();
             // The AI decision time and decision trace start empty too (batch 14 step 1; outside the trace hash).
             global::AiDecision.Reset();
@@ -1495,6 +1568,10 @@ namespace Tests.Scenarios
             _groupingSaved = true;
             GameSettings.Instance.groupAiTurns = job.GroupOn;
             if (gm.CombatUI != null) gm.CombatUI.RefreshGroupAiTurnsButton();
+            // What the AI knows (batch 17 step 15b): the job's, open unless the scenario or info= says so, never the play setting.
+            _savedInformation = GameSettings.Instance.information;
+            _informationSaved = true;
+            GameSettings.Instance.information = job.Information;
             global::CombatPresentation.Playback = job.Options.PlaybackFor(job.Options.Mode);
             global::CombatPresentation.ResetGroupLog();
 
@@ -2011,6 +2088,17 @@ namespace Tests.Scenarios
             List<string> lines = trace.HashLines();
             result.Hash = ScenarioTrace.Hash(lines);
             global::ActionContext.ClearProbe();
+            if (job.Information != InformationMode.Open || job.InfoPaired)
+                result.Information = job.Information.ToString().ToLowerInvariant();
+            // An AI action at a foe its actor did not know of fails the job (batch 17 step 15b); outside the trace and its hash.
+            result.UnknownTargetCount = global::UnknownTargets.Total;
+            result.UnknownTargetLines.AddRange(global::UnknownTargets.Lines);
+            if (result.UnknownTargetCount > 0)
+            {
+                result.Notes.Add("unknown targets: " + result.UnknownTargetCount + " AI action(s) aimed at a foe the actor does not know of");
+                if (result.Verdict != Verdict.Error)
+                    result.Verdict = Verdict.Fail;
+            }
             result.ActionSetTotal = global::ActionSetShadow.Total;
             result.ActionSetAiRun = global::ActionSetShadow.AiRunTotal;
             result.ActionSetProbe = global::ActionSetShadow.ProbeTotal;
@@ -2065,7 +2153,7 @@ namespace Tests.Scenarios
                     {
                         // A pair's reps differ only by grouping: a hash that moves is grouping changing a rules outcome
                         // (a hidden frame or time dependency), not a nondeterministic game.
-                        result.RepeatCheck = job.Paired ? RepeatDiffersGrouping : "differs";
+                        result.RepeatCheck = job.Paired ? RepeatDiffersGrouping : job.InfoPaired ? RepeatDiffersInformation : "differs";
                         List<string> first = _firstRepLines[repKey];
                         int n = Math.Min(first.Count, lines.Count);
                         int diff = n + 1;
@@ -2093,6 +2181,9 @@ namespace Tests.Scenarios
 
         /// <summary>RepeatCheck of a group=pair whose trace hashes differ: grouping changed a rules outcome.</summary>
         public const string RepeatDiffersGrouping = "differs (grouping)";
+
+        /// <summary>RepeatCheck of an info=pair whose trace hashes differ: what a creature is told changed a rules outcome (DC3).</summary>
+        public const string RepeatDiffersInformation = "differs (information)";
 
         /// <summary>Every step has its own guard: one failing restore must not skip the others or end the run.</summary>
         private void Cleanup(ScenarioJob job, GameManager gm)
@@ -2191,6 +2282,12 @@ namespace Tests.Scenarios
                 }
                 catch (Exception ex) { job.Notes.Add("restore grouping: " + ex.Message); }
                 _groupingSaved = false;
+            }
+            if (_informationSaved)
+            {
+                try { GameSettings.Instance.information = _savedInformation; }
+                catch (Exception ex) { job.Notes.Add("restore information: " + ex.Message); }
+                _informationSaved = false;
             }
             if (_difficultyService != null)
             {
@@ -2619,6 +2716,7 @@ namespace Tests.Scenarios
             // PRESENTATION-DIFFERS; a presentation trace that faulted (an inconclusive check) is an ERROR; a failed group
             // expectation fails the run.
             bool groupingDiff = Results.Any(r => r.RepeatCheck == RepeatDiffersGrouping);
+            bool informationDiff = Results.Any(r => r.RepeatCheck == RepeatDiffersInformation); // info=pair (batch 17 step 15b)
             bool presentationDiff = Results.Any(r => r.PresentationCheck != null && r.PresentationCheck.StartsWith("differs", StringComparison.Ordinal));
             bool presentationInconclusive = Results.Any(r => r.PresentationCheck != null && r.PresentationCheck.StartsWith(PresentationCompare.InconclusivePrefix, StringComparison.Ordinal));
             bool groupFail = Results.Any(r => r.GroupCheck != null && r.GroupCheck != "pass");
@@ -2628,7 +2726,7 @@ namespace Tests.Scenarios
             bool staleAnswers = Options.Probe && DND35.AI.Knowledge.FrameCheck.Found().Count > 0;
             // A catalog source that threw drops its remaining definitions, so the run may be a silent subset.
             bool loadError = LoadErrors.Count > 0;
-            RunVerdict = interrupted ? "INTERRUPTED" : error ? "ERROR" : loadError ? "LOADERROR" : fail ? "FAIL" : xpass ? "XPASS" : repeatDiff ? "NONDETERMINISTIC" : groupingDiff ? "GROUPING-DIFFERS" : presentationDiff ? "PRESENTATION-DIFFERS" : staleAnswers ? "STALE-ANSWERS" : AbortRequested ? "ABORTED" : "OK";
+            RunVerdict = interrupted ? "INTERRUPTED" : error ? "ERROR" : loadError ? "LOADERROR" : fail ? "FAIL" : xpass ? "XPASS" : repeatDiff ? "NONDETERMINISTIC" : groupingDiff ? "GROUPING-DIFFERS" : informationDiff ? "INFORMATION-DIFFERS" : presentationDiff ? "PRESENTATION-DIFFERS" : staleAnswers ? "STALE-ANSWERS" : AbortRequested ? "ABORTED" : "OK";
             List<string> inconclusiveIds = InconclusiveIds();
             if (RunVerdict == "OK" && inconclusiveIds.Count > 0)
                 RunVerdict = "OK (" + inconclusiveIds.Count + " inconclusive)";
@@ -2659,6 +2757,9 @@ namespace Tests.Scenarios
              .Set("groupCheckFailures", GroupingIds(r => r.GroupCheck != null && r.GroupCheck != "pass", r => r.GroupCheck))
              .Set("presentationDiffs", GroupingIds(r => r.PresentationCheck != null && r.PresentationCheck != "same", r => r.PresentationCheck))
              .Set("groupingDiffs", GroupingIds(r => r.RepeatCheck == RepeatDiffersGrouping, r => "first diff at seq " + r.FirstDiffSeq))
+             .Set("informationDiffs", GroupingIds(r => r.RepeatCheck == RepeatDiffersInformation, r => "first diff at seq " + r.FirstDiffSeq))
+             .Set("infoPairLeftOut", LeftOutOfPair)
+             .Set("unknownTargets", GroupingIds(r => r.UnknownTargetCount > 0, r => string.Join("; ", r.UnknownTargetLines)))
              // The S3 fallbacks over the run (step 10): unexpected, a warning only, never part of the verdict.
              .Set("presentationFallbackCount", Results.Sum(r => r.PresentationFallbacks.Count))
              .Set("presentationFallbacks", GroupingIds(r => r.PresentationFallbacks.Count > 0, r => string.Join(", ", r.PresentationFallbacks)))

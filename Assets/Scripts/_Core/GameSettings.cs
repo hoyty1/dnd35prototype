@@ -8,6 +8,20 @@ public enum HPCalculationMode
 }
 
 /// <summary>
+/// What creatures and the player are told about each other (batch 17, docs/designs/fair_sight_batch17.md): never a die roll, a
+/// legality check, a modifier or a duration.
+/// </summary>
+public enum InformationMode
+{
+    /// <summary>Everybody knows everything.</summary>
+    Open,
+    /// <summary>Perceived squares with true numbers: for the scenario harness only, to tell the two halves of <see cref="Fair"/> apart.</summary>
+    Sight,
+    /// <summary>What was seen, heard, told or remembered, and estimates.</summary>
+    Fair
+}
+
+/// <summary>
 /// Global game settings singleton.
 ///
 /// HP mode note:
@@ -15,6 +29,7 @@ public enum HPCalculationMode
 /// - No player-facing settings menu is wired yet.
 /// - Default remains Roll (D&D 3.5e standard).
 /// - The AI turn speed (aiTurnSpeed) has a combat HUD button (grouped AI turns step 6).
+/// - Fair information (information, batch 17 step 15b) is off by default and has no control yet.
 /// - Group AI turns (groupAiTurns, step 9) is on by default in play (Q1, step 11) and has a combat HUD toggle.
 /// </summary>
 public class GameSettings : MonoBehaviour
@@ -48,6 +63,31 @@ public class GameSettings : MonoBehaviour
     /// marked MinDifficulty Normal (today only Sadistic's coup de grace Insist); Hard plays as Normal in batch 14.
     /// </summary>
     public AIService.AIDifficultyLevel aiDifficulty = AIService.AIDifficultyLevel.Normal;
+
+    /// <summary>
+    /// What an AI-run creature knows (batch 17 step 15b): <see cref="InformationMode.Open"/> until step 24. Session-only. AIService
+    /// points the knowledge provider here (KnowledgeService.InformationSource); the scenario harness sets it from its info= option
+    /// and restores it, and the static suite runner pins it open. It can change between two decisions.
+    /// </summary>
+    public InformationMode information = DefaultInformation;
+
+    /// <summary>The default of <see cref="information"/> in play.</summary>
+    public const InformationMode DefaultInformation = InformationMode.Open;
+
+    /// <summary>
+    /// The information in force: in Play mode the live settings object's, or the default when there is none yet (this never creates
+    /// one); always open in edit mode, as <see cref="CurrentGroupAiTurns"/> is off there.
+    /// </summary>
+    public static InformationMode CurrentInformation
+    {
+        get
+        {
+            if (!Application.isPlaying)
+                return InformationMode.Open;
+            GameSettings s = _instance;
+            return s != null ? s.information : DefaultInformation;
+        }
+    }
 
     /// <summary>
     /// The AI turn speed (grouped AI turns step 6, owner request 2026-10-30, Q4 default; design choice C2): every pacing

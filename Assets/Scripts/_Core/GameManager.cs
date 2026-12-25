@@ -12014,6 +12014,9 @@ public partial class GameManager : MonoBehaviour
         => _conditionService != null ? _conditionService.GetConditionDuration(target, type) : 0;
     public List<ConditionService.ActiveCondition> GetActiveConditions(CharacterController target)
         => _conditionService != null ? _conditionService.GetActiveConditions(target) : new List<ConditionService.ActiveCondition>();
+    /// <summary>The tracked condition as it stands (<see cref="ConditionService.Peek"/>), or null: a read that writes nothing.</summary>
+    internal ConditionService.ActiveCondition PeekCondition(CharacterController target, CombatConditionType type)
+        => _conditionService != null ? _conditionService.Peek(target, type) : null;
 
     public int GetCurrentMoveRangeSquares(CharacterController target)
     {

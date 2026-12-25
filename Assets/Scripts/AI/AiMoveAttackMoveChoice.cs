@@ -61,8 +61,8 @@ public static class AiMoveAttackMoveChoice
             CharacterController t = eval.Enemies[i];
             float single = eval.Single(t);
             bestSingle = Mathf.Max(bestSingle, single);
-            if (MoveAttackMoveRules.CanAttackFrom(npc, kind, t, here, npc.ElevationFeet))
-                alternative = Mathf.Max(alternative, AttackValue.ExpectedRoundDamage(npc, eval.KnownAC(t), t, npc)
+            if (TargetNumbers.KnownArmorClass(npc, t) is int ac && MoveAttackMoveRules.CanAttackFrom(npc, kind, t, here, npc.ElevationFeet))
+                alternative = Mathf.Max(alternative, AttackValue.ExpectedRoundDamage(npc, ac, t, npc)
                     - eval.Exposure(here) - (kind == MoveAttackMoveKind.ShotOnTheRun ? eval.ShotProvokes(here, null) : 0f));
         }
 
@@ -223,20 +223,13 @@ public static class AiMoveAttackMoveChoice
             }
         }
 
-        /// <summary>The target's AC as the creature knows it (the AcEstimate fact), else its AC.</summary>
-        public int KnownAC(CharacterController target)
-        {
-            DND35.AI.Knowledge.ITargetView view = DND35.AI.Knowledge.KnowledgeService.ViewOf(_npc, target);
-            DND35.AI.Knowledge.FactValue ac = view != null ? view.Get(DND35.AI.Knowledge.FactKey.AcEstimate) : DND35.AI.Knowledge.FactValue.Unknown;
-            return ac.IsKnown ? ac.Number : target.Stats.ArmorClass;
-        }
-
-        /// <summary>The split move's one attack on <paramref name="target"/> (melee only for Spring Attack).</summary>
+        /// <summary>The split move's one attack on <paramref name="target"/> (melee only for Spring Attack); 0 without a view of it.</summary>
         public float Single(CharacterController target)
         {
             if (!_single.TryGetValue(target, out float v))
             {
-                v = TurnOptionValue.SingleAttackDamage(_npc, _npc, KnownAC(target), 0, _kind == MoveAttackMoveKind.SpringAttack, target);
+                v = TargetNumbers.KnownArmorClass(_npc, target) is int ac
+                    ? TurnOptionValue.SingleAttackDamage(_npc, _npc, ac, 0, _kind == MoveAttackMoveKind.SpringAttack, target) : 0f;
                 _single[target] = v;
             }
             return v;

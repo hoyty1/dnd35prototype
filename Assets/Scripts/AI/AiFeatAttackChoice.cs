@@ -56,7 +56,8 @@ public static class AiFeatAttackChoice
         for (int i = 0; i < targets.Count; i++)
         {
             CharacterController t = targets[i];
-            int ac = KnownAC(npc, t);
+            if (!(TargetNumbers.KnownArmorClass(npc, t) is int ac))
+                continue; // no view of it, no term
             float single = TurnOptionValue.SingleAttackDamage(npc, npc, ac, 0, true, t);
             value += single;
             bestSingle = Mathf.Max(bestSingle, single);
@@ -102,7 +103,8 @@ public static class AiFeatAttackChoice
         for (int i = 0; i < targets.Count; i++)
         {
             CharacterController t = targets[i];
-            int ac = KnownAC(npc, t);
+            if (!(TargetNumbers.KnownArmorClass(npc, t) is int ac))
+                continue;
             float single = TurnOptionValue.SingleAttackDamage(npc, npc, ac, 0, false, t);
             bestSingle = Mathf.Max(bestSingle, single);
             alternative = Mathf.Max(alternative, full ? AttackValue.ExpectedRoundDamage(npc, ac, t, npc) : single);
@@ -153,7 +155,8 @@ public static class AiFeatAttackChoice
         float value, margin;
         using (AiDecision.Open(AiTimeBucket.Action, npc))
         {
-            int ac = KnownAC(npc, target);
+            if (!(TargetNumbers.KnownArmorClass(npc, target) is int ac))
+                return false;
             float hit = AttackValue.HitChance(npc.Stats.GetMeleeAttackBonus(), ac);
             float fail = GazeValue.FailChance(TargetNumbers.SaveBonusAgainst(npc, target, "Fortitude"), StunningFistRules.Dc(npc.Stats));
             float denied = AttackValue.ExpectedRoundDamage(target, npc.Stats.ArmorClass, npc, npc);
@@ -179,13 +182,5 @@ public static class AiFeatAttackChoice
             AiDecisionTrace.Record(npc, site, take ? choice.ActionId : "none", "routine", choice.Value - choice.Alternative, values);
         Debug.Log($"[AI][{site}] {npc.Stats.CharacterName}: {(take ? choice.ActionId : "no " + choice.ActionId)} ({values}; D3)");
         return take ? choice : null;
-    }
-
-    /// <summary>The target's AC as the creature knows it (the AcEstimate fact), else its AC.</summary>
-    private static int KnownAC(CharacterController npc, CharacterController target)
-    {
-        DND35.AI.Knowledge.ITargetView view = DND35.AI.Knowledge.KnowledgeService.ViewOf(npc, target);
-        DND35.AI.Knowledge.FactValue ac = view != null ? view.Get(DND35.AI.Knowledge.FactKey.AcEstimate) : DND35.AI.Knowledge.FactValue.Unknown;
-        return ac.IsKnown ? ac.Number : target.Stats.ArmorClass;
     }
 }

@@ -24,6 +24,16 @@ namespace DND35.AI.Valuation
         /// <summary>The numbers of <paramref name="subject"/> as <paramref name="observer"/> knows them; null: the truth.</summary>
         private static SubjectNumbers Of(CharacterController observer, CharacterController subject) => KnowledgeService.Numbers(observer, subject);
 
+        /// <summary>
+        /// The armor class <paramref name="observer"/> goes by for <paramref name="target"/> (the AcEstimate fact); null when it has no
+        /// view of it, and then the choice leaves the term out (batch 17 step 15b).
+        /// </summary>
+        public static int? KnownArmorClass(CharacterController observer, CharacterController target)
+        {
+            FactValue ac = KnowledgeService.ViewOf(observer, target)?.Get(FactKey.AcEstimate) ?? FactValue.Unknown;
+            return ac.IsKnown ? ac.Number : (int?)null;
+        }
+
         /// <summary>The whole modifier of <paramref name="self"/>'s maneuver touch attack on <paramref name="target"/> at <paramref name="bab"/> (its racial bonus against the target's kind included).</summary>
         public static int TouchAttackModifier(CharacterController observer, CharacterController self, CharacterController target, int? bab)
             => Of(observer, target).TouchAttackModifierOf(self, bab);

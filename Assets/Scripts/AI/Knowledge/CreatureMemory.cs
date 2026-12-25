@@ -8,8 +8,8 @@ namespace DND35.AI.Knowledge
     /// docs/designs/fair_sight_batch17.md; CharacterController.Memory, PCs and NPCs alike). Where it last saw them stays in
     /// LastKnownPositionTracker, and who hurt it in <see cref="AiDamageMemory"/>, which <see cref="HurtBy"/> reads.
     /// <list type="bullet">
-    /// <item>Written by OutcomeRecorder alone, in both settings of the fair-information switch. No rule reads it, and nothing
-    /// else does before step 15b's estimates. A question writes nothing.</item>
+    /// <item>Written by OutcomeRecorder alone, in both settings of the fair-information switch. No rule reads it: it feeds the
+    /// answers of <see cref="PerceivedKnowledgeProvider"/> (step 15b). A question writes nothing.</item>
     /// <item>Kept by the other creature's running number (CharacterController.EncounterEntityId), so a new creature in a
     /// reused slot is a stranger. Cleared when its owner's slot gets a new creature (CharacterController.ResetForNewCreature,
     /// CRE-046) and between fights (GameManager.ResetCombatStateForNextEncounter; DC12).</item>
@@ -121,6 +121,9 @@ namespace DND35.AI.Knowledge
         /// (magic, silver, slashing ...); 0: none, or no such weapon seen to hit it.
         /// </summary>
         public int DamageReductionSeenAgainst(DamageBypassTag attackTags) => _damageReduction.TryGetValue(attackTags, out int amount) ? amount : 0;
+
+        /// <summary>Whether anything was seen to take damage off a hit on it.</summary>
+        internal bool KnowsADefense => ImmuneToWeapons || _immuneTo.Count > 0 || _reductionByType.Count > 0 || _damageReduction.Count > 0;
 
         /// <summary>
         /// How often the memory's owner knows that its own spell failed against it (R22): the creature saved against a spell

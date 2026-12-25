@@ -32,8 +32,29 @@ namespace DND35.AI.Knowledge
         public static bool TryCreatureTypeOf(CharacterStats stats, out CreatureTypeId type)
         {
             type = CreatureTypeId.Humanoid;
-            return stats != null && CreatureTypeProgressionDatabase.TryParseCreatureType(stats.CreatureType, out type);
+            return stats != null && TryCreatureTypeOf(stats.CreatureType, out type);
         }
+
+        /// <summary><see cref="TryCreatureTypeOf(CharacterStats, out CreatureTypeId)"/> for a type as written.</summary>
+        public static bool TryCreatureTypeOf(string creatureType, out CreatureTypeId type)
+            => CreatureTypeProgressionDatabase.TryParseCreatureType(creatureType, out type);
+
+        /// <summary>
+        /// The tags of CharacterStats.CreatureTags that name what a creature looks to be: its type, its race and the shape of its body.
+        /// The tag list also holds alignments, elements, classes, special abilities and labels of the code, which an onlooker is
+        /// not told.
+        /// </summary>
+        private static readonly HashSet<string> KindTags = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "Aberration", "Animal", "Construct", "Dragon", "Elemental", "Fey", "Giant", "Humanoid", "Magical Beast", "MagicalBeast",
+            "Monstrous Humanoid", "Ooze", "Outsider", "Plant", "Undead", "Vermin",
+            "Human", "Elf", "Drow", "Half-Elf", "Dwarf", "Duergar", "Gnome", "Svirfneblin", "Halfling", "Orc", "Half-Orc", "Goblinoid",
+            "Goblin", "Hobgoblin", "Bugbear", "Kobold", "Gnoll", "Reptilian",
+            "Aquatic", "Incorporeal", "Swarm", "Snake", "Skeleton", "Zombie"
+        };
+
+        /// <summary>Whether <paramref name="tag"/> names a kind that shows (batch 17 step 15b).</summary>
+        public static bool IsKindTag(string tag) => !string.IsNullOrWhiteSpace(tag) && KindTags.Contains(tag.Trim());
 
         /// <summary>The MM spelling of a type ("Magical Beast", "Monstrous Humanoid").</summary>
         public static string CreatureTypeName(CreatureTypeId type)
@@ -56,7 +77,12 @@ namespace DND35.AI.Knowledge
         public static WornArmor WornArmorOf(CharacterController c)
         {
             Inventory inv = InventoryOf(c);
-            ItemData armor = inv != null ? inv.ArmorRobeSlot : null;
+            return WornArmorOf(inv != null ? inv.ArmorRobeSlot : null);
+        }
+
+        /// <summary>The category of what is in an armor slot (see <see cref="WornArmorOf(CharacterController)"/>).</summary>
+        public static WornArmor WornArmorOf(ItemData armor)
+        {
             if (armor == null || !armor.IsArmor)
                 return WornArmor.Unarmored;
             switch (armor.ArmorCat)
@@ -89,6 +115,20 @@ namespace DND35.AI.Knowledge
 
         private static Inventory InventoryOf(CharacterController c)
             => c != null && c.Inventory != null ? c.Inventory.GetInventory() : null;
+
+        /// <summary>
+        /// The wounds an onlooker sees (batch 17 step 15b; R16, PHB p.145): unhurt, hurt or down. How badly it is hurt does not
+        /// show: that takes a spell (PHB p.217).
+        /// </summary>
+        public static WoundBand VisibleWoundsOf(CharacterController c)
+        {
+            WoundBand band = WoundBandOf(c.Stats.CurrentHP, c.Stats.TotalMaxHP);
+            return band == WoundBand.BadlyHurt ? WoundBand.Hurt : band;
+        }
+
+        /// <summary>The hit point state an onlooker sees (DR23): that a dying creature has become stable does not show.</summary>
+        public static HPState VisibleStateOf(CharacterController c)
+            => c.CurrentHPState == HPState.Stable ? HPState.Dying : c.CurrentHPState;
 
         // ── Batch 14 step 2: the facts the personality considerations read (docs/designs/personalities_batch14.md) ──
 

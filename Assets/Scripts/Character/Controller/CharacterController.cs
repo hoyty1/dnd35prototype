@@ -10751,10 +10751,12 @@ public class CharacterController : MonoBehaviour
     /// </summary>
     public int GetMeleeMaxAttackDistance(ItemData weapon = null)
     {
-        weapon ??= GetEquippedMainWeapon();
+        return MeleeReachSquares(Stats != null ? Mathf.Max(1, Stats.NaturalReachSquares) : 1, weapon ?? GetEquippedMainWeapon());
+    }
 
-        int naturalReach = Stats != null ? Mathf.Max(1, Stats.NaturalReachSquares) : 1;
-
+    /// <summary>How far, in squares, a creature of <paramref name="naturalReach"/> squares attacks in melee with <paramref name="weapon"/> in hand (null: without one).</summary>
+    internal static int MeleeReachSquares(int naturalReach, ItemData weapon)
+    {
         if (weapon == null || weapon.WeaponCat != WeaponCategory.Melee)
             return naturalReach;
 

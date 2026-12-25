@@ -44,6 +44,12 @@ public static class AiDecisionTrace
         /// <summary>Every site this turn recorded a decision at, kept or past the cap (read by <see cref="HasDecision"/>).</summary>
         public readonly HashSet<string> Sites = new HashSet<string>(StringComparer.Ordinal);
 
+        /// <summary>
+        /// Under fair information (batch 17 step 15b), one line for each foe the actor knew when it decided: how it came by the square and
+        /// where the numbers come from; another line when that changed during the turn. Empty under open information.
+        /// </summary>
+        public readonly List<string> KnownFrom = new List<string>();
+
         /// <summary>The collapsed one-line form ("[AI-TRACE] r2 Goblin 1 (Default AI) Target=Fighter; Action=Attack").</summary>
         public string Collapsed()
         {
@@ -66,6 +72,8 @@ public static class AiDecisionTrace
             }
             if (Overflow > 0)
                 sb.Append("; +").Append(Overflow.ToString(CultureInfo.InvariantCulture)).Append(" more");
+            if (KnownFrom.Count > 0)
+                sb.Append(" {").Append(string.Join(" | ", KnownFrom)).Append('}');
             return sb.ToString();
         }
     }
@@ -157,6 +165,8 @@ public static class AiDecisionTrace
             t.Decisions.Add(d);
         else
             t.Overflow++;
+        if (actor is CharacterController creature)
+            DND35.AI.Knowledge.KnowledgeService.NoteSources(creature, t.KnownFrom);
     }
 
     /// <summary>Finishes the turn record of <paramref name="actor"/> into the ring and returns it, or null when none was open.</summary>

@@ -82,6 +82,39 @@
       "notes": "Batch 17 step 15 (2026-12-25): AiDecision and its kept answers (AI/Debug/AiDecision.cs, AI/Knowledge/KnowledgeFrame.cs). A counting provider is asked each question once per decision, timer on or off, and by the decisions inside it; nothing kept outside or after one, after StopKeeping, across AiDecisionTimer.Timed or past another provider; the frame check is silent while nothing changes and else names the decision and the question; the source has no decision held across a yield return and no bare timing scope but the legal set's. 24/24 (20261225T180159Z-play)."
     },
     {
+      "type": "Tests.AI.EstimateTests",
+      "needs": "play",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 79,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Batch 17 step 15b (2026-12-25, fs-provider): EstimateTable line by line and EstimatedNumbers' inputs: size and worn gear, the average Hit Dice of the observer's side, damage and rolls that were witnessed (armor class bounds from Intelligence 8 up), defenses once seen to work, the foe as an attacker and under a maneuver, and a foe that was only heard. The table is AI tuning. Play only: CharacterController.Init needs Awake (TST-009). 79/79 (20261225T183853Z-play)."
+    },
+    {
+      "type": "Tests.AI.FairTwinTests",
+      "needs": "play",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 82,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Batch 17 step 15b (2026-12-25, fs-provider; net 3): 28 twins, one board before and after a change that the observer cannot know (a foe in view, unnoticed, out of sight): every fact, number, consideration and maneuver score stays the same under fair information, and changes under open information; 7 controls that what shows is told. Play only (TST-009). 62/62 (20261225T183853Z-play)."
+    },
+    {
+      "type": "Tests.AI.PerceivedProviderTests",
+      "needs": "play",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 91,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Batch 17 step 15b (2026-12-25, fs-provider; R16, DR23, DC8-DC10): PerceivedKnowledgeProvider's roster, squares and facts, how a square was learned (LastKnownPositionTracker.HowLearned) and the remembered look, ConditionVisibility with every condition classified, info=sight, that a question writes nothing, the setting and a test's override, no view no term, UnknownTargets (net 4), the decision trace's sources and the harness option info=. Play only (TST-009). 83/83 (20261225T183853Z-play)."
+    },
+    {
       "type": "Tests.AI.TruthProbeTests",
       "needs": "either",
       "skip": "",

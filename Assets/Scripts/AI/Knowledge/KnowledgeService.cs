@@ -88,19 +88,45 @@ namespace DND35.AI.Knowledge
     /// <summary>
     /// The AI's knowledge source (batch 13 step 7). An AI choice asks <see cref="Provider"/> about other creatures: a view of
     /// their facts, who is there, where, and their numbers (the last three since batch 17 step 13; the code moves over in
-    /// steps 13b to 21). Today that is <see cref="OmniscientKnowledgeProvider"/>, open information; batch 17 step 15b adds a
-    /// second provider, gated by what the observer perceives and recalls, chosen by a setting (docs/systems/AI.md). A null
-    /// assignment restores the omniscient default. While a decision is open (<see cref="AiDecision"/>, batch 17 step 15) each
+    /// steps 13b to 21). The setting chooses who answers (GameSettings.information, batch 17 step 15b):
+    /// <see cref="OmniscientKnowledgeProvider"/> under open information, the default, or
+    /// <see cref="PerceivedKnowledgeProvider"/>, what the observer perceives and remembers (docs/systems/AI.md). While a decision is open (<see cref="AiDecision"/>, batch 17 step 15) each
     /// answer is worked out once and kept until it closes.
     /// </summary>
     public static class KnowledgeService
     {
-        private static IKnowledgeProvider _provider = OmniscientKnowledgeProvider.Instance;
+        private static IKnowledgeProvider _override;
 
+        /// <summary>
+        /// Reads the setting for <see cref="Provider"/>. AIService.Initialize sets it and Cleanup removes it, as AiBlend.SettingsDifficulty;
+        /// without one the information is open (edit mode, a test without a game).
+        /// </summary>
+        public static Func<InformationMode> InformationSource { get; set; }
+
+        /// <summary>
+        /// The provider in force: a test's own, else the setting's. Assigning null, or what the setting gives anyway, leaves it to the
+        /// setting again, so a test that puts back what it found pins nothing.
+        /// </summary>
         public static IKnowledgeProvider Provider
         {
-            get => _provider;
-            set => _provider = value ?? OmniscientKnowledgeProvider.Instance;
+            get => _override ?? For(InformationSource != null ? InformationSource() : InformationMode.Open);
+            set
+            {
+                _override = null;
+                if (!ReferenceEquals(value, Provider))
+                    _override = value;
+            }
+        }
+
+        /// <summary>The provider of one kind of information.</summary>
+        public static IKnowledgeProvider For(InformationMode mode)
+        {
+            switch (mode)
+            {
+                case InformationMode.Fair: return PerceivedKnowledgeProvider.Fair;
+                case InformationMode.Sight: return PerceivedKnowledgeProvider.Sight;
+                default: return OmniscientKnowledgeProvider.Instance;
+            }
         }
 
         /// <summary>The current provider's view, or null when either creature is missing.</summary>
@@ -145,6 +171,32 @@ namespace DND35.AI.Knowledge
             return frame != null ? frame.Where(observer, subject) : Provider.Where(observer, subject);
         }
 
+        /// <summary>
+        /// For the decision trace: adds to <paramref name="lines"/> where <paramref name="observer"/> has each foe it knows, from what, and
+        /// what its numbers rest on, unless the line is there already. Nothing under open information, where all of it is the truth.
+        /// </summary>
+        public static void NoteSources(CharacterController observer, List<string> lines)
+        {
+            if (!(Provider is PerceivedKnowledgeProvider perceived) || observer == null)
+                return;
+            foreach (CharacterController foe in KnownTo(observer))
+            {
+                if (PerceivedKnowledgeProvider.OwnSide(observer, foe))
+                    continue;
+                string line = (foe.Stats != null ? foe.Stats.CharacterName : foe.name) + ": " + perceived.Explain(observer, foe);
+                if (!lines.Contains(line))
+                    lines.Add(line);
+            }
+        }
+
+        /// <summary>
+        /// Whether <paramref name="actor"/> may aim an action at <paramref name="target"/> by what it knows (the plan's "Nets", 4): not at a foe it
+        /// has neither seen nor noticed. Always true under open information. For the harness' check; no legality test asks it.
+        /// </summary>
+        public static bool HasCauseToAimAt(CharacterController actor, CharacterController target)
+            => actor == null || target == null || ReferenceEquals(Provider, OmniscientKnowledgeProvider.Instance) || !TeamUtility.IsEnemy(actor, target)
+               || Where(actor, target).Kind != LocationKind.None;
+
         /// <summary>The numbers <paramref name="observer"/> goes by for <paramref name="subject"/> (<see cref="IKnowledgeProvider.Numbers"/>).</summary>
         public static SubjectNumbers Numbers(CharacterController observer, CharacterController subject)
         {
@@ -155,8 +207,7 @@ namespace DND35.AI.Knowledge
     }
 
     /// <summary>
-    /// The truth about every creature, at <see cref="KnowledgeLevel.Confirmed"/>: open information, the only provider
-    /// until batch 17 step 15b. Everybody is known, seen and in its true square, invisible or not. Facts are
+    /// The truth about every creature, at <see cref="KnowledgeLevel.Confirmed"/>: open information. Everybody is known, seen and in its true square, invisible or not. Facts are
     /// computed when asked, from the subject's live state (stats, hands, armor slot, conditions) and, for the relational
     /// facts of batch 14 step 2 (Distance to ThreatPerRound), the observer's state and the fight's creatures, so a view
     /// never goes stale and asking for one fact costs nothing for the others. A view reads the fight's creatures once

@@ -5219,24 +5219,30 @@ public class CharacterStats
         return hpGain;
     }
 
-    private bool IsValidNaturalAttack(NaturalAttackDefinition attack)
+    private static bool IsValidNaturalAttack(NaturalAttackDefinition attack)
     {
         return attack != null && attack.DamageDice > 0 && attack.DamageCount > 0;
     }
 
     public bool HasNaturalAttacks => NaturalAttacks != null && NaturalAttacks.Any(IsValidNaturalAttack);
 
-    public List<NaturalAttackDefinition> GetValidNaturalAttacks()
+    public List<NaturalAttackDefinition> GetValidNaturalAttacks() => ValidNaturalAttacksOf(NaturalAttacks);
+
+    /// <summary>The attacks of a creature's list that deal damage; empty without a list.</summary>
+    internal static List<NaturalAttackDefinition> ValidNaturalAttacksOf(List<NaturalAttackDefinition> attacks)
     {
-        if (NaturalAttacks == null || NaturalAttacks.Count == 0)
+        if (attacks == null || attacks.Count == 0)
             return new List<NaturalAttackDefinition>();
 
-        return NaturalAttacks.Where(IsValidNaturalAttack).ToList();
+        return attacks.Where(IsValidNaturalAttack).ToList();
     }
 
-    public NaturalAttackDefinition GetPrimaryNaturalAttack()
+    public NaturalAttackDefinition GetPrimaryNaturalAttack() => PrimaryNaturalAttackOf(NaturalAttacks);
+
+    /// <summary>The primary attack of a creature's list, else its first; null without any.</summary>
+    internal static NaturalAttackDefinition PrimaryNaturalAttackOf(List<NaturalAttackDefinition> attacks)
     {
-        List<NaturalAttackDefinition> validAttacks = GetValidNaturalAttacks();
+        List<NaturalAttackDefinition> validAttacks = ValidNaturalAttacksOf(attacks);
         if (validAttacks.Count == 0)
             return null;
 
@@ -5318,11 +5324,15 @@ public class CharacterStats
     }
 
     public void GetScaledNaturalAttackDamage(NaturalAttackDefinition attack, out int damageCount, out int damageDice)
+        => ScaleNaturalAttackDamage(attack, BaseSizeCategory, CurrentSizeCategory, out damageCount, out damageDice);
+
+    /// <summary>The dice of <paramref name="attack"/>, written for a creature of size <paramref name="from"/>, at size <paramref name="to"/>.</summary>
+    internal static void ScaleNaturalAttackDamage(NaturalAttackDefinition attack, global::SizeCategory from, global::SizeCategory to, out int damageCount, out int damageDice)
     {
         int baseCount = attack != null ? Mathf.Max(1, attack.DamageCount) : 1;
         int baseDice = attack != null ? Mathf.Max(1, attack.DamageDice) : 1;
 
-        if (!WeaponDamageScaler.TryScaleDamageDice(baseCount, baseDice, BaseSizeCategory, CurrentSizeCategory, out damageCount, out damageDice))
+        if (!WeaponDamageScaler.TryScaleDamageDice(baseCount, baseDice, from, to, out damageCount, out damageDice))
         {
             damageCount = baseCount;
             damageDice = baseDice;

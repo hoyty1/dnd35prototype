@@ -102,7 +102,7 @@ public static class AuraEffectRules
         GameManager gm = GameManager.Instance;
         if (!type.HasValue || target == null || bearer == null || gm == null || !target.HasCondition(type.Value))
             return false;
-        string sourceId = aura.Effect == AuraEffectType.CharmPerson ? DND35e.Identifiers.SpellNames.CHARM_PERSON : aura.FullName;
+        string sourceId = SourceIdOf(aura);
         List<ConditionService.ActiveCondition> active = gm.GetActiveConditions(target);
         for (int i = 0; active != null && i < active.Count; i++)
         {
@@ -113,6 +113,25 @@ public static class AuraEffectRules
         }
         return false;
     }
+
+    /// <summary>
+    /// <see cref="AlreadyHeldBy"/> from the condition record as it stands, for a question of knowledge, which writes nothing (batch
+    /// 17 step 15b): the rule's own test, and CharacterController.HasCondition, rebuild the records first and find each source
+    /// again by its name.
+    /// </summary>
+    internal static bool HeldByOnRecord(CharacterController target, CharacterController bearer, AuraAbilityDefinition aura)
+    {
+        CombatConditionType? type = aura != null ? ConditionFor(aura.Effect) : null;
+        GameManager gm = GameManager.Instance;
+        if (!type.HasValue || target == null || bearer == null || gm == null || !target.HasConditionDirect(type.Value))
+            return false;
+        ConditionService.ActiveCondition held = gm.PeekCondition(target, type.Value);
+        return held != null && held.Source == bearer && string.Equals(held.SourceId, SourceIdOf(aura), StringComparison.Ordinal);
+    }
+
+    /// <summary>What the condition record names as the source of <paramref name="aura"/>'s effect.</summary>
+    private static string SourceIdOf(AuraAbilityDefinition aura)
+        => aura.Effect == AuraEffectType.CharmPerson ? DND35e.Identifiers.SpellNames.CHARM_PERSON : aura.FullName;
 
     /// <summary>The duration's dice as text ("2d4", "1d4+1", "4"), for the logs and the soak's facts.</summary>
     public static string DescribeDuration(AuraAbilityDefinition aura)

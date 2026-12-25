@@ -37,6 +37,7 @@ public class AIService : MonoBehaviour
     private GameManager _gameManager;
 
     private System.Func<AIDifficultyLevel> _difficultySource;
+    private System.Func<InformationMode> _informationSource;
 
     /// <summary>
     /// An override of the game setting (batch 14 step 4): null reads GameSettings.aiDifficulty live. The scenario harness
@@ -84,6 +85,8 @@ public class AIService : MonoBehaviour
         // only touched when a personality decides.
         _difficultySource = () => Difficulty;
         DND35.AI.Personality.AiBlend.SettingsDifficulty = _difficultySource;
+        _informationSource = () => GameSettings.CurrentInformation; // open or fair (batch 17 step 15b)
+        DND35.AI.Knowledge.KnowledgeService.InformationSource = _informationSource;
     }
 
     public void Cleanup()
@@ -92,6 +95,9 @@ public class AIService : MonoBehaviour
         if (_difficultySource != null && DND35.AI.Personality.AiBlend.SettingsDifficulty == _difficultySource)
             DND35.AI.Personality.AiBlend.SettingsDifficulty = null;
         _difficultySource = null;
+        if (_informationSource != null && DND35.AI.Knowledge.KnowledgeService.InformationSource == _informationSource)
+            DND35.AI.Knowledge.KnowledgeService.InformationSource = null;
+        _informationSource = null;
     }
 
     /// <summary>
@@ -1586,14 +1592,6 @@ public class AIService : MonoBehaviour
 
     // ── Aid another, total defense and posture (batch 14 step 13, AI-063, batch 13's C5; decisions D3-D5, design choice C8) ──
 
-    /// <summary>The target's AC as <paramref name="npc"/> knows it (the AcEstimate fact), else its AC.</summary>
-    private static int KnownAC(CharacterController npc, CharacterController target)
-    {
-        DND35.AI.Knowledge.ITargetView view = DND35.AI.Knowledge.KnowledgeService.ViewOf(npc, target);
-        DND35.AI.Knowledge.FactValue ac = view != null ? view.Get(DND35.AI.Knowledge.FactKey.AcEstimate) : DND35.AI.Knowledge.FactValue.Unknown;
-        return ac.IsKnown ? ac.Number : target.Stats.ArmorClass;
-    }
-
     /// <summary><paramref name="npc"/> and the living creatures of its side, and the reach of each living foe (TurnOptionValue.FoeReach).</summary>
     private void GatherSides(CharacterController npc, out List<CharacterController> side, out List<DND35.AI.Valuation.TurnOptionValue.FoeReach> foes)
     {
@@ -1650,7 +1648,7 @@ public class AIService : MonoBehaviour
     /// Every foe hit in aid defense and total defense (the damage, the kept-off damage and the drop weight) is taken after
     /// the defending creature's resistance and damage reduction against that foe's attack (TurnOptionValue.AverageHitOn,
     /// FoeReach.DamageOn; AI-091); S and aid offense still read the raw hit (AI-093).
-    /// Timed in the Action bucket; no dice, nothing changed.
+    /// A creature <paramref name="npc"/> has no view of adds nothing (batch 17 step 15b). Timed in the Action bucket; no dice, nothing changed.
     /// </summary>
     internal MeleeTurnOptionContext BuildMeleeTurnOptionContext(CharacterController npc, CharacterController target)
     {
@@ -1660,10 +1658,10 @@ public class AIService : MonoBehaviour
         using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Action, npc);
         GatherSides(npc, out List<CharacterController> side, out List<DND35.AI.Valuation.TurnOptionValue.FoeReach> foes);
 
-        int targetAC = KnownAC(npc, target);
-        ctx.AttackValue = npc.Actions.HasFullRoundAction
-            ? DND35.AI.Valuation.AttackValue.ExpectedRoundDamage(npc, targetAC, observer: npc)
-            : DND35.AI.Valuation.TurnOptionValue.SingleAttackDamage(npc, npc, targetAC);
+        if (DND35.AI.Valuation.TargetNumbers.KnownArmorClass(npc, target) is int targetAC)
+            ctx.AttackValue = npc.Actions.HasFullRoundAction
+                ? DND35.AI.Valuation.AttackValue.ExpectedRoundDamage(npc, targetAC, observer: npc)
+                : DND35.AI.Valuation.TurnOptionValue.SingleAttackDamage(npc, npc, targetAC);
 
         if (AiLegal.CanUse(npc, ActionIds.AidAnother, _gameManager))
         {
@@ -1676,7 +1674,8 @@ public class AIService : MonoBehaviour
                 CharacterController opponent = reach.Foe;
                 if (!DND35.AI.Knowledge.KnowledgeFacts.ThreatensSpaceOf(npc, opponent))
                     continue;
-                int opponentAC = KnownAC(npc, opponent);
+                if (!(DND35.AI.Valuation.TargetNumbers.KnownArmorClass(npc, opponent) is int opponentAC))
+                    continue;
                 for (int a = 0; a < side.Count; a++)
                 {
                     CharacterController ally = side[a];
@@ -1877,9 +1876,9 @@ public class AIService : MonoBehaviour
                 ctx.StrengthOpen = DomainPowerLegal(npc, "Strength");
                 ctx.WillMakeMeleeAttacks = targetInReach;
                 if (!targetInReach || !npc.Actions.HasStandardAction || npc.ProgressiveAttackPool.HasStartedAttacking
-                    || !npc.Stats.ChosenDomains.Contains("Death"))
+                    || !npc.Stats.ChosenDomains.Contains("Death")
+                    || !(DND35.AI.Valuation.TargetNumbers.KnownArmorClass(npc, target) is int targetAC))
                     break;
-                int targetAC = KnownAC(npc, target);
                 ctx.AttackValue = npc.Actions.HasFullRoundAction
                     ? DND35.AI.Valuation.AttackValue.ExpectedRoundDamage(npc, targetAC, observer: npc)
                     : DND35.AI.Valuation.TurnOptionValue.SingleAttackDamage(npc, npc, targetAC);
@@ -1913,10 +1912,10 @@ public class AIService : MonoBehaviour
                 ctx.StrengthOpen = DomainPowerLegal(npc, "Strength");
                 ctx.WillMakeMeleeAttacks = targetInReach;
                 if (!targetInReach || npc.ProgressiveAttackPool.HasStartedAttacking || npc.Stats.DestructionSmiteActive
-                    || !DomainPowerLegal(npc, "Destruction"))
+                    || !DomainPowerLegal(npc, "Destruction") || !(DND35.AI.Valuation.TargetNumbers.KnownArmorClass(npc, target) is int smiteAC))
                     break;
                 ctx.DestructionOpen = true;
-                ctx.SmiteGain = DND35.AI.Valuation.DomainPowerValue.SmiteGain(DND35.AI.Valuation.TargetNumbers.MeleeModifierAgainst(npc, npc, target), KnownAC(npc, target),
+                ctx.SmiteGain = DND35.AI.Valuation.DomainPowerValue.SmiteGain(DND35.AI.Valuation.TargetNumbers.MeleeModifierAgainst(npc, npc, target), smiteAC,
                     DND35.AI.Valuation.AttackValue.AverageMeleeDamage(npc, npc), clericLevel);
                 break;
             }

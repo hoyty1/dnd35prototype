@@ -27,7 +27,7 @@ namespace Tests.AI
 /// <see cref="NullObservers"/>. The tables hold the counts of the day the lint was widened and may only fall: a file over its
 /// count fails (ask the provider), and one under it fails too, so the count is lowered with the code and cannot hide a new
 /// read. <see cref="Census"/> prints the tables as they should read now. A fifth check finds reads of the fair-information
-/// setting anywhere in the game code (none; <see cref="MayReadSetting"/>).</para>
+/// setting anywhere in the game code (<see cref="MayReadSetting"/>).</para>
 /// <para>What the counted lint takes for another creature: every receiver whose name does not say it is the chooser
 /// (<see cref="ChooserNames"/>; in a method of a rules partial, its first CharacterController parameter too; a <c>caster</c> in
 /// Combat/Behaviors is the charmer or the source of the confusion, not the chooser, and counts). So an
@@ -184,7 +184,8 @@ public static class OmniscienceLintTests
     /// <summary>Files under AI/ that are the provider itself: the truth is read there, once.</summary>
     private static readonly HashSet<string> ProviderFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
-        "AI/Knowledge/KnowledgeService.cs", "AI/Knowledge/KnowledgeFacts.cs", "AI/Knowledge/SubjectNumbers.cs", "AI/Knowledge/KnowledgeFrame.cs"
+        "AI/Knowledge/KnowledgeService.cs", "AI/Knowledge/KnowledgeFacts.cs", "AI/Knowledge/SubjectNumbers.cs", "AI/Knowledge/KnowledgeFrame.cs",
+        "AI/Knowledge/PerceivedKnowledgeProvider.cs", "AI/Knowledge/EstimatedNumbers.cs", "AI/Knowledge/ConditionVisibility.cs", "AI/Knowledge/SeenLook.cs"
     };
 
     /// <summary>
@@ -220,7 +221,8 @@ public static class OmniscienceLintTests
     };
 
     // The four tables start at the counts of batch 17 step 13 (2026-12-25) and may only fall: Census() prints them. Step 13b
-    // added the weapon in hand, the reach and the move of this turn to the numbers (9 reads).
+    // added the weapon in hand, the reach and the move of this turn to the numbers (9 reads). Step 15b took
+    // out the four fallbacks to a target's true armor class.
 
     /// <summary>Another creature's hit points, armor class, saves, defenses and other hidden numbers, or its whole CharacterStats handed on: ask KnowledgeService.Numbers.</summary>
     private static readonly Dictionary<string, int> NumberReads = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
@@ -228,10 +230,7 @@ public static class OmniscienceLintTests
         { "AI/AIProfile.cs", 20 },
         { "AI/AISpellcastingStrategist.cs", 37 },
         { "AI/AiAttackGuard.cs", 4 }, // its attacker is the chooser, and a foe where the AI asks whether that foe can shoot
-        { "AI/AiFeatAttackChoice.cs", 1 },
         { "AI/AiHeightChoice.cs", 3 },
-        { "AI/AiManeuverChooser.cs", 1 },
-        { "AI/AiMoveAttackMoveChoice.cs", 1 },
         { "AI/AiReadyChoice.cs", 2 },
         { "AI/AiTargetFilter.cs", 2 },
         { "AI/Consumables/AiConsumableChooser.cs", 1 },
@@ -250,7 +249,7 @@ public static class OmniscienceLintTests
         { "Combat/Behaviors/CharmedBehaviorController.cs", 5 },
         { "Combat/Maneuvers/GrappleSystem.cs", 2 },
         { "Combat/Special/SmiteRules.cs", 1 },
-        { "Services/AIService.cs", 33 },
+        { "Services/AIService.cs", 32 },
         { "_Core/GameManager.NPCTurns.cs", 1 },
     };
 
@@ -311,10 +310,14 @@ public static class OmniscienceLintTests
     private static readonly Dictionary<string, int> NullObservers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// Files under Assets/Scripts that may read the fair-information setting or choose the provider: none yet. The plan allows
-    /// the provider choice, PartyView, PartyLog and the button (steps 15b, 16 and 22b); a rule never (DC3).
+    /// Files under Assets/Scripts that may read the fair-information setting or choose the provider: the setting, the service
+    /// that hands it to the provider choice, and the provider (batch 17 step 15b). The plan also allows PartyView, PartyLog and
+    /// the button (steps 16 and 22b); a rule never (DC3).
     /// </summary>
-    private static readonly HashSet<string> MayReadSetting = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<string> MayReadSetting = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "_Core/GameSettings.cs", "Services/AIService.cs", "AI/Knowledge/KnowledgeService.cs", "AI/Knowledge/PerceivedKnowledgeProvider.cs"
+    };
 
     /// <summary>Names that hold the creature that chooses (a leading underscore aside).</summary>
     private static readonly HashSet<string> ChooserNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -387,11 +390,11 @@ public static class OmniscienceLintTests
 
     /// <summary>The setting by name, the provider being set, or a test of which provider it is (the setting by the back door).</summary>
     private static readonly Regex SettingRead = new Regex(
-        @"\bInformationMode\b|\bGameSettings\s*\.\s*(?:Instance\s*[?!]?\s*\.\s*)?\w*Information\w*|\bKnowledgeService\s*\.\s*Provider\s*=(?!=)|\b(?:is|as)\s+(?:not\s+)?(?:\w+\s*\.\s*)*(?:\w+KnowledgeProvider|TrueNumbers|EstimatedNumbers)\b",
+        @"\bInformationMode\b|\bGameSettings\s*\.\s*(?:Instance\s*[?!]?\s*\.\s*)?\w*Information\w*|\bKnowledgeService\s*\.\s*(?:Provider|InformationSource)\s*=(?!=)|\b(?:is|as)\s+(?:not\s+)?(?:\w+\s*\.\s*)*(?:\w+KnowledgeProvider|TrueNumbers|OwnSideNumbers|EstimatedNumbers)\b",
         RegexOptions.Compiled);
 
     /// <summary>A file with none of these has no <see cref="SettingRead"/>.</summary>
-    private static readonly string[] SettingWords = { "GameSettings", "InformationMode", "KnowledgeService", "KnowledgeProvider", "TrueNumbers", "EstimatedNumbers" };
+    private static readonly string[] SettingWords = { "GameSettings", "InformationMode", "KnowledgeService", "KnowledgeProvider", "TrueNumbers", "OwnSideNumbers", "EstimatedNumbers" };
 
     private static readonly Regex ChooserParameter = new Regex(@"\bCharacterController\s+(?<id>\w+)", RegexOptions.Compiled);
 
@@ -639,7 +642,7 @@ public static class OmniscienceLintTests
         Assert(found && reads.Count == 1 && !TryReadsOfMethod(partial, "Gone", reads),
             "a rules partial counts only the named method, every overload, without the creature it chooses for", string.Join("; ", reads.ConvertAll(r => r.Value)));
 
-        var settingBad = new[] { "if (GameSettings.Instance.Information == x) {}", "InformationMode m = InformationMode.Fair;", "KnowledgeService.Provider = p;",
+        var settingBad = new[] { "if (GameSettings.Instance.Information == x) {}", "InformationMode m = InformationMode.Fair;", "KnowledgeService.Provider = p;", "KnowledgeService.InformationSource = null;",
             "if (KnowledgeService.Provider is OmniscientKnowledgeProvider) {}", "var t = n as DND35.AI.Knowledge.TrueNumbers;" };
         var settingGood = new[] { "var p = KnowledgeService.Provider;", "GameSettings.Instance.GroupAiTurns = true;", "var n = new TrueNumbers(o, s);" };
         Assert(Array.TrueForAll(settingBad, s => SettingRead.IsMatch(s)) && !Array.Exists(settingGood, s => SettingRead.IsMatch(s)),

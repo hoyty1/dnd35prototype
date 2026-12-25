@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using DND35.AI.Knowledge;
 using UnityEngine;
 
 /// <summary>
@@ -28,6 +29,10 @@ public class LastKnownPositionTracker : MonoBehaviour
     /// ally tells has the reading of the one who first learned it. What is older than this is no news (CallRules).
     /// </summary>
     private readonly Dictionary<CharacterController, long> _learnedAt = new Dictionary<CharacterController, long>();
+    /// <summary>How and in which round each remembered square was learned (batch 17 step 15b): kept with the square. No rule reads it.</summary>
+    private readonly Dictionary<CharacterController, (SquareSource how, int round)> _learnedHow = new Dictionary<CharacterController, (SquareSource how, int round)>();
+    /// <summary>What each foe looked like when this creature last saw it; kept when its square is forgotten.</summary>
+    private readonly Dictionary<CharacterController, SeenLook> _looks = new Dictionary<CharacterController, SeenLook>();
     /// <summary>The places where this creature found somebody not to be, or gave it up, and when: an older report of the same place is no news.</summary>
     private readonly Dictionary<(CharacterController who, Vector2Int square, int feet), long> _foundWrongAt = new Dictionary<(CharacterController who, Vector2Int square, int feet), long>();
     /// <summary>The creatures located by hearing, Spot or a blow since this creature's last turn began: their remembered squares are that fresh.</summary>
@@ -82,6 +87,7 @@ public class LastKnownPositionTracker : MonoBehaviour
     /// <summary>True when nothing is tracked: no last-known square, no pinpoint, no presence, no auto-miss count (a fresh or reused slot).</summary>
     public bool IsEmpty => _lastKnownGridPositions.Count == 0 && _pinpointedThisRound.Count == 0 && _presences.Count == 0
         && _heardOrSpottedThisTurn.Count == 0 && _learnedAt.Count == 0 && _foundWrongAt.Count == 0
+        && _learnedHow.Count == 0 && _looks.Count == 0
         && _consecutiveLastKnownAutoMisses.Count == 0;
 
     /// <summary>
@@ -108,11 +114,17 @@ public class LastKnownPositionTracker : MonoBehaviour
         if (_owner == null || character == null || character.Stats == null || character.Stats.IsDead)
             return;
 
-        Remember(character, character.GridPosition, character.ElevationFeet, NoticeRules.NextReading());
+        Remember(character, character.GridPosition, character.ElevationFeet, NoticeRules.NextReading(), SquareSource.Seen, CurrentRound);
+        if (!_looks.TryGetValue(character, out SeenLook look))
+            _looks.Add(character, look = new SeenLook());
+        look.Take(character);
     }
 
-    private void Remember(CharacterController character, Vector2Int square, int feet, long learnedAt)
+    private static int CurrentRound => GameManager.Instance != null ? GameManager.Instance.CurrentRound : 0;
+
+    private void Remember(CharacterController character, Vector2Int square, int feet, long learnedAt, SquareSource how, int round)
     {
+        _learnedHow[character] = (how, round);
         _lastKnownGridPositions[character] = square;
         _lastKnownElevations[character] = feet;
         _learnedAt[character] = learnedAt;
@@ -147,7 +159,8 @@ public class LastKnownPositionTracker : MonoBehaviour
     internal void LearnFrom(LastKnownPositionTracker ally, CharacterController character)
     {
         bool noticed = _presences.TryGetValue(character, out NoticedPresence presence);
-        Remember(character, ally._lastKnownGridPositions[character], ally._lastKnownElevations[character], ally.LearnedAt(character));
+        Remember(character, ally._lastKnownGridPositions[character], ally._lastKnownElevations[character], ally.LearnedAt(character),
+            SquareSource.Told, ally.RoundLearned(character));
         if (noticed && presence.At > LearnedAt(character))
             _presences[character] = presence;
         if (LearnedAt(character) > TurnBeganAt)
@@ -155,6 +168,18 @@ public class LastKnownPositionTracker : MonoBehaviour
         else
             _pinpointedThisRound.Remove(character);
     }
+
+    /// <summary>How this creature came by the square it remembers for <paramref name="character"/>; None without one. For the AI's trace and the player's screen, never for a rule.</summary>
+    internal SquareSource HowLearned(CharacterController character)
+        => character != null && _learnedHow.TryGetValue(character, out (SquareSource how, int round) l) ? l.how : SquareSource.None;
+
+    /// <summary>The round in which somebody saw or heard <paramref name="character"/> in the square this creature remembers (an ally's round when it was told); 0 without one.</summary>
+    internal int RoundLearned(CharacterController character)
+        => character != null && _learnedHow.TryGetValue(character, out (SquareSource how, int round) l) ? l.round : 0;
+
+    /// <summary>What <paramref name="character"/> looked like when this creature last saw it, or null when it never did.</summary>
+    internal SeenLook LookOf(CharacterController character)
+        => character != null && _looks.TryGetValue(character, out SeenLook look) ? look : null;
 
     public bool HasLastKnownPosition(CharacterController character)
     {
@@ -211,7 +236,7 @@ public class LastKnownPositionTracker : MonoBehaviour
             return;
 
         _pinpointedThisRound.Add(character);
-        Remember(character, character.GridPosition, character.ElevationFeet, NoticeRules.NextReading());
+        Remember(character, character.GridPosition, character.ElevationFeet, NoticeRules.NextReading(), SquareSource.Heard, CurrentRound);
     }
 
     /// <summary>
@@ -285,6 +310,7 @@ public class LastKnownPositionTracker : MonoBehaviour
         // Remove stale tracking data only.
         LoseTrackOf(character);
         _learnedAt.Remove(character);
+        _looks.Remove(character);
         if (_foundWrongAt.Count == 0)
             return;
         foreach ((CharacterController who, Vector2Int square, int feet) place in new List<(CharacterController who, Vector2Int square, int feet)>(_foundWrongAt.Keys))
@@ -310,6 +336,7 @@ public class LastKnownPositionTracker : MonoBehaviour
             _foundWrongAt[(character, square, feet)] = NoticeRules.NextReading();
         _lastKnownGridPositions.Remove(character);
         _lastKnownElevations.Remove(character);
+        _learnedHow.Remove(character);
         _pinpointedThisRound.Remove(character);
         _consecutiveLastKnownAutoMisses.Remove(character);
     }
@@ -322,6 +349,8 @@ public class LastKnownPositionTracker : MonoBehaviour
         _pinpointedThisRound.Clear();
         _presences.Clear();
         _learnedAt.Clear();
+        _learnedHow.Clear();
+        _looks.Clear();
         _foundWrongAt.Clear();
         _heardOrSpottedThisTurn.Clear();
         _consecutiveLastKnownAutoMisses.Clear();
@@ -329,6 +358,18 @@ public class LastKnownPositionTracker : MonoBehaviour
         TurnBeganAt = PreviousTurnBeganAt = NoticeRules.NextReading();
         HasCheckedThisTurn = false;
     }
+}
+
+/// <summary>How a creature came by the square it has for a foe (batch 17 step 15b). For the AI's trace, never for a rule.</summary>
+public enum SquareSource
+{
+    None,
+    /// <summary>It saw the foe there.</summary>
+    Seen,
+    /// <summary>It heard, spotted, felt or smelled the foe there, or its own blow landed.</summary>
+    Heard,
+    /// <summary>An ally called the square out.</summary>
+    Told
 }
 
 /// <summary>What a creature noticed of an unseen foe short of its square (NoticeRules).</summary>

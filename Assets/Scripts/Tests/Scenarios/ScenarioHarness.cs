@@ -45,6 +45,7 @@ namespace Tests.Scenarios
         /// record=dice, keep (stop after the first job and skip its cleanup so a human can look), wallCap=seconds,
         /// difficulty=easy|normal|hard (the AI difficulty of jobs whose scenario pins none; default Normal; batch 14 step 4),
         /// aiSpeed=1|1.5|2|3|4 (GameSettings.aiTurnSpeed for every job; default 1; grouped AI turns step 6),
+        /// info=open|sight|fair|pair (what the AI knows; default open; pair plays each scenario whose actors are all scripted in open and in fair and compares the hashes; batch 17 step 15b),
         /// probe=on (the truth probe: truth-probe.tsv lists the AI code that reads a foe's true numbers; slow; batch 17 step 13b).
         /// </summary>
         public static string Start(string filter, string seeds = "1", string options = "")
@@ -82,6 +83,16 @@ namespace Tests.Scenarios
             if (seedList == null)
                 return Error(seedError);
 
+            // info=pair compares fights that no AI decides; the rest of the filter is left out, by name (batch 17 step 15b).
+            List<string> notPaired = null;
+            if (opts.Info == InfoMode.Pair)
+            {
+                notPaired = defs.Where(d => !ScenarioRunner.CanPairInformation(d)).Select(d => d.Id).ToList();
+                defs = defs.Where(ScenarioRunner.CanPairInformation).ToList();
+                if (defs.Count == 0)
+                    return Error("info=pair: every scenario of '" + filter + "' has an AI-run actor or pins its information");
+            }
+
             string pre = ScenarioRunner.Preflight(GameManager.Instance);
             if (pre != null)
             {
@@ -95,6 +106,7 @@ namespace Tests.Scenarios
             var go = new GameObject("ScenarioRunner");
             Object.DontDestroyOnLoad(go);
             ScenarioRunner runner = go.AddComponent<ScenarioRunner>();
+            runner.LeftOutOfPair = notPaired;
             runner.Begin(defs, seedList, opts, filter, opts.Sweep > 0 ? "1-" + opts.Sweep : seeds, loadErrors);
 
             var o = new JsonObj();

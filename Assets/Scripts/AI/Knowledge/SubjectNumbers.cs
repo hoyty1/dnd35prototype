@@ -8,8 +8,8 @@ namespace DND35.AI.Knowledge
     /// The numbers <see cref="Observer"/> goes by when it weighs <see cref="Subject"/>: hit points, armor class, saves,
     /// defenses, maneuver modifiers and what the subject deals as an attacker (batch 17 step 13,
     /// docs/designs/fair_sight_batch17.md "New types"). Given by <see cref="KnowledgeService.Numbers"/>:
-    /// <see cref="TrueNumbers"/> under open information; step 15b adds estimates for a creature that does not know them. AI
-    /// estimates only: no rule reads these, and asking writes nothing and rolls nothing. Each member is described at its
+    /// <see cref="TrueNumbers"/> under open information, <see cref="EstimatedNumbers"/> for a stranger under fair information and
+    /// <see cref="OwnSideNumbers"/> for its own side. AI estimates only: no rule reads these, and asking writes nothing and rolls nothing. Each member is described at its
     /// caller's side, <see cref="TargetNumbers"/>, which most AI code goes through (the attacker's terms:
     /// <see cref="AttackValue"/> and TurnOptionValue, batch 17 step 13b). Never null, but <see cref="Subject"/> may
     /// be: every member then gives the value its description names for "without a creature".
@@ -131,7 +131,7 @@ namespace DND35.AI.Knowledge
     /// roll (batch 14 step 8; the bodies of <see cref="TargetNumbers"/>, moved here unchanged by batch 17 step 13). Open
     /// information, and every question without an observer. Read live: nothing is kept between two questions.
     /// </summary>
-    public sealed class TrueNumbers : SubjectNumbers
+    public class TrueNumbers : SubjectNumbers
     {
         public TrueNumbers(CharacterController observer, CharacterController subject) : base(observer, subject)
         {
@@ -221,9 +221,12 @@ namespace DND35.AI.Knowledge
         {
             if (Subject == null || Subject.Stats == null || sizeShift == 0)
                 return 0f;
-            if (!MainHitDice(out int count, out int sides, out _))
-                return 0f;
-            SizeCategory from = Subject.Stats.CurrentSizeCategory;
+            return MainHitDice(out int count, out int sides, out _) ? StepHitChange(Subject.Stats.CurrentSizeCategory, count, sides, sizeShift) : 0f;
+        }
+
+        /// <summary>What one size step up or down changes in the average of a hit of <paramref name="count"/>d<paramref name="sides"/>.</summary>
+        internal static float StepHitChange(SizeCategory from, int count, int sides, int sizeShift)
+        {
             SizeCategory to;
             bool stepped = sizeShift > 0 ? from.TryIncrease(out to) : from.TryDecrease(out to);
             if (!stepped || !WeaponDamageScaler.TryScaleDamageDice(count, sides, from, to, out int newCount, out int newSides))
@@ -284,14 +287,17 @@ namespace DND35.AI.Knowledge
             float raw = AttackValue.AverageOfDice(count, sides, bonus);
             if (attacker == null || Subject == null || Subject.Stats == null || !Subject.Stats.HasDamageMitigation)
                 return raw;
-            DamagePacket packet = attacker.BuildWeaponHitPacket(weapon, isRangedAttack, nonlethal: false,
+            DamagePacket packet = AsKnown(attacker, attacker.BuildWeaponHitPacket(weapon, isRangedAttack, nonlethal: false,
                 rawDamage: Mathf.RoundToInt(raw), sourceName: "estimate",
-                naturalDamageTypes: weapon == null && natural != null ? natural.GetPhysicalDamageTypes() : DamageBypassTag.None);
+                naturalDamageTypes: weapon == null && natural != null ? natural.GetPhysicalDamageTypes() : DamageBypassTag.None));
             if (Subject.Stats.IsDamageNegatedByImmunity(packet))
                 return 0f;
             int reduction = Subject.Stats.FlatMitigationAgainst(packet);
             return reduction <= 0 ? raw : AttackValue.ExpectedHitAfterReduction(count, sides, bonus, reduction);
         }
+
+        /// <summary>What the observer knows of a hit of <paramref name="attacker"/>: all of it.</summary>
+        protected virtual DamagePacket AsKnown(CharacterController attacker, DamagePacket packet) => packet;
 
         public override int TouchAttackModifierOf(CharacterController self, int? bab)
             => self != null ? self.GetManeuverTouchAttackModifierAgainst(Subject, bab) : 0;

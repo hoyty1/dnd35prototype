@@ -330,11 +330,12 @@ public static class SpellDiceRules
 
     // ========== POSITIVE AND NEGATIVE ENERGY ==========
 
-    public static bool IsUndead(CharacterStats stats)
-        => stats != null && string.Equals((stats.CreatureType ?? string.Empty).Trim(), "Undead", System.StringComparison.OrdinalIgnoreCase);
+    public static bool IsUndead(CharacterStats stats) => stats != null && IsType(stats.CreatureType, "Undead");
 
-    public static bool IsConstruct(CharacterStats stats)
-        => stats != null && string.Equals((stats.CreatureType ?? string.Empty).Trim(), "Construct", System.StringComparison.OrdinalIgnoreCase);
+    public static bool IsConstruct(CharacterStats stats) => stats != null && IsType(stats.CreatureType, "Construct");
+
+    private static bool IsType(string creatureType, string type)
+        => string.Equals((creatureType ?? string.Empty).Trim(), type, System.StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// How an energy spell affects <paramref name="target"/>. Undead: positive energy harms and negative energy cures
@@ -343,26 +344,34 @@ public static class SpellDiceRules
     /// spells do not check this yet (SPL-129).
     /// </summary>
     public static SpellEnergyOutcome OutcomeFor(SpellData spell, CharacterStats target)
+        => target == null ? SpellEnergyOutcome.Normal : OutcomeForType(spell, target.CreatureType);
+
+    /// <summary><see cref="OutcomeFor"/> by the creature type alone, all it depends on (fair information remembers the type a foe showed).</summary>
+    private static SpellEnergyOutcome OutcomeForType(SpellData spell, string creatureType)
     {
-        if (spell == null || target == null || spell.Energy == SpellEnergy.None)
+        if (spell == null || spell.Energy == SpellEnergy.None)
             return SpellEnergyOutcome.Normal;
 
-        if (IsUndead(target))
+        if (IsType(creatureType, "Undead"))
             return spell.Energy == SpellEnergy.Positive ? SpellEnergyOutcome.HarmsUndead : SpellEnergyOutcome.HealsUndead;
 
-        if (IsConstruct(target))
+        if (IsType(creatureType, "Construct"))
             return SpellEnergyOutcome.NoEffect;
 
         return SpellEnergyOutcome.Normal;
     }
 
     /// <summary>True when the spell would hurt <paramref name="target"/>: a damage spell on a living target, or a cure on an undead.</summary>
-    public static bool Harms(SpellData spell, CharacterStats target)
+    public static bool Harms(SpellData spell, CharacterStats target) => Harms(spell, OutcomeFor(spell, target));
+
+    /// <summary><see cref="Harms(SpellData, CharacterStats)"/> for a creature of <paramref name="creatureType"/>.</summary>
+    internal static bool HarmsType(SpellData spell, string creatureType) => Harms(spell, OutcomeForType(spell, creatureType));
+
+    private static bool Harms(SpellData spell, SpellEnergyOutcome outcome)
     {
         if (spell == null)
             return false;
 
-        SpellEnergyOutcome outcome = OutcomeFor(spell, target);
         if (outcome == SpellEnergyOutcome.HarmsUndead)
             return true;
         if (outcome == SpellEnergyOutcome.HealsUndead || outcome == SpellEnergyOutcome.NoEffect)
@@ -427,12 +436,16 @@ public static class SpellDiceRules
     }
 
     /// <summary>True when the spell would cure <paramref name="target"/>: a healing spell on a living target, or an inflict spell on an undead.</summary>
-    public static bool Heals(SpellData spell, CharacterStats target)
+    public static bool Heals(SpellData spell, CharacterStats target) => Heals(spell, OutcomeFor(spell, target));
+
+    /// <summary><see cref="Heals(SpellData, CharacterStats)"/> for a creature of <paramref name="creatureType"/>.</summary>
+    internal static bool HealsType(SpellData spell, string creatureType) => Heals(spell, OutcomeForType(spell, creatureType));
+
+    private static bool Heals(SpellData spell, SpellEnergyOutcome outcome)
     {
         if (spell == null)
             return false;
 
-        SpellEnergyOutcome outcome = OutcomeFor(spell, target);
         if (outcome == SpellEnergyOutcome.HealsUndead)
             return true;
         if (outcome == SpellEnergyOutcome.HarmsUndead || outcome == SpellEnergyOutcome.NoEffect)

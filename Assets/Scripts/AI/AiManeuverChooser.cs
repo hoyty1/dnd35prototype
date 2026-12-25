@@ -296,7 +296,7 @@ namespace DND35.AI
         /// <summary>
         /// The scorer's terms for <paramref name="npc"/>'s <paramref name="type"/> on <paramref name="target"/> now: the odds
         /// (ManeuverOdds.Estimate at ManeuverOdds.StepBab), the replaced attack (its modifier at the step's BAB, the target's AC
-        /// fact, the average damage of its weapon or of the natural attack the step gives up), the target's ThreatPerRound
+        /// fact, without which it is worth 0, the average damage of its weapon or of the natural attack the step gives up), the target's ThreatPerRound
         /// fact, the steps left, the allies threatening the target, and the traits' rho and Attack desire.
         /// </summary>
         public static ManeuverScoreInputs Gather(CharacterController npc, CharacterController target, SpecialAttackType type, bool wholeAttack = false)
@@ -316,34 +316,33 @@ namespace DND35.AI
             i.ExpectedAoODamage = odds.ExpectedAoODamage;
 
             ITargetView view = KnowledgeService.ViewOf(npc, target);
-            FactValue acFact = view != null ? view.Get(FactKey.AcEstimate) : FactValue.Unknown;
-            int ac = acFact.IsKnown ? acFact.Number : target.Stats.ArmorClass;
             FactValue threat = view != null ? view.Get(FactKey.ThreatPerRound) : FactValue.Unknown;
             i.TargetThreat = threat.IsKnown ? Mathf.Max(0f, threat.Amount) : 0f;
             bool targetArmed = view != null && (Flag(view, FactKey.WieldsMelee) || Flag(view, FactKey.WieldsRanged));
             i.TargetWeaponShare = targetArmed ? 1f : 0f;
 
             StepAttack(npc, target, stepBab, out int attackModifier, out float hitDamage);
-            float hit = AttackValue.HitChance(attackModifier, ac);
             i.HitDamage = hitDamage;
-            i.ProneHitGain = Mathf.Max(0f, AttackValue.HitChance(attackModifier, ac - ProneMeleeAcPenalty) - hit);
             i.ImprovedTrip = npc.Stats.HasFeat("Improved Trip");
 
             bool canContinue = CanMakeMoreSteps(npc);
-            if (wholeAttack)
+            i.StepsLeft = !wholeAttack && canContinue ? StepsLeftAfterThis(npc) : 0;
+            ItemData own = npc.GetEquippedMainWeapon();
+            bool armed = own != null && own.IsWeapon;
+            float wholeRound = 0f;
+            // Without a view of the target its armor class is no term (batch 17 step 15b).
+            if (TargetNumbers.KnownArmorClass(npc, target) is int ac)
             {
-                i.StepsLeft = 0;
-                i.AttackValue = canContinue ? Mathf.Max(hit * hitDamage, AttackValue.ExpectedRoundDamage(npc, ac, observer: npc)) : hit * hitDamage;
-            }
-            else
-            {
-                i.AttackValue = hit * hitDamage;
-                i.StepsLeft = canContinue ? StepsLeftAfterThis(npc) : 0;
+                float hit = AttackValue.HitChance(attackModifier, ac);
+                i.ProneHitGain = Mathf.Max(0f, AttackValue.HitChance(attackModifier, ac - ProneMeleeAcPenalty) - hit);
+                bool weighsRound = wholeAttack && canContinue;
+                if (weighsRound || armed)
+                    wholeRound = AttackValue.ExpectedRoundDamage(npc, ac, observer: npc);
+                i.AttackValue = weighsRound ? Mathf.Max(hit * hitDamage, wholeRound) : hit * hitDamage;
             }
 
             i.AlliesThreatening = AlliesThreatening(npc, target, roster);
-            ItemData own = npc.GetEquippedMainWeapon();
-            i.OwnWeaponValue = own != null && own.IsWeapon ? DisarmThreatFactor * AttackValue.ExpectedRoundDamage(npc, ac, observer: npc) : 0f;
+            i.OwnWeaponValue = armed ? DisarmThreatFactor * wholeRound : 0f;
 
             Personality.PersonalityProfile p = npc.Personality;
             if (p != null)

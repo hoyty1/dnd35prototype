@@ -309,6 +309,17 @@ namespace Tests.Scenarios
         /// </summary>
         public LightLevel? Light;
         /// <summary>
+        /// What the AI knows in this scenario (batch 17 step 15b; GameSettings.information), over the run's info= option; null takes
+        /// the option's (default open).
+        /// </summary>
+        public InformationMode? Information;
+        /// <summary>
+        /// Every actor is Scripted, Ui or Idle in each of its turns, so no AI chooses an action: what info=pair can compare.
+        /// </summary>
+        public bool EveryActorScripted => GenerateActors == null && AiWhenUnscripted.Count == 0 && !AiDecidesInStep && Actors.TrueForAll(a => a.Control != Control.Ai);
+        /// <summary>The AI chooses part of a scripted step, as a monk's Stunning Fist before its scripted attack.</summary>
+        public bool AiDecidesInStep;
+        /// <summary>
         /// A scripted aware list (combat basics step 22b): these actors are aware at the battle start and every other is
         /// not, with no dice and no log line (ScenarioHooks.AwarenessOverride). Null: <see cref="Awareness"/>.
         /// </summary>
@@ -619,6 +630,10 @@ namespace Tests.Scenarios
         public ScenarioBuilder Awareness(AwarenessMode mode) { _def.Awareness = mode; return this; }
         /// <summary>Pins the light of the battlefield (batch 17 step 5): shadowy or dark, or bright whatever the light= option says.</summary>
         public ScenarioBuilder Light(LightLevel level) { _def.Light = level; return this; }
+        /// <summary>Pins what the AI knows (batch 17 step 15b): fair, or open whatever the info= option says.</summary>
+        public ScenarioBuilder Information(InformationMode mode) { _def.Information = mode; return this; }
+        /// <summary>The AI chooses part of a scripted step, by what it knows: info=pair leaves the scenario out (batch 17 step 15b).</summary>
+        public ScenarioBuilder AiDecidesInStep() { _def.AiDecidesInStep = true; return this; }
         /// <summary>A scripted aware list (combat basics step 22b): only these actors are aware at the battle start; no dice.</summary>
         public ScenarioBuilder AwareOnly(params string[] keys) { _def.AwareKeys = new List<string>(keys); return this; }
         /// <summary>A check of the group record of this scenario's grouping-on jobs (GroupExpectation; null means it holds).</summary>
