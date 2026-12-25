@@ -136,6 +136,8 @@ public class CombatResult
 
     /// <summary>The target's cover bonus to AC against this attack, in <see cref="TargetAC"/> (PHB p.151; CoverRules, combat basics step 10).</summary>
     public int CoverBonusToAc;
+    /// <summary>The armor, shield and natural armor a brilliant energy weapon went through (DMG p.224), already off <see cref="TargetAC"/>.</summary>
+    public int ArmorIgnoredByBrilliantEnergy;
     public bool ProtectionSummonedBarrierBlocked;
     public string ProtectionBarrierNote = "";
 

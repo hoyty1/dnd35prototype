@@ -1162,6 +1162,7 @@ public partial class GameManager : MonoBehaviour
             c?.ClearRetrievedItem();
             c?.ClearComponentInHand(); // combat basics step 21: nor a spell component taken in hand in a grapple (CMB-295)
             c?.DamageMemory.Clear();
+            c?.Memory.Clear(); // batch 17 step 14: nor what it learned of the others (DC12)
             GazeRules.ClearStance(c, this);
             c?.RunTracker.Clear();
             if (c != null) c.ActiveTumble = null; // combat basics step 14: no tumble outlives its move
@@ -1247,6 +1248,7 @@ public partial class GameManager : MonoBehaviour
                     // the last fight, and a reused enemy slot is a different creature.
                     PCs[i].GetComponent<LastKnownPositionTracker>()?.ClearAllPositions();
                     PCs[i].Hiding = null; // nor does it still hide from them (batch 17 step 10)
+                    PCs[i].Memory.Clear(); // a party member out of the fight's lists too (batch 17 step 14)
                 }
 
         if (Grid != null)

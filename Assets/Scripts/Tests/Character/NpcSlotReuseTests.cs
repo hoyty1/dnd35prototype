@@ -54,6 +54,8 @@ public static class NpcSlotReuseTests
             TestTotalDefenseClearedOnRespawn();
             TestRetrievedItemClearedOnRespawn();
             TestDamageMemoryClearedOnRespawn();
+            TestCreatureMemoryAndNumberOnRespawn();
+            TestCreatureMemoryClearedAtEncounterReset();
             TestPersonalityClearedOnRespawn();
             TestElevationClearedOnRespawn();
             TestElevationClearedAtEncounterReset();
@@ -627,6 +629,55 @@ public static class NpcSlotReuseTests
             Cleanup(slot);
             Cleanup(partner);
         }
+    }
+
+    /// <summary>
+    /// Batch 17 step 14 (CRE-046): the creature in a reused slot has a new running number, has learned nothing about the
+    /// others, and they have learned nothing about it; a party slot that gets a new character likewise.
+    /// </summary>
+    private static void TestCreatureMemoryAndNumberOnRespawn()
+    {
+        GameManager gm = GameManager.Instance;
+        CharacterController slot = NewController("CRE046_MemorySlot");
+        CharacterController partner = NewController("CRE046_MemoryPartner");
+        CharacterController pc = NewController("CRE046_MemoryPartySlot");
+        try
+        {
+            Spawn(slot, Def("orc_warrior"), SlotPos);
+            Spawn(partner, Def("orc_warrior"), PartnerPos);
+            gm.NPCs.Add(partner);
+            int number = slot.EncounterEntityId;
+            slot.Memory.Open(partner).NoteHit(15);
+            partner.Memory.Open(slot).NoteHit(15);
+            Assert(slot.Memory.Count == 1 && partner.Memory.About(slot) != null && number != partner.EncounterEntityId,
+                "batch 17 step 14 control: the two orcs have learned something about each other");
+
+            Spawn(slot, Def("orc_warrior"), SlotPos);
+            Assert(slot.Memory.Count == 0, "CRE-046, batch 17 step 14: the respawned slot has learned nothing");
+            Assert(slot.EncounterEntityId > number, "batch 17 step 14: the new creature has a new running number");
+            Assert(partner.Memory.Count == 0 && partner.Memory.About(slot) == null, "CRE-046, batch 17 step 14: nobody remembers the old creature");
+
+            SetupParty(pc, PcStats("Old Fighter"));
+            number = pc.EncounterEntityId;
+            pc.Memory.Open(partner).NoteHit(15);
+            SetupParty(pc, PcStats("New Fighter"));
+            Assert(pc.Memory.Count == 0 && pc.EncounterEntityId > number, "batch 17 step 14: a new character in a party slot has a new number and an empty memory");
+        }
+        finally
+        {
+            gm.NPCs.Remove(partner);
+            Cleanup(slot, partner, pc);
+        }
+    }
+
+    /// <summary>Batch 17 step 14 (DC12): the encounter reset empties the memory of every combatant and party member. A source check, as below.</summary>
+    private static void TestCreatureMemoryClearedAtEncounterReset()
+    {
+        string path = System.IO.Path.Combine(Application.dataPath, "Scripts", "_Core/GameManager.cs");
+        string src = System.IO.File.Exists(path) ? Tests.Combat.CombatPacingTests.StripComments(path) : "";
+        string body = Tests.Combat.CombatPacingTests.MethodBody(src, "ResetCombatStateForNextEncounter") ?? "";
+        Assert(body.Contains("c?.Memory.Clear()") && body.Contains("PCs[i].Memory.Clear()"),
+            "batch 17 step 14: ResetCombatStateForNextEncounter empties what the combatants and the party members learned");
     }
 
     /// <summary>

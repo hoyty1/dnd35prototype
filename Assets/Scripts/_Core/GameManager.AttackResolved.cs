@@ -10,7 +10,8 @@ using UnityEngine;
 /// 1. the caller's bookkeeping and log lines (<see cref="AttackResolution.ReportStep"/>);
 /// 2. the thrown drop (every thrown weapon, by the intent: ResolveThrownWeaponAfterAttack; PHB p.113) and one piece of
 ///    ammunition per projectile shot (CombatFlowService.ConsumeAmmoForAttack);
-/// 3. Concentration once per damaging hit (PHB p.70), the target's damage memory, and what a hit tells it of an attacker it
+/// 3. Concentration once per damaging hit (PHB p.70), the target's damage memory, what the onlookers learn of its armor class
+///    (OutcomeRecorder), and what a hit tells it of an attacker it
 ///    does not see (NoticeRules.OnStruck, DMG p.295);
 /// 4. the melee reactions to each melee hit (Fire Shield and the like, MeleeReactionService);
 /// 5. the target-side triggers: the target's reaction to being attacked (the bombardier beetle's acid spray, MM p.285;
@@ -72,6 +73,7 @@ public partial class GameManager
             // 3. Concentration, once per damaging hit; the target's AI damage memory (batch 14 step 2: no log, no dice).
             RunPostAttackConcentration(res);
             RecordAttackDamageMemory(res);
+            OutcomeRecorder.OnAttacks(target, res.Results); // what the onlookers learn of its armor class (batch 17 step 14)
             for (int i = 0; i < res.Results.Count; i++)
                 if (res.Results[i] != null && res.Results[i].Hit)
                 {

@@ -5924,8 +5924,16 @@ public class CharacterStats
     /// <summary>
     /// Apply incoming damage through the full mitigation pipeline:
     /// immunity -> typed resistance -> DR (weapon damage only) -> HP/Temp HP.
+    /// Then whoever sees the creature remembers what came of it (OutcomeRecorder, batch 17 step 14; no rule reads that).
     /// </summary>
     public DamageResolutionResult ApplyIncomingDamage(int amount, DamagePacket packet)
+    {
+        DamageResolutionResult result = ResolveIncomingDamage(amount, packet);
+        OutcomeRecorder.OnDamage(OwnerCharacter, packet, result);
+        return result;
+    }
+
+    private DamageResolutionResult ResolveIncomingDamage(int amount, DamagePacket packet)
     {
         var result = new DamageResolutionResult
         {
@@ -5969,6 +5977,7 @@ public class CharacterStats
             }
 
             result.ImmunityTriggered = true;
+            result.ImmuneToWeapons = true;
             result.ImmunityType = firstType;
             result.DamageAfterImmunity = 0;
             result.DamageAfterResistance = 0;

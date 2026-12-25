@@ -423,6 +423,7 @@ public static class SpellCaster
             SRResult sr = SpellSaveResolver.RollSpellResistance(
                 casterStats != null ? CastCasterLevel(casterController, casterStats, spell) : 0,
                 FeatManager.GetSpellPenetrationBonus(casterStats), targetStats.SpellResistance);
+            OutcomeRecorder.OnSpellResistance(targetController != null ? targetController : targetStats.OwnerCharacter, sr);
             result.SpellResistanceChecked = true;
             result.SpellResistanceValue = sr.TargetSR;
             result.SpellResistanceRoll = sr.Roll;

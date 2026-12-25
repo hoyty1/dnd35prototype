@@ -125,6 +125,8 @@ public static class SaveRollRules
         }
 
         bool succeeded = naturalTwenty || ((!naturalOne || countersong) && total >= dc);
+        if (succeeded)
+            OutcomeRecorder.OnSaveMade(saver != null ? saver : stats?.OwnerCharacter, ctx); // what the spell's caster learns (PHB p.177)
         return new SaveRoll
         {
             Roll = roll,

@@ -521,6 +521,23 @@ public class CharacterController : MonoBehaviour
     /// </summary>
     public DND35.AI.AiDamageMemory DamageMemory { get; } = new DND35.AI.AiDamageMemory();
 
+    private static int _lastEntityId;
+
+    /// <summary>
+    /// The running number of the creature in this controller (batch 17 step 14): every creature put into a reused slot gets a new
+    /// one (<see cref="ResetForNewCreature"/>), so what others remember of the old creature is not said of the new one. It counts
+    /// on for the whole session: compare it, but never show, log or trace it.
+    /// </summary>
+    public int EncounterEntityId { get; private set; } = System.Threading.Interlocked.Increment(ref _lastEntityId);
+
+    private DND35.AI.Knowledge.CreatureMemory _memory;
+
+    /// <summary>
+    /// What this creature learned about the others in this fight by watching (batch 17 step 14). Written by OutcomeRecorder;
+    /// no rule reads it. Cleared by <see cref="ResetForNewCreature"/> and the encounter reset.
+    /// </summary>
+    public DND35.AI.Knowledge.CreatureMemory Memory => _memory ??= new DND35.AI.Knowledge.CreatureMemory(this);
+
     /// <summary>
     /// The opponents whose movement opportunity against this creature already came this round (PHB p.138,
     /// owner ruling 2026-10-08, CMB-128). Read and written only through ThreatSystem.HasHadMovementOpportunity,
@@ -5762,7 +5779,7 @@ public class CharacterController : MonoBehaviour
     /// maneuver memory, feat toggles, the attack damage mode, ability-zero bookkeeping, diseases and poisons, every
     /// innate monster ability (regeneration, incorporeal, breath weapons, frightful presence, engulf, stench, aura,
     /// ranged special attack, blood drain, terrain manipulation, acid spray cooldown), last-known
-    /// positions (the LastKnownPositionTracker's, AI-021), the summoned flag, HP state, AI profile, AI control flags and target priority, displayed race, tags, shield-bash AC suppression, sprite
+    /// positions (the LastKnownPositionTracker's, AI-021), what it learned of the others (<see cref="Memory"/>), the summoned flag, HP state, AI profile, AI control flags and target priority, displayed race, tags, shield-bash AC suppression, sprite
     /// tint and visibility, running coroutines, and every component outside <see cref="SlotReuseKeptComponentTypes"/>
     /// (concentration is ended first, so an effect it holds on another creature ends). Stats stay until the spawn's
     /// Init replaces them; links other characters and services keep to this controller are cleared by the GameManager
@@ -5859,6 +5876,8 @@ public class CharacterController : MonoBehaviour
         Actions.Reset();
         ProgressiveAttackPool.Clear();
         DamageMemory.Clear(); // batch 14 step 2: no damage memory of the old creature (CRE-046)
+        Memory.Clear(); // batch 17 step 14: nor what it learned of the others (CRE-046)
+        EncounterEntityId = System.Threading.Interlocked.Increment(ref _lastEntityId); // a new creature, to those that remember the old one
         ThreatSystem.ClearMovementOpportunities(this);
 
         // Feat toggles and the attack damage mode.
@@ -5948,7 +5967,7 @@ public class CharacterController : MonoBehaviour
 
     /// <summary>
     /// Drops what this character remembers about <paramref name="other"/>: its feint window against it, the feint
-    /// marker it set here, a counterspell readied against it, and its last-known square (dropped from its
+    /// marker it set here, a counterspell readied against it, what it learned about it (<see cref="Memory"/>), and its last-known square (dropped from its
     /// LastKnownPositionTracker, the one position store, AI-021). Used when
     /// <paramref name="other"/>'s controller is about to hold a different creature (CRE-046).
     /// </summary>
@@ -5982,6 +6001,8 @@ public class CharacterController : MonoBehaviour
 
         // Nor whether the old creature had noticed this one (batch 17 step 10).
         Hiding?.Forget(other);
+        // Nor what this one learned about it (batch 17 step 14): its running number is still the old one here.
+        Memory.Forget(other);
         LastKnownPositionTracker tracker = GetComponent<LastKnownPositionTracker>();
         if (tracker != null)
             tracker.ForgetTarget(other);
@@ -9330,6 +9351,7 @@ public class CharacterController : MonoBehaviour
             if (brilliantACReduction > 0)
             {
                 targetAC -= brilliantACReduction;
+                result.ArmorIgnoredByBrilliantEnergy = brilliantACReduction;
                 string beNote = $"Brilliant Energy: ignores armor/shield/natural armor (-{brilliantACReduction} AC).";
                 result.SpecialAttackNote = string.IsNullOrEmpty(result.SpecialAttackNote)
                     ? beNote

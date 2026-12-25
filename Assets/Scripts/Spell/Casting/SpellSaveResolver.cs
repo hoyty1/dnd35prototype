@@ -276,7 +276,9 @@ public static class SpellSaveResolver
         string diceContext = null)
     {
         int targetSR = target != null && target.Stats != null ? target.Stats.SpellResistance : 0;
-        return RollSpellResistance(casterLevel, FeatManager.GetSpellPenetrationBonus(caster?.Stats), targetSR, diceContext);
+        SRResult check = RollSpellResistance(casterLevel, FeatManager.GetSpellPenetrationBonus(caster?.Stats), targetSR, diceContext);
+        OutcomeRecorder.OnSpellResistance(target, check);
+        return check;
     }
 
     /// <summary>
@@ -378,6 +380,7 @@ public static class SpellSaveResolver
         if (saved && stats.HasEvasion)
         {
             note = "Evasion: no damage on successful save!";
+            OutcomeRecorder.OnEvasion(stats.OwnerCharacter, saved: true);
             return 0;
         }
 
@@ -386,6 +389,7 @@ public static class SpellSaveResolver
         {
             int reduced = HalveDamage(damage);
             note = $"Improved Evasion: damage halved ({damage} → {reduced})!";
+            OutcomeRecorder.OnEvasion(stats.OwnerCharacter, saved: false);
             return reduced;
         }
 

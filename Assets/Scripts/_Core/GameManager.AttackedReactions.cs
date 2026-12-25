@@ -56,7 +56,7 @@ public partial class GameManager
     /// UI cast still choosing its target, or one left open by an exit that never reached Spend; CastContext's BeginCast
     /// notes) is not resolving, so it neither holds the reactions nor counts as the source of damage.
     /// </summary>
-    private CastContext ResolvingCast
+    internal CastContext ResolvingCast
     {
         get
         {

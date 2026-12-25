@@ -107,6 +107,8 @@ public class DamageResolutionResult
     public int FinalDamage;
     public bool ImmunityTriggered;
     public DamageType ImmunityType = DamageType.Untyped;
+    /// <summary>The immunity is to weapons, whatever their type (a swarm's; CharacterStats.IsImmuneToWeaponPacket).</summary>
+    public bool ImmuneToWeapons;
     public bool ProtectionFromEnergyDischarged;
     public List<string> Notes = new List<string>();
 

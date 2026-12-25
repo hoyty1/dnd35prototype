@@ -1745,6 +1745,7 @@ public partial class GameManager
         EnterCastStage(ctx, CastStage.Counterspell);
         if (!ctx.IsHeldChargeDelivery)
         {
+            OutcomeRecorder.OnSpellCast(ctx); // who sees the casting, before the spell changes who sees whom
             CharacterController caster = ctx.Request.Caster;
             SpellData spell = ctx.Request.Spell;
             // A spell-like ability cannot be counterspelled (PHB p.180, MM p.315; batch 16 step 15): no readied counterspell
@@ -1895,6 +1896,7 @@ public partial class GameManager
                     break;
             }
 
+            OutcomeRecorder.OnInvisibilityBreak(ctx);
             CastStageRingCounterspell(ctx);
             return;
         }
@@ -1903,6 +1905,7 @@ public partial class GameManager
         if (ctx.AtNobody)
         {
             BreakInvisibilityOnHostileSpellCast(caster, spell, target, null, atSquare: true);
+            OutcomeRecorder.OnInvisibilityBreak(ctx);
             CastStageMissedSquare(ctx, rollDice: true);
             return;
         }
@@ -1912,8 +1915,9 @@ public partial class GameManager
         ctx.UnseenAttackerAtBreak = target != null ? UnseenAttacker.Capture(caster, target) : (UnseenAttacker?)null;
         if (!IsFriendlyTarget(caster, target))
             LightBearers.TurnsTo(caster, target);
-        bool atSquare = ctx.SquareAim != null || ctx.Request.DeliveryAtSquare;
+        bool atSquare = ctx.WentToSquare;
         BreakInvisibilityOnHostileSpellCast(caster, spell, target, null, atSquare: atSquare);
+        OutcomeRecorder.OnInvisibilityBreak(ctx);
         // A willing friendly target of a melee touch spell needs no touch attack; one met in the dark in place of a foe does.
         ctx.SkipFriendlyTouchAttackRoll = spell.IsMeleeTouchSpell() && !atSquare && IsFriendlyTarget(caster, target);
         // The target's own decider says whether it gives up its save (PHB p.177; batch 11 step 18, SPL-149): only against
@@ -2738,6 +2742,7 @@ public partial class GameManager
         if (ctx == null || ctx.Outcome != null)
             return;
         ctx.Outcome = o;
+        OutcomeRecorder.OnCastFinished(ctx, o);
 
         FlushCastLog(ctx);
         if (o.WasCast && !ctx.CombatEndChecked && RunCastCombatEndCheck(ctx, "FinishCast"))

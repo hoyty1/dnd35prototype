@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 /// <summary>
 /// The state of one open cast (batch 11, cast_core_batch11.md): its <see cref="SpellCastRequest"/> and the fields the
@@ -120,6 +121,12 @@ public sealed class CastContext
     /// <summary>Whether <see cref="SquareAim"/> finds nobody: the spell strikes nothing, and the request's target is not touched by it.</summary>
     internal bool AtNobody => SquareAim != null && SquareAim.Struck == null;
 
+    /// <summary>
+    /// Whether the spell went to a square, for a foe its caster does not see, whoever was met there: a ray or a touch
+    /// (<see cref="SquareAim"/>), or a held charge delivered by an attack step (<see cref="SpellCastRequest.DeliveryAtSquare"/>).
+    /// </summary>
+    internal bool WentToSquare => SquareAim != null || Request.DeliveryAtSquare;
+
     /// <summary>The missiles of a missile spell that the MirrorImage stage's per-missile picks spent on images (SpellCaster.Cast fires the rest).</summary>
     internal int MissilesSpentOnImages;
 
@@ -130,6 +137,15 @@ public sealed class CastContext
     /// step 7, CMB-235). Null for a cast that did not reach the stage with a single target.
     /// </summary>
     internal UnseenAttacker? UnseenAttackerAtBreak;
+
+    /// <summary>
+    /// Who has seen this casting so far, from the Counterspell stage on (OutcomeRecorder, batch 17 step 14; no rule reads it). Null
+    /// when the spell was lost before it, and for a held charge's delivery, which is no casting.
+    /// </summary>
+    internal SpellWatchers Watchers;
+
+    /// <summary>The creatures against which the caster already knows that this cast failed (OutcomeRecorder, batch 17 step 14; no rule reads it); null for none.</summary>
+    internal HashSet<CharacterController> KnownToHaveFailedAgainst;
 
     /// <summary>The cast's result log (with <see cref="LogPrefix"/>), shown once (GameManager.FlushCastLog).</summary>
     internal string ResultLog;
@@ -223,6 +239,8 @@ public sealed class CastContext
         TargetBlinkRolled = false;
         MissilesSpentOnImages = 0;
         UnseenAttackerAtBreak = null;
+        Watchers = null;
+        KnownToHaveFailedAgainst = null;
         ResultLog = null;
         ResultLogShown = false;
         ConsoleLogLabel = "[Spell] ";
