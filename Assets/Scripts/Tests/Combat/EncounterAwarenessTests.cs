@@ -21,7 +21,8 @@ namespace Tests.Combat
 /// and unconscious or magically asleep creatures (DMG p.301; delegated reading 2026-12-20). Step 22d (the owner's decision
 /// of 2026-12-21, "share awareness"; DMG p.22-23, PHB p.137): one hearer warns its side (a mindless ally included), nobody
 /// hears, both sides have a hearer (no surprise case), an unconscious or asleep ally stays unaware, a deafened or silenced
-/// ally is warned, a scripted list is not shared, and the dice order is unchanged. Play only (CharacterController.Init, TST-009). Run with EncounterAwarenessTests.RunAll().
+/// ally is warned, a scripted list is not shared, and the dice order is unchanged. Batch 17 step 10 (DR30, DR34, DR35): scent and tremorsense at the
+/// start, a warner aware by scent, and creatures that wait, found by Spot, one of whose finders warns its side. Play only (CharacterController.Init, TST-009). Run with EncounterAwarenessTests.RunAll().
 /// </summary>
 public static class EncounterAwarenessTests
 {
@@ -58,6 +59,9 @@ public static class EncounterAwarenessTests
         TestDeafenedAndSilencedAllyWarned();
         TestScriptedListNotShared();
         TestSharingDiceOrder();
+        TestScentWarnsSide();
+        TestTremorsense();
+        TestWaitingCreatureSpotted();
 
         Debug.Log($"====== Encounter Awareness Results: {_passed} passed, {_failed} failed ======");
     }
@@ -621,5 +625,96 @@ public static class EncounterAwarenessTests
     private static string Describe(AwarenessEntry e)
         => e == null ? "no entry" : "aware " + e.Aware + ", reason " + e.Reason + ", listen " + e.ListenTotal + ", named "
            + (e.Named != null ? e.Named.Stats.CharacterName : "none") + " DC " + e.NamedDc + ", heard " + e.HeardCount + ", line " + e.Line;
+
+    // ── Batch 17 step 10: other senses, and creatures that wait ────
+
+    private static void TestScentWarnsSide()
+    {
+        CharacterController foe = Make("EA Prey", 2, 10, CharacterTeam.Player);
+        CharacterController far = Make("EA Far Prey", 2, 24, CharacterTeam.Player);
+        CharacterController wolf = Make("EA Wolf", 7, 10, CharacterTeam.Enemy);
+        CharacterController mate = Make("EA Packmate", 20, 10, CharacterTeam.Enemy);
+        CharacterController asleep = Make("EA Sleeping Packmate", 21, 10, CharacterTeam.Enemy);
+        try
+        {
+            wolf.Stats.Senses = new CreatureSenses { ScentFeet = 30 };
+            wolf.ApplyConditionDirect(CombatConditionType.Deafened, -1, "EncounterAwarenessTests");
+            asleep.ApplyConditionDirect(CombatConditionType.Asleep, -1, "EncounterAwarenessTests");
+            var t = new Table().Set(foe, "Move Silently", 90).Set(far, "Move Silently", 90).Set(mate, "Listen", 1).Set(foe, "Listen", 1).Set(far, "Listen", 1);
+            EncounterAwarenessResult r = Decide(t, foe, far, wolf, mate, asleep);
+            AwarenessEntry w = r.EntryOf(wolf), m = r.EntryOf(mate), a = r.EntryOf(asleep);
+            Assert(w.Aware && w.Reason == AwarenessReason.Smelled && w.OwnReason == AwarenessReason.Smelled && w.Named == foe && w.HeardCount == 1,
+                "Scent makes a deafened wolf aware of the foe within 30 ft, not of the one beyond (DR30, MM p.314)", Describe(w));
+            Assert(w.Line == EncounterAwareness.LinePrefix + "EA Wolf smells EA Prey, 25 ft away.", "The line names the sense", w.Line);
+            Assert(!t.Calls.Exists(c => c.StartsWith("EA Wolf|Listen")), "It rolls no Listen check");
+            Assert(m.Aware && m.Reason == AwarenessReason.Warned && m.Named == wolf, "It warns its pack as a hearer does (DR34)", Describe(m));
+            Assert(!a.Aware && a.Reason == AwarenessReason.Unconscious, "but not the one asleep", Describe(a));
+            foe.Stats.Senses = new CreatureSenses { SmellStrength = 1 };
+            wolf.GridPosition = new Vector2Int(14, 10);
+            Assert(OtherSenses.AtContact(wolf, foe, waits: false) == FeltBy.None, "At 60 ft it smells nothing");
+            foe.Stats.Senses = new CreatureSenses { SmellStrength = 2 };
+            Assert(OtherSenses.AtContact(wolf, foe, waits: false) == FeltBy.Scent, "but a strong smell (MM p.314)");
+        }
+        finally { Destroy(foe, far, wolf, mate, asleep); }
+    }
+
+    private static void TestTremorsense()
+    {
+        CharacterController foe = Make("EA Walker", 2, 14, CharacterTeam.Player);
+        CharacterController spider = Make("EA Spider", 9, 14, CharacterTeam.Enemy);
+        try
+        {
+            spider.Stats.Senses = new CreatureSenses { TremorsenseFeet = 60 };
+            var t = new Table();
+            AwarenessEntry e = Decide(t, foe, spider).EntryOf(spider);
+            Assert(e.Aware && e.Reason == AwarenessReason.Felt, "Tremorsense at the start (DR30, MM p.316)", Describe(e));
+            foe.SetElevation(10, "EncounterAwarenessTests");
+            e = Decide(t.Set(spider, "Listen", 1).Set(foe, "Move Silently", 90), foe, spider).EntryOf(spider);
+            Assert(!e.Aware && e.Reason == AwarenessReason.Unheard, "does not reach a foe off the ground", Describe(e));
+            spider.Stats.Senses = new CreatureSenses { BlindsightFeet = 60, BlindsenseFeet = 60 };
+            foe.SetElevation(0, "EncounterAwarenessTests");
+            e = Decide(t, foe, spider).EntryOf(spider);
+            Assert(!e.Aware, "Blindsight and blindsense add nothing at contact (DR30)", Describe(e));
+            spider.Stats.Senses = new CreatureSenses { TremorsenseFeet = 60 };
+            foe.Stats.Senses = new CreatureSenses { OwnSpotDc = 20, OwnSpotDcOnlyWhenStill = true };
+            e = Decide(t.Set(spider, "Spot", 1), foe, spider).EntryOf(spider);
+            Assert(!e.Aware && e.Noticed.Count == 0, "Tremorsense does not feel a gargoyle that holds still (DMG p.299, DR15)", Describe(e));
+            foe.Stats.Senses = new CreatureSenses { OwnSpotDc = 15, OnTheMove = true };
+            e = Decide(t, foe, spider).EntryOf(spider);
+            Assert(e.Aware && e.Reason == AwarenessReason.Felt && e.Noticed.Contains(foe), "but the gelatinous cube, which is on the move (MM p.202)", Describe(e));
+        }
+        finally { Destroy(foe, spider); }
+    }
+
+    private static void TestWaitingCreatureSpotted()
+    {
+        CharacterController sharp = Make("EA Sharp Eyes", 2, 18, CharacterTeam.Player);
+        CharacterController dull = Make("EA Dull Eyes", 2, 17, CharacterTeam.Player);
+        CharacterController cube = Make("EA Cube", 8, 18, CharacterTeam.Enemy);
+        CharacterController cloak = Make("EA Cloaker", 8, 16, CharacterTeam.Enemy);
+        try
+        {
+            cube.Stats.Senses = new CreatureSenses { OwnSpotDc = 15 };
+            cloak.Stats.Senses = new CreatureSenses { WaitsByHide = true };
+            // 30 ft: -3 on Spot. 18 - 3 = 15 meets the cube's DC, 14 does not; the cloaker's Hide is 30.
+            var t = new Table().Set(sharp, "Spot", 18).Set(dull, "Spot", 17).Set(cloak, "Hide", 30).Set(sharp, "Listen", 90).Set(dull, "Listen", 90);
+            EncounterAwarenessResult r = Decide(t, sharp, dull, cube, cloak);
+            AwarenessEntry s = r.EntryOf(sharp), d = r.EntryOf(dull);
+            Assert(s.Aware && s.Reason == AwarenessReason.Spotted && s.Noticed.Count == 1 && s.Noticed[0] == cube && s.Named == cube,
+                "A creature that waits is not heard, but spotted at DC 15, -1 per 10 ft (DR35, MM p.202)", Describe(s));
+            Assert(s.Line == EncounterAwareness.LinePrefix + "EA Sharp Eyes spots EA Cube: Spot 15 at 30 ft against DC 15.", "The line of the spotter", s.Line);
+            Assert(d.Aware && d.Reason == AwarenessReason.Warned && d.OwnReason == AwarenessReason.NoOpponentAudible && d.Noticed.Count == 0 && d.Named == sharp,
+                "Its finder warns its side, which does not see it for that (DR34, DR12)", Describe(d));
+            Assert(d.Line.StartsWith(EncounterAwareness.LinePrefix + "EA Dull Eyes hears no one; warned"), "Its line does not tell of what waits", d.Line);
+            Assert(!t.Calls.Exists(c => c.StartsWith("EA Cube|Move Silently") || c.StartsWith("EA Sharp Eyes|Listen")), "No Move Silently for one that waits, no Listen against it",
+                string.Join(", ", t.Calls));
+            Assert(t.Calls.FindAll(c => c.StartsWith("EA Sharp Eyes|Spot")).Count == 1, "One Spot check against all of them");
+            Assert(r.HideTotals.TryGetValue(cloak, out int hide) && hide == 30, "The cloaker rolled Hide once");
+            t.Set(cloak, "Hide", 5);
+            s = Decide(t, sharp, dull, cube, cloak).EntryOf(sharp);
+            Assert(s.Noticed.Count == 2, "A poor Hide check gives the cloaker away too (MM p.36)", s.Noticed.Count.ToString());
+        }
+        finally { Destroy(sharp, dull, cube, cloak); }
+    }
 }
 }

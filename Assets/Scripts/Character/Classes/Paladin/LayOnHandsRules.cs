@@ -232,7 +232,7 @@ public static class LayOnHandsRules
         // undead is an attack, so it ends the paladin's invisibility (PHB p.245), after the touch's unseen state is read.
         UnseenAttacker unseen = UnseenAttacker.Capture(actor, target);
         actor.BreakInvisibility("attack action", target);
-        NoticeRules.FoughtOrSpoke(actor);
+        NoticeRules.Attacked(actor);
         int roll = DiceService.D20(TouchAttackRollContext);
         GameManager.Instance?.RecordMeleeAttackRoll(actor, target); // "actually being attacked" (PHB p.140; ShootingIntoMeleeRules)
         int modifier = TouchAttackRules.Attack(actor, actor.Stats, target, target.Stats, isRanged: false, unseen: unseen).Total;

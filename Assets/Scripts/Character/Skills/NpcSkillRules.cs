@@ -4,8 +4,7 @@ using UnityEngine;
 
 /// <summary>
 /// The condition tags of <see cref="ConditionalSkillBonus"/> (CHR-067, combat basics step 10b). Each names the situation
-/// an MM entry's conditional skill bonus needs; nothing reads them yet (batch 17, fair sight, will match them against the
-/// terrain, the light and the creature's form).
+/// an MM entry's conditional skill bonus needs; <see cref="SkillSettingRules.Holds"/> says which hold (batch 17 step 10).
 /// </summary>
 public static class SkillBonusConditions
 {
@@ -52,8 +51,8 @@ public static class SkillBonusConditions
 /// <see cref="SkillName"/> while <see cref="Condition"/> holds (a <see cref="SkillBonusConditions"/> tag). The base skill
 /// total never includes it (CHR-067, combat basics step 10b): the MM prints totals without it, marked with an asterisk.
 /// <para><see cref="Value"/> is ADDED to the creature's unconditional terms, its unconditional racial bonus included: the
-/// lion's "Hide bonus improves to +12" (MM p.275) is stored as +8 on top of its +4 racial bonus. Whoever applies it (batch
-/// 17) must enter it in the bonus ledger under its own source, <see cref="NpcSkillRules.ConditionalLedgerSource"/>, never
+/// lion's "Hide bonus improves to +12" (MM p.275) is stored as +8 on top of its +4 racial bonus. Whoever applies it
+/// (<see cref="SkillSettingRules.Modifier"/>) must stack it under its own source, <see cref="NpcSkillRules.ConditionalLedgerSource"/>, never
 /// under the unconditional bonus's source or owner: <see cref="BonusStacking"/> keeps only the largest bonus of one source,
 /// so a shared source would give the lion +8 instead of +12 (racial bonuses of different sources stack, CHR-019).</para>
 /// </summary>
@@ -175,7 +174,7 @@ public static class NpcSkillRules
     }
 
     /// <summary>
-    /// The bonus-ledger source a conditional bonus must use when it is applied (batch 17): its own string, so it stacks
+    /// The bonus-ledger source a conditional bonus must use when it is applied (SkillSettingRules): its own string, so it stacks
     /// with the unconditional racial bonus instead of competing with it (see <see cref="ConditionalSkillBonus"/>).
     /// </summary>
     public static string ConditionalLedgerSource(ConditionalSkillBonus bonus)

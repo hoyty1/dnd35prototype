@@ -197,6 +197,13 @@ public static class NoticeRulesTests
         Turn(hero, foe);
         Expect("One that fought", Known(hero, foe), "square");
 
+        // What its entry gives it in this setting counts (batch 17 step 10, CHR-256), its printed total does not have it.
+        CharacterController grimlock = Foe(6);
+        grimlock.Stats.ConditionalSkillBonuses = new List<ConditionalSkillBonus> { new ConditionalSkillBonus("Move Silently", 100, BonusType.Racial, SkillBonusConditions.Underground, 0) };
+        NoticeRules.Moved(grimlock, MovePace.Half);
+        Turn(hero, grimlock);
+        Expect("One that is quiet underground", Known(hero, grimlock), "nothing");
+
         // Whatever hides it (DR21).
         CharacterController fogged = Foe(4, 0, invisible: false);
         NoticeRules.Moved(fogged, MovePace.Half);

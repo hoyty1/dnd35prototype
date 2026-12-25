@@ -327,7 +327,9 @@ public partial class GameManager
             mover.ActiveTumble = null;
             mover.FlyInPlace(plan.EndFeet);
             attempt.SpentSquares = SpentSquaresOnRoute(mover, walkStart, path, plan, inPlace: true);
-            NoticeRules.Moved(mover, NoticeRules.PaceOf(req.Kind, req.EarlierLegSquares + attempt.SpentSquares, oneMoveSquares));
+            MovePace pace = NoticeRules.PaceOf(req.Kind, req.EarlierLegSquares + attempt.SpentSquares, oneMoveSquares);
+            NoticeRules.Moved(mover, pace);
+            HidingRules.AfterMove(mover, pace);
             RecordUnspentFlight(mover, walkStart, path, plan, budget, inPlace: true);
             CombatUI?.ShowCombatLog(CombatLogHelper.Info("🪽", $"{mover.Stats.CharacterName} {(plan.ClimbSquares > 0 ? "climbs" : "dives")} to {plan.EndFeet} ft. ({plan.CostSquares * 5} ft. of movement)."));
             UpdateAllStatsUI();
@@ -365,11 +367,14 @@ public partial class GameManager
         attempt.SpentSquares = SpentSquaresOnRoute(mover, walkStart, path, plan != null && plan.ChangesHeight ? plan : null, inPlace: false);
         RecordUnspentFlight(mover, walkStart, path, plan != null && plan.ChangesHeight ? plan : null, budget, inPlace: false);
         // How loud the walk was (PHB p.79): more than half its speed is a full move.
+        MovePace walked = NoticeRules.PaceOf(req.Kind, req.EarlierLegSquares + attempt.SpentSquares, withdraw ? fullMoveBudget : oneMoveSquares);
         if (attempt.SpentSquares > 0)
-            NoticeRules.Moved(mover, NoticeRules.PaceOf(req.Kind, req.EarlierLegSquares + attempt.SpentSquares, withdraw ? fullMoveBudget : oneMoveSquares));
+            NoticeRules.Moved(mover, walked);
         // A move that stopped in a square it may not end in (an attack of opportunity, a readied action, a failed Tumble
         // check, a refused step, the budget) goes back to a legal one (PHB p.148), for both walkers alike.
         EndMoveInLegalSpace(mover, walkStart, path);
+        if (attempt.SpentSquares > 0)
+            HidingRules.AfterMove(mover, walked); // from where it stands now (PHB p.76; batch 17 step 10)
     }
 
     /// <summary>

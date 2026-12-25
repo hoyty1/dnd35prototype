@@ -318,7 +318,7 @@ public partial class GameManager
         // still made unseen if the target could not see the cleric just before (PHB p.151 Table 8-5; combat basics step 7).
         UnseenAttacker unseen = UnseenAttacker.Capture(cleric, target);
         cleric.BreakInvisibility("attack action", target);
-        NoticeRules.FoughtOrSpoke(cleric);
+        NoticeRules.Attacked(cleric);
 
         int clericLevel = cleric.Stats.GetClassLevel("Cleric");
         int numDice = Mathf.Max(1, clericLevel); // 1d6 per cleric level, no cap

@@ -44,6 +44,10 @@ public sealed class CreatureSenses
     public int OwnSpotDc;
     /// <summary><see cref="OwnSpotDc"/> counts only while it holds still (gargoyle; not the gelatinous cube or gray ooze).</summary>
     public bool OwnSpotDcOnlyWhenStill;
+    /// <summary>It looks like something else while it holds still, and Spot meets its Hide check, cover or not: the cloaker and the darkmantle (MM p.36, p.38).</summary>
+    public bool WaitsByHide;
+    /// <summary>One of the creatures that wait for a fight unheard (DR35), but moving, not still: the gelatinous cube (MM p.202). Tremorsense feels it.</summary>
+    public bool OnTheMove;
 
     /// <summary>How it hides by nature (R18).</summary>
     public NaturalHiding Hiding;
@@ -100,6 +104,8 @@ public sealed class CreatureSenses
             OwnSpotDc = other.OwnSpotDc;
             OwnSpotDcOnlyWhenStill = other.OwnSpotDcOnlyWhenStill;
         }
+        WaitsByHide |= other.WaitsByHide;
+        OnTheMove |= other.OnTheMove;
         if (other.Hiding != NaturalHiding.None)
             Hiding = other.Hiding;
         PurgeProof |= other.PurgeProof;
@@ -151,6 +157,8 @@ public sealed class CreatureSenses
         if (LightBlind) parts.Add("light blind");
         if (SmellStrength > 1) parts.Add("smell " + SmellStrength);
         if (OwnSpotDc > 0) parts.Add("own Spot DC " + OwnSpotDc + (OwnSpotDcOnlyWhenStill ? " when still" : ""));
+        if (WaitsByHide) parts.Add("waits by Hide");
+        if (OnTheMove) parts.Add("on the move");
         if (Hiding != NaturalHiding.None) parts.Add("hiding " + Hiding);
         if (PurgeProof) parts.Add("purge-proof");
         return parts.Count > 0 ? string.Join(", ", parts) : "none";

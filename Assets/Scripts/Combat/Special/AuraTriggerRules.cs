@@ -476,6 +476,8 @@ public static class AuraTriggerRules
                 gm.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🔊", "  " + what));
             affected = true;
         }
+        // A special attack (MM p.36, p.163, p.222): heard, and it gives away a user that hid or lay still (batch 17 step 10).
+        NoticeRules.Attacked(user);
         return affected;
     }
 

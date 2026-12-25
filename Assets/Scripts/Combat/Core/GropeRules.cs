@@ -121,11 +121,15 @@ internal static class GropeRules
                 continue;
             string where = NoticeRules.PlaceText(square.Coords, feet);
             if (TeamUtility.IsEnemy(actor, there) && !SightRules.Sees(actor, there))
+            {
                 tracker?.Pinpoint(there);
+                HidingRules.Touched(actor, there);
+            }
             NoticeRules.OnStruck(there, actor, ranged: false, gm);
             gm?.NotifyAttackedOrDisturbed(there, actor);
             found.Add(where);
         }
+        HidingRules.AfterAttack(actor);
         string name = actor.Stats.CharacterName;
         string squares = NoticeRules.PlaceText(request.First.Coords, FeetOf(actor, request.First)) + " and " + NoticeRules.PlaceText(request.Second.Coords, FeetOf(actor, request.Second));
         NoticeRules.Show(gm, "✋", $"{name} gropes in the squares {squares}: " + (found.Count > 0 ? "something unseen is at " + string.Join(" and at ", found) + "."

@@ -1246,6 +1246,7 @@ public partial class GameManager : MonoBehaviour
                     // So do its remembered squares, pinpoints and auto-miss counts (AI-021): the tracker held creatures of
                     // the last fight, and a reused enemy slot is a different creature.
                     PCs[i].GetComponent<LastKnownPositionTracker>()?.ClearAllPositions();
+                    PCs[i].Hiding = null; // nor does it still hide from them (batch 17 step 10)
                 }
 
         if (Grid != null)
@@ -3246,7 +3247,7 @@ public partial class GameManager : MonoBehaviour
         // Aimed at a square to strike an unseen foe, it is an attack whoever is met there, a friend included (PHB p.245).
         if (!IsHostileSpellCast(caster, spell, primaryTarget, areaTargets, out CharacterController hostileTarget) && !atSquare)
             return;
-        NoticeRules.FoughtOrSpoke(caster); // an attack is heard, with words or without (batch 17 step 6)
+        NoticeRules.Attacked(caster); // an attack is heard, with words or without (batch 17 step 6)
 
         if (!caster.HasActiveInvisibilityEffect)
             return;
@@ -3275,7 +3276,7 @@ public partial class GameManager : MonoBehaviour
     {
         if (attacker == null || attacker.Stats == null || target == null || target.Stats == null)
             return;
-        NoticeRules.FoughtOrSpoke(attacker);
+        NoticeRules.Attacked(attacker);
         BreakCharmOnHostileAction(attacker, target);
         BreakCommandUndeadOnHostileAction(attacker, target);
         BreakFascinationOnHostileAction(attacker, target, "attack");
@@ -3682,10 +3683,12 @@ public partial class GameManager : MonoBehaviour
         var combatants = new List<CharacterController>(activePCs);
         combatants.AddRange(activeNPCs);
         LightBearers.StartOfBattle(combatants); // before anything asks who sees whom (batch 17 step 5b)
-        SightRecorder.StartOfBattle(combatants); // everybody's first look (batch 17 step 6)
         // Awareness at the battle start (combat basics step 22b, CMB-028): decided once, after placement and before
         // initiative, and stored for the surprise round (step 22c); it changes no turn by itself.
         DecideBattleStartAwareness(combatants);
+        // Who hides from whom (batch 17 step 10), then everybody's first look, which leaves out what it did not notice (step 6).
+        HidingRules.StartOfBattle(BattleStartAwareness, combatants, this);
+        SightRecorder.StartOfBattle(combatants);
         _conditionService?.ApplyCombatStartFlatFooted(combatants);
         // A new encounter: each barbarian may rage once in it (PHB p.25; D10).
         foreach (CharacterController c in combatants)
@@ -4137,6 +4140,7 @@ public partial class GameManager : MonoBehaviour
     {
         NoticeRules.AtTurnEnd(endingCharacter);
         List<CharacterController> everybody = GetAllCharacters();
+        HidingRules.AtTurnEnd(endingCharacter, everybody, this);
         SightRecorder.EverybodyLooks(everybody);
         // It tells its allies the squares they lack (DR12), before a condition that kept it from speaking this turn can end.
         CallRules.AtTurnEnd(endingCharacter, everybody, this);

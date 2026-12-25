@@ -9,7 +9,8 @@
 // asked for a miss chance below 50%, is gone. Step 4: fog, sleet, a wall of fire and magical darkness are judged by lines
 // between the two spaces (SightZones.cs), not by which creature stands in them. Step 5: the light on the subject
 // (LightField.cs) hides or conceals it from a viewer whose eyes that light is too weak for. Step 7: blindsight and true
-// seeing (OtherSenses.cs), and creatures without eyes.
+// seeing (OtherSenses.cs), and creatures without eyes. Step 10: creatures that hide, or wait and look like something else
+// (HidingRules.cs).
 // ============================================================================
 using System;
 using System.Collections.Generic;
@@ -98,6 +99,8 @@ internal struct SightQuery
     public bool SubjectHasAttacked;
     /// <summary>As if nothing were invisible, or hidden by Shadow Blend: whether something else hides the subject too (a Spot check against the invisible, <see cref="NoticeRules"/>).</summary>
     public bool IgnoreInvisibility;
+    /// <summary>As if the subject did not hide (batch 17 step 10): whether a Spot check could find it (<see cref="HidingRules"/>).</summary>
+    public bool IgnoreHiding;
     /// <summary>As if the subject stood there and not where it does. Sight only; <see cref="SightLook.Concealment"/> does not read it.</summary>
     public CreatureLineOfEffect.Space? SubjectAt;
 }
@@ -171,12 +174,54 @@ public static class SightRules
     {
         SightQuery query = PlainQuery(viewer, subject);
         query.IgnoreInvisibility = true;
+        query.IgnoreHiding = true;
+        return subject != null && WhyUnseen(subject, query, out _) == SightCause.None;
+    }
+
+    /// <summary>Whether the eyes of <paramref name="viewer"/> would show it <paramref name="subject"/> if that did not hide (<see cref="HidingRules"/>).</summary>
+    internal static bool SeesButForHiding(CharacterController viewer, CharacterController subject)
+    {
+        SightQuery query = PlainQuery(viewer, subject);
+        query.IgnoreHiding = true;
+        query.EyesOnly = true;
         return subject != null && WhyUnseen(subject, query, out _) == SightCause.None;
     }
 
     /// <summary>
+    /// Whether <paramref name="subject"/> has what hiding from <paramref name="viewer"/> needs (PHB p.76, p.151-152): concealment from it, or
+    /// cover that is not soft. Dim light is none within the viewer's darkvision (PHB p.165); fog and cover are. Averted eyes do not count.
+    /// <paramref name="at"/>: as if the subject stood there (null: where it does); then what it wears or has on it is left out.
+    /// </summary>
+    internal static bool OffersHidingPlace(CharacterController viewer, CharacterController subject, CreatureLineOfEffect.Space? at)
+    {
+        SightQuery query = PlainQuery(viewer, subject);
+        query.IgnoreHiding = true;
+        query.EyesOnly = true;
+        CreatureLineOfEffect.Space from = CreatureLineOfEffect.Space.Of(viewer), there = at ?? CreatureLineOfEffect.Space.Of(subject);
+        if (!at.HasValue)
+        {
+            if (VisualConcealment(subject, query, out SightCause cause, out _) > 0 && cause != SightCause.Averted)
+                return true;
+        }
+        else
+        {
+            if (LightOn(subject, viewer, query.Outlined, ranged: false, subjectAt: at) != LightLevel.Bright)
+                return true;
+            CreatureSenses senses = SightZones.Any ? SenseRules.Of(viewer) : null;
+            if (senses != null && (!SightZones.HasLineOfSight(from, there, out _, out _) || SightZones.IsConcealed(from, there, ranged: false,
+                darkness: !senses.SeesInMagicalDarkness && !OtherSenses.SeesTruly(viewer, subject, at), senses.LowLightBright, out _, out _)))
+                return true;
+        }
+        return LineOfEffectService.HasBlockers
+            && CoverRules.AgainstAttackAt(viewer, subject, there.Base, there.BottomFeet, isRanged: true, NoCreatures) >= CoverKind.Hard;
+    }
+
+    /// <summary>No soft cover: it is not enough to hide in (PHB p.151).</summary>
+    private static readonly List<CharacterController> NoCreatures = new List<CharacterController>();
+
+    /// <summary>
     /// Whether nothing on the field can keep anybody from seeing anybody: no fog, sleet, fire wall or magical darkness, a bright
-    /// room, and no creature of <paramref name="all"/> blinded or without eyes, invisible, hidden from the undead, by its nature or totally concealed. Then every
+    /// room, and no creature of <paramref name="all"/> blinded or without eyes, invisible, hiding, hidden from the undead, by its nature or totally concealed. Then every
     /// <see cref="Sees"/> between two living ones is true, and need not be asked.
     /// </summary>
     internal static bool IsClearField(IList<CharacterController> all)
@@ -188,7 +233,7 @@ public static class SightRules
             CharacterController c = all[i];
             if (c == null || c.Stats == null || c.Stats.IsDead)
                 continue;
-            if (c.HasActiveInvisibilityEffect || NaturalHidingRules.Of(c) == NaturalHiding.ShadowBlend || c.Stats.HideFromUndeadActive || HasNoEyes(c))
+            if (c.HasActiveInvisibilityEffect || c.Hiding != null || NaturalHidingRules.Of(c) == NaturalHiding.ShadowBlend || c.Stats.HideFromUndeadActive || HasNoEyes(c))
                 return false;
             StatusEffectManager effects = c.StatusEffectManager;
             for (int e = 0; effects != null && effects.ActiveEffects != null && e < effects.ActiveEffects.Count; e++)
@@ -420,6 +465,12 @@ public static class SightRules
             why = Darkness;
             return SightCause.Dark;
         }
+        // In plain view but for its Hide check, or for looking like something else (batch 17 step 10).
+        if (IsHiding(subject, query))
+        {
+            why = HidingName;
+            return SightCause.Hidden;
+        }
         return SightCause.None;
     }
 
@@ -473,6 +524,10 @@ public static class SightRules
         // Shadow Blend (MM p.222): total concealment, by the same rule.
         if (!noEyes && viewer != subject && IsBlended(subject, query))
             Raise(CombatCalculationService.TotalConcealmentMissChance, SightCause.Hidden, NaturalHidingRules.ShadowBlendName, ref best, ref cause, ref why);
+
+        // A creature that hides, and is not noticed, likewise (batch 17 step 10).
+        if (!noEyes && viewer != subject && IsHiding(subject, query))
+            Raise(CombatCalculationService.TotalConcealmentMissChance, SightCause.Hidden, HidingName, ref best, ref cause, ref why);
 
         if (viewer == null)
             return best;
@@ -569,6 +624,12 @@ public static class SightRules
     /// </summary>
     private static bool IsBlended(CharacterController subject, SightQuery query)
         => !query.IgnoreInvisibility && !query.Outlined && NaturalHidingRules.ShadowBlends(subject, query.SubjectAt);
+
+    private const string HidingName = "Hiding";
+
+    /// <summary>Whether <paramref name="subject"/> hides from the query's viewer (<see cref="HidingRules.IsHiddenFrom"/>); its attack gives it away.</summary>
+    private static bool IsHiding(CharacterController subject, SightQuery query)
+        => subject.Hiding != null && !query.IgnoreHiding && !query.SubjectHasAttacked && HidingRules.IsHiddenFrom(query.Viewer, subject, query.SubjectAt);
 
     /// <summary>
     /// Whether the invisibility on <paramref name="subject"/> hides it from the query's viewer: nothing pierces or suppresses

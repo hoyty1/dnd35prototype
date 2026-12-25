@@ -5,7 +5,15 @@ public enum AwarenessReason
 {
     /// <summary>It heard at least one opponent (PHB p.78-79; R8).</summary>
     Heard,
-    /// <summary>A formian of its group heard the other side (hive mind, MM p.108).</summary>
+    /// <summary>It smelled an opponent within its scent's range (DR30, MM p.314).</summary>
+    Smelled,
+    /// <summary>It felt an opponent by tremorsense (DR30, MM p.316).</summary>
+    Felt,
+    /// <summary>Its blindsight reached an opponent that waits without a sound (DR35).</summary>
+    Blindsight,
+    /// <summary>It spotted an opponent that waits without a sound (DR35; MM p.36, p.38, p.113, p.202).</summary>
+    Spotted,
+    /// <summary>A formian of its group noticed the other side (hive mind, MM p.108).</summary>
     HiveMind,
     /// <summary>It heard no opponent: every Listen comparison failed.</summary>
     Unheard,
@@ -29,7 +37,7 @@ public enum AwarenessReason
     /// </summary>
     NoOpponent,
     /// <summary>
-    /// An ally on its side was aware by its own hearing and warned it before contact (combat basics step 22d; the owner's
+    /// An ally on its side was aware by its own senses and warned it before contact (combat basics step 22d; the owner's
     /// decision of 2026-12-21, "share awareness"; DMG p.23, PHB p.137). The warning is a silent gesture, touch or word: no
     /// sense condition (deafened, silenced or blinded) bars it, and it calls for no Listen check by the other side
     /// (delegated RAW reading, 2026-12-21). An unconscious or magically asleep creature cannot be warned.
@@ -51,7 +59,7 @@ public enum AwarenessSource
 /// <summary>
 /// One creature's awareness at the start of a battle, with the numbers its log line shows. <see cref="ListenTotal"/>,
 /// <see cref="NamedDc"/> and <see cref="HeardCount"/> carry values only for <see cref="AwarenessReason.Heard"/> and
-/// <see cref="AwarenessReason.Unheard"/> (a <see cref="AwarenessReason.HiveMind"/> entry keeps its own Listen total, if it
+/// <see cref="AwarenessReason.Unheard"/>, HeardCount also for what another sense told (a <see cref="AwarenessReason.HiveMind"/> entry keeps its own Listen total, if it
 /// rolled one, with NamedDc 0); every other reason leaves them 0.
 /// </summary>
 public sealed class AwarenessEntry
@@ -60,7 +68,7 @@ public sealed class AwarenessEntry
     public bool Aware;
     public AwarenessReason Reason;
     /// <summary>
-    /// Its reason by its own hearing (Heard, Unheard, Deafened, Silenced, Unconscious, NoOpponentAudible, NoOpponent),
+    /// Its reason by its own senses (Heard, Smelled, Felt, Blindsight, Spotted, Unheard, Deafened, Silenced, Unconscious, NoOpponentAudible, NoOpponent),
     /// before the hive mind or an ally's warning (step 22d) changed <see cref="Reason"/>; Scripted for a scripted result.
     /// </summary>
     public AwarenessReason OwnReason;
@@ -76,8 +84,12 @@ public sealed class AwarenessEntry
     public CharacterController Named;
     /// <summary>The DC of the named opponent (its Move Silently result, or 0, plus the distance term); 0 for HiveMind and Warned.</summary>
     public int NamedDc;
-    /// <summary>How many opponents it heard.</summary>
+    /// <summary>How many opponents it heard, or smelled and felt.</summary>
     public int HeardCount;
+    /// <summary>Its Spot result before the distance, when it rolled one against the opponents that wait; <see cref="HidingRules"/> uses it for the others too.</summary>
+    public int? SpotTotal;
+    /// <summary>The opponents that wait without a sound (DR35) and that it noticed: it sees them, the others it does not.</summary>
+    public readonly List<CharacterController> Noticed = new List<CharacterController>();
     /// <summary>Its log line (null for a scripted result).</summary>
     public string Line;
 }
@@ -96,6 +108,8 @@ public sealed class EncounterAwarenessResult
     public readonly List<CharacterController> Combatants;
     /// <summary>One entry per combatant, in the order given.</summary>
     public readonly List<AwarenessEntry> Entries = new List<AwarenessEntry>();
+    /// <summary>The Hide results of the creatures that wait and have no Spot DC of their own (the cloaker, the darkmantle).</summary>
+    public readonly Dictionary<CharacterController, int> HideTotals = new Dictionary<CharacterController, int>();
 
     public EncounterAwarenessResult(AwarenessSource source, IReadOnlyList<CharacterController> combatants)
     {
@@ -148,12 +162,14 @@ public sealed class EncounterAwarenessResult
 }
 
 /// <summary>
-/// Awareness at the start of a battle by hearing (combat basics step 22b; CMB-028; the owner's Q5 answer "Yes, use
+/// Awareness at the start of a battle by hearing, smell and touch (combat basics step 22b, batch 17 step 10; CMB-028; the owner's Q5 answer "Yes, use
 /// hearing", 2026-12-02), shared within a side (step 22d; the owner's answer "share awareness", 2026-12-21). A pure, actor-agnostic rule: PCs and NPCs alike, no UI and no AI state; the caller shows the
 /// lines. Rules applied (delegated RAW readings R8 and R9, D6-D8, recorded in docs/systems/RULES_COVERAGE.md 4.1):
 /// <list type="bullet">
 /// <item>The two sides approach out of sight and meet at the arena's starting layout (D6; DMG p.22 leaves the dungeon
-/// case to the DM). Awareness is decided before contact, by hearing; sight is not rolled (D8; batch 17 adds it).</item>
+/// case to the DM). Awareness is decided before contact, by hearing and the
+/// senses below. Sight adds nothing: contact is the moment when both sides see each other (D8). Who sees whom then, and who hides,
+/// is <see cref="HidingRules"/>'.</item>
 /// <item>Each creature with an Intelligence score approaches moving quietly (D7): it makes one Move Silently check, with
 /// its armor check penalty (PHB p.79; half speed, off the map, costs nothing). A mindless creature does not: its DC is 0,
 /// the PHB Listen table's nearest row (people talking, PHB p.78).</item>
@@ -173,7 +189,7 @@ public sealed class EncounterAwarenessResult
 /// DMG p.23: the orc lookout warns his comrades, and the surprise round is stated per side, when only one side is aware
 /// of the other; PHB p.137: Lidda hears the snarling and warns the party, so neither side is surprised). After every
 /// creature's own hearing and the hive mind, each side (the creatures of one team, TeamUtility.IsAlly) with at least one
-/// creature aware by its own hearing warns every other creature of that side that can be warned (a hive-mind side always
+/// creature aware by its own senses warns every other creature of that side that can be warned (a hive-mind side always
 /// holds its hearer). Delegated RAW readings (2026-12-21): every conscious creature is warned, whatever its type or
 /// Intelligence (the per-side wording of the surprise round); the warning is a silent gesture, touch or word, so no
 /// sense condition (deafened, silenced or blinded) bars it and the other side makes no Listen check for it (DMG p.22's
@@ -181,11 +197,16 @@ public sealed class EncounterAwarenessResult
 /// unconscious or magically asleep creature cannot be warned and stays unaware. A scripted list
 /// (<see cref="FromList"/>) is taken as written, with no sharing, so a scenario can still set a mixed side (the DMG's
 /// scout ahead of her party).</item>
-/// <item>Not covered (batch 17, fair sight): sight (D8) and the non-visual special senses (blindsight, blindsense and
-/// tremorsense, MM p.306-307, p.315; scent, MM p.314), which notice a creature in range without a Listen check.</item>
+/// <item><b>Scent and tremorsense</b> (batch 17 step 10; DR30): a creature whose scent or tremorsense reaches an opponent at the starting
+/// layout is aware of it without a check, deafened or not, and rolls no Listen. Blindsight and blindsense need line of effect (MM p.306),
+/// which the approach does not give, so they add nothing.</item>
+/// <item><b>Creatures that wait</b> (DR35): the gelatinous cube, the gray ooze, the gargoyle, the cloaker and the darkmantle make no sound
+/// before contact, and look like something else or like nothing. Each opponent notices them by scent, blindsight or (the cube, which moves) tremorsense, or by one
+/// Spot check against their DC or their Hide result, -1 per 10 ft (MM p.36, p.38, p.113, p.202), and is then aware. One that nobody
+/// noticed is not seen when the fight begins.</item>
 /// </list>
-/// Dice order: every quiet mover's Move Silently in combatant order, then every listener's Listen in combatant order; the
-/// hive mind and the warning roll no dice.
+/// Dice order: every quiet mover's Move Silently in combatant order, the Hide checks of those that wait, then each creature in combatant
+/// order its Listen and its Spot; the hive mind and the warning roll no dice.
 /// </summary>
 public static class EncounterAwareness
 {
@@ -195,13 +216,17 @@ public static class EncounterAwareness
     /// <summary>The d20 context of a Move Silently check at the battle start (a scenario can force it).</summary>
     public const string MoveSilentlyDiceContext = "Move Silently at the battle start (awareness)";
 
+    /// <summary>The d20 contexts of a creature that waits and of who looks at it (a scenario can force them).</summary>
+    public const string HideDiceContext = "Hide at the battle start (awareness)";
+    public const string SpotDiceContext = "Spot at the battle start (awareness)";
+
     /// <summary>The prefix of every awareness log line.</summary>
     public const string LinePrefix = "Awareness: ";
 
     /// <summary>
     /// A skill check: the creature, the skill, the dice context. Returns whether the check was made; <paramref name="total"/>
     /// is its result (d20 plus modifier, which can be negative). The default checks CharacterStats.CanAttemptSkill, then
-    /// rolls CharacterStats.RollSkillCheck (a deafened listener never reaches it: <see cref="CannotHear"/>).
+    /// rolls it with what the setting adds (<see cref="SkillSettingRules.Roll"/>; a deafened listener never reaches it: <see cref="CannotHear"/>).
     /// </summary>
     public delegate bool SkillCheck(CharacterController creature, string skill, string diceContext, out int total);
 
@@ -212,7 +237,7 @@ public static class EncounterAwareness
         total = 0;
         if (c == null || c.Stats == null || !c.Stats.CanAttemptSkill(skill))
             return false;
-        total = c.Stats.RollSkillCheck(skill, ctx);
+        total = SkillSettingRules.Roll(c, skill, ctx);
         return true;
     }
 
@@ -293,17 +318,28 @@ public static class EncounterAwareness
 
         // 1. Every quiet mover's one Move Silently check (D7), in order; a creature no one can hear (silenced, incorporeal,
         //    unconscious) makes none. Any result counts, a negative one included.
+        //    One that waits stands still and is not audible (DR35).
+        var waiting = new HashSet<CharacterController>();
+        for (int i = 0; i < living.Count; i++)
+            if (HidingRules.IsWaiting(living[i]) && HasOpponent(living[i], living))
+                waiting.Add(living[i]);
         var moveSilently = new Dictionary<CharacterController, int>();
         for (int i = 0; i < living.Count; i++)
         {
             CharacterController c = living[i];
-            if (!MovesQuietly(c) || CannotBeHeard(c) || !HasOpponent(c, living))
+            if (waiting.Contains(c) || !MovesQuietly(c) || CannotBeHeard(c) || !HasOpponent(c, living))
                 continue;
             if (roll(c, "Move Silently", MoveSilentlyDiceContext, out int total))
                 moveSilently[c] = total;
         }
 
-        // 2. Every listener's one Listen check, compared with each opponent's DC.
+        // 1b. The one Hide check of each creature that waits and has no Spot DC of its own (the cloaker, the darkmantle).
+        for (int i = 0; i < living.Count; i++)
+            if (waiting.Contains(living[i]) && living[i].Stats.Senses.OwnSpotDc <= 0 && roll(living[i], "Hide", HideDiceContext, out int hide))
+                result.HideTotals[living[i]] = hide;
+
+        // 2. What each creature smells or feels, else its one Listen check, compared with each opponent's DC; then its Spot check for the
+        //    opponents that wait.
         var entries = new AwarenessEntry[living.Count];
         for (int i = 0; i < living.Count; i++)
         {
@@ -319,96 +355,21 @@ public static class EncounterAwareness
                 continue;
             }
 
-            AwarenessReason? deaf = CannotHear(listener);
-            if (deaf.HasValue)
+            if (IsUnconscious(listener))
             {
-                entry.Reason = deaf.Value;
-                entry.Line = LinePrefix + Name(listener) + (deaf.Value == AwarenessReason.Unconscious
-                    ? " is unconscious and hears no one."
-                    : deaf.Value == AwarenessReason.Deafened
-                        ? " is deafened and hears no one."
-                        : " is inside a silence and hears no one.");
+                entry.Reason = AwarenessReason.Unconscious;
+                entry.Line = LinePrefix + Name(listener) + " is unconscious and hears no one.";
                 continue;
             }
-
-            bool anyAudible = false;
-            var inaudible = new List<string>();
-            for (int j = 0; j < living.Count && !anyAudible; j++)
-            {
-                if (!IsOpponent(listener, living[j]))
-                    continue;
-                string why = InaudibleReason(living[j]);
-                if (why == null)
-                    anyAudible = true;
-                else if (!inaudible.Contains(why))
-                    inaudible.Add(why);
-            }
-            if (!anyAudible)
-            {
-                entry.Reason = AwarenessReason.NoOpponentAudible;
-                entry.Line = LinePrefix + Name(listener) + " hears no one: every opponent is " + JoinOr(inaudible) + ".";
-                continue;
-            }
-
-            bool listened = roll(listener, "Listen", ListenDiceContext, out int listen);
-            entry.Listened = listened;
-            entry.ListenTotal = listened ? listen : 0;
-            if (!listened)
-            {
-                entry.Reason = AwarenessReason.Unheard;
-                entry.Line = LinePrefix + Name(listener) + " cannot make a Listen check and hears no one.";
-                continue;
-            }
-
-            CharacterController best = null;
-            int bestMargin = int.MinValue, bestDc = 0, bestFeet = 0, bestFavored = 0;
-            for (int j = 0; j < living.Count; j++)
-            {
-                CharacterController mover = living[j];
-                if (!IsOpponent(listener, mover) || CannotBeHeard(mover))
-                    continue;
-                int feet = DistanceFeet(listener, mover);
-                int dc = BaseDc(mover, moveSilently) + DistanceDcModifier(feet);
-                int favored = listener.Stats != null && mover.Stats != null
-                    ? RangerRules.FavoredEnemySkillBonus(listener.Stats, mover.Stats, "Listen")
-                    : 0;
-                // PHB p.64: the Listen result must equal or exceed the Move Silently result (here the DC).
-                int margin = listen + favored - dc;
-                if (margin >= 0)
-                    entry.HeardCount++;
-                if (best == null || margin > bestMargin)
-                {
-                    best = mover;
-                    bestMargin = margin;
-                    bestDc = dc;
-                    bestFeet = feet;
-                    bestFavored = favored;
-                }
-            }
-
-            entry.Named = best;
-            entry.NamedDc = bestDc;
-            entry.Aware = entry.HeardCount > 0;
-            entry.Reason = entry.Aware ? AwarenessReason.Heard : AwarenessReason.Unheard;
-            string dcText = DcText(best, moveSilently, bestFeet);
-            string favoredText = bestFavored != 0 ? " (favored enemy +" + bestFavored + ")" : "";
-            if (entry.Aware)
-            {
-                string more = entry.HeardCount > 1 ? " (and " + (entry.HeardCount - 1) + " more)" : "";
-                entry.Line = LinePrefix + Name(listener) + " hears " + Name(best) + more + ": Listen " + entry.ListenTotal
-                    + favoredText + " against " + dcText + ".";
-            }
-            else
-            {
-                entry.Line = LinePrefix + Name(listener) + " hears no one: Listen " + entry.ListenTotal + favoredText
-                    + "; the easiest to hear, " + Name(best) + ", needed " + dcText + ".";
-            }
+            if (!Sense(entry, living, waiting))
+                Hear(entry, living, waiting, moveSilently, roll);
+            SpotWaiting(entry, waiting, result.HideTotals, roll);
         }
 
         for (int i = 0; i < entries.Length; i++)
             entries[i].OwnReason = entries[i].Reason;
 
-        // 3. The formian hive mind (MM p.108): one aware formian makes its whole group aware.
+        // 3. The formian hive mind (MM p.108): one formian aware by its own senses makes its whole group aware.
         for (int i = 0; i < entries.Length; i++)
         {
             AwarenessEntry entry = entries[i];
@@ -417,7 +378,7 @@ public static class EncounterAwareness
             for (int j = 0; j < entries.Length; j++)
             {
                 AwarenessEntry mate = entries[j];
-                if (j == i || mate.Reason != AwarenessReason.Heard || !HasHiveMind(mate.Creature)
+                if (j == i || !IsByOwnSenses(mate.Reason) || !HasHiveMind(mate.Creature)
                     || mate.Creature.Team != entry.Creature.Team)
                     continue;
                 entry.Aware = true;
@@ -426,18 +387,197 @@ public static class EncounterAwareness
                 entry.NamedDc = 0;
                 entry.HeardCount = 0;
                 entry.Line = LinePrefix + Name(entry.Creature) + " is aware through the hive mind: " + Name(mate.Creature)
-                    + " heard the other side.";
+                    + (mate.Reason == AwarenessReason.Heard ? " heard the other side." : " noticed the other side.");
                 break;
             }
         }
 
         // 4. Awareness is shared within a side (step 22d; the owner's decision, 2026-12-21): an ally aware by its own
-        //    hearing warns every creature of its side that can be warned. No dice.
+        //    senses warns every creature of its side that can be warned. No dice.
         ShareWithinSides(entries);
 
         for (int i = 0; i < entries.Length; i++)
             result.Add(entries[i]);
         return result;
+    }
+
+    /// <summary>
+    /// What <paramref name="entry"/>'s creature smells or feels as the sides come up to each other, without a check (DR30), and what its
+    /// blindsight shows of the creatures that wait (DR35; <see cref="OtherSenses.AtContact"/>). True: it is aware by that and need not listen.
+    /// </summary>
+    private static bool Sense(AwarenessEntry entry, List<CharacterController> living, HashSet<CharacterController> waiting)
+    {
+        CharacterController self = entry.Creature;
+        FeltBy sense = FeltBy.None;
+        int nearest = int.MaxValue, count = 0;
+        for (int j = 0; j < living.Count; j++)
+        {
+            if (!IsOpponent(self, living[j]))
+                continue;
+            bool waits = waiting.Contains(living[j]);
+            FeltBy by = OtherSenses.AtContact(self, living[j], waits);
+            if (by == FeltBy.None)
+                continue;
+            count++;
+            if (waits)
+                entry.Noticed.Add(living[j]);
+            int feet = DistanceFeet(self, living[j]);
+            if (feet >= nearest)
+                continue;
+            nearest = feet;
+            sense = by;
+            entry.Named = living[j];
+        }
+        if (count == 0)
+            return false;
+        entry.Aware = true;
+        entry.HeardCount = count;
+        entry.Reason = sense == FeltBy.Scent ? AwarenessReason.Smelled : sense == FeltBy.Tremorsense ? AwarenessReason.Felt : AwarenessReason.Blindsight;
+        entry.Line = LinePrefix + Name(self) + (sense == FeltBy.Scent ? " smells " : sense == FeltBy.Tremorsense ? " feels the steps of " : " perceives by blindsight ")
+            + Name(entry.Named) + (count > 1 ? " (and " + (count - 1) + " more)" : "") + ", " + nearest + " ft away.";
+        return true;
+    }
+
+    /// <summary>
+    /// The one Spot check of <paramref name="entry"/>'s creature against the opponents that wait and that no other sense told it of (DR35):
+    /// none when there is none in its sight. Each is noticed or not; the first noticed makes it aware, if it was not. The log says nothing of
+    /// a failure.
+    /// </summary>
+    private static void SpotWaiting(AwarenessEntry entry, HashSet<CharacterController> waiting, Dictionary<CharacterController, int> hideTotals, SkillCheck roll)
+    {
+        CharacterController self = entry.Creature;
+        CharacterController first = null;
+        string numbers = null;
+        foreach (CharacterController foe in waiting)
+        {
+            if (!IsOpponent(self, foe) || entry.Noticed.Contains(foe) || !HidingRules.CouldSpot(self, foe))
+                continue;
+            if (!entry.SpotTotal.HasValue)
+            {
+                if (!roll(self, "Spot", SpotDiceContext, out int total))
+                    return;
+                entry.SpotTotal = total;
+            }
+            int spot = entry.SpotTotal.Value + HidingRules.SpotAdjustment(self, foe);
+            int dc = foe.Stats.Senses.OwnSpotDc;
+            bool byHide = dc <= 0;
+            if (byHide && !hideTotals.TryGetValue(foe, out dc))
+                continue;
+            if (byHide ? !HidingRules.SpotBeatsHide(self, spot, foe, dc) : spot < dc)
+                continue;
+            entry.Noticed.Add(foe);
+            if (first != null)
+                continue;
+            first = foe;
+            numbers = "Spot " + spot + " at " + DistanceFeet(self, foe) + " ft against " + (byHide ? "Hide " : "DC ") + dc;
+        }
+        if (first == null)
+            return;
+        if (entry.Aware)
+        {
+            entry.Line = entry.Line.TrimEnd('.') + "; it spots " + Name(first) + ": " + numbers + ".";
+            return;
+        }
+        entry.Aware = true;
+        entry.Reason = AwarenessReason.Spotted;
+        entry.Named = first;
+        entry.NamedDc = 0;
+        entry.Line = LinePrefix + Name(self) + " spots " + Name(first) + ": " + numbers + ".";
+    }
+
+    /// <summary>The one Listen check of <paramref name="entry"/>'s creature against every opponent that can be heard.</summary>
+    private static void Hear(AwarenessEntry entry, List<CharacterController> living, HashSet<CharacterController> waiting,
+        Dictionary<CharacterController, int> moveSilently, SkillCheck roll)
+    {
+        CharacterController listener = entry.Creature;
+        AwarenessReason? deaf = CannotHear(listener);
+        if (deaf.HasValue)
+        {
+            entry.Reason = deaf.Value;
+            entry.Line = LinePrefix + Name(listener) + (deaf.Value == AwarenessReason.Deafened
+                ? " is deafened and hears no one."
+                : " is inside a silence and hears no one.");
+            return;
+        }
+
+        bool anyAudible = false, anyWaiting = false;
+        var inaudible = new List<string>();
+        for (int j = 0; j < living.Count && !anyAudible; j++)
+        {
+            if (!IsOpponent(listener, living[j]))
+                continue;
+            if (waiting.Contains(living[j]))
+            {
+                anyWaiting = true;
+                continue;
+            }
+            string why = InaudibleReason(living[j]);
+            if (why == null)
+                anyAudible = true;
+            else if (!inaudible.Contains(why))
+                inaudible.Add(why);
+        }
+        if (!anyAudible)
+        {
+            entry.Reason = AwarenessReason.NoOpponentAudible;
+            entry.Line = LinePrefix + Name(listener)
+                + (anyWaiting ? " hears no one." : " hears no one: every opponent is " + JoinOr(inaudible) + "."); // the line does not tell of one that waits
+            return;
+        }
+
+        bool listened = roll(listener, "Listen", ListenDiceContext, out int listen);
+        entry.Listened = listened;
+        entry.ListenTotal = listened ? listen : 0;
+        if (!listened)
+        {
+            entry.Reason = AwarenessReason.Unheard;
+            entry.Line = LinePrefix + Name(listener) + " cannot make a Listen check and hears no one.";
+            return;
+        }
+
+        CharacterController best = null;
+        int bestMargin = int.MinValue, bestDc = 0, bestFeet = 0, bestFavored = 0;
+        for (int j = 0; j < living.Count; j++)
+        {
+            CharacterController mover = living[j];
+            if (!IsOpponent(listener, mover) || CannotBeHeard(mover) || waiting.Contains(mover))
+                continue;
+            int feet = DistanceFeet(listener, mover);
+            int dc = BaseDc(mover, moveSilently) + DistanceDcModifier(feet);
+            int favored = listener.Stats != null && mover.Stats != null
+                ? RangerRules.FavoredEnemySkillBonus(listener.Stats, mover.Stats, "Listen")
+                : 0;
+            // PHB p.64: the Listen result must equal or exceed the Move Silently result (here the DC).
+            int margin = listen + favored - dc;
+            if (margin >= 0)
+                entry.HeardCount++;
+            if (best == null || margin > bestMargin)
+            {
+                best = mover;
+                bestMargin = margin;
+                bestDc = dc;
+                bestFeet = feet;
+                bestFavored = favored;
+            }
+        }
+
+        entry.Named = best;
+        entry.NamedDc = bestDc;
+        entry.Aware = entry.HeardCount > 0;
+        entry.Reason = entry.Aware ? AwarenessReason.Heard : AwarenessReason.Unheard;
+        string dcText = DcText(best, moveSilently, bestFeet);
+        string favoredText = bestFavored != 0 ? " (favored enemy +" + bestFavored + ")" : "";
+        if (entry.Aware)
+        {
+            string more = entry.HeardCount > 1 ? " (and " + (entry.HeardCount - 1) + " more)" : "";
+            entry.Line = LinePrefix + Name(listener) + " hears " + Name(best) + more + ": Listen " + entry.ListenTotal
+                + favoredText + " against " + dcText + ".";
+        }
+        else
+        {
+            entry.Line = LinePrefix + Name(listener) + " hears no one: Listen " + entry.ListenTotal + favoredText
+                + "; the easiest to hear, " + Name(best) + ", needed " + dcText + ".";
+        }
     }
 
     /// <summary>
@@ -449,9 +589,9 @@ public static class EncounterAwareness
     public static bool CanBeWarned(CharacterController c) => c != null && !IsUnconscious(c);
 
     /// <summary>
-    /// Step 22d: each unaware creature that can be warned and has an ally aware by its own hearing becomes aware, warned
-    /// by the first such ally in combatant order. A side aware through the hive mind always holds the formian that heard,
-    /// so that formian is the warner. A warned creature's line keeps what its own hearing found and names the ally.
+    /// Step 22d: each unaware creature that can be warned and has an ally aware by its own senses (<see cref="IsByOwnSenses"/>; DR34)
+    /// becomes aware, warned by the first such ally in combatant order. A side aware through the hive mind always holds the formian that noticed,
+    /// so that formian is the warner. A warned creature's line keeps what its own senses found and names the ally.
     /// </summary>
     private static void ShareWithinSides(AwarenessEntry[] entries)
     {
@@ -460,9 +600,9 @@ public static class EncounterAwareness
             AwarenessEntry entry = entries[i];
             if (entry.Aware || !CanBeWarned(entry.Creature))
                 continue;
-            // Only a hearer warns: a side with a hive-mind formian always holds the formian that heard (the hive mind
-            // needs one of the same team), so a search for hive-mind warners could never find one first.
-            AwarenessEntry warner = FirstAwareAlly(entries, i, AwarenessReason.Heard);
+            // Only one that noticed for itself warns: a side with a hive-mind formian always holds the formian that did (the
+            // hive mind needs one of the same team), so a search for hive-mind warners could never find one first.
+            AwarenessEntry warner = FirstAwareAlly(entries, i);
             if (warner == null)
                 continue;
             string own = entry.Line ?? (LinePrefix + Name(entry.Creature) + " hears no one.");
@@ -477,12 +617,17 @@ public static class EncounterAwareness
         }
     }
 
-    private static AwarenessEntry FirstAwareAlly(AwarenessEntry[] entries, int self, AwarenessReason reason)
+    /// <summary>Whether <paramref name="reason"/> is a sense of the creature's own, which the hive mind and a warning pass on (DR34).</summary>
+    public static bool IsByOwnSenses(AwarenessReason reason)
+        => reason == AwarenessReason.Heard || reason == AwarenessReason.Smelled || reason == AwarenessReason.Felt
+           || reason == AwarenessReason.Blindsight || reason == AwarenessReason.Spotted;
+
+    private static AwarenessEntry FirstAwareAlly(AwarenessEntry[] entries, int self)
     {
         for (int j = 0; j < entries.Length; j++)
         {
             AwarenessEntry mate = entries[j];
-            if (j != self && mate.Aware && mate.Reason == reason && TeamUtility.IsAlly(mate.Creature, entries[self].Creature))
+            if (j != self && mate.Aware && IsByOwnSenses(mate.Reason) && TeamUtility.IsAlly(mate.Creature, entries[self].Creature))
                 return mate;
         }
         return null;

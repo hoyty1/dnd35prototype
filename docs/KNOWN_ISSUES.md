@@ -58,7 +58,7 @@ The entries that matter most in fights of levels 1-8, at most 25: the High ones 
 | [CRE-018](issues/CRE.md) | Med | CRE | Constrict, swallow whole and trample are not implemented | Yes |
 | [CRE-280](issues/CRE.md) | Med | CRE | Rend is not implemented | Yes |
 | [CMB-342](issues/CMB.md) | Med | CMB | Every battle is fully lit, so the light rules and every light source decide nothing in play | Yes |
-| [CHR-256](issues/CHR.md) | Med | CHR | No creature can hide, snipe or create a diversion during a fight | Yes |
+| [CHR-256](issues/CHR.md) | Med | CHR | No creature can choose to hide, snipe or create a diversion during a fight | Yes |
 | [SPL-110](issues/SPL.md) | Med | SPL | Hold Person and its kin never allow the new save each round | Yes |
 | [SPL-473](issues/SPL.md) | Med | SPL | Stinking Cloud's nausea never ends after one failed save | Yes |
 | [SPL-162](issues/SPL.md) | Med | SPL | Sleep, the summons and other 1-round spells take effect at once | Yes |

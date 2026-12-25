@@ -1634,7 +1634,7 @@ public partial class GameManager
         // A breath is a breath weapon attack (MM p.306), so the bearer's frightful presence fires (delegated RAW reading
         // 2026-10-29, D12; batch 13 step 19).
         TriggerFrightfulPresence(npc, "breathes");
-        NoticeRules.FoughtOrSpoke(npc);
+        NoticeRules.Attacked(npc);
 
         BreathWeaponDefinition bw = npc.UseBreathWeapon(mode); // consumes a use, starts the shared cooldown (MM p.69)
         if (bw == null)

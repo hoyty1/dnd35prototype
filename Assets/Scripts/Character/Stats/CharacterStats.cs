@@ -7394,7 +7394,7 @@ public class CharacterStats
     /// <summary>
     /// The creature's conditional skill bonuses from its MM entry ("+8 on Hide in rocky areas"), each with its condition
     /// tag (<see cref="SkillBonusConditions"/>; CHR-067, combat basics step 10b). Never part of
-    /// <see cref="GetSkillBonus"/>: a check that knows the terrain or form adds the matching ones (batch 17). Written by
+    /// <see cref="GetSkillBonus"/>: a check that knows its setting adds the matching ones (<see cref="SkillSettingRules"/>). Written by
     /// NpcSkillRules.ApplyFromDefinition on each spawn (a new CharacterStats per spawn).
     /// </summary>
     public List<ConditionalSkillBonus> ConditionalSkillBonuses = new List<ConditionalSkillBonus>();

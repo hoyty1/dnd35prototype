@@ -23,7 +23,10 @@ using UnityEngine;
 /// </summary>
 internal static class SightRecorder
 {
-    /// <summary>The first look at the battle start: the creatures stand where they were placed, and nobody has made a sound yet (EncounterAwareness has its own checks).</summary>
+    /// <summary>
+    /// The first look at the battle start: the creatures stand where they were placed, who hides is known (HidingRules.StartOfBattle), and
+    /// nobody has made a sound yet (EncounterAwareness has its own checks).
+    /// </summary>
     public static void StartOfBattle(IList<CharacterController> all)
     {
         if (all == null)
@@ -39,6 +42,7 @@ internal static class SightRecorder
     {
         if (all == null)
             return;
+        HidingRules.DropLostPlaces(all);
         bool clear = SightRules.IsClearField(all);
         for (int i = 0; i < all.Count; i++)
             for (int j = 0; j < all.Count; j++)
@@ -69,6 +73,7 @@ internal static class SightRecorder
     {
         if (all == null || mover == null || mover.Stats == null || mover.Stats.IsDead || !mover.gameObject.activeInHierarchy)
             return;
+        HidingRules.DropLostPlaces(all);
         bool clear = SightRules.IsClearField(all);
         NoteWhoSees(mover, all, clear, moving: true);
         // On a clear field every move was seen, so what the mover knows of the others is right already.

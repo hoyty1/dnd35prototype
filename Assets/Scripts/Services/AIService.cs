@@ -4759,7 +4759,7 @@ public class AIService : MonoBehaviour
                 string dmgTypeStr = traits.SwarmDamageType.ToString();
                 DamageResolutionResult dealt = _gameManager.DealDamage(victim, damage, SwarmRules.AttackPacket(swarm));
                 _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Interrupted("", $"🐝 {swarm.Stats.CharacterName} swarm damage: {dealt.FinalDamage} {dmgTypeStr} damage to {victim.Stats.CharacterName}! (no attack roll){GameManager.DescribeMitigation(dealt)}"));
-                NoticeRules.FoughtOrSpoke(swarm);
+                NoticeRules.Attacked(swarm);
                 NoticeRules.OnStruck(victim, swarm, ranged: false, _gameManager);
 
                 yield return CombatPacing.Wait(0.25f);
@@ -7455,6 +7455,7 @@ public class AIService : MonoBehaviour
             _gameManager.NotifyAttackedOrDisturbed(target, npc);
             NoticeRules.FoughtOrSpoke(npc);
             bool isHit = RollRangedTouchAttack(npc, target);
+            HidingRules.AfterAttack(npc);
             if (isHit)
                 NoticeRules.OnStruck(target, npc, ranged: true, _gameManager);
 
@@ -7547,6 +7548,8 @@ public class AIService : MonoBehaviour
         
         // A threatening act: it ends a charm the engulfer or its apparent allies hold on the target (PHB p.209; D15).
         _gameManager.BreakCharmOnHostileAction(npc, target);
+        HidingRules.AfterAttack(npc);
+        HidingRules.Touched(target, npc); // the cube came at it, whether or not it got away
 
         if (saveResult.Succeeded)
         {

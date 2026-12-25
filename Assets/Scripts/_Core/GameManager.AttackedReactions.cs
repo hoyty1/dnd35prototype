@@ -308,7 +308,7 @@ public partial class GameManager
             CombatFlowService.BreakProtectiveWardsOnAttack(beetle);
             if (beetle.HasActiveInvisibilityEffect)
                 beetle.BreakInvisibility(AcidSprayReactionName, trigger);
-            NoticeRules.FoughtOrSpoke(beetle);
+            NoticeRules.Attacked(beetle);
 
             AoEShape shape = spray.Shape == BreathWeaponShape.Line ? AoEShape.Line : AoEShape.Cone;
             string saveName = spray.SaveType == SavingThrowType.Fortitude ? "Fortitude" : "Reflex";

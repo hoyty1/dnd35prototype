@@ -1093,7 +1093,7 @@ public class NPCDefinition
     /// <summary>
     /// The entry's conditional skill bonuses ("+8 on Hide in rocky areas", "+4 circumstance on Hide in wolf form"), each
     /// with its condition tag (<see cref="SkillBonusConditions"/>). Kept off the base total: the spawn copies them to
-    /// CharacterStats.ConditionalSkillBonuses for the check that knows the terrain or form (batch 17).
+    /// CharacterStats.ConditionalSkillBonuses for the check that knows its setting (SkillSettingRules).
     /// </summary>
     public List<ConditionalSkillBonus> ConditionalSkillBonuses = new List<ConditionalSkillBonus>();
 

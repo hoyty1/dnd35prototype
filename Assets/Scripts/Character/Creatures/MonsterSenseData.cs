@@ -77,7 +77,7 @@ public static class MonsterSenseData
         Add("MM p.205", new CreatureSenses { LowLightBright = 2, LowLightShadowy = 5 }, "giant_owl");
 
         // ── Blindsight and blindsense ──
-        Add("MM p.38", new CreatureSenses { BlindsightFeet = 90, SensesByHearing = true, HearingSkillBonus = 4 }, "darkmantle");
+        Add("MM p.38", new CreatureSenses { BlindsightFeet = 90, SensesByHearing = true, HearingSkillBonus = 4, WaitsByHide = true }, "darkmantle");
         // The destrachan and the grimlock are sightless by their "Sightless" tag (SenseRules.TypeAndEntry), the oozes by type.
         Add("MM p.50", new CreatureSenses { BlindsightFeet = 100, SensesByHearing = true }, "destrachan");
         // By smell and hearing: with either one negated it is worth only the Blind-Fight feat, with both the grimlock is
@@ -86,7 +86,8 @@ public static class MonsterSenseData
         Add("MM p.140", new CreatureSenses { BlindsightFeet = 40 }, "grimlock");
         Add("MM p.201", new CreatureSenses { BlindsightFeet = 60 }, "black_pudding");
         Add("MM p.202", new CreatureSenses { BlindsightFeet = 60 }, "ochre_jelly");
-        Add("MM p.202", new CreatureSenses { BlindsightFeet = 60, OwnSpotDc = 15 }, "gelatinous_cube", "gray_ooze");
+        Add("MM p.202", new CreatureSenses { BlindsightFeet = 60, OwnSpotDc = 15, OnTheMove = true }, "gelatinous_cube"); // it creeps along the corridors
+        Add("MM p.202", new CreatureSenses { BlindsightFeet = 60, OwnSpotDc = 15 }, "gray_ooze");
         Add("MM p.63", new CreatureSenses { BlindsenseFeet = 40, SensesByHearing = true, HearingSkillBonus = 4 }, "dire_bat");
         // By hearing as the dire bat's; the swarm's entry does not say how (delegated RAW reading 2026-12-23).
         Add("MM p.238", new CreatureSenses { BlindsenseFeet = 20, SensesByHearing = true, HearingSkillBonus = 4 }, "bat_swarm");
@@ -115,6 +116,8 @@ public static class MonsterSenseData
 
         // ── Hard to notice, or strongly smelling ──
         Add("MM p.113", new CreatureSenses { OwnSpotDc = 20, OwnSpotDcOnlyWhenStill = true }, "gargoyle");
+        // It lies flat like a cloak on the floor or the wall; the darkmantle (above) hangs like a stalactite.
+        Add("MM p.36", new CreatureSenses { WaitsByHide = true }, "cloaker");
         // The entry calls its stench of death overwhelming; as strong as the troglodyte's (delegated RAW reading 2026-12-23).
         Add("MM p.119", new CreatureSenses { SmellStrength = 3 }, "ghast");
         Add("MM p.207", new CreatureSenses { Hiding = NaturalHiding.Invisible, PurgeProof = true }, "phantom_fungus");

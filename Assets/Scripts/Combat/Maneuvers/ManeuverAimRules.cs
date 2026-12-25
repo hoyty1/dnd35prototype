@@ -86,6 +86,7 @@ internal static class ManeuverAimRules
         {
             req.Attacker.BreakInvisibility("attack action");
             TouchAttackRules.RollAtEmptySquare();
+            HidingRules.AfterAttack(req.Attacker);
         }
         return Missed(req, aim);
     }

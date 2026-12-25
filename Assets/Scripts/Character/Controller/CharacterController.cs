@@ -5775,6 +5775,7 @@ public class CharacterController : MonoBehaviour
         FellDyingOnOwnTurn = false; // combat basics step 12 (CMB-291, CRE-046)
         RunTracker.Clear(); // combat basics step 13 (CMB-202, CRE-046)
         ActiveTumble = null; // combat basics step 14 (CMB-027, CRE-046)
+        Hiding = null; // batch 17 step 10 (CRE-046)
         ReadiedAction = null; // combat basics step 16 (CMB-029, CRE-046)
         ReadiedActionLapsedRound = NoReadiedActionLapse; // combat basics step 17 (CRE-046); -1 since step 22c
         StartedFullRound = null; // combat basics step 22 (CMB-278, CRE-046)
@@ -5979,6 +5980,8 @@ public class CharacterController : MonoBehaviour
         if (StartedFullRound != null && ReferenceEquals(StartedFullRound.Target, other))
             StartedFullRound = null;
 
+        // Nor whether the old creature had noticed this one (batch 17 step 10).
+        Hiding?.Forget(other);
         LastKnownPositionTracker tracker = GetComponent<LastKnownPositionTracker>();
         if (tracker != null)
             tracker.ForgetTarget(other);
@@ -6803,6 +6806,12 @@ public class CharacterController : MonoBehaviour
     /// coroutine never ended its walk.
     /// </summary>
     public TumbleMove ActiveTumble;
+
+    /// <summary>
+    /// Who has not noticed this creature because it hides, or waits and looks like something else (batch 17 step 10); null when nobody.
+    /// <see cref="HidingRules"/> alone writes it. Set anew at each battle start; cleared by <see cref="ResetForNewCreature"/> and the encounter reset (CRE-046).
+    /// </summary>
+    internal HidingState Hiding;
 
     /// <summary>
     /// D&D 3.5 end-of-turn dying progression (check first, then lose HP on failure): the dying character has a 10%
@@ -8816,12 +8825,15 @@ public class CharacterController : MonoBehaviour
             result.DefenderDownAfter = target != null && (target.IsDead || target.IsUnconscious || (target.Stats != null && target.Stats.IsDead));
         }
         if (emptySquare)
-            NoticeRules.FoughtOrSpoke(this); // a blow at nobody is heard like any other (DMG p.295)
+            NoticeRules.Attacked(this); // a blow at nobody is heard like any other (DMG p.295)
         else if (GameManager.Instance != null && target != null)
             GameManager.Instance.NotifyWeaponAttackAgainst(this, target, weapon);
-        // A blow that lands tells the attacker where its unseen foe is.
+        // A blow that lands tells the attacker where its unseen foe is, and what a creature that seemed something else is.
         if (result != null && result.AtUnseenSquare && result.Hit && TeamUtility.IsEnemy(this, target))
+        {
             LastKnownPositionTracker.Ensure(this).Pinpoint(target);
+            HidingRules.Touched(this, target);
+        }
         // A hit on the real figure of a Mirror Image caster shows who is real to everyone watching (decision D7 (6)).
         if (result != null && result.Hit && !result.MirrorImageFigure && MirrorImageRules.HasImages(target))
             MirrorImageRules.RevealRealFigure(target, this);
@@ -14880,6 +14892,8 @@ public class CharacterController : MonoBehaviour
                 sunderTargetSlot, sunderAttackBonusOverride, sunderAttackerWeaponOverride,
                 sunderUsedOffHand, sunderDualWieldPenaltyForLog);
             ScenarioHooks.ManeuverResolved?.Invoke(this, target, type, result);
+            if (GameManager.IsMeleeManeuver(type))
+                HidingRules.AfterAttack(this); // resolved from hiding, then looked for (batch 17 step 10)
             if (result != null && (result.Success || result.TouchHit) && GameManager.IsMeleeManeuver(type))
                 NoticeRules.OnStruck(target, this, ranged: false, gm); // it laid hands on the target (DMG p.295)
             if (type == SpecialAttackType.Trip)
@@ -15379,7 +15393,7 @@ public class CharacterController : MonoBehaviour
         // ruling of 2026-10-08 (CMB-136) the tripper may be on this creature's side.
         BreakInvisibility("attack action", tripper);
         CombatFlowService.BreakProtectiveWardsOnAttack(this);
-        NoticeRules.FoughtOrSpoke(this);
+        NoticeRules.Attacked(this);
 
         int atkRoll = DiceService.D20("Counter-trip check");
         int defRoll = DiceService.D20("Counter-trip resist check");

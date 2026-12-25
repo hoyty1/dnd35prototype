@@ -100,6 +100,9 @@ public static class NoticeRules
     /// <summary>A new reading of the clock, later than every deed noted so far: a turn begins.</summary>
     internal static long NextReading() => ++_clock;
 
+    /// <summary>The reading of the last deed or turn (<see cref="HidingState.CheckedAt"/>).</summary>
+    internal static long Reading => _clock;
+
     private static NoticeableActivity Of(CharacterController c)
     {
         LastKnownPositionTracker tracker = c != null && c.Stats != null ? LastKnownPositionTracker.Ensure(c) : null;
@@ -115,6 +118,16 @@ public static class NoticeRules
         NoticeableActivity a = Of(c);
         if (a != null)
             a.FoughtAt = a.ActedAt = ++_clock;
+    }
+
+    /// <summary>
+    /// <paramref name="c"/> attacked: heard as <see cref="FoughtOrSpoke"/> says, and looked for again if it was hidden (<see cref="HidingRules.AfterAttack"/>;
+    /// batch 17 step 10). Called once the attack has read who saw its attacker.
+    /// </summary>
+    public static void Attacked(CharacterController c)
+    {
+        FoughtOrSpoke(c);
+        HidingRules.AfterAttack(c);
     }
 
     /// <summary><paramref name="c"/> called out to its allies (CallRules): speech, which an incorporeal creature makes heard too.</summary>
@@ -142,6 +155,7 @@ public static class NoticeRules
         else if (pace > a.Pace)
             a.Pace = pace;
         a.MovedAt = a.ActedAt = ++_clock;
+        HidingRules.AfterStep(c);
     }
 
     /// <summary>Whether <paramref name="c"/> has moved, or done anything, after <paramref name="since"/>, a reading of the clock (tremorsense, DMG p.299).</summary>
@@ -232,6 +246,15 @@ public static class NoticeRules
             if (foe == null || foe.Stats == null || foe.Stats.IsDead || WardSaveLedger.IsHiddenFromUndead(observer, foe))
                 continue;
 
+            // One that hides, and that it has had no chance to spot yet, meets its free Spot check first (batch 17 step 10).
+            if (rolls && HidingRules.OwesCheck(observer, foe))
+            {
+                if (!spot.HasValue)
+                    spot = SkillSettingRules.Roll(observer, "Spot", SpotDiceContext);
+                if (HidingRules.LookFinds(observer, foe, spot.Value + (tracker.HasLastKnownPosition(foe) ? SpotRememberedBonus : 0), gameManager))
+                    continue;
+            }
+
             // What the other senses tell comes without a check (batch 17 step 7); one that gives the square leaves nothing to roll for.
             NoticeLevel bySense = OtherSenses.Feel(observer, foe, tracker.PreviousTurnBeganAt, moving: false, out FeltBy sense);
             if (!rolls || (bySense == NoticeLevel.Square
@@ -246,7 +269,7 @@ public static class NoticeRules
             if (dc.HasValue)
             {
                 if (!listen.HasValue)
-                    listen = observer.Stats.RollSkillCheck("Listen", ListenDiceContext);
+                    listen = SkillSettingRules.Roll(observer, "Listen", ListenDiceContext);
                 byEar = Judge(observer, foe, "Listen", listen.Value, dc.Value);
             }
 
@@ -254,7 +277,7 @@ public static class NoticeRules
             if (HasSpotChance(observer, foe, tracker.PreviousTurnBeganAt))
             {
                 if (!spot.HasValue)
-                    spot = observer.Stats.RollSkillCheck("Spot", SpotDiceContext);
+                    spot = SkillSettingRules.Roll(observer, "Spot", SpotDiceContext);
                 byEye = Judge(observer, foe, "Spot", spot.Value + (tracker.HasLastKnownPosition(foe) ? SpotRememberedBonus : 0),
                     SpotDc(active: true, immobile: false, unliving: false));
             }
@@ -305,7 +328,7 @@ public static class NoticeRules
             return null;
         // One result for every listener. The DC of 0 stands without it, so a foe that also fought rolls none.
         if (!fought && !a.MoveSilently.HasValue)
-            a.MoveSilently = foe.Stats.RollSkillCheck("Move Silently", MoveSilentlyDiceContext);
+            a.MoveSilently = SkillSettingRules.Roll(foe, "Move Silently", MoveSilentlyDiceContext);
         return ListenDc(fought, fought ? null : a.MoveSilently, a.Pace, SightRules.IsInvisibleTo(listener, foe),
             EncounterAwareness.DistanceFeet(listener, foe), !CreatureLineOfEffect.HasLineOfEffect(listener, foe));
     }
@@ -357,7 +380,7 @@ public static class NoticeRules
     /// <summary>
     /// The move action that looks or listens again for foes <paramref name="observer"/> does not see (R10; PHB p.79, p.83): one roll without a
     /// penalty against each. Listen: the sounds since the start of its last turn, at the DCs of the free check. Spot: an invisible foe within 30 ft.
-    /// even when it holds still (DC 30, or 40; <see cref="SpotDc"/>). A smell needs no roll and tells the direction (MM p.314). A square it
+    /// even when it holds still (DC 30, or 40; <see cref="SpotDc"/>), and any that hides in view, at whatever distance and even at a square it knows (<see cref="HidingRules"/>). A smell needs no roll and tells the direction (MM p.314). For the others, a square it
     /// already pinpointed stays. The die is always rolled and the line always shown, and a failure tells no more than that. Returns whether it noticed anything.
     /// </summary>
     internal static bool TryAgain(CharacterController observer, string how, IList<CharacterController> all, GameManager gameManager)
@@ -366,12 +389,20 @@ public static class NoticeRules
         if (tracker == null || all == null)
             return false;
         bool ear = how == ListenVariant, nose = how == SmellVariant;
-        int roll = nose ? 0 : observer.Stats.RollSkillCheck(ear ? "Listen" : "Spot", ear ? ListenDiceContext : SpotDiceContext);
+        int roll = nose ? 0 : SkillSettingRules.Roll(observer, ear ? "Listen" : "Spot", ear ? ListenDiceContext : SpotDiceContext);
         var noticed = new List<string>();
         foreach (CharacterController foe in all)
         {
             if (foe == null || foe == observer || foe.Stats == null || foe.Stats.IsDead || foe.IsRemovedFromPlay || !TeamUtility.IsEnemy(observer, foe)
-                || tracker.IsPinpointedThisRound(foe) || SightRules.Sees(observer, foe) || WardSaveLedger.IsHiddenFromUndead(observer, foe))
+                || SightRules.Sees(observer, foe) || WardSaveLedger.IsHiddenFromUndead(observer, foe))
+                continue;
+            // One that hides, or waits, is found or not; it need not have moved, and who knows its square may still not see it (batch 17 step 10).
+            if (!nose && !ear && HidingRules.LookFinds(observer, foe, roll + (tracker.HasLastKnownPosition(foe) ? SpotRememberedBonus : 0), gameManager))
+            {
+                noticed.Add($"{foe.Stats.CharacterName} at {PlaceText(foe.GridPosition, foe.ElevationFeet)}");
+                continue;
+            }
+            if (tracker.IsPinpointedThisRound(foe))
                 continue;
             NoticeLevel level = NoticeLevel.None;
             if (nose)
@@ -411,6 +442,7 @@ public static class NoticeRules
         if (victim == null || striker == null || victim == striker || victim.Stats == null || striker.Stats == null
             || victim.Stats.IsDead || EncounterAwareness.IsUnconscious(victim) || !TeamUtility.IsEnemy(victim, striker))
             return;
+        HidingRules.Touched(victim, striker);
         if (SightRules.Sees(victim, striker))
         {
             SightRecorder.Saw(victim, striker);

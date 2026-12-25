@@ -58,7 +58,7 @@ public static class CreatureSensesTests
         ("bodak", "MM p.28", "darkvision 60", null),
         ("bralani", "MM p.94", "darkvision 60, low-light 2/2", "eladrin subtype"),
         ("greater_barghest", "MM p.23", "darkvision 60, scent 30", "printed: scent 30"),
-        ("cloaker", "MM p.36", "darkvision 60", null),
+        ("cloaker", "MM p.36", "darkvision 60, waits by Hide", "it lies still and looks like a cloak"),
         ("cockatrice", "MM p.37", "darkvision 60, low-light 2/2", null),
         ("monstrous_centipede_medium", "MM p.286", "darkvision 60", null),
         ("monstrous_centipede_large", "MM p.286", "darkvision 60", null),
@@ -91,7 +91,7 @@ public static class CreatureSensesTests
         ("duergar", "MM p.92", "darkvision 120, light sensitive", "the race"),
         ("dwarf_warrior", "MM p.91", "darkvision 60", "the race (PHB p.15)"),
         ("dire_boar", "MM p.63", "low-light 2/2, scent 30", "printed: scent 30"),
-        ("darkmantle", "MM p.38", "darkvision 60, low-light 2/2, blindsight 90, by hearing", "high sounds, so silence blinds it"),
+        ("darkmantle", "MM p.38", "darkvision 60, low-light 2/2, blindsight 90, by hearing, waits by Hide", "high sounds, so silence blinds it"),
         ("dire_ape", "MM p.62", "low-light 2/2, scent 30", "printed: scent 30"),
         ("dire_wolverine", "MM p.66", "low-light 2/2, scent 30", "printed: scent 30"),
         ("deinonychus", "MM p.60", "low-light 2/2, scent 30", "printed: scent 30"),
@@ -119,7 +119,7 @@ public static class CreatureSensesTests
         ("formian_taskmaster", "MM p.109", "darkvision 60", null),
         ("formian_worker", "MM p.110", "darkvision 60", null),
         ("gargoyle", "MM p.113", "darkvision 60, own Spot DC 20 when still", "freeze (Ex)"),
-        ("gelatinous_cube", "MM p.202", "sightless, blindsight 60, own Spot DC 15", "transparent (Ex)"),
+        ("gelatinous_cube", "MM p.202", "sightless, blindsight 60, own Spot DC 15, on the move", "transparent (Ex); it travels along the corridors"),
         ("gnoll", "MM p.130", "darkvision 60", "racial darkvision"),
         ("goblin", "MM p.133", "darkvision 60", "the goblins' racial darkvision"),
         ("giant_owl", "MM p.205", "darkvision 60, low-light 2/5", "five times a human in dim light"),
@@ -363,6 +363,8 @@ public static class CreatureSensesTests
     private static void TestEveryInScopeIdHasARow()
     {
         var ids = new SortedSet<string>(StringComparer.Ordinal);
+        if (!DungeonEncounterTableManager.IsLoaded)
+            DungeonEncounterTableManager.LoadTables();
         for (int level = 1; level <= 8; level++)
             foreach (DungeonEncounterTableEntry row in DungeonEncounterTableManager.GetTable(level).Entries)
                 if (!row.IsCascade)

@@ -169,6 +169,27 @@ public static class OtherSenses
     }
 
     /// <summary>
+    /// By which sense <paramref name="observer"/> notices <paramref name="foe"/> as the two sides come up to each other, without a check
+    /// (DR30): scent and tremorsense, which need no line to it. Tremorsense feels only what moves (DMG p.299): a foe on its way does, an
+    /// unconscious one does not, and of those that wait (<paramref name="waits"/>, DR35) only one that is <see cref="CreatureSenses.OnTheMove"/>.
+    /// Blindsight counts only for a foe that waits.
+    /// </summary>
+    internal static FeltBy AtContact(CharacterController observer, CharacterController foe, bool waits)
+    {
+        if (foe == null || foe.Stats == null || foe.Stats.IsDead || !AnyPart(observer, s => s.ScentFeet > 0 || s.TremorsenseFeet > 0 || s.BlindsightFeet > 0)
+            || EncounterAwareness.IsUnconscious(observer) || WardSaveLedger.IsHiddenFromUndead(observer, foe))
+            return FeltBy.None;
+        CreatureSenses senses = SenseRules.Of(observer);
+        int feet = EncounterAwareness.DistanceFeet(observer, foe);
+        if (feet <= ScentFeet(senses, foe))
+            return FeltBy.Scent;
+        if (senses.TremorsenseFeet > 0 && feet <= senses.TremorsenseFeet && TouchesGround(observer) && TouchesGround(foe) && !EncounterAwareness.IsUnconscious(foe)
+            && (!waits || foe.Stats.Senses.OnTheMove))
+            return FeltBy.Tremorsense;
+        return waits && PerceivesByBlindsight(observer, foe) ? FeltBy.Blindsight : FeltBy.None;
+    }
+
+    /// <summary>
     /// Whether <paramref name="observer"/> smells <paramref name="foe"/>: then a move action tells from where (MM p.314;
     /// <see cref="NoticeRules.TryAgain"/>). A square that a sense gives is told without one.
     /// </summary>
@@ -207,10 +228,11 @@ public static class OtherSenses
         => c.ElevationFeet <= 0 && !AerialMovementRules.IsFlying(c) && !c.IsIncorporeal;
 }
 
-/// <summary>Which sense told of a foe without a check (<see cref="OtherSenses.Feel"/>).</summary>
+/// <summary>Which sense told of a foe without a check (<see cref="OtherSenses.Feel"/>, <see cref="OtherSenses.AtContact"/>).</summary>
 internal enum FeltBy
 {
     None,
+    Blindsight,
     Blindsense,
     Tremorsense,
     Scent

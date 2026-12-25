@@ -14,7 +14,7 @@ namespace Tests.Scenarios
     /// fog; step 5: from fs-low-light-doubles on, light and darkness, each scenario with its own pinned light; step 5b: from fs-torch-radius on, who bears which light;
     /// step 6: from fs-hear-presence on, noticing the unseen; step 6b: from fs-phantom-fungus on, the monsters that are hard to see and who may be attacked;
     /// step 7: from fs-blindsight on, the other senses, true seeing and daylight; step 7b: from fs-call-square on, calling out a square; step 8: from fs-attack-square-ai on, attacks at a square, readied actions and Whirlwind Attack at the unseen;
-    /// step 8b: from fs-attack-square-ui on, the player's click on a square; step 9: from fs-grope-ui on, groping, looking again, rays and maneuvers at a square):
+    /// step 8b: from fs-attack-square-ui on, the player's click on a square; step 9: from fs-grope-ui on, groping, looking again, rays and maneuvers at a square; step 10: from fs-start-hidden-goblins on, the battle start: scent, Hide against Spot, creatures that wait):
     /// <list type="bullet">
     /// <item>rules/fs-incorporeal-seen-ui and -ai: a wizard aims magic missile at an allip, incorporeal but in plain view
     /// (R2, DR16; CMB-078).</item>
@@ -149,6 +149,17 @@ namespace Tests.Scenarios
     /// <item>rules/fs-ray-at-square: a ray goes to the square where the caster believes the foe to be, a player's and the AI's (PHB p.175, SPL-329).</item>
     /// <item>rules/fs-trip-at-square-ui and -ai: a trip goes to that square too (CMB-447).</item>
     /// <item>rules/fs-call-silenced and rules/fs-call-no-language: who tells nothing, and who understands nothing.</item>
+    /// <item>rules/fs-start-hidden-goblins: in dim light two goblins win Hide against a human's Spot and are not seen when the fight begins; the
+    /// one that moves is found, the other stays hidden (R19, DR7, PHB p.76).</item>
+    /// <item>rules/fs-start-bright-no-roll: in a lit room nobody hides, and no Hide or Spot is rolled.</item>
+    /// <item>rules/fs-start-gelatinous-cube: one of two finds the cube at DC 15 and warns the other, which sees it only once it is struck
+    /// (DR35, MM p.202).</item>
+    /// <item>rules/fs-start-cloaker-waits: a cloaker that nobody notices acts alone in the surprise round, and its first step gives it away
+    /// (MM p.36).</item>
+    /// <item>rules/fs-start-cloaker-moans: its moan from where it lies gives it away as well: a special attack (MM p.36).</item>
+    /// <item>rules/fs-start-scent-aware-ui and -ai: a deafened wolf smells the quiet foe 25 ft. off (DR30, MM p.314).</item>
+    /// <item>rules/fs-start-scent-warns-side: and warns its pack, but not the unconscious one (DR34).</item>
+    /// <item>rules/fs-start-grimlock-underground: a grimlock's +10 on Hide underground hides it (MM p.140, CHR-256).</item>
     /// </list>
     /// </summary>
     public static class FairSightScenarios
@@ -312,6 +323,15 @@ namespace Tests.Scenarios
             yield return S("fs-ray-last-miss-ai", () => RayThenNoTarget(kills: false));
             yield return S("fs-ray-kills-next-ai", () => RayThenNoTarget(kills: true));
             yield return S("fs-cure-at-undead-ui", CureAtUndeadUi);
+            yield return S("fs-start-hidden-goblins", StartHiddenGoblins);
+            yield return S("fs-start-bright-no-roll", StartBrightNoRoll);
+            yield return S("fs-start-gelatinous-cube", StartGelatinousCube);
+            yield return S("fs-start-cloaker-waits", StartCloakerWaits);
+            yield return S("fs-start-cloaker-moans", StartCloakerMoans);
+            yield return S("fs-start-scent-aware-ui", () => StartScentAware(ui: true));
+            yield return S("fs-start-scent-aware-ai", () => StartScentAware(ui: false));
+            yield return S("fs-start-scent-warns-side", StartScentWarnsSide);
+            yield return S("fs-start-grimlock-underground", StartGrimlockUnderground);
         }
 
         private static ScenarioDef S(string name, Func<ScenarioDef> build) => ScenarioCatalog.Safe("FairSightScenarios rules/" + name, build);
@@ -4840,6 +4860,234 @@ namespace Tests.Scenarios
                     ? ExpectResult.Pass("it hit its friend") : ExpectResult.Fail("no such hit"))
                 .Expect("It does not grab it", v => v.Log("declines to start a grapple").Count > 0 && v.Log("Improved Grab \\(").Count == 0
                     ? ExpectResult.Pass("declined") : ExpectResult.Fail(v.Log("declines to start a grapple").Count + " declined, " + v.Log("Improved Grab \\(").Count + " tried"))
+                .Build();
+        }
+
+        // -- Step 10: the battle start (R19, DR7, DR30, DR34, DR35; PHB p.64, p.76, p.83) --
+
+        private const string SpotAtStart = "Spot at the battle start", HideAtStart = "Hide at the battle start";
+
+        private static ScenarioBuilder Contact(string id, string title, params string[] covers)
+            => Rules(id, title, covers).Covers("batch 17 step 10", "CMB-028").Awareness(AwarenessMode.Rule).RecordDice();
+
+        /// <summary>How often a d20 of that context was rolled.</summary>
+        private static Func<TraceView, ExpectResult> D20s(string context, int count) => v =>
+        {
+            int n = v.Of("dice").Count(e => (e.Str("ctx") ?? "").Contains(context));
+            return n == count ? ExpectResult.Pass(n + " x " + context) : ExpectResult.Fail(n + " x " + context + ", expected " + count);
+        };
+
+        private static void NoteReason(ScenarioContext ctx, params string[] keys)
+        {
+            foreach (string key in keys)
+            {
+                AwarenessEntry e = ctx.Gm.BattleStartAwareness?.EntryOf(ctx.Get(key));
+                Note(ctx, "reason " + key, e != null ? e.Reason + (e.Aware ? " aware" : " unaware") : "none");
+            }
+        }
+
+        /// <summary>
+        /// A dim room: 20% for a human, nothing for goblins, which have darkvision. Both goblins win their Hide checks against his one Spot check,
+        /// so he sees neither and remembers no square, while both see him. One walks up to him at more than half its speed; that calls for a new
+        /// Hide check at -5 against a new Spot check, and he finds it. The other has stayed where it is, hidden.
+        /// </summary>
+        private static ScenarioDef StartHiddenGoblins()
+        {
+            return Contact("rules/fs-start-hidden-goblins", "Goblins hide in dim light at the battle start; the one that moves is looked for again (PHB p.76)", "R19", "DR7", "PHB p.76", "PHB p.83")
+                .Light(LightLevel.Shadowy)
+                .MaxRounds(1)
+                .Pc("hero", Fighter("Hero", 5), 5, 10, Control.Ui)
+                .Tweak("hero", c => { Sturdy(c); RulesScenarios.StripOffHand(c); Skill(c, "Listen", -60); })
+                .Npc("near", "goblin_warrior", 10, 10, Control.Scripted)
+                .Tweak("near", c => { Sturdy(c); c.Stats.CharacterName = "Near Goblin"; })
+                .Npc("far", "goblin_warrior", 12, 13, Control.Idle)
+                .Tweak("far", c => { Sturdy(c); c.Stats.CharacterName = "Far Goblin"; })
+                .Initiative("near", "hero", "far")
+                .Force(20, 15, HidingRules.HideDiceContext, -1)
+                .Force(20, 5, HidingRules.SpotDiceContext, 1)
+                .Force(20, 20, HidingRules.SpotDiceContext, -1)
+                .Turn("near", 1, Notes("start", ctx =>
+                {
+                    NoteView(ctx, "near", "hero", "near");
+                    NoteView(ctx, "far", "hero", "far");
+                    NoteView(ctx, "back", "near", "hero");
+                    NoteKnown(ctx, "known", "hero", "near");
+                }), Step.Move(6, 10))
+                .Turn("hero", 1, Notes("found", ctx => { NoteView(ctx, "near later", "hero", "near"); NoteView(ctx, "far later", "hero", "far"); }), Step.Attack("near"))
+                .Expect("The hero's turn is a Ui turn", Expect.Controller("hero", "ui"))
+                .Expect("He sees neither goblin, both see him", Expect.All(Fact("near", "unseen 50/50"), Fact("far", "unseen 50/50"), Fact("back", "seen 0/0"), Fact("known", "nothing")))
+                .Expect("One Hide check for each goblin, one Spot check for the hero; one more of each for the move", Expect.All(D20s(HidingRules.HideDiceContext, 3), D20s(HidingRules.SpotDiceContext, 2)))
+                .Expect("The one that moved is found, with a line", Expect.All(Fact("near later", "seen 20/20"), LogCount("Hero spots Near Goblin: Spot", 1)))
+                .Expect("The other stays hidden, and nothing tells of it", Expect.All(Fact("far later", "unseen 50/50"), LogCount("spots Far Goblin", 0)))
+                .Expect("He can strike the one he sees", Expect.Count("attack", e => e.Str("attacker") == "hero" && e.Str("target") == "near", 1, 1))
+                .Build();
+        }
+
+        private static ScenarioDef StartBrightNoRoll()
+        {
+            return Contact("rules/fs-start-bright-no-roll", "In a lit room without cover nobody hides and nothing is rolled (PHB p.76)", "R19", "PHB p.76")
+                .Light(LightLevel.Bright)
+                .MaxRounds(1)
+                .Pc("hero", Fighter("Hero", 5), 5, 10, Control.Idle)
+                .Tweak("hero", Sturdy)
+                .Npc("goblin", "goblin_warrior", 10, 10, Control.Scripted)
+                .Tweak("goblin", Sturdy)
+                .Initiative("goblin", "hero")
+                .Turn("goblin", 1, Notes("start", ctx => { NoteView(ctx, "view", "hero", "goblin"); NoteView(ctx, "back", "goblin", "hero"); }), Step.Move(7, 10))
+                .Expect("Both see each other", Expect.All(Fact("view", "seen 0/0"), Fact("back", "seen 0/0")))
+                .Expect("No Hide, no Spot, no line", Expect.All(D20s("Hide", 0), D20s("Spot", 0), LogCount(" spots ", 0)))
+                .Build();
+        }
+
+        /// <summary>
+        /// A gelatinous cube 15 ft. off in a lit room, never heard. The scout's Spot meets DC 15, the hero's does not: she sees it and warns him,
+        /// but he does not see it for that. It creeps up beside him; he fails again. Its blow tells him what is there.
+        /// </summary>
+        private static ScenarioDef StartGelatinousCube()
+        {
+            return Contact("rules/fs-start-gelatinous-cube", "A gelatinous cube is noticed by Spot at DC 15, not by hearing (MM p.202)", "DR34", "DR35", "CHR-256", "MM p.202")
+                .Light(LightLevel.Bright)
+                .MaxRounds(2)
+                .Pc("hero", Fighter("Hero", 5), 8, 10, Control.Idle)
+                .Tweak("hero", c => { Sturdy(c); Skill(c, "Spot", -60); Skill(c, "Listen", 60); c.Stats.CanMakeAttacksOfOpportunity = false; })
+                .Pc("scout", Fighter("Scout", 5), 4, 13, Control.Idle)
+                .Tweak("scout", c => { Sturdy(c); Skill(c, "Spot", 60); Skill(c, "Listen", 60); })
+                .Npc("cube", "gelatinous_cube", 11, 10, Control.Scripted)
+                .Tweak("cube", Sturdy)
+                .Initiative("cube", "hero", "scout")
+                .Force(20, 19, null, -1)
+                .Turn("cube", 1, Notes("start", ctx =>
+                {
+                    NoteReason(ctx, "hero", "scout");
+                    NoteView(ctx, "hero view", "hero", "cube");
+                    NoteView(ctx, "scout view", "scout", "cube");
+                }), Step.Move(9, 10))
+                .Turn("cube", 2, Notes("beside him", ctx => NoteView(ctx, "beside", "hero", "cube")), Step.Attack("hero"),
+                    Notes("struck", ctx => NoteView(ctx, "struck", "hero", "cube")))
+                .Expect("The scout spots it, the hero is warned", Expect.All(Fact("reason scout", "Spotted aware"), Fact("reason hero", "Warned aware"), LogCount("Awareness: Scout spots .*against DC 15", 1)))
+                .Expect("She sees it, he does not", Expect.All(Fact("scout view", "seen 0/0"), Fact("hero view", "unseen 50/50")))
+                .Expect("Nobody rolls Listen against it, nor it Move Silently", D20s("Move Silently at the battle start", 2))
+                .Expect("He fails again when it comes beside him, and when it strikes", Expect.All(D20s(HidingRules.SpotDiceContext, 2), Fact("beside", "unseen 50/50")))
+                .Expect("Its blow lands, and he sees it", v => v.Attacks("cube", "hero", false, 2).Any(a => a.Bool("hit")) ? Fact("struck", "seen 0/0")(v) : ExpectResult.Fail("no hit"))
+                .Build();
+        }
+
+        /// <summary>A cloaker lies in a lit room like a cloak. The hero fails to notice it and is surprised; its first step in round 0 gives it away.</summary>
+        private static ScenarioDef StartCloakerWaits()
+        {
+            return Contact("rules/fs-start-cloaker-waits", "A cloaker that nobody notices has the surprise round, and its move gives it away (MM p.36)", "DR35", "MM p.36", "PHB p.137")
+                .Light(LightLevel.Bright)
+                .MaxRounds(1)
+                .Pc("hero", Fighter("Hero", 5), 5, 10, Control.Idle)
+                .Tweak("hero", c => { Sturdy(c); Skill(c, "Listen", 60); })
+                .Npc("cloaker", "cloaker", 11, 10, Control.Scripted)
+                .Tweak("cloaker", c => { Sturdy(c); Skill(c, "Listen", 60); })
+                .Initiative("cloaker", "hero")
+                .Force(20, 15, HideAtStart, -1)
+                .Force(20, 10, SpotAtStart, -1)
+                .Turn("cloaker", ScenarioBuilder.SurpriseRound, Notes("start", ctx => { NoteReason(ctx, "hero", "cloaker"); NoteView(ctx, "view", "hero", "cloaker"); }), Step.Move(8, 10),
+                    Notes("moved", ctx => NoteView(ctx, "after", "hero", "cloaker")))
+                .Expect("The cloaker heard him, he noticed nothing for all his ears", Expect.All(Fact("reason cloaker", "Heard aware"), Fact("reason hero", "NoOpponentAudible unaware")))
+                .Expect("One Hide check, one Spot check", Expect.All(D20s(HideAtStart, 1), D20s(SpotAtStart, 1)))
+                .Expect("The log tells him nothing of it", Expect.All(LogCount("Awareness: Hero hears no one\\.", 1), LogCount("Awareness: Hero.*[Cc]loaker", 0)))
+                .Expect("He does not see it until it moves", Expect.All(Fact("view", "unseen 50/50"), Fact("after", "seen 0/0"), LogCount("no longer holds still", 1)))
+                .Build();
+        }
+
+        /// <summary>The same cloaker does not stir, but moans in the surprise round: the hero, unnerved, now sees what it is.</summary>
+        private static ScenarioDef StartCloakerMoans()
+        {
+            return Contact("rules/fs-start-cloaker-moans", "A cloaker that nobody notices gives itself away by its moan, a special attack (MM p.36)", "DR35", "MM p.36", "MM p.315")
+                .Light(LightLevel.Bright)
+                .MaxRounds(1)
+                .Pc("hero", Fighter("Hero", 5), 5, 10, Control.Idle)
+                .Tweak("hero", c => { Sturdy(c); Skill(c, "Listen", 60); })
+                .Npc("cloaker", "cloaker", 11, 10, Control.Scripted)
+                .Tweak("cloaker", c => { Sturdy(c); Skill(c, "Listen", 60); })
+                .Initiative("cloaker", "hero")
+                .Force(20, 15, HideAtStart, -1)
+                .Force(20, 10, SpotAtStart, -1)
+                .Turn("cloaker", ScenarioBuilder.SurpriseRound, Notes("start", ctx => NoteView(ctx, "view", "hero", "cloaker")), Step.SonicAttack(null, "unnerve"),
+                    Notes("moaned", ctx => { NoteView(ctx, "after", "hero", "cloaker"); Note(ctx, "square", ctx.Get("cloaker").GridPosition); }))
+                .Expect("He does not see it at first", Fact("view", "unseen 50/50"))
+                .Expect("It moans once, and he is unnerved", Expect.All(LogCount(@"Cloaker uses its Moan \(unnerve\)!", 1), v => v.Conds("hero", CombatConditionType.UnnervedByMoan).Any(e => e.Bool("added"))
+                    ? ExpectResult.Pass("unnerved") : ExpectResult.Fail("not unnerved")))
+                .Expect("Then he sees it, where it lay", Expect.All(Fact("after", "seen 0/0"), Fact("square", new Vector2Int(11, 10)), LogCount("no longer holds still", 1)))
+                .Build();
+        }
+
+        /// <summary>A deafened wolf, on either side, 25 ft. from a foe that nobody could hear.</summary>
+        private static ScenarioDef StartScentAware(bool ui)
+        {
+            ScenarioBuilder b = Contact(ui ? "rules/fs-start-scent-aware-ui" : "rules/fs-start-scent-aware-ai",
+                    (ui ? "A player's" : "An AI-run") + " wolf smells a foe within 30 ft. at the battle start (MM p.314)", "DR30", "CRE-308", "MM p.314")
+                .Light(LightLevel.Bright)
+                .MaxRounds(1);
+            if (ui)
+                b.Pc("wolf", ActorSource.Npc("wolf_pack_hunter"), 5, 10, Control.Ui).Npc("quiet", "goblin_warrior", 10, 10, Control.Scripted);
+            else
+                b.Pc("quiet", Fighter("Quiet"), 5, 10, Control.Scripted).Npc("wolf", "wolf_pack_hunter", 10, 10, Control.Ai);
+            return b
+                .Tweak("wolf", Sturdy)
+                .Tweak("quiet", c => { Sturdy(c); Skill(c, "Move Silently", 90); Skill(c, "Listen", -60); })
+                .StartCondition("wolf", CombatConditionType.Deafened, -1)
+                .Initiative("wolf", "quiet")
+                .Turn("quiet", 1, Notes("reasons", ctx => NoteReason(ctx, "wolf", "quiet")))
+                .Expect("The wolf's turn is " + (ui ? "a Ui" : "an AI") + " turn", Expect.Controller("wolf", ui ? "ui" : "ai"))
+                .Expect("It smells its foe, which hears nothing", Expect.All(Fact("reason wolf", "Smelled aware"), Fact("reason quiet", "Unheard unaware")))
+                .Expect("One Listen check: the wolf rolls none", D20s("Listen at the battle start", 1))
+                .Expect("The line names the sense", LogCount("Awareness: .* smells .*, 25 ft away\\.", 1))
+                .Build();
+        }
+
+        private static ScenarioDef StartScentWarnsSide()
+        {
+            return Contact("rules/fs-start-scent-warns-side", "A wolf that smells the party warns its pack, but not the unconscious one (DMG p.23, MM p.314)", "DR30", "DR34", "DMG p.23")
+                .Light(LightLevel.Bright)
+                .MaxRounds(1)
+                .Pc("quiet", Fighter("Quiet"), 5, 10, Control.Scripted)
+                .Tweak("quiet", c => { Sturdy(c); Skill(c, "Move Silently", 90); Skill(c, "Listen", -60); })
+                .Npc("w1", "wolf_pack_hunter", 15, 12, Control.Idle)
+                .Tweak("w1", c => { Sturdy(c); c.Stats.CharacterName = "Far Wolf"; })
+                .Npc("w2", "wolf_pack_hunter", 10, 10, Control.Idle)
+                .Tweak("w2", c => { Sturdy(c); c.Stats.CharacterName = "Near Wolf"; })
+                .Npc("w3", "wolf_pack_hunter", 16, 8, Control.Idle)
+                .Tweak("w3", c => { Sturdy(c); c.Stats.CharacterName = "Fallen Wolf"; })
+                .StartCondition("w3", CombatConditionType.Unconscious, -1)
+                .Initiative("w1", "w2", "quiet", "w3")
+                .Turn("quiet", 1, Notes("reasons", ctx => NoteReason(ctx, "w1", "w2", "w3")))
+                .Expect("The near wolf smells him", Fact("reason w2", "Smelled aware"))
+                .Expect("The far one, 50 ft. off, is warned", Expect.All(Fact("reason w1", "Warned aware"), LogCount("Awareness: Far Wolf .*warned by its ally Near Wolf", 1)))
+                .Expect("The unconscious one is not", Fact("reason w3", "Unconscious unaware"))
+                .Build();
+        }
+
+        /// <summary>
+        /// A grimlock 40 ft. off in a dim room underground. Its Hide check of 2 on the die beats the Spot check of 10 with the +10 its entry gives
+        /// it there, and would not without.
+        /// </summary>
+        private static ScenarioDef StartGrimlockUnderground()
+        {
+            return Contact("rules/fs-start-grimlock-underground", "A grimlock's +10 on Hide underground hides it at the battle start (MM p.140)", "CHR-256", "R19", "MM p.140")
+                .Light(LightLevel.Shadowy)
+                .MaxRounds(1)
+                .Pc("hero", Fighter("Hero", 5), 5, 10, Control.Idle)
+                .Tweak("hero", c => { Sturdy(c); Skill(c, "Spot", 6 - c.Stats.GetSkillBonus("Spot")); })
+                .Npc("grimlock", "grimlock", 13, 10, Control.Scripted)
+                .Tweak("grimlock", Sturdy)
+                .Initiative("grimlock", "hero")
+                .Force(20, 2, HidingRules.HideDiceContext, -1)
+                .Force(20, 10, HidingRules.SpotDiceContext, -1)
+                .Turn("grimlock", 1, Notes("start", ctx =>
+                {
+                    CharacterController g = ctx.Get("grimlock");
+                    Note(ctx, "setting", SkillSettingRules.Modifier(g, "Hide"));
+                    Note(ctx, "loses without", 2 + g.Stats.GetSkillBonus("Hide") < 10 + 6 - 4);
+                    Note(ctx, "wins with", 2 + SkillSettingRules.Bonus(g, "Hide") > 10 + 6 - 4);
+                    NoteView(ctx, "view", "hero", "grimlock");
+                }))
+                .Expect("+10 underground, which decides the check", Expect.All(Fact("setting", 10), Fact("loses without", true), Fact("wins with", true)))
+                .Expect("He does not see it", Fact("view", "unseen 50/50"))
                 .Build();
         }
     }

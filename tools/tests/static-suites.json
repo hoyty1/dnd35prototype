@@ -517,11 +517,11 @@
       "needs": "play",
       "skip": "",
       "expectThrow": "",
-      "passed": 2252,
+      "passed": 2748,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "CHR-067 (combat basics step 10b, 2026-12-19): Listen, Spot, Hide and Move Silently of every in-scope MM creature A-L as ranks plus typed racial bonuses (NPCDefinition.SkillRanks, RacialSkillBonuses, ConditionalSkillBonuses; data in MonsterSkillData, written at spawn by NpcSkillRules): the golden rows are the printed MM totals with page citations, and every row the game gives differently is a listed exception naming the definition field that differs from the MM block (its CRE entry); clones are deep; the skeleton and zombie templates clear the skills (MM p.226, p.266); the thirteen in-scope A-L entries with none of the four (ten MM blocks and the human paladins) carry none, and every A-L id of the DMG tables and summon lists has data or a listed reason; a DMG NPC row takes the DMG chapter 4 sample ranks within the PHB p.62 class or cross-class maximum (hobgoblin fighter 5, lizardfolk druid 5, a goblin rogue 5 and a troglodyte cleric 5), another level scales the sample, and the class-skill flags follow the class and racial Hit Dice. In Play mode only (a scene GameManager): each id spawns and GetSkillBonus matches its row; the lion's racial Hide +4 is a Racial ledger bonus, and its +8 in tall grass is a tagged conditional bonus kept off the total that gives +11 under its own ledger source. 1101/1101 in its first Play pass (2026-12-19); 1167/1167 after the step review (2026-12-19)."
+      "notes": "CHR-067 (combat basics step 10b, 2026-12-19): Listen, Spot, Hide and Move Silently of every in-scope MM creature A-L as ranks plus typed racial bonuses (NPCDefinition.SkillRanks, RacialSkillBonuses, ConditionalSkillBonuses; data in MonsterSkillData, written at spawn by NpcSkillRules): the golden rows are the printed MM totals with page citations, and every row the game gives differently is a listed exception naming the definition field that differs from the MM block (its CRE entry); clones are deep; the skeleton and zombie templates clear the skills (MM p.226, p.266); the thirteen in-scope A-L entries with none of the four (ten MM blocks and the human paladins) carry none, and every A-L id of the DMG tables and summon lists has data or a listed reason; a DMG NPC row takes the DMG chapter 4 sample ranks within the PHB p.62 class or cross-class maximum (hobgoblin fighter 5, lizardfolk druid 5, a goblin rogue 5 and a troglodyte cleric 5), another level scales the sample, and the class-skill flags follow the class and racial Hit Dice. In Play mode only (a scene GameManager): each id spawns and GetSkillBonus matches its row; the lion's racial Hide +4 is a Racial ledger bonus, and its +8 in tall grass is a tagged conditional bonus kept off the total that gives +11 under its own ledger source. 1101/1101 in its first Play pass (2026-12-19); 1167/1167 after the step review (2026-12-19). Batch 17 step 10 (2026-12-25): the greater shadow's Hide by the light, and the lion's without tall grass (SkillSettingRules): 2748/2748 (20261225T100706Z-play)."
     },
     {
       "type": "Tests.Character.NonabilityRulesTests",
@@ -1372,11 +1372,11 @@
       "needs": "play",
       "skip": "",
       "expectThrow": "",
-      "passed": 49,
+      "passed": 86,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "Combat basics step 22b (CMB-028, the awareness part; R8, R9, D6-D8; PHB p.78-79, p.279, p.307; MM p.108): EncounterAwareness.Decide with a fixed check table (no dice): the DC (a Move Silently result + 1 per 10 ft) and its tie, the distance term on the ground and in the air (3D distance), a mindless mover (DC 0, no Move Silently check), a deafened and a silenced listener, a silenced mover, the hive mind (and a formian of the other side), the named opponent and the heard count, the dice order (every Move Silently before any Listen) and contexts, the scripted list (no lines), the All/None/Some summary, and full plate's -6 on Move Silently. Play only (CharacterController.Init, TST-009). Added 2026-12-20; 35 assertions, 35/35 in Play mode on 2026-12-20 (run 20261221T030236Z-play)."
+      "notes": "Combat basics step 22b (CMB-028, the awareness part; R8, R9, D6-D8; PHB p.78-79, p.279, p.307; MM p.108): EncounterAwareness.Decide with a fixed check table (no dice): the DC (a Move Silently result + 1 per 10 ft) and its tie, the distance term on the ground and in the air (3D distance), a mindless mover (DC 0, no Move Silently check), a deafened and a silenced listener, a silenced mover, the hive mind (and a formian of the other side), the named opponent and the heard count, the dice order (every Move Silently before any Listen) and contexts, the scripted list (no lines), the All/None/Some summary, and full plate's -6 on Move Silently. Play only (CharacterController.Init, TST-009). Added 2026-12-20; 35 assertions, 35/35 in Play mode on 2026-12-20 (run 20261221T030236Z-play). Batch 17 step 10 (2026-12-25; DR30, DR34, DR35): a deafened wolf aware by scent warns its pack, the sleeping one excepted; tremorsense, not at a foe in the air; blindsight and blindsense add nothing; a waiting cube and a cloaker are not heard, found by one Spot check, and the finder warns its side: 84/84 (20261225T100706Z-play); tremorsense does not feel a still gargoyle, but the cube on the move: 86/86 (20261225T103823Z-play)."
     },
     {
       "type": "Tests.Combat.ExpeditiousRetreatRulesTests",
@@ -1778,6 +1778,17 @@
       "notes": "Batch 17 step 5 (2026-12-24, fs-light; CMB-342, CHR-019): LightField and what the dark does to sight and to a creature (PHB p.164-165, DMG p.302, readings DR1 and DR2). Bright by default; a torch's radii for a human, low-light vision, a dragon and a giant owl, over a height, in a dim room; borne, laid down, an invisible bearer, one out of play, a slot reset; Darkness, Daylight and light spells of a level in a dark room; who sees whom by the light on the subject, darkvision's 60 ft. edge, a Large creature half lit; the AC, skills, uncanny dodge, sneak attack and scrolls of a creature in the dark; the unseen attacker, favored enemy damage, Blink; Clear and the squares' tint. What darkness does to movement is in MovementLegalityTests, to a gaze in GazeRulesTests, to a path in PathSearchTests. Play only: CharacterController.Init and the zones need Awake (TST-009). 72/72 in its first Play pass (20261224T151007Z-play); 84/84 after the step review: a light spell in a Darkness lifts its concealment too (its level, an elf's eyes, a height, a bearer that walks; in a dark and in a bright room), the miss chance without the magical darkness, Search (20261224T155500Z-play). Step 5b (2026-12-24, fs-light-sources): what sheds light: the rows of PHB Table 9-7 as items (radii, hands, prices, no weapon), a light held, dropped, picked up, borne by an invisible creature, the bullseye lantern's cone, the light spells in and out of a Darkness, the archon's and the wisp's glow with templates, sleet against open flames, Daylight's dim ring, the Darkvision spell, a hoard's everburning torch: 163/163 (20261224T164411Z-play). After its review: the fire beetle's glow, Fire Shield, the Flaming Sphere, a Continual Flame's level by class, wild shape, a pushed lantern bearer: 180/180 (20261224T172738Z-play)."
     },
     {
+      "type": "Tests.Combat.HidingRulesTests",
+      "needs": "play",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 81,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Batch 17 step 10 (2026-12-25, fs-contact; CMB-028, CHR-256): HidingRules and SkillSettingRules (PHB p.64, p.76, p.83, p.151, p.165; MM p.36, p.38, p.113, p.140, p.202, p.222; readings R19, DR7 and DR35 in RULES_COVERAGE 4.1). Hidden or seen at the start in dim light; not in a lit field, not from darkvision, not in soft cover, not from its own side; seen for good once the light comes; a new check at -5 for a fast move and -20 for an attack; the end of a turn; the cube that is looked for again, the gargoyle and the cloaker that a step or an attack gives away and a sound does not; whom a touch tells; a scripted list; a second look; blindsight, scent and a blinded observer; a reused slot; a tie; the settings that hold and those that never do. Checks at +60 and -60, so the unseeded d20 decides nothing. Play only: CharacterController.Init and the zones need Awake (TST-009). 64/64 (20261225T100706Z-play). After the step's review: a hider found at a known square, the first check of a foe that came later, slept or was blinded, a hider struck down, a tie that the favored enemy bonus decides: 81/81 (20261225T103823Z-play)."
+    },
+    {
       "type": "Tests.Combat.NaturalHidingTests",
       "needs": "play",
       "skip": "",
@@ -1793,11 +1804,11 @@
       "needs": "play",
       "skip": "",
       "expectThrow": "",
-      "passed": 108,
+      "passed": 121,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "Batch 17 step 6 (2026-12-24, fs-notice; CMB-182, CMB-228, CMB-341, CMB-427): NoticeRules and SightRecorder (DMG p.295, PHB p.78-79, p.83; readings in RULES_COVERAGE 4.1). The DCs of Listen and Spot, the pace of a move and the three results as pure functions; the turn-start checks: one Listen roll for all unseen foes, one Move Silently result for all listeners, a Spot roll only on a new chance and never where fog hides the foe, what is not heard and who does not hear; a pinpoint and a direction until the observer's next turn; being struck by a neighbour, by one with reach, by an arrow and by the next one from the same side; the recorder: the start of a battle, a step seen, a square seen empty, a climb, a creature that vanishes; Spot, Decipher Script and Forgery while blinded or in the dark; Lullaby's -5. Play only: CharacterController.Init and the zones need Awake (TST-009). The other attacks (Lay on Hands on an undead, a trip whose touch hits and whose check fails), the command words, and the look at every turn's end and when an invisibility ends. 108/108 (20261224T200410Z-play)."
+      "notes": "Batch 17 step 6 (2026-12-24, fs-notice; CMB-182, CMB-228, CMB-341, CMB-427): NoticeRules and SightRecorder (DMG p.295, PHB p.78-79, p.83; readings in RULES_COVERAGE 4.1). The DCs of Listen and Spot, the pace of a move and the three results as pure functions; the turn-start checks: one Listen roll for all unseen foes, one Move Silently result for all listeners, a Spot roll only on a new chance and never where fog hides the foe, what is not heard and who does not hear; a pinpoint and a direction until the observer's next turn; being struck by a neighbour, by one with reach, by an arrow and by the next one from the same side; the recorder: the start of a battle, a step seen, a square seen empty, a climb, a creature that vanishes; Spot, Decipher Script and Forgery while blinded or in the dark; Lullaby's -5. Play only: CharacterController.Init and the zones need Awake (TST-009). The other attacks (Lay on Hands on an undead, a trip whose touch hits and whose check fails), the command words, and the look at every turn's end and when an invisibility ends. 108/108 (20261224T200410Z-play). Step 10 (2026-12-25): a Move Silently bonus of the setting counts: 121/121 (20261225T100706Z-play)."
     },
     {
       "type": "Tests.Combat.CallRulesTests",

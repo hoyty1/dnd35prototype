@@ -105,8 +105,8 @@ public partial class GameManager
             variants.Add(variant);
             labels.Add(label);
         }
-        Offer(NoticeRules.ListenVariant, $"Listen for what you missed (Listen {CharacterStats.FormatMod(pc.Stats.GetSkillBonus("Listen"))})");
-        Offer(NoticeRules.SpotVariant, $"Look for the unseen within {NoticeRules.SpotRangeFeet} ft. (Spot {CharacterStats.FormatMod(pc.Stats.GetSkillBonus("Spot"))})");
+        Offer(NoticeRules.ListenVariant, $"Listen for what you missed (Listen {CharacterStats.FormatMod(SkillSettingRules.Bonus(pc, "Listen"))})");
+        Offer(NoticeRules.SpotVariant, $"Look for the hidden, and for the invisible within {NoticeRules.SpotRangeFeet} ft. (Spot {CharacterStats.FormatMod(SkillSettingRules.Bonus(pc, "Spot"))})");
         Offer(NoticeRules.SmellVariant, "Smell where a scent comes from");
         Legality start = ActionCatalog.Get(ActionIds.LookAgain).Executor.CanStart(pc);
         if (!start.Ok || variants.Count == 0)

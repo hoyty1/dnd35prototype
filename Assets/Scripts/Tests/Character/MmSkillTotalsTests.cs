@@ -1361,7 +1361,7 @@ public static class MmSkillTotalsTests
             Assert(hideCond.Count == 1 && hideCond[0].Value == 8 && hideCond[0].Condition == SkillBonusConditions.TallGrassOrUndergrowth,
                 "lion: the +8 in tall grass or undergrowth is stored with its tag (MM p.275)");
             Assert(s.GetSkillBonus("Hide") == 3, "lion: Hide stays +3, the printed total, without the conditional bonus", Breakdown(s, "Hide"));
-            // Applied as batch 17 will (its own ledger source), the +8 stacks with the +4 racial bonus: Hide +11, the +12
+            // Applied as SkillSettingRules does (its own ledger source), the +8 stacks with the +4 racial bonus: Hide +11, the +12
             // racial bonus of tall grass (MM p.275) over the same other terms.
             var appliedBy = new object();
             s.Bonuses.Add(appliedBy, BonusTarget.Skill, hideCond[0].Type, hideCond[0].Value, NpcSkillRules.ConditionalLedgerSource(hideCond[0]),
@@ -1378,12 +1378,19 @@ public static class MmSkillTotalsTests
                 {
                     Assert(NpcSkillRules.ConditionalBonusesFor(sc.Stats, "Hide").Count == 2,
                         "greater shadow: the spawn carries both Hide conditions, off the total");
+                    LightField.Ambient = LightLevel.Shadowy;
+                    int dim = SkillSettingRules.Modifier(sc, "Hide");
+                    LightField.Ambient = LightLevel.Bright;
+                    int bright = SkillSettingRules.Modifier(sc, "Hide");
+                    Assert(dim == 4 && bright == -4, "greater shadow: Hide +4 in shadowy light, -4 in bright (MM p.221)", dim + " / " + bright);
                 }
                 finally
                 {
+                    LightField.Clear();
                     Cleanup(sc);
                 }
             }
+            Assert(SkillSettingRules.Modifier(cc, "Hide") == 0, "lion: no tall grass on this map (batch 17 step 10)");
             Assert(s.Skills.TryGetValue("Move Silently", out Skill ms) && ms.Ranks == 4 && ms.IsClassSkill,
                 "lion: Move Silently has its 4 ranks as a class skill");
         }
