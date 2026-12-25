@@ -124,12 +124,7 @@ public static class NaturalHidingTests
         c.ApplySeeInvisibilityEffect(10, c);
     }
 
-    /// <summary>As the True Seeing cast leaves its subject (its sight of the invisible is that record, SPL-485).</summary>
-    private static void SeeTruly(CharacterController c)
-    {
-        Spell(c, SpellNames.TRUE_SEEING);
-        c.ApplySeeInvisibilityEffect(10, c);
-    }
+    private static void SeeTruly(CharacterController c) => Spell(c, SpellNames.TRUE_SEEING);
 
     private static void Dust(CharacterController c)
     {
@@ -398,6 +393,20 @@ public static class NaturalHidingTests
 
     // ── Fear ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
+    /// <summary>Runs <paramref name="body"/> while a Listen check of <paramref name="c"/> comes to <paramref name="total"/>.</summary>
+    private static void ListenTotal(CharacterController c, int total, System.Action body)
+    {
+        ScenarioHooks.RollFilter = (sides, ctx, natural) => ctx == NoticeRules.ListenDiceContext ? 10 : natural;
+        try
+        {
+            c.Stats.Bonuses.Set("test_Listen", BonusTarget.Skill, BonusType.Circumstance, 0, "Test fixture", "Listen");
+            int plain = c.Stats.RollSkillCheck("Listen", NoticeRules.ListenDiceContext);
+            c.Stats.Bonuses.Set("test_Listen", BonusTarget.Skill, BonusType.Circumstance, total - plain, "Test fixture", "Listen");
+            body();
+        }
+        finally { ScenarioHooks.RollFilter = null; }
+    }
+
     private static void TestFearAtRest()
     {
         GameManager gm = GameManager.Instance;
@@ -421,8 +430,12 @@ public static class NaturalHidingTests
         Assert(!hero.CanVisuallyPerceive(foe) && !FlightRules.IsFearAtRest(hero, foe), "Heard but not seen: it flees (both must be lost)");
         NextTurn(hero);
         Assert(FlightRules.IsFearAtRest(hero, foe), "Silent since: what it heard a turn ago does not bind it (its square)");
-        knows.NotePresence(foe, null);
-        Assert(!FlightRules.IsFearAtRest(hero, foe), "Something there, without its square: it flees");
+        ListenTotal(hero, 10, () =>
+        {
+            NoticeRules.FoughtOrSpoke(foe);
+            NextTurn(hero);
+        });
+        Assert(knows.TryGetPresence(foe, out _) && !FlightRules.IsFearAtRest(hero, foe), "It hears something there, without its square: it flees");
         NextTurn(hero);
         Assert(knows.TryGetPresence(foe, out _) && FlightRules.IsFearAtRest(hero, foe), "nor does that a turn later");
 
@@ -437,6 +450,28 @@ public static class NaturalHidingTests
             NoticeRules.OnStruck(deaf, foe, ranged, null);
             NextTurn(deaf);
             Assert(FlightRules.IsFearAtRest(deaf, foe), ranged ? "Shot by it: at rest all the same" : "Struck by it: at rest all the same");
+        }
+
+        // Smell and tremors are neither sight nor hearing, but they do not keep a creature from listening for what it fears.
+        foreach (string id in new[] { "wolf", "monstrous_spider_medium" })
+        {
+            foreach (int east in new[] { 0, 3 }) // 20 ft. and 5 ft. off
+            {
+                CharacterController beast = Spawn(id, east);
+                beast.SetTeam(CharacterTeam.Player);
+                gm.ApplyCondition(beast, CombatConditionType.Frightened, 5, foe, sourceCategory: "NaturalHidingTests");
+                beast.Stats.Bonuses.Set("test_Spot", BonusTarget.Skill, BonusType.Circumstance, -60, "Test fixture", "Spot");
+                string where = id + " at " + (4 - east) * 5 + " ft.";
+                LastKnownPositionTracker its = LastKnownPositionTracker.Ensure(beast);
+                ListenTotal(beast, -5, () => { NoticeRules.FoughtOrSpoke(foe); NextTurn(beast); });
+                Assert((its.IsPinpointedThisRound(foe) || its.TryGetPresence(foe, out _)) && !beast.CanVisuallyPerceive(foe) && FlightRules.IsFearAtRest(beast, foe),
+                    where + " feels or smells the source, does not hear it: at rest");
+                ListenTotal(beast, 10, () => { NoticeRules.FoughtOrSpoke(foe); NextTurn(beast); });
+                Assert(!FlightRules.IsFearAtRest(beast, foe), where + " hears it too: it flees");
+                beast.ApplyCondition(CombatConditionType.Deafened, 10, "NaturalHidingTests");
+                ListenTotal(beast, 10, () => { NoticeRules.FoughtOrSpoke(foe); NextTurn(beast); });
+                Assert((its.IsPinpointedThisRound(foe) || its.TryGetPresence(foe, out _)) && FlightRules.IsFearAtRest(beast, foe), where + ", deaf: at rest");
+            }
         }
 
         CharacterController panicked = Hero(1);

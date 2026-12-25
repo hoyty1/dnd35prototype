@@ -1,6 +1,6 @@
 # Batch 17: fair sight
 
-> Status (2026-12-24): **being built: steps 1 (senses as data), 2 (one sight rule), 3 (who is seen, in two parts, the second its item 6, invisibility), 3b (precision, lost Dexterity and Blind-Fight), 4 (what blocks the view), 4b (moving in fog), 5 (light, and the dark), 5b (torches and light spells), 6 (noticing the unseen) and 6b (four hidden monsters, and who may be attacked) are built; the others are not.** Re-anchored on **d1b711af** (2026-12-23) by the launch check. What moved since the last anchor b9926266: one commit of game code, d1b711af (one path search answers every square of a move choice, AI-019), which steps 3, 4, 4b, 5, 7 and 18 now name; and one commit of issue entries, 9f0628c0, which split CHR-190 and showed gaps in steps 6, 9, 10, 22d and 23 ("Not verified" lists every part that the launch check changed). Every member, file, issue id, suite and scenario filter that the plan names was looked up at d1b711af, and the counts marked "at b9926266" are the same there. Earlier on that day the plan was corrected against the books and the twelve groups of rules fixes built since a786226c; its other code claims are from f4ab1af5 (2026-12-18 and 2026-12-19). Every owner question is answered (2026-12-19: every default applies). Combat basics (`docs/designs/combat_basics.md`) is closed; the plan uses its steps 1, 2, 7, 9, 10, 10b, 10c, 13, 16-19 and 22b-22d, named below by their built members. No other rules fix is assumed: where a step builds part of an open issue, it names the issue.
+> Status (2026-12-24): **being built: steps 1 (senses as data), 2 (one sight rule), 3 (who is seen, in two parts, the second its item 6, invisibility), 3b (precision, lost Dexterity and Blind-Fight), 4 (what blocks the view), 4b (moving in fog), 5 (light, and the dark), 5b (torches and light spells), 6 (noticing the unseen), 6b (four hidden monsters, and who may be attacked) and 7 (the other senses, true seeing and daylight) are built; the others are not.** Re-anchored on **d1b711af** (2026-12-23) by the launch check. What moved since the last anchor b9926266: one commit of game code, d1b711af (one path search answers every square of a move choice, AI-019), which steps 3, 4, 4b, 5, 7 and 18 now name; and one commit of issue entries, 9f0628c0, which split CHR-190 and showed gaps in steps 6, 9, 10, 22d and 23 ("Not verified" lists every part that the launch check changed). Every member, file, issue id, suite and scenario filter that the plan names was looked up at d1b711af, and the counts marked "at b9926266" are the same there. Earlier on that day the plan was corrected against the books and the twelve groups of rules fixes built since a786226c; its other code claims are from f4ab1af5 (2026-12-18 and 2026-12-19). Every owner question is answered (2026-12-19: every default applies). Combat basics (`docs/designs/combat_basics.md`) is closed; the plan uses its steps 1, 2, 7, 9, 10, 10b, 10c, 13, 16-19 and 22b-22d, named below by their built members. No other rules fix is assumed: where a step builds part of an open issue, it names the issue.
 
 Books are cited by printed page (PDF page = printed + 1) and never quoted at length. Paths are under `Assets/Scripts/` unless they start with `docs/`. "CB 9" means step 9 of the combat basics plan.
 
@@ -949,7 +949,7 @@ TEST BUDGET: `LightFieldTests` (new), `MovementLegalityTests`, `PathSearchTests`
 - **Darkness is `MovementTerrain.FogAt`'s poor visibility**, so the step cost, the flier's climb, the 5-foot step, the run, the charge line and the 5-foot full-round move all read it with no change of their own; `PathSearch.cs` needed none. `DaylightAreaEffect.cs` changes in step 5b (its dim ring).
 - **Readings of the step** (RULES_COVERAGE 4.1): a dimly lit room is bright to low-light vision; a creature half in the light is seen at 20%; darkness and a Sleet Storm's ice multiply; Freedom of Movement does not help; Faerie Fire's outline shows its bearer in ordinary darkness; a gaze needs both sights.
 - **A creature that the dark blinds still strikes a foe's true square** (`SightRules.SeesOrStrikesBlind`), as a blinded one does (CMB-376): **steps 8 and 8b** must take both, and there DR10's random square belongs. A creature in the light gets no such help against a foe in the dark.
-- **For step 7:** blindsight and true seeing do not help in the dark yet; `LightField.For` and `IsDarkFor` are the places.
+- **For step 7:** blindsight and true seeing do not help in the dark yet; `LightField.For` and `IsDarkFor` are the places. Done.
 - **The tint** (`UI/Presentation/LightTint.cs`) shows ordinary eyes' light on the ground, one picture for the whole party, not what each member sees. It is a beat of `CombatPresentation`. **Step 5b** must also call `LightField.Changed()` when a creature that bears a light has moved.
 - **A light spell in magical darkness** (added in the step's review): `LightField.ShinesInDarkness` alone decides whether a source keeps a square of a Darkness lit, for the light of the square and for the concealment (`SightZones.Area`, `LightAgainstDarkness.IsMagicallyDark`), at every height, in a bright room too, and farther for low-light vision. SightZones notices a bearer that walks by itself, through its stamp. Until step 5b no source is in play.
 - **Known gap of the AI's estimate in dark fights only:** `ConcealmentValue.ZoneValue` takes the higher of the present miss chance and 20% for a Darkness it might cast, so it does not see that the spell's dim light helps whoever stands in a dark room. It stays with the dark random fights (CMB-342).
@@ -1039,7 +1039,7 @@ TEST BUDGET: `NoticeRulesTests`, `CharmPersonRulesTests`, `SwarmImmunityStageTes
 - **`AiTargetFilter`** (new, `AI/`): `Notices` (seen, or its square remembered) and `MayTarget` (that, no charm, no known failed ward, no sphere). `SelectBestTarget` calls it too. The defensive routine and a summon prefer a foe it sees to one it remembers, the defensive routine also a standing one to one that is down. The nearest foe of a summon, a charmed or a confused creature and a swarm is measured to where the chooser believes it is (`TargetNumbers.BelievedDistanceSquares`); a charmed and a confused creature also walk there. A summon still walks to the true square, as the other routines do (step 18, item 4).
 - **A swarm's turn** now comes before `SelectBestTarget`, so a ward does not take its prey away. With prey only that it has not noticed it searches as every creature does. A creature it lies on counts as noticed, so it does not leave prey it is damaging; one in a Resilient Sphere is no prey (PHB p.258).
 - **A confused creature** heads for the square where it believes the nearest creature is, and when it cannot attack that one it babbles, as the table says; a prone one does not stand up first for a creature that a ward, a charm or a sphere bars. Of two as near it takes one it sees or has located since its last turn before one it only remembers; other ties are GRID-030.
-- **Fear** pauses by `FlightRules.IsFearAtRest`, judged once at the start of the turn for PC and AI alike: not seen, and not noticed by the Listen and Spot checks of this turn. A remembered square, a sound of an earlier turn, a blow and a shot do not count: the book names sight and hearing only. The condition and its penalties stay. Meanwhile an AI creature neither attacks the source nor goes looking for it; that is the AI's choice, no rule, and a PC may attack it.
+- **Fear** pauses by `FlightRules.IsFearAtRest`, judged once at the start of the turn for PC and AI alike: not seen, and not noticed by the Listen and Spot checks of this turn. A remembered square, a sound of an earlier turn, a blow, a shot and (step 7) a smell or a tremor do not count: the book names sight and hearing only. The condition and its penalties stay. Meanwhile an AI creature neither attacks the source nor goes looking for it; that is the AI's choice, no rule, and a PC may attack it.
 - **Readings** (RULES_COVERAGE 4.1): these and DR14, DR27, DR28 and DR37 in one row.
 - **More scenarios than planned:** `rules/fs-confused-warded-babbles`, `rules/fs-defensive-weakest-noticed`, `rules/fs-charmed-nearest-noticed`, `rules/fs-swarm-keeps-covered-prey`, `rules/fs-swarm-passes-sphere`, `rules/fs-confused-tie-prefers-seen`, `rules/fs-confused-warded-prone-babbles`, `rules/fs-fear-heard-then-lost-ai`, `rules/fs-fear-at-rest-keeps-away-ai`, and `-ui` and `-ai` twins of the confused and the fear scenario.
 - **A swarm that is held by an Improved Grab** (it cannot be, CRE-336) swarms on instead of making grapple attacks, since its turn comes first.
@@ -1075,6 +1075,19 @@ Files: `SightRules.cs`, `NoticeRules.cs`; `CharacterController.cs`, `Combat/Core
 New scenarios: `rules/fs-blindsight`; `rules/fs-blindsight-silenced` (a darkmantle); `rules/fs-blindsight-crosses-fog`; `rules/fs-erinyes-sees-invisible`; `rules/fs-tremorsense-flier`; `rules/fs-wolf-scent`; `rules/fs-grimlock-beyond-40`; `rules/fs-true-seeing-fog`; `rules/fs-orc-in-daylight`.
 
 TEST BUDGET: `NoticeRulesTests`, `MirrorImageRulesTests`, `SeeInvisibleRulesTests`, `CoreConditionRulesTests`, `StenchRulesTests`, `MovementLegalityTests`, `PathSearchTests`, `MmSkillTotalsTests`; `rules/mirror-image-*`, `rules/*invisib*`, `rules/daylight-*`, `rules/stench-*`, `rules/blinded-*`; the full set.
+
+**Built 2026-12-24** (`docs/TESTING.md` 3.2). What later steps must know:
+
+- **`Combat/Core/OtherSenses.cs`** holds all of item 1 and 2: `BlindsightFeetOf`, `PerceivesByBlindsight`, `LacksSight`, `HasTrueSeeing`, `SeesTruly`, `SeesInvisible`, and `Feel` with `FeltBy` for the senses that tell a square or a presence. `CreatureSenses.HearingSkillBonus` is new data: the +4 that goes with a lost hearing.
+- **Four questions in `SightRules`:** `Sees` (by any sense that counts as sight: the fight), `SeesWithEyes` (gazes, figments), `HasNoEyes` (blinded, or without sight) and `IsBlind` (no eyes and no working blindsight: the Blinded row). `SightQuery.IgnoreBlur` became `EyesOnly`. A new test for blindness asks `IsBlind`, not the condition.
+- **A creature without eyes** sees nothing beyond its blindsight (cause `Sightless`). `SeesOrStrikesBlind` still lets it go for such a foe's true square, as a blinded one does: **steps 8 and 8b** take that too.
+- **Steps 8 and 9:** blindsense, tremorsense and a smell within 5 feet pinpoint through `LastKnownPositionTracker.Pinpoint`, at the turn start and whenever the foe or the observer moves; tremorsense only a foe that has moved or acted. The direction of a smell is the move action of step 9.
+- **Step 10** asks `OtherSenses` for the senses at the start; `Feel` needs "moved or acted" for tremorsense, which at the start is DR30's.
+- **Light sensitivity** (`Combat/Core/LightSensitivityRules.cs`) is no condition but follows from the place, as the dark does; only the drow's round of blindness is one.
+- **Fear and the other senses** (the step's review): what a frightened creature smells or feels of its fear's source does not make it flee (`LastKnownPositionTracker.HasHeardOrSpotted`, written only by the Listen and Spot checks); it makes those checks against that source even when a sense gives the square. Frightful presence asks `SeesWithEyes`.
+- **One scenario more than planned:** `rules/fs-eyeless-approach-ai`, an AI-run grimlock and an ochre jelly that start beyond their blindsight. They still know where to go by the stopgap of step 3, so **steps 8 and 8b** will change it.
+- **Readings of the step** (RULES_COVERAGE 4.1): one row, nine readings, and a line each in the rows of step 6b (fear) and of frightful presence.
+- The AI has no new choice: it neither seeks nor avoids a Daylight, and it does not know that a foe has blindsight.
 
 ### 7b. Calling out a square (`fs-calls`)
 
@@ -1454,31 +1467,31 @@ What a player will notice after stage 1: rogues cannot sneak attack through dark
   - CMB-078, CMB-258, CMB-337, CMB-428, CRE-469, CRE-470, ITM-512, SPL-185, SPL-379, SPL-431, SPL-523, CRE-471, SPL-418, SPL-428, SPL-429, SPL-430 (3, done);
   - CHR-210, CHR-212, CMB-059, CMB-167, CMB-302, CMB-311, CMB-349, CMB-350, CMB-372, CMB-382, CRE-300 (3b, done; CMB-048 with them);
   - CMB-281, CMB-374, CRE-468, GRID-009, GRID-055, GRID-056, SPL-065 (4, done); CHR-249, CMB-411, SPL-208, SPL-469, SPL-470 (4b, done); CRE-481 (5b, done; SPL-212 with it);
-  - CMB-182, CMB-228, CMB-341, CMB-427, CMB-430 (6, done; CMB-430 ahead of step 8); AI-049, AI-050, CRE-297, CRE-390, CRE-397 (6b, done); CRE-357, SPL-485 (7);
+  - CMB-182, CMB-228, CMB-341, CMB-427, CMB-430 (6, done; CMB-430 ahead of step 8); AI-049, AI-050, CRE-297, CRE-390, CRE-397 (6b, done); CRE-357, SPL-485 (7, done);
   - CMB-365, SPL-171 (8); CMB-376, CMB-429 (8b); CMB-183, CMB-303, SPL-329 (9);
   - AI-092 (13b); AI-011 (20); CHR-257 (23, if it is not cut); AI-051, CMB-094, CMB-347, UI-054 (24).
 - **Narrowed (the part that stays open):**
 
   | Issue | What stays open |
   |---|---|
-  | CHR-019 (1 and 5, done; 7) | the racial traits that are not senses |
+  | CHR-019 (1, 5 and 7, done) | the racial traits that are not senses |
   | CHR-021 (3b, 4b and 5, done) | every feat but Blind-Fight |
   | CHR-183 (4b and 5, done) | obstacles, lifting |
   | CHR-256 (10) | hiding, sniping and the Bluff diversion during a fight |
   | CMB-028 (10) | the encounter distance by terrain, and walking into an unnoticed cube or ooze |
   | CMB-282 (3b, done) | the two full-round actions against total concealment |
   | CMB-342 (5 and 5b, done) | dark random fights, and how long a light burns |
-  | CRE-012 (7) | every ability in it but light sensitivity |
+  | CRE-012 (7, done) | every ability in it but light sensitivity |
   | CRE-212 (6b, done) | the mastiff's Dexterity, natural armor and Track |
-  | CRE-292 (1, 7) | faster recovery of ability damage with full rest, and giving orders under a charm or a compulsion |
-  | CRE-308 (1, 7) | wind, the direction of a scent as a move action, tracking, masked odors, webs |
+  | CRE-292 (1 and 7, done) | faster recovery of ability damage with full rest, giving orders under a charm or a compulsion, and the grimlock that loses smell or hearing |
+  | CRE-308 (1 and 7, done) | wind, the direction of a scent as a move action, tracking, masked odors, webs |
   | GRID-039 (4b and 5, done) | the 5-foot step of a creature held to half speed |
-  | ITM-022 (7) | every property in it but the robe of eyes' sight |
+  | ITM-022 (7, done) | every property in it but the robe of eyes' sight |
   | ITM-331 (4b, done) | Freedom of Movement everywhere but in a spell's fog and Sleet Storm |
   | ITM-492 (5b, done) | every item in it but the light sources |
   | SPL-044 (5b, done) | every spell in it but Light and Darkvision |
   | SPL-058 (3, done) | every spell in it but Greater Invisibility |
-  | SPL-131 (5b, done; 7) | every spell in it but Continual Flame, Dancing Lights and True Seeing; True Seeing against illusions and polymorph |
+  | SPL-131 (5b and 7, done) | every spell in it but Continual Flame, Dancing Lights and True Seeing; True Seeing against illusions and polymorph |
   | SPL-192 (3, done) | the exact squares of moving areas |
   | SPL-206 (4b, done) | Sleet Storm's Balance check and fall; all of Ice Storm |
   | SPL-241 (6, done) | Lullaby's burst and its dismissal |

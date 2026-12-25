@@ -3571,15 +3571,11 @@ public class CharacterController : MonoBehaviour
         RefreshInvisibilityVisual();
     }
 
-    public bool CanSeeInvisible(CharacterController target = null)
-    {
-        if (!HasActiveSeeInvisibilityEffect)
-            return false;
-
-        // See Invisible only reveals invisible creatures/objects and does not pierce walls.
-        // LOS/cover constraints are handled by existing targeting and concealment systems.
-        return true;
-    }
+    /// <summary>
+    /// Whether this creature's eyes show it the invisible as far as <paramref name="target"/> (null: at all): See Invisibility, true
+    /// seeing or a robe of eyes (<see cref="OtherSenses.SeesInvisible"/>; batch 17 step 7). It does not say that nothing else hides the target.
+    /// </summary>
+    public bool CanSeeInvisible(CharacterController target = null) => OtherSenses.SeesInvisible(this, target, null);
 
     /// <summary>Sets the rounds left of the record <paramref name="spellId"/> made, from its tracked effect.</summary>
     public void UpdateInvisibilityDuration(int durationRemainingRounds, string spellId = SpellNames.INVISIBILITY)
@@ -5825,6 +5821,7 @@ public class CharacterController : MonoBehaviour
         WasSummoned = false;
         SetElevation(0, reason); // batch 16 step 3: the slot's next creature starts on the ground (CRE-046)
         AerialFlight.Clear(); // batch 16 step 7: nor has it landed, flown or dived (CRE-046)
+        StoodInDaylight = false; // batch 17 step 7 (CRE-046)
         LightField.RemoveBorneBy(this); // batch 17 step 5: nor does it bear the old creature's light (CRE-046)
 
         // Spell-effect records kept on the controller (their stat changes went to the old stats).
@@ -8740,7 +8737,8 @@ public class CharacterController : MonoBehaviour
         if (target.Stats != null && target.Stats.TryGetDexDenyingCondition(ignoreFeinted: true, out CombatConditionType dexDenyingCondition))
         {
             reason = "target is " + dexDenyingCondition.ToString().ToLowerInvariant()
-                + (dexDenyingCondition == CombatConditionType.Blinded && !target.HasCondition(CombatConditionType.Blinded) ? " by the dark" : "") + " (DEX denied)";
+                + (dexDenyingCondition == CombatConditionType.Blinded && !target.HasCondition(CombatConditionType.Blinded)
+                    ? (SightRules.IsBlindedByDarkness(target) ? " by the dark" : " without its blindsight") : "") + " (DEX denied)";
             return true;
         }
 
@@ -9567,7 +9565,7 @@ public class CharacterController : MonoBehaviour
                 GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.IceBlue("👁", $"{attackerName} sees invisible {targetName} clearly (no concealment)."));
             }
 
-            if (targetMissChance > 0 && CanSeeInvisible(target) && target.HasActiveBlurEffect)
+            if (targetMissChance > 0 && CanSeeInvisible(target) && target.HasActiveBlurEffect && !OtherSenses.SeesTruly(this, target))
             {
                 string note = "Blur effect remains despite magical sight.";
                 result.SpecialAttackNote = string.IsNullOrEmpty(result.SpecialAttackNote)
@@ -12394,6 +12392,8 @@ public class CharacterController : MonoBehaviour
             SubjectHasAttacked = subjectHasAttacked
         });
         best = Mathf.Max(best, TrackedMissChance(attacker, incomingIsRangedAttack, outlinedByFaerieFire, concealment: true, includeBlink));
+        if (SeesPastDisplacement(attacker))
+            return best;
 
         // Cloak of Displacement: wondrous item-based miss chance (DMG p.253), minor 20%, major 50%. A Faerie Fire outline
         // takes it away: the cloak works as the displacement spell (DMG p.253), which the spell names.
@@ -12422,11 +12422,21 @@ public class CharacterController : MonoBehaviour
                     continue;
                 if (outlinedByFaerieFire && FaerieFireNegatesConcealment(effect))
                     continue;
+                if (effect.Spell != null && effect.Spell.SpellId == SpellNames.DISPLACEMENT && SeesPastDisplacement(attacker))
+                    continue;
                 bestMissChance = Mathf.Max(bestMissChance, EvaluateEffectMissChanceAgainstAttacker(effect, attacker, incomingIsRangedAttack));
             }
         }
         return bestMissChance;
     }
+
+    /// <summary>
+    /// Whether <paramref name="attacker"/> perceives where this creature really is, displaced or not: with true seeing (PHB p.223,
+    /// p.296) if its eyes work here, or by blindsight, which the look of a thing does not deceive (DMG p.290; R17). Batch 17 step 7.
+    /// </summary>
+    internal bool SeesPastDisplacement(CharacterController attacker)
+        => attacker != null && ((OtherSenses.SeesTruly(attacker, this) && !SightRules.CannotUseEyesOn(attacker, this))
+            || OtherSenses.PerceivesByBlindsight(attacker, this));
 
     /// <summary>Whether the miss chance of <paramref name="effect"/> on this creature is concealment against <paramref name="attacker"/> (R1's table).</summary>
     private bool IsConcealmentAgainst(ActiveSpellEffect effect, CharacterController attacker)
@@ -12489,6 +12499,8 @@ public class CharacterController : MonoBehaviour
                 return attacker.GazeStance == GazeStance.Shut && GazeRules.GazeOf(this) != null
                     ? $"Attacker's eyes are shut against the gaze ({missChance}% miss chance, MM p.310)"
                     : $"Attacker is blinded ({missChance}% miss chance)";
+            case SightCause.Sightless:
+                return $"Attacker has no eyes, and its other senses do not show the target ({missChance}% miss chance)";
             case SightCause.Averted:
                 return $"Attacker averts its eyes from the gaze ({missChance}% miss chance, MM p.310)";
             case SightCause.MagicalDarkness:
@@ -12506,6 +12518,9 @@ public class CharacterController : MonoBehaviour
             text += attacker.GetMinimumDistanceToTarget(this, chebyshev: true) <= 1 ? " (within 5 ft)" : " (beyond 5 ft)";
         return text;
     }
+
+    /// <summary>It was in the light of a Daylight spell when that was last asked (<see cref="LightSensitivityRules.Update"/>); kept only for creatures such light troubles.</summary>
+    internal bool StoodInDaylight { get; set; }
 
     /// <summary>The words for concealment that does not hide this creature: a cloak of displacement, Displacement, Blink's 20%.</summary>
     private string DescribeUnhiddenConcealment(CharacterController attacker, int missChance)

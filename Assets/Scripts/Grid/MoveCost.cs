@@ -62,7 +62,7 @@ public struct MoveCount
 /// path search, the path cost, the flight plan and the step-by-step walk all ask it.
 /// <list type="bullet">
 /// <item>Difficult terrain doubles the cost, and so does poor visibility (fog, or darkness the mover cannot see through, or
-/// both, once), and the two multiply. Blind-Fight halves the speed lost to it, so such a square costs four thirds (three
+/// both, once; neither for a creature with blindsight, MM p.306), and the two multiply. Blind-Fight halves the speed lost to it, so such a square costs four thirds (three
 /// quarters of the speed, PHB p.89).</item>
 /// <item>Solid Fog lets a creature progress 5 ft. however fast it is (PHB p.281), in place of the doubling (DR33): each of its
 /// squares takes a whole move at the mover's speed, a diagonal one too.</item>
@@ -111,7 +111,7 @@ public static class MoveCost
 
     /// <summary>The thirds of an open square that <paramref name="mover"/> cannot see its way over (the class summary).</summary>
     private static int UnseenThirds(CharacterController mover)
-        => mover.HasCondition(CombatConditionType.Blinded) ? SquareCost.Unhampered : FeatManager.HasBlindFight(mover.Stats) ? 4 : 6;
+        => SightRules.IsBlind(mover) ? SquareCost.Unhampered : FeatManager.HasBlindFight(mover.Stats) ? 4 : 6;
 
     /// <summary>The squares of movement that 5 ft. of Solid Fog take: all that one move at <paramref name="mover"/>'s speed has.</summary>
     public static int SolidFogSquares(CharacterController mover)

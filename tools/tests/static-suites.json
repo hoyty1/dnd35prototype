@@ -1782,11 +1782,11 @@
       "needs": "play",
       "skip": "",
       "expectThrow": "",
-      "passed": 103,
+      "passed": 115,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "Batch 17 step 6b (2026-12-24, fs-hidden-monsters; CRE-390, CRE-397, CRE-212, CRE-297, AI-049, AI-050): NaturalHidingRules (MM p.55, p.161, p.207, p.222; readings R18, DR14 and DR27 in RULES_COVERAGE 4.1), AiTargetFilter and FlightRules.IsFearAtRest. The phantom fungus, the invisible stalker, the hellcat and the shadow mastiff in light, in the dark, in magical darkness, in a Daylight and against See Invisibility, True Seeing, a purge, Glitterdust and Faerie Fire; an attack does not end a natural invisibility and a slot reset clears it; what a creature notices and whom it may attack (after a failed Sanctuary save, under fear), and a summon's target, by where it believes the foe is; when fear lets go, also after a sound of an earlier turn, a blow and a shot. The defensive routine, the swarm, the charmed and the confused creature in play: rules/fs-* scenarios and the soaks. Play only: CharacterController.Init and the zones need Awake (TST-009)."
+      "notes": "Batch 17 step 6b (2026-12-24, fs-hidden-monsters; CRE-390, CRE-397, CRE-212, CRE-297, AI-049, AI-050): NaturalHidingRules (MM p.55, p.161, p.207, p.222; readings R18, DR14 and DR27 in RULES_COVERAGE 4.1), AiTargetFilter and FlightRules.IsFearAtRest. The phantom fungus, the invisible stalker, the hellcat and the shadow mastiff in light, in the dark, in magical darkness, in a Daylight and against See Invisibility, True Seeing, a purge, Glitterdust and Faerie Fire; an attack does not end a natural invisibility and a slot reset clears it; what a creature notices and whom it may attack (after a failed Sanctuary save, under fear), and a summon's target, by where it believes the foe is; when fear lets go, also after a sound of an earlier turn, a blow and a shot, and (step 7) with a source that a wolf only smells or a spider only feels. The defensive routine, the swarm, the charmed and the confused creature in play: rules/fs-* scenarios and the soaks. Play only: CharacterController.Init and the zones need Awake (TST-009)."
     },
     {
       "type": "Tests.Combat.NoticeRulesTests",
@@ -1798,6 +1798,17 @@
       "flakyFailures": 0,
       "knownFailures": [],
       "notes": "Batch 17 step 6 (2026-12-24, fs-notice; CMB-182, CMB-228, CMB-341, CMB-427): NoticeRules and SightRecorder (DMG p.295, PHB p.78-79, p.83; readings in RULES_COVERAGE 4.1). The DCs of Listen and Spot, the pace of a move and the three results as pure functions; the turn-start checks: one Listen roll for all unseen foes, one Move Silently result for all listeners, a Spot roll only on a new chance and never where fog hides the foe, what is not heard and who does not hear; a pinpoint and a direction until the observer's next turn; being struck by a neighbour, by one with reach, by an arrow and by the next one from the same side; the recorder: the start of a battle, a step seen, a square seen empty, a climb, a creature that vanishes; Spot, Decipher Script and Forgery while blinded or in the dark; Lullaby's -5. Play only: CharacterController.Init and the zones need Awake (TST-009). The other attacks (Lay on Hands on an undead, a trip whose touch hits and whose check fails), the command words, and the look at every turn's end and when an invisibility ends. 108/108 (20261224T200410Z-play)."
+    },
+    {
+      "type": "Tests.Combat.OtherSensesTests",
+      "needs": "play",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 173,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Batch 17 step 7 (2026-12-24, fs-other-senses; CRE-357, SPL-485, CRE-292, CRE-308, CHR-019, CRE-012, ITM-022, SPL-131): OtherSenses and LightSensitivityRules (DMG p.290, p.298-300, MM p.306, p.314, p.316, PHB p.296; readings R17, R20, DR15 and DR19 in RULES_COVERAGE 4.1), with the monsters of the real entries. Blindsight against invisibility, blur, displacement, fog, magical darkness and the dark, its range (also over a height), an incorporeal foe and Blink; the unseen attacker of a bearer; a blinded bearer; deafness and silence, with the lost +4; creatures without eyes; true seeing, its 120 ft. and its end; the erinyes; the robe of eyes; blindsense, tremorsense and scent, at the turn start without a die and as a foe moves; moving in fog, the dark, Solid Fog and Sleet Storm, with the run and the charge; gazes, figments and frightful presence; a Daylight and the orc, the kobold, the duergar and the drow. The deaf creatures' extra -2 on skills is CMB-070. Play only: CharacterController.Init and the zones need Awake (TST-009). 173/173 (20261224T233657Z-play)."
     },
     {
       "type": "Tests.Combat.SightRulesGoldenTests",

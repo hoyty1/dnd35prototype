@@ -8,7 +8,8 @@
 // gap does it here and names its cause in that suite. Step 3 made it the only sight test: CharacterController.CanSee, which
 // asked for a miss chance below 50%, is gone. Step 4: fog, sleet, a wall of fire and magical darkness are judged by lines
 // between the two spaces (SightZones.cs), not by which creature stands in them. Step 5: the light on the subject
-// (LightField.cs) hides or conceals it from a viewer whose eyes that light is too weak for.
+// (LightField.cs) hides or conceals it from a viewer whose eyes that light is too weak for. Step 7: blindsight and true
+// seeing (OtherSenses.cs), and creatures without eyes.
 // ============================================================================
 using System;
 using System.Collections.Generic;
@@ -24,6 +25,8 @@ public enum SightCause
     NotInPlay,
     /// <summary>The viewer is blinded (DMG p.300).</summary>
     Blinded,
+    /// <summary>The viewer has no eyes, or a blindsight by hearing that it has lost, and no blindsight that reaches the subject (MM p.140).</summary>
+    Sightless,
     /// <summary>Hide from Undead against this undead viewer (PHB p.241; <see cref="WardSaveLedger"/>).</summary>
     Warded,
     /// <summary>Invisible to the viewer (<see cref="SightRules.IsInvisibleTo"/>).</summary>
@@ -62,9 +65,15 @@ public readonly struct SightLook
     public readonly SightCause Cause;
     /// <summary>The name of what <see cref="Cause"/> stands for, for the log; empty in plain view.</summary>
     public readonly string Why;
+    /// <summary>
+    /// The viewer's eyes do not see the subject, its blindsight perceives it (batch 17 step 7): as good as sight in a fight
+    /// (DMG p.290), but no gaze reaches the viewer that way and it cannot read by it.
+    /// </summary>
+    public readonly bool ByBlindsight;
 
-    internal SightLook(bool sees, int concealment, SightCause cause, string why)
+    internal SightLook(bool sees, int concealment, SightCause cause, string why, bool byBlindsight = false)
     {
+        ByBlindsight = byBlindsight;
         Sees = sees;
         Concealment = concealment;
         Cause = cause;
@@ -83,8 +92,8 @@ internal struct SightQuery
     public bool Outlined;
     /// <summary>As if no Darkness or Deeper Darkness were in play; the light of the room and its sources still decides.</summary>
     public bool IgnoreMagicalDarkness;
-    /// <summary>As if no Blur spell were on the subject (a sneak attacker with True Seeing, PHB p.206; <see cref="PrecisionRules"/>).</summary>
-    public bool IgnoreBlur;
+    /// <summary>With the eyes alone, without blindsight: the gaze (DMG p.290), figments (PHB p.254) and what a creature must see to fear.</summary>
+    public bool EyesOnly;
     /// <summary>As if the subject had just attacked: without the invisibility its attack ends (PHB p.245; InvisibilityEffectData.EndsByAttack).</summary>
     public bool SubjectHasAttacked;
     /// <summary>As if nothing were invisible, or hidden by Shadow Blend: whether something else hides the subject too (a Spot check against the invisible, <see cref="NoticeRules"/>).</summary>
@@ -99,8 +108,10 @@ internal struct SightQuery
 /// <para>What the areas in play do to a look is <see cref="SightZones"/>' (batch 17 step 4): fog, sleet and a wall of fire can take
 /// the line of sight away (<see cref="HasLineOfSight"/>), and they and magical darkness can conceal.</para>
 /// <para>The light on the subject decides whether darkness hides or conceals it, whatever light the viewer stands in
-/// (<see cref="LightField.For"/>; DR1, step 5): a creature in the dark sees a lit foe and is not seen by it. Known gap: blindsight
-/// and True Seeing do not help in the dark yet (step 7).</para>
+/// (<see cref="LightField.For"/>; DR1, step 5): a creature in the dark sees a lit foe and is not seen by it.</para>
+/// <para>Step 7 (R17): what blindsight reaches is perceived and has no concealment, whatever hides it from the eyes
+/// (<see cref="OtherSenses.PerceivesByBlindsight(CharacterController, CharacterController)"/>); true seeing takes darkness, blur and
+/// invisibility away within 120 ft., not fog, nor what hides a creature by its nature without being invisible (PHB p.296).</para>
 /// </summary>
 public static class SightRules
 {
@@ -113,7 +124,9 @@ public static class SightRules
     {
         if (subject == null)
             return new SightLook(false, 0, SightCause.NotInPlay, "Not in play");
-        SightCause unseen = WhyUnseen(subject, query, out string unseenWhy);
+        SightCause unseen = WhyUnseen(subject, query, out string unseenWhy, out bool byBlindsight);
+        if (byBlindsight)
+            return new SightLook(true, 0, SightCause.None, string.Empty, byBlindsight: true);
         int concealment = VisualConcealment(subject, query, out SightCause concealedBy, out string concealedWhy);
         return unseen == SightCause.None
             ? new SightLook(true, concealment, concealedBy, concealedWhy)
@@ -123,6 +136,17 @@ public static class SightRules
     /// <summary>The Sees of <see cref="Look(CharacterController, CharacterController)"/> alone, without working out the concealment.</summary>
     internal static bool Sees(CharacterController viewer, CharacterController subject)
         => WhyUnseen(viewer, subject, out _) == SightCause.None;
+
+    /// <summary>
+    /// Whether <paramref name="viewer"/> sees <paramref name="subject"/> with its eyes, not only by blindsight: what a gaze, a figment
+    /// or a frightful sight asks (batch 17 step 7; DMG p.290).
+    /// </summary>
+    internal static bool SeesWithEyes(CharacterController viewer, CharacterController subject)
+    {
+        SightQuery query = PlainQuery(viewer, subject);
+        query.EyesOnly = true;
+        return subject != null && WhyUnseen(subject, query, out _) == SightCause.None;
+    }
 
     /// <summary>
     /// Why <paramref name="viewer"/> does not see <paramref name="subject"/> (None: it does) and that cause's name, without
@@ -152,7 +176,7 @@ public static class SightRules
 
     /// <summary>
     /// Whether nothing on the field can keep anybody from seeing anybody: no fog, sleet, fire wall or magical darkness, a bright
-    /// room, and no creature of <paramref name="all"/> blinded, invisible, hidden from the undead, by its nature or totally concealed. Then every
+    /// room, and no creature of <paramref name="all"/> blinded or without eyes, invisible, hidden from the undead, by its nature or totally concealed. Then every
     /// <see cref="Sees"/> between two living ones is true, and need not be asked.
     /// </summary>
     internal static bool IsClearField(IList<CharacterController> all)
@@ -164,7 +188,7 @@ public static class SightRules
             CharacterController c = all[i];
             if (c == null || c.Stats == null || c.Stats.IsDead)
                 continue;
-            if (c.HasActiveInvisibilityEffect || NaturalHidingRules.Of(c) == NaturalHiding.ShadowBlend || c.Stats.HideFromUndeadActive || c.HasCondition(CombatConditionType.Blinded))
+            if (c.HasActiveInvisibilityEffect || NaturalHidingRules.Of(c) == NaturalHiding.ShadowBlend || c.Stats.HideFromUndeadActive || HasNoEyes(c))
                 return false;
             StatusEffectManager effects = c.StatusEffectManager;
             for (int e = 0; effects != null && effects.ActiveEffects != null && e < effects.ActiveEffects.Count; e++)
@@ -202,7 +226,7 @@ public static class SightRules
         {
             CreatureSenses senses = SenseRules.Of(viewer);
             if (SightZones.IsConcealed(CreatureLineOfEffect.Space.Of(viewer), CreatureLineOfEffect.Space.Of(subject), ranged: true,
-                darkness: !senses.SeesInMagicalDarkness, senses.LowLightBright, out _, out why))
+                darkness: !senses.SeesInMagicalDarkness && !OtherSenses.SeesTruly(viewer, subject), senses.LowLightBright, out _, out why))
                 return CombatCalculationService.ConcealmentMissChance;
         }
         if (LightOn(subject, viewer, subject.IsOutlinedByFaerieFire, ranged: true) != LightLevel.Shadowy)
@@ -211,17 +235,20 @@ public static class SightRules
         return CombatCalculationService.ConcealmentMissChance;
     }
 
-    private const string Darkness = "Darkness", DimLight = "dim light";
+    private const string Darkness = "Darkness", DimLight = "dim light", NoSight = "No sight";
 
     /// <summary>
     /// How well <paramref name="subject"/> is lit for <paramref name="viewer"/> (<see cref="LightField.For"/>). An outline of
     /// Faerie Fire takes the concealment of ordinary darkness away (PHB p.229). Bright without a viewer or for the creature itself.
+    /// So does true seeing within its range (PHB p.296).
     /// <paramref name="ignoreMagicalDarkness"/>: the query's option of that name; the room's own darkness still counts.
     /// </summary>
     private static LightLevel LightOn(CharacterController subject, CharacterController viewer, bool outlined, bool ranged, bool ignoreMagicalDarkness = false,
         CreatureLineOfEffect.Space? subjectAt = null)
     {
         if (!LightField.CanHide || outlined || viewer == null || viewer == subject)
+            return LightLevel.Bright;
+        if (OtherSenses.SeesTruly(viewer, subject, subjectAt))
             return LightLevel.Bright;
         CreatureLineOfEffect.Space from = CreatureLineOfEffect.Space.Of(viewer), at = subjectAt ?? CreatureLineOfEffect.Space.Of(subject);
         // Where the hellcat is not invisible it is an outline in the dark: its own range decides, not light or darkvision (DR27).
@@ -230,34 +257,55 @@ public static class SightRules
         return LightField.For(viewer, from, at, ranged, ignoreMagicalDarkness);
     }
 
-    /// <summary>Whether magical darkness conceals anything from <paramref name="viewer"/>: not from a creature that sees in it (a devil, MM p.51).</summary>
-    internal static bool MeetsMagicalDarkness(CharacterController viewer) => !SenseRules.Of(viewer).SeesInMagicalDarkness;
+    /// <summary>Whether magical darkness conceals anything from <paramref name="viewer"/>: not from a creature that sees in it (a devil, MM p.51) or has true seeing (PHB p.296).</summary>
+    internal static bool MeetsMagicalDarkness(CharacterController viewer)
+    {
+        CreatureSenses senses = SenseRules.Of(viewer);
+        return !senses.SeesInMagicalDarkness && !senses.TrueSeeing;
+    }
+
+    /// <summary>
+    /// Whether the eyes of <paramref name="viewer"/> are no use at all: it is blinded (DMG p.300), or it has none
+    /// (<see cref="OtherSenses.LacksSight"/>). It may still have blindsight; whether it fights as a blinded creature is <see cref="IsBlind"/>.
+    /// </summary>
+    internal static bool HasNoEyes(CharacterController viewer)
+        => viewer != null && (viewer.HasCondition(CombatConditionType.Blinded) || OtherSenses.LacksSight(viewer));
+
+    /// <summary>
+    /// Whether <paramref name="creature"/> suffers what a blinded creature does (DMG p.300): it has no use of its eyes and no
+    /// blindsight that works, which makes up for them (DMG p.290: it moves and fights as if it saw).
+    /// </summary>
+    public static bool IsBlind(CharacterController creature) => HasNoEyes(creature) && OtherSenses.BlindsightFeetOf(creature) == 0;
+
+    /// <summary><see cref="IsBlind"/>, or in effect blinded by the dark it stands in (<see cref="IsBlindedByDarkness"/>).</summary>
+    public static bool IsBlindOrInTheDark(CharacterController creature) => IsBlind(creature) || IsBlindedByDarkness(creature);
 
     /// <summary>
     /// Whether <paramref name="creature"/> stands in darkness it cannot see through and is in effect blinded (DMG p.302;
     /// reading R4 of the plan), with its whole space. For what follows the creature itself (DR2): its AC, its Strength and
     /// Dexterity skills, running, charging and withdrawing, reading. What it pays for a dark square it enters is
     /// <see cref="MovementTerrain.FogAt"/>'s, and whether it can see one other creature is <see cref="IsHiddenByDarkness"/>. Never
-    /// in a bright room. The Blinded condition is not in it.
+    /// in a bright room, and never a creature with blindsight or true seeing. The Blinded condition is not in it.
     /// </summary>
-    public static bool IsBlindedByDarkness(CharacterController creature) => LightField.StandsInTheDark(creature);
+    public static bool IsBlindedByDarkness(CharacterController creature) => LightField.StandsInTheDark(creature) && OtherSenses.BlindsightFeetOf(creature) == 0;
 
     /// <summary>
     /// Whether darkness keeps <paramref name="viewer"/> from seeing <paramref name="subject"/> (DMG p.302), judged for the pair
     /// (DR1, DR2): a viewer in the dark sees a lit foe, and one in the light does not see a foe in the dark. <see
     /// cref="Look(CharacterController, CharacterController)"/> knows it too; this is for the rules that ask of darkness alone (the
-    /// favored enemy bonus, <see cref="PrecisionRules"/>; a gazer that cannot see whom it gazes at).
+    /// favored enemy bonus, <see cref="PrecisionRules"/>; a gazer that cannot see whom it gazes at). Of the eyes alone: blindsight is
+    /// the caller's to ask.
     /// </summary>
     public static bool IsHiddenByDarkness(CharacterController viewer, CharacterController subject)
         => subject != null && LightOn(subject, viewer, subject.IsOutlinedByFaerieFire, ranged: false) == LightLevel.Dark;
 
-    /// <summary>Whether <paramref name="viewer"/> is blinded, or darkness keeps it from seeing <paramref name="subject"/> (DR2): its eyes are no use against it.</summary>
+    /// <summary>Whether <paramref name="viewer"/> is blinded or without eyes, or darkness keeps it from seeing <paramref name="subject"/> (DR2): its eyes are no use against it.</summary>
     internal static bool CannotUseEyesOn(CharacterController viewer, CharacterController subject)
-        => viewer != null && (viewer.HasCondition(CombatConditionType.Blinded) || IsHiddenByDarkness(viewer, subject));
+        => viewer != null && (HasNoEyes(viewer) || IsHiddenByDarkness(viewer, subject));
 
     /// <summary>
     /// Whether <paramref name="attacker"/> may aim an attack at <paramref name="target"/> as a creature: it sees it, or it is
-    /// blinded, by the dark around it too, and strikes blind at every foe it could attack if it saw nothing amiss. The second half is a stopgap of
+    /// blinded or without eyes, by the dark around it too, and strikes blind at every foe it could attack if it saw nothing amiss. The second half is a stopgap of
     /// batch 17 step 3, so a blinded creature keeps its targets until an attack can name a square (steps 8 and 8b); those
     /// steps delete it. It leaves out a creature Hide from Undead hides from the attacker and, for shut eyes, the gazers they
     /// are shut against, as before step 3.
@@ -269,7 +317,7 @@ public static class SightRules
         if (Sees(attacker, target))
             return true;
         return target.Stats != null && !target.Stats.IsDead
-            && (attacker.HasCondition(CombatConditionType.Blinded) || (IsBlindedByDarkness(attacker) && IsHiddenByDarkness(attacker, target)))
+            && (HasNoEyes(attacker) || (IsBlindedByDarkness(attacker) && IsHiddenByDarkness(attacker, target)))
             && !WardSaveLedger.IsHiddenFromUndead(attacker, target)
             && GazeRules.StanceMissChance(attacker, target) < CombatCalculationService.TotalConcealmentMissChance;
     }
@@ -305,7 +353,7 @@ public static class SightRules
         if (viewer != null && IsZoneMark(effect))
             return 0;
         // A blinded viewer cannot tell a concealed creature from another: VisualConcealment gives it its own 50% for all.
-        if (viewer != null && viewer.HasCondition(CombatConditionType.Blinded))
+        if (HasNoEyes(viewer))
             return 0;
         if (effect.MissChanceAgainstRangedOnly && !ranged)
             return 0;
@@ -316,7 +364,21 @@ public static class SightRules
     }
 
     /// <summary>Why the query's viewer does not see <paramref name="subject"/> (None: it does), and that cause's name.</summary>
-    private static SightCause WhyUnseen(CharacterController subject, SightQuery query, out string why)
+    private static SightCause WhyUnseen(CharacterController subject, SightQuery query, out string why) => WhyUnseen(subject, query, out why, out _);
+
+    /// <summary>The same, with whether only blindsight perceives it: whatever keeps the eyes from it, blindsight in range does not mind (R17).</summary>
+    private static SightCause WhyUnseen(CharacterController subject, SightQuery query, out string why, out bool byBlindsight)
+    {
+        SightCause unseen = WhyUnseenByEyes(subject, query, out why);
+        byBlindsight = unseen != SightCause.None && unseen != SightCause.NotInPlay && !query.EyesOnly
+            && OtherSenses.PerceivesByBlindsight(query.Viewer, subject, query.SubjectAt);
+        if (!byBlindsight)
+            return unseen;
+        why = string.Empty;
+        return SightCause.None;
+    }
+
+    private static SightCause WhyUnseenByEyes(CharacterController subject, SightQuery query, out string why)
     {
         why = string.Empty;
         CharacterController viewer = query.Viewer;
@@ -331,6 +393,11 @@ public static class SightRules
         {
             why = "Blinded";
             return SightCause.Blinded;
+        }
+        if (OtherSenses.LacksSight(viewer))
+        {
+            why = NoSight;
+            return SightCause.Sightless;
         }
         // Hide from Undead (PHB p.241): no undead sense perceives the warded creature until it sees through the ward.
         if (WardSaveLedger.IsHiddenFromUndead(viewer, subject))
@@ -349,11 +416,12 @@ public static class SightRules
             return SightCause.Hidden;
         }
 
+        bool truly = OtherSenses.SeesTruly(viewer, subject, query.SubjectAt);
         StatusEffectManager effects = subject.StatusEffectManager;
         for (int i = 0; effects != null && effects.ActiveEffects != null && i < effects.ActiveEffects.Count; i++)
         {
             ActiveSpellEffect effect = effects.ActiveEffects[i];
-            if (effect == null || effect.MissChance <= 0 || !IsVisual(effect) || (query.IgnoreMagicalDarkness && IsMagicalDarkness(effect)))
+            if (effect == null || effect.MissChance <= 0 || !IsVisual(effect) || ((query.IgnoreMagicalDarkness || truly) && IsMagicalDarkness(effect)))
                 continue;
 
             bool hides = CharacterController.IsInvisibilityConcealmentEffect(effect)
@@ -381,6 +449,11 @@ public static class SightRules
         cause = SightCause.None;
         why = string.Empty;
         CharacterController viewer = query.Viewer;
+        // What blindsight reaches has no concealment, the bearer's own blindness included (DMG p.290).
+        if (!query.EyesOnly && OtherSenses.PerceivesByBlindsight(viewer, subject))
+            return 0;
+        bool noEyes = HasNoEyes(viewer);
+        bool truly = !noEyes && OtherSenses.SeesTruly(viewer, subject);
 
         StatusEffectManager effects = subject.StatusEffectManager;
         if (effects != null && effects.ActiveEffects != null)
@@ -388,7 +461,7 @@ public static class SightRules
             for (int i = 0; i < effects.ActiveEffects.Count; i++)
             {
                 ActiveSpellEffect effect = effects.ActiveEffects[i];
-                if (effect == null || effect.MissChance <= 0 || !IsVisual(effect) || (query.IgnoreMagicalDarkness && IsMagicalDarkness(effect)))
+                if (effect == null || effect.MissChance <= 0 || !IsVisual(effect) || ((query.IgnoreMagicalDarkness || truly) && IsMagicalDarkness(effect)))
                     continue;
                 // See Invisibility, an outline and a purge take away the concealment of invisibility; a Faerie Fire outline
                 // Blur's too (PHB p.229). Fog, mist and magical darkness of 2nd level or higher keep theirs.
@@ -396,7 +469,7 @@ public static class SightRules
                     continue;
                 if (query.Outlined && CharacterController.FaerieFireNegatesConcealment(effect))
                     continue;
-                if (query.IgnoreBlur && IsSpell(effect, SpellNames.BLUR))
+                if (truly && IsSpell(effect, SpellNames.BLUR)) // PHB p.206, p.296
                     continue;
 
                 int chance = EffectMissChance(effect, subject, viewer, query.Ranged);
@@ -410,22 +483,26 @@ public static class SightRules
 
         // Invisibility without a tracked effect of its own conceals as much (PHB p.152, p.245; SPL-429): the members of an
         // Invisibility Sphere other than its recipient, and Mislead. A blinded viewer cannot tell it from the rest (below).
-        if (IsInvisible(subject, query) && (viewer == null || !viewer.HasCondition(CombatConditionType.Blinded)))
+        if (!noEyes && IsInvisible(subject, query))
         {
             InvisibilityEffectData record = subject.ActiveInvisibilityEffect;
             Raise(record.ConcealmentMissChance, SightCause.Invisible, record.SourceName, ref best, ref cause, ref why);
         }
 
         // Shadow Blend (MM p.222): total concealment, by the same rule.
-        if (viewer != subject && IsBlended(subject, query) && (viewer == null || !viewer.HasCondition(CombatConditionType.Blinded)))
+        if (!noEyes && viewer != subject && IsBlended(subject, query))
             Raise(CombatCalculationService.TotalConcealmentMissChance, SightCause.Hidden, NaturalHidingRules.ShadowBlendName, ref best, ref cause, ref why);
 
         if (viewer == null)
             return best;
 
-        // Whoever is blinded has no line of sight to anyone, so everyone else has total concealment from it (PHB p.152, DMG p.300).
-        if (viewer != subject && viewer.HasCondition(CombatConditionType.Blinded))
-            Raise(CombatCalculationService.TotalConcealmentMissChance, SightCause.Blinded, "Blinded", ref best, ref cause, ref why);
+        // Whoever is blinded, or has no eyes, has no line of sight to anyone, so everyone else has total concealment from it (PHB p.152, DMG p.300).
+        if (viewer != subject && noEyes)
+        {
+            bool blinded = viewer.HasCondition(CombatConditionType.Blinded);
+            Raise(CombatCalculationService.TotalConcealmentMissChance, blinded ? SightCause.Blinded : SightCause.Sightless, blinded ? "Blinded" : NoSight,
+                ref best, ref cause, ref why);
+        }
         // Fog, sleet, a wall of fire and magical darkness, by the lines between the two (batch 17 step 4; a blinded viewer's
         // 50% is all there is).
         else if (viewer != subject)
@@ -462,7 +539,7 @@ public static class SightRules
         if (best >= CombatCalculationService.ConcealmentMissChance)
             return;
         CreatureSenses senses = SenseRules.Of(query.Viewer);
-        bool darkness = !query.IgnoreMagicalDarkness && !senses.SeesInMagicalDarkness;
+        bool darkness = !query.IgnoreMagicalDarkness && !senses.SeesInMagicalDarkness && !OtherSenses.SeesTruly(query.Viewer, subject);
         if (SightZones.IsConcealed(from, to, query.Ranged, darkness, senses.LowLightBright, out SightCause source, out string name))
             Raise(CombatCalculationService.ConcealmentMissChance, source, name, ref best, ref cause, ref why);
         else if (SightZones.IsPartlyBehindOpaque(from, to, query.Ranged, out string wall))
@@ -488,11 +565,11 @@ public static class SightRules
     /// outside its Invisibility Sphere): the one test of what invisibility gives, whatever it comes from (a spell, a sphere,
     /// Mislead, a ring): the sight tests, the attack and Hide bonuses, the denied Dexterity, the gaze (batch 17 step 3). Not
     /// so when a Glitterdust or Faerie Fire outline shows where it is, when it stands in an Invisibility Purge, or when the
-    /// viewer sees the invisible or shares the only source that hides it. Whether there is a record at all is
+    /// viewer sees the invisible, perceives it by blindsight or shares the only source that hides it. Whether there is a record at all is
     /// CharacterController.HasActiveInvisibilityEffect. Not for Blink, whose bearer is ethereal. Pure.
     /// </summary>
     public static bool IsInvisibleTo(CharacterController viewer, CharacterController subject)
-        => subject != null && IsInvisible(subject, PlainQuery(viewer, subject));
+        => subject != null && IsInvisible(subject, PlainQuery(viewer, subject)) && !OtherSenses.PerceivesByBlindsight(viewer, subject);
 
     private static bool IsInvisible(CharacterController subject, SightQuery query)
         => subject.HasActiveInvisibilityEffect && InvisibilityHides(subject, query);
@@ -519,7 +596,7 @@ public static class SightRules
     /// </summary>
     private static bool InvisibilityHides(CharacterController subject, SightQuery query)
     {
-        if (query.IgnoreInvisibility || query.Outlined || subject.IsOutlinedByGlitterdust || (query.Viewer != null && query.Viewer.CanSeeInvisible(subject))
+        if (query.IgnoreInvisibility || query.Outlined || subject.IsOutlinedByGlitterdust || OtherSenses.SeesInvisible(query.Viewer, subject, query.SubjectAt)
             || EffectService.IsInvisibilityPurged(subject))
             return false;
         IReadOnlyList<InvisibilityEffectData> records = subject.InvisibilityRecords;

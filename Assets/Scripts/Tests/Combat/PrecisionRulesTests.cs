@@ -144,7 +144,8 @@ public static class PrecisionRulesTests
         CheckUnseen("invisible against See Invisibility", Invisible, SeeInvisible, 0, 0, false, false, true);
         CheckUnseen("blinking against See Invisibility", c => Spell(c, SpellNames.BLINK), SeeInvisible, 0, 0, false, false, true);
         CheckUnseen("invisible against a blinded target: no +2 (Table 8-5 note 2)", Invisible, Blind, 0, 0, true, true, false);
-        CheckUnseen("invisible against a sightless ooze", Invisible, c => c.Stats.CreatureType = "Ooze", 0, 0, false, false, false);
+        CheckUnseen("invisible inside an ooze's blindsight (batch 17 step 7)", Invisible, c => c.Stats.Senses = new CreatureSenses { Sightless = true, BlindsightFeet = 60 }, 0, 0, false, false, true);
+        CheckUnseen("in plain view that no blindsight reaches", null, c => c.Stats.Senses = new CreatureSenses { Sightless = true }, 0, 0, true, true, false);
         CheckUnseen("invisible against Blind-Fight: nothing in melee", Invisible, BlindFight, 0, 2, false, true, false);
         CheckUnseen("in fog against Blind-Fight (DR25)", InFog, BlindFight, 0, 0, false, true, false);
         CheckUnseen("blinking against Blind-Fight: no help (PHB p.89)", c => Spell(c, SpellNames.BLINK), BlindFight, 2, 2, true, true, true);

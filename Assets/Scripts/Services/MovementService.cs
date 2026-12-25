@@ -844,7 +844,7 @@ public class MovementService : MonoBehaviour
 
             case MoveKind.Withdraw:
             case MoveKind.RestrictedWithdraw:
-                if (actor.HasCondition(CombatConditionType.Blinded))
+                if (SightRules.IsBlind(actor))
                     return Legality.Refused("Cannot withdraw while blinded");
                 if (SightRules.IsBlindedByDarkness(actor))
                     return Legality.Refused("Cannot withdraw in the dark: it is in effect blinded (PHB p.143, DMG p.302)");

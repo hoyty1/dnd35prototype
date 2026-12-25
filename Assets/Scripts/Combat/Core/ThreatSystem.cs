@@ -458,6 +458,9 @@ public static class ThreatSystem
                 // Reflexes (PHB p.92, p.137; CMB-028).
                 if (activeType == CombatConditionType.FlatFooted && FeatManager.HasCombatReflexes(character.Stats))
                     continue;
+                // Blindsight makes up for blinded eyes (DMG p.290); the foe it does not reach is concealed, asked below.
+                if (activeType == CombatConditionType.Blinded && OtherSenses.BlindsightFeetOf(character) > 0)
+                    continue;
                 ConditionDefinition def = ConditionRules.GetDefinition(activeType);
                 if (def.PreventsAoO)
                 {

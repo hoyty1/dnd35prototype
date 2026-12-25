@@ -309,8 +309,8 @@ public static class SpellBuffDispatchTests
         CharacterController illusionist = Actor("Illusionist", "Wizard", 12, 3, intelligence: 18);
 
         Apply(cleric, ally, SpellNames.TRUE_SEEING);
-        Assert(HasEffect(ally, SpellNames.TRUE_SEEING) && ally.HasActiveSeeInvisibilityEffect,
-            "True Seeing: tracked effect and the subject sees invisible creatures");
+        Assert(HasEffect(ally, SpellNames.TRUE_SEEING) && ally.CanSeeInvisible() && !ally.HasActiveSeeInvisibilityEffect,
+            "True Seeing: tracked effect, by which the subject sees invisible creatures (no See Invisibility record, SPL-485)");
 
         Apply(illusionist, illusionist, SpellNames.MISLEAD);
         Assert(illusionist.HasActiveInvisibilityEffect && HasEffect(illusionist, SpellNames.MISLEAD),

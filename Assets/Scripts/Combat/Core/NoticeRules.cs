@@ -1,7 +1,7 @@
 // ============================================================================
 // NoticeRules.cs: noticing a creature one cannot see, by hearing, by Spot, or by being struck
 //
-// Batch 17 step 6 (docs/designs/fair_sight_batch17.md; readings R9, R10, R12, DR6, DR7, DR9, DR21 and DR24 of the plan, recorded in
+// Batch 17 steps 6 and 7 (docs/designs/fair_sight_batch17.md; readings R9, R10, R12, DR6, DR7, DR9, DR21 and DR24 of the plan, recorded in
 // docs/systems/RULES_COVERAGE.md 4.1; CMB-182, CMB-341, CMB-427). One rule for PCs and NPCs. What is learned goes to the
 // observer's LastKnownPositionTracker; what it sees goes there through SightRecorder. Nobody else writes a sighting.
 // ============================================================================
@@ -70,6 +70,8 @@ public sealed class NoticeableActivity
 /// DR7) and that it would see if they were not invisible: DC 20, with +2 for the observer against one whose square it
 /// remembers.</item>
 /// <item>Meeting the DC tells that something is there, beating it by 10 also where from, by 20 its square (DMG p.32, p.295).</item>
+/// <item><b>Blindsense, tremorsense and scent</b> tell without a check what they reach (<see cref="OtherSenses.Feel"/>; R17): no die
+/// is rolled for a foe whose square they give, unless it is the source of the observer's fear (FlightRules.IsFearAtRest).</item>
 /// <item><b>Being struck</b> tells the square of the striker, its direction only when it has more reach than 5 ft. or shot
 /// (R12, DR9).</item>
 /// </list>
@@ -129,6 +131,13 @@ public static class NoticeRules
         a.MovedAt = a.ActedAt = ++_clock;
     }
 
+    /// <summary>Whether <paramref name="c"/> has moved, or done anything, after <paramref name="since"/>, a reading of the clock (tremorsense, DMG p.299).</summary>
+    internal static bool HasActedSince(CharacterController c, long since)
+    {
+        NoticeableActivity a = Of(c);
+        return a != null && a.ActedAt > since;
+    }
+
     /// <summary>The end of <paramref name="c"/>'s turn: whoever spent an action was active (DR6).</summary>
     public static void AtTurnEnd(CharacterController c)
     {
@@ -186,15 +195,19 @@ public static class NoticeRules
     /// <summary>
     /// The free checks of <paramref name="observer"/> at the start of its turn against <paramref name="unseen"/>, the foes it does
     /// not see (PerceptionRules.ProcessTurnStart). No die is rolled, and nothing is logged, when there is nothing to notice; a
-    /// failure is no line either, since it would tell that there was something.
+    /// failure is no line either, since it would tell that there was something. A creature that delayed has had its checks, but its
+    /// other senses work again when it acts.
     /// </summary>
     internal static void AtTurnStart(CharacterController observer, List<CharacterController> unseen, GameManager gameManager)
     {
         LastKnownPositionTracker tracker = LastKnownPositionTracker.Ensure(observer);
-        if (tracker == null || unseen == null || unseen.Count == 0 || tracker.HasCheckedThisTurn)
+        if (tracker == null || unseen == null || unseen.Count == 0)
             return;
+        bool rolls = !tracker.HasCheckedThisTurn;
         tracker.HasCheckedThisTurn = true;
 
+        var felt = new List<string>();
+        var smelled = new List<string>();
         var heard = new List<string>();
         var spotted = new List<string>();
         int? listen = null, spot = null;
@@ -205,6 +218,15 @@ public static class NoticeRules
             // No sense of an undead finds a creature that Hide from Undead hides from it (PHB p.241; D6).
             if (foe == null || foe.Stats == null || foe.Stats.IsDead || WardSaveLedger.IsHiddenFromUndead(observer, foe))
                 continue;
+
+            // What the other senses tell comes without a check (batch 17 step 7); one that gives the square leaves nothing to roll for.
+            NoticeLevel bySense = OtherSenses.Feel(observer, foe, tracker.PreviousTurnBeganAt, moving: false, out FeltBy sense);
+            if (!rolls || (bySense == NoticeLevel.Square
+                && !FlightRules.ListensForItsFear(observer, foe, gameManager != null ? gameManager : GameManager.Instance)))
+            {
+                Tell(bySense, sense == FeltBy.Scent ? smelled : felt, foe);
+                continue;
+            }
 
             NoticeLevel byEar = NoticeLevel.None;
             int? dc = deaf ? null : ListenDcFor(observer, foe, tracker.PreviousTurnBeganAt);
@@ -226,22 +248,39 @@ public static class NoticeRules
 
             bool ear = byEar >= byEye;
             NoticeLevel level = ear ? byEar : byEye;
+            if (level != NoticeLevel.None)
+                tracker.NoteHeardOrSpotted(foe);
+            if (bySense >= level) // a smell's presence, or the square of the source of its fear
+                Tell(bySense, sense == FeltBy.Scent ? smelled : felt, foe);
+            else
+                Tell(level, ear ? heard : spotted, foe);
+        }
+
+        if (felt.Count + smelled.Count + heard.Count + spotted.Count == 0)
+            return;
+        var parts = new List<string>();
+        AddPart("feels", felt);
+        AddPart("smells", smelled);
+        AddPart("hears", heard);
+        AddPart("spots", spotted);
+        Show(gameManager, felt.Count > 0 ? "🐾" : smelled.Count > 0 ? "👃" : heard.Count > 0 ? "👂" : "👁",
+            observer.Stats.CharacterName + " " + string.Join("; it ", parts) + ".");
+
+        void Tell(NoticeLevel level, List<string> into, CharacterController foe)
+        {
             if (level == NoticeLevel.None)
-                continue;
+                return;
             Learn(tracker, observer, foe, level);
             string what = Describe(observer, foe, level);
-            List<string> into = ear ? heard : spotted;
             if (!into.Contains(what))
                 into.Add(what);
         }
 
-        if (heard.Count + spotted.Count == 0)
-            return;
-        string line = observer.Stats.CharacterName
-            + (heard.Count > 0 ? " hears " + string.Join(", ", heard) : string.Empty)
-            + (heard.Count > 0 && spotted.Count > 0 ? "; it" : string.Empty)
-            + (spotted.Count > 0 ? " spots " + string.Join(", ", spotted) : string.Empty) + ".";
-        Show(gameManager, heard.Count > 0 ? "👂" : "👁", line);
+        void AddPart(string verb, List<string> what)
+        {
+            if (what.Count > 0)
+                parts.Add(verb + " " + string.Join(", ", what));
+        }
     }
 
     /// <summary>The Listen DC of <paramref name="foe"/> for what it did after <paramref name="since"/>; null when it cannot be heard.</summary>

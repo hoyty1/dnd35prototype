@@ -3268,7 +3268,7 @@ public class AIService : MonoBehaviour
                     continue;
                 if (g.GazeStance == GazeStance.Shut || g.HasCondition(CombatConditionType.Blinded) || SightRules.IsInvisibleTo(null, g))
                     continue;
-                if (!shut && !npc.CanVisuallyPerceive(g))
+                if (!shut && !SightRules.SeesWithEyes(npc, g))
                     continue;
                 int reach = Mathf.Max(1, gaze.RangeFeet / 5) + Mathf.Max(0, g.Stats.MoveRange);
                 if (g.GetMinimumDistanceToTarget(npc, chebyshev: false) > reach)
@@ -5172,23 +5172,6 @@ public class AIService : MonoBehaviour
         // A ward this attacker has not saved against yet (Sanctuary, Hide from Undead): the commit may lose the attack, so
         // the target ranks lower (AI-005, D6).
         float adjustment = AttackLegality.WardTargetScoreAdjustment(npc, target);
-
-        if (target.IsInvisibleCondition)
-        {
-            int distanceSquares = SquareGridUtils.GetDistance(npc.GridPosition, target.GridPosition);
-            bool hasScent = npc.Stats != null && npc.Stats.HasScent;
-
-            if (hasScent)
-            {
-                // Scent gives a strong close-range lock and partial tracking at longer range.
-                adjustment += distanceSquares <= 6 ? 4f : -6f;
-            }
-            else
-            {
-                // Without scent, invisible targets are much harder to prioritize reliably.
-                adjustment += -18f;
-            }
-        }
 
         bool incomingIsRanged = npc.IsEquippedWeaponRanged();
         // The one position store (AI-021): a target seen or pinpointed before is tracked.

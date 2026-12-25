@@ -105,7 +105,7 @@ public static class RunRules
     {
         if (actor == null || actor.Stats == null)
             return "No active character";
-        if (actor.HasCondition(CombatConditionType.Blinded))
+        if (SightRules.IsBlind(actor))
             return "Cannot see where it is going: no run while blinded (PHB p.144)";
         if (SightRules.IsBlindedByDarkness(actor))
             return "Cannot see where it is going: no run in the dark (PHB p.144)";
@@ -120,13 +120,13 @@ public static class RunRules
     /// what is beyond 5 ft. (Obscuring Mist PHB p.258, Fog Cloud p.232, Solid Fog p.281, Stinking Cloud p.284, Sleet Storm
     /// p.280): a runner on or crossing such a square cannot see where it is going (PHB p.144; delegated RAW reading
     /// 2026-12-20). <paramref name="zones"/> is a snapshot of the live areas (AreaEffectManager.GetAllAreaEffects; null:
-    /// none). A square too dark for the runner's eyes counts as well (batch 17 step 5). No sense sees through these areas yet
-    /// (blindsight is batch 17's fair sight). <paramref name="what"/> names the area.
+    /// none). A square too dark for the runner's eyes counts as well (batch 17 step 5). A creature with blindsight
+    /// runs through them all (R17, MM p.306). <paramref name="what"/> names the area.
     /// </summary>
     public static bool IsSightObscuredAt(CharacterController runner, Vector2Int square, List<PersistentAreaEffect> zones, out string what)
     {
         what = null;
-        if (runner == null)
+        if (runner == null || OtherSenses.BlindsightFeetOf(runner) > 0)
             return false;
         float height = VerticalGeometry.HeightFeet(runner);
         for (int i = 0; zones != null && i < zones.Count; i++)

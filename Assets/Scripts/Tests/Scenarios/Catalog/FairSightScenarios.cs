@@ -12,7 +12,8 @@ namespace Tests.Scenarios
     /// (3b: the items from fs-sneak-through-darkness-refused on, what being unseen and concealment do to an attack; step 4: from
     /// fs-fog-between on, what areas and walls between two creatures do; step 4b: from fs-fog-slows on, moving and shooting in
     /// fog; step 5: from fs-low-light-doubles on, light and darkness, each scenario with its own pinned light; step 5b: from fs-torch-radius on, who bears which light;
-    /// step 6: from fs-hear-presence on, noticing the unseen; step 6b: from fs-phantom-fungus on, the monsters that are hard to see and who may be attacked):
+    /// step 6: from fs-hear-presence on, noticing the unseen; step 6b: from fs-phantom-fungus on, the monsters that are hard to see and who may be attacked;
+    /// step 7: from fs-blindsight on, the other senses, true seeing and daylight):
     /// <list type="bullet">
     /// <item>rules/fs-incorporeal-seen-ui and -ai: a wizard aims magic missile at an allip, incorporeal but in plain view
     /// (R2, DR16; CMB-078).</item>
@@ -119,6 +120,19 @@ namespace Tests.Scenarios
     /// wants, and flees again once it sees it (DMG p.294, CRE-297).</item>
     /// <item>rules/fs-fear-heard-then-lost-ai: heard but not seen, the source is fled from; the turn after, silent, it is not.</item>
     /// <item>rules/fs-fear-at-rest-keeps-away-ai: an AI creature does not go looking for the only foe, the one it fears (an AI choice).</item>
+    /// <item>rules/fs-blindsight: an AI-run grimlock strikes an invisible, blurred fighter plainly, whose blow gains nothing; a
+    /// blinded darkmantle fights as if it saw (R17, DMG p.290).</item>
+    /// <item>rules/fs-blindsight-silenced: a silence ends the darkmantle's blindsight and in effect blinds it (MM p.38).</item>
+    /// <item>rules/fs-blindsight-crosses-fog: a grimlock charges through a fog cloud that stops a goblin (MM p.306).</item>
+    /// <item>rules/fs-eyeless-approach-ai: an AI-run grimlock and an ochre jelly start beyond their blindsight, come on and attack
+    /// (MM p.140, p.202).</item>
+    /// <item>rules/fs-erinyes-sees-invisible: she strikes an invisible, blurred fighter plainly (MM p.54, CRE-357).</item>
+    /// <item>rules/fs-tremorsense-flier: a spider feels the unseen fighter that walks, not the one in the air (MM p.316, DR15).</item>
+    /// <item>rules/fs-wolf-scent: a deaf wolf smells an unseen fighter, and beside it knows the square (MM p.314).</item>
+    /// <item>rules/fs-grimlock-beyond-40: an archer 45 ft. off has total concealment from a grimlock (MM p.140).</item>
+    /// <item>rules/fs-true-seeing-fog: true seeing in the dark shows an invisible, displaced goblin, not one behind fog, and ends
+    /// with the spell (PHB p.296, SPL-131, SPL-485).</item>
+    /// <item>rules/fs-orc-in-daylight: a Daylight dazzles an orc and blinds a drow for a round (MM p.203, p.103, R20).</item>
     /// </list>
     /// </summary>
     public static class FairSightScenarios
@@ -230,6 +244,16 @@ namespace Tests.Scenarios
             yield return S("fs-fear-pauses-out-of-sight-ai", FearPausesAi);
             yield return S("fs-fear-heard-then-lost-ai", FearHeardThenLost);
             yield return S("fs-fear-at-rest-keeps-away-ai", FearAtRestKeepsAway);
+            yield return S("fs-blindsight", Blindsight);
+            yield return S("fs-blindsight-silenced", BlindsightSilenced);
+            yield return S("fs-blindsight-crosses-fog", BlindsightCrossesFog);
+            yield return S("fs-eyeless-approach-ai", EyelessApproach);
+            yield return S("fs-erinyes-sees-invisible", ErinyesSeesInvisible);
+            yield return S("fs-tremorsense-flier", TremorsenseFlier);
+            yield return S("fs-wolf-scent", WolfScent);
+            yield return S("fs-grimlock-beyond-40", GrimlockBeyond40);
+            yield return S("fs-true-seeing-fog", TrueSeeingFog);
+            yield return S("fs-orc-in-daylight", OrcInDaylight);
         }
 
         private static ScenarioDef S(string name, Func<ScenarioDef> build) => ScenarioCatalog.Safe("FairSightScenarios rules/" + name, build);
@@ -3075,6 +3099,353 @@ namespace Tests.Scenarios
                 .Expect("It has not gone to the source", Fact("kept away", true))
                 .Build();
         }
+
+        // ── Step 7: the other senses, true seeing and daylight ──────────
+
+        private static ScenarioBuilder Sensing(string id, string title, params string[] covers)
+            => Rules(id, title, covers).Covers("batch 17 step 7");
+
+        /// <summary>Notes what the blow of <paramref name="attacker"/> gains from being unseen by <paramref name="target"/>: "2 True" is +2 and the Dexterity bonus denied.</summary>
+        private static void NoteGain(ScenarioContext ctx, string key, string attacker, string target)
+        {
+            UnseenAttacker u = UnseenAttacker.Capture(ctx.Get(attacker), ctx.Get(target));
+            Note(ctx, key, u.AttackBonus(false) + " " + u.DeniesTargetDex(false));
+        }
+
+        /// <summary>Notes the armor class term, the denied Dexterity bonus and the speed factor that blindness would change.</summary>
+        private static void NoteState(ScenarioContext ctx, string key, string who)
+        {
+            CharacterStats s = ctx.Get(who).Stats;
+            Note(ctx, key, s.ConditionACPenalty + " " + s.DeniedDexToAcByCondition + " " + (int)(s.ConditionMovementMultiplier * 100));
+        }
+
+        /// <summary>
+        /// An AI-run grimlock beside a Ui fighter that is invisible and blurred: its blow meets no miss chance, and his gains
+        /// neither the +2 nor the grimlock's Dexterity bonus. A blinded darkmantle 15 ft. off perceives him as well and suffers
+        /// nothing of its blindness.
+        /// </summary>
+        private static ScenarioDef Blindsight()
+        {
+            return Sensing("rules/fs-blindsight", "Blindsight perceives an invisible, blurred foe, and makes up for blinded eyes (DMG p.290, MM p.306)", "CRE-292", "R17", "DMG p.290")
+                .MaxRounds(1)
+                .Pc("hero", Fighter("Hero", 5), 11, 10, Control.Ui)
+                .Tweak("hero", c => { RulesScenarios.StripOffHand(c); Invisible(c); AddSpell(c, SpellNames.BLUR); })
+                .Npc("grim", "grimlock", 10, 10, Control.Ai)
+                .Tweak("grim", Sturdy)
+                .Npc("mantle", "darkmantle", 11, 13, Control.Idle)
+                .Tweak("mantle", Sturdy)
+                .StartCondition("mantle", CombatConditionType.Blinded, 10)
+                .Initiative("grim", "mantle", "hero")
+                .Force(20, 18, null, -1)
+                .Turn("hero", 1, Notes("sight", ctx =>
+                {
+                    NoteView(ctx, "grim", "grim", "hero");
+                    NoteView(ctx, "mantle", "mantle", "hero");
+                    Note(ctx, "how", SightRules.Look(ctx.Get("grim"), ctx.Get("hero")).ByBlindsight);
+                    NoteGain(ctx, "gain", "hero", "grim");
+                    NoteState(ctx, "blinded", "mantle");
+                }), Step.Attack("grim"))
+                .Expect("The grimlock's turn is an AI turn", Expect.Controller("grim", "ai"))
+                .Expect("It strikes the invisible, blurred hero with no miss chance", HitsPlainly("grim", "hero"))
+                .Expect("Both perceive him without concealment, the grimlock by blindsight", Expect.All(Fact("grim", "seen 0/0"), Fact("mantle", "seen 0/0"), Fact("how", true)))
+                .Expect("His blow gains nothing", Fact("gain", "0 False"))
+                .Expect("The blinded darkmantle keeps its AC, its Dexterity bonus and its speed", Fact("blinded", "0 False 100"))
+                .Build();
+        }
+
+        /// <summary>
+        /// A darkmantle beside an invisible fighter strikes him plainly; then a silence falls on it. It is in effect blinded: a d%
+        /// of 40 loses its next blow, it has -2 AC, no Dexterity bonus and half speed, and lacks its +4 on Listen.
+        /// </summary>
+        private static ScenarioDef BlindsightSilenced()
+        {
+            return WithReserve(Sensing("rules/fs-blindsight-silenced", "A silence ends the darkmantle's blindsight and in effect blinds it (MM p.38)", "CRE-292", "R17", "MM p.38"))
+                .MaxRounds(2)
+                .Pc("hero", Fighter("Hero", 5), 11, 10, Control.Idle)
+                .Tweak("hero", Invisible)
+                .Npc("mantle", "darkmantle", 10, 10, Control.Scripted)
+                .Tweak("mantle", Sturdy)
+                .Initiative("mantle", "reserve", "hero")
+                .Force(20, 18, null, -1)
+                .Force(100, 40, "Concealment miss chance", -1)
+                .Turn("mantle", 1, Notes("before", ctx =>
+                {
+                    NoteView(ctx, "before", "mantle", "hero");
+                    NoteState(ctx, "hears", "mantle");
+                    Note(ctx, "listen", ctx.Get("mantle").Stats.GetSkillBonus("Listen"));
+                }), Step.Attack("hero"))
+                .Turn("reserve", 1, Notes("a silence on the darkmantle", ctx =>
+                {
+                    CharacterController m = ctx.Get("mantle");
+                    int listen = m.Stats.GetSkillBonus("Listen");
+                    EffectService.ApplySilence(m, SpellDatabase.GetSpell(SpellNames.SILENCE).Clone(), "Reserve", 5, 10);
+                    Note(ctx, "lost", listen - m.Stats.GetSkillBonus("Listen"));
+                }), Step.Pass())
+                .Turn("mantle", 2, Notes("silenced", ctx => { NoteView(ctx, "silenced", "mantle", "hero"); NoteState(ctx, "blinded", "mantle"); }), Step.Attack("hero"))
+                .Expect("It perceives the invisible hero and strikes plainly", Expect.All(Fact("before", "seen 0/0"), Fact("hears", "0 False 100"), HitsPlainly("mantle", "hero")))
+                .Expect("Silenced it does not, and is in effect blinded", Expect.All(Fact("silenced", "unseen 50/50"), Fact("blinded", "-2 True 50"), Fact("lost", 4)))
+                .Expect("Its second blow is lost to the 50%", v =>
+                {
+                    TraceEvent a = v.Attacks("mantle", "hero", false, 2).FirstOrDefault();
+                    return a != null && !a.Bool("hit") && a.Bool("conceal") ? ExpectResult.Pass("lost", a.Seq) : ExpectResult.Fail(a == null ? "no attack" : "hit " + a.Bool("hit"));
+                })
+                .Build();
+        }
+
+        /// <summary>
+        /// A fog cloud 10 ft. deep between a grimlock and a fighter 30 ft. off, and a goblin beside the grimlock. The grimlock,
+        /// blinded for good measure, perceives him and charges through the fog; the goblin may not.
+        /// </summary>
+        private static ScenarioDef BlindsightCrossesFog()
+        {
+            return Foggy("rules/fs-blindsight-crosses-fog", "A creature with blindsight charges through fog, which costs it no movement (MM p.306)", "R17", "MM p.306", "PHB p.163")
+                .Covers("batch 17 step 7", "CRE-292")
+                .Pc("hero", Fighter("Hero", 5), 14, 10, Control.Idle)
+                .Tweak("hero", Sturdy)
+                .Npc("grim", "grimlock", 7, 10, Control.Scripted)
+                .Tweak("grim", Sturdy)
+                .StartCondition("grim", CombatConditionType.Blinded, 10)
+                .Npc("goblin", "goblin_warrior", 7, 12, Control.Idle)
+                .Tweak("goblin", Sturdy)
+                .Initiative("reserve", "grim", "goblin", "hero")
+                .Force(20, 18, null, -1)
+                .Turn("reserve", 1, Lays("a fog cloud between", ctx =>
+                    ctx.Gm.CreateFogCloudArea(At(10, 10), 10, 5, ctx.Get("reserve"), Block(9, 12, 7, 14))))
+                .Turn("grim", 1, Notes("ways", ctx =>
+                    {
+                        CharacterController g = ctx.Get("grim"), other = ctx.Get("goblin"), h = ctx.Get("hero");
+                        NoteView(ctx, "grim", "grim", "hero");
+                        NoteView(ctx, "goblin", "goblin", "hero");
+                        Note(ctx, "price", MoveCost.Into(g, new Vector2Int(10, 10)).Hampered + " " + MoveCost.Into(other, new Vector2Int(10, 10)).Hampered);
+                        Note(ctx, "charge", ctx.Gm.CanChargeTargetForAI(g, h) + " " + ctx.Gm.CanChargeTargetForAI(other, h));
+                        Note(ctx, "run", ctx.Gm.FindRunPath(g, new Vector2Int(13, 11), 24, out string _).Path.Count > 0);
+                    }),
+                    Step.Charge("hero"), Notes("after", ctx => NotePlace(ctx, "place", "grim")))
+                .Expect("The grimlock perceives the hero behind the fog, the goblin does not", Expect.All(Fact("grim", "seen 0/0"), Fact("goblin", "unseen 50/50")))
+                .Expect("Its squares cost the goblin more, not the grimlock", Fact("price", "False True"))
+                .Expect("The grimlock may charge, the goblin may not", Fact("charge", "True False"))
+                .Expect("It charges through and strikes plainly", Expect.All(Expect.StepStatus("grim", 1, "Charge", 0, "done"), Fact("place", "13,9"), HitsPlainly("grim", "hero")))
+                .Build();
+        }
+
+        /// <summary>
+        /// The only foe stands 50 ft. from an AI-run grimlock and 65 ft. from an ochre jelly, beyond the blindsight of both. They come
+        /// on in round 1 without attacking and strike once they reach him. That they know where to go is the stopgap of step 3
+        /// (SightRules.SeesOrStrikesBlind), which steps 8 and 8b replace.
+        /// </summary>
+        private static ScenarioDef EyelessApproach()
+        {
+            void Far(ScenarioContext ctx, string key)
+                => Note(ctx, key, ctx.Get("grim").GetMinimumDistanceToTarget(ctx.Get("hero")) + " " + ctx.Get("jelly").GetMinimumDistanceToTarget(ctx.Get("hero")));
+            return Sensing("rules/fs-eyeless-approach-ai", "AI-run creatures without eyes come on when every foe is beyond their blindsight, and attack in reach (MM p.140, p.202)", "CRE-292", "R17", "MM p.140", "MM p.202")
+                .MaxRounds(6)
+                .Pc("hero", Fighter("Hero", 5), 14, 9, Control.Scripted)
+                .Tweak("hero", Sturdy)
+                .Npc("grim", "grimlock", 14, 19, Control.Ai)
+                .Tweak("grim", Sturdy)
+                .Npc("jelly", "ochre_jelly", 0, 9, Control.Ai)
+                .Tweak("jelly", Sturdy)
+                .Initiative("hero", "grim", "jelly")
+                .Turn("hero", 1, Notes("start", ctx =>
+                {
+                    Far(ctx, "start");
+                    NoteView(ctx, "grim", "grim", "hero");
+                    NoteView(ctx, "jelly", "jelly", "hero");
+                }), Step.Pass())
+                .Turn("hero", 2, Notes("r1", ctx => Note(ctx, "closer",
+                    (ctx.Get("grim").GetMinimumDistanceToTarget(ctx.Get("hero")) <= 4) + " " + (ctx.Get("jelly").GetMinimumDistanceToTarget(ctx.Get("hero")) <= 11))), Step.Pass())
+                .Expect("Both turns are AI turns", Expect.All(Expect.Controller("grim", "ai"), Expect.Controller("jelly", "ai")))
+                .Expect("At first neither perceives him", Expect.All(Fact("start", "10 13"), Fact("grim", "unseen 50/50"), Fact("jelly", "unseen 50/50")))
+                .Expect("In round 1 both come nearer and attack nobody", Expect.All(Fact("closer", "True True"), NoAttack("grim", "hero", 1), NoAttack("jelly", "hero", 1)))
+                .Expect("The grimlock strikes from round 2 on, the jelly from round 5 at the latest", v =>
+                {
+                    int First(string by) => v.Of("attack").Where(e => e.Str("attacker") == by).Select(e => e.Round).DefaultIfEmpty(99).Min();
+                    int g = First("grim"), j = First("jelly");
+                    return g == 2 && j <= 5 ? ExpectResult.Pass("rounds " + g + " and " + j) : ExpectResult.Fail("first attacks in rounds " + g + " and " + j);
+                })
+                .Build();
+        }
+
+        /// <summary>An erinyes beside an invisible, blurred, displaced fighter; a bearded devil beside him too. She sees him, it does not.</summary>
+        private static ScenarioDef ErinyesSeesInvisible()
+        {
+            return Sensing("rules/fs-erinyes-sees-invisible", "An erinyes has true seeing always: she sees an invisible, blurred, displaced foe as he is (MM p.54, PHB p.296)", "CRE-357", "R17", "MM p.54")
+                .MaxRounds(1)
+                .Pc("hero", Fighter("Hero", 5), 11, 10, Control.Idle)
+                .Tweak("hero", c => { Invisible(c); AddSpell(c, SpellNames.BLUR); AddSpell(c, SpellNames.DISPLACEMENT); })
+                .Pc("far", Fighter("Far", 5), 19, 19, Control.Idle)
+                .Tweak("far", Invisible)
+                .Npc("erinyes", "erinyes", 10, 10, Control.Scripted)
+                .Tweak("erinyes", Sturdy)
+                .Npc("devil", "bearded_devil", 11, 11, Control.Idle)
+                .Tweak("devil", Sturdy)
+                .Initiative("erinyes", "devil", "hero", "far")
+                .Force(20, 18, null, -1)
+                .Turn("erinyes", 1, Notes("sight", ctx =>
+                {
+                    NoteView(ctx, "erinyes", "erinyes", "hero");
+                    NoteView(ctx, "devil", "devil", "hero");
+                    NoteView(ctx, "far", "erinyes", "far");
+                    NoteGain(ctx, "gain", "hero", "erinyes");
+                    Note(ctx, "how", SightRules.Look(ctx.Get("erinyes"), ctx.Get("hero")).ByBlindsight);
+                }), Step.Attack("hero"))
+                .Expect("She sees him as he is, near and far; the other devil does not", Expect.All(Fact("erinyes", "seen 0/0"), Fact("far", "seen 0/0"), Fact("devil", "unseen 50/50")))
+                .Expect("With her eyes, and his blow gains nothing", Expect.All(Fact("how", false), Fact("gain", "0 False")))
+                .Expect("She strikes him with no miss chance", HitsPlainly("erinyes", "hero"))
+                .Build();
+        }
+
+        /// <summary>
+        /// A deaf spider with poor eyes and two invisible fighters it never saw, one that walks and one that hovers 10 ft. up and
+        /// flies as far. In round 2 it knows the square of the first; it still does not see him, and he strikes with his +2.
+        /// </summary>
+        private static ScenarioDef TremorsenseFlier()
+        {
+            return Sensing("rules/fs-tremorsense-flier", "Tremorsense tells the square of an unseen foe that walks, and nothing of one that flies (MM p.316, DMG p.299)", "CRE-308", "DR15", "MM p.316")
+                .MaxRounds(2)
+                .Pc("walker", Fighter("Walker"), 15, 10, Control.Scripted)
+                .Tweak("walker", Invisible)
+                .Pc("flier", Fighter("Flier"), 15, 14, Control.Scripted)
+                .Tweak("flier", c => { Invisible(c); c.Stats.FlySpeedFeet = 60; c.Stats.FlyManeuverability = FlyManeuverability.Perfect; c.SetElevation(10, "scenario"); })
+                .Npc("spider", "monstrous_spider_medium", 9, 10, Control.Scripted)
+                .Tweak("spider", c => { Sturdy(c); Skill(c, "Spot", -40); })
+                .StartCondition("spider", CombatConditionType.Deafened, 10)
+                .Initiative("spider", "walker", "flier")
+                .Turn("spider", 1, Notes("r1", ctx => NoteKnown(ctx, "still", "spider", "walker")), Step.Pass())
+                .Turn("walker", 1, Step.Move(14, 10))
+                .Turn("flier", 1, Step.Fly(14, 14, 10))
+                .Turn("spider", 2, Notes("r2", ctx =>
+                {
+                    NoteKnown(ctx, "walker", "spider", "walker");
+                    NoteKnown(ctx, "flier", "spider", "flier");
+                    NoteView(ctx, "view", "spider", "walker");
+                    NoteGain(ctx, "gain", "walker", "spider");
+                }), Step.Pass())
+                .Expect("While nobody moves it feels nothing", Fact("still", "nothing"))
+                .Expect("Then the walker's square, and nothing of the flier", Expect.All(Fact("walker", "square"), Fact("flier", "nothing"), LogCount("feels something unseen at \\(14, 10\\)", 1)))
+                .Expect("The walker stays unseen, with all that gives him", Expect.All(Fact("view", "unseen 50/50"), Fact("gain", "2 True")))
+                .Build();
+        }
+
+        /// <summary>
+        /// A deaf wolf with poor eyes, an invisible fighter 20 ft. off and another 45 ft. off. It smells the near one, and knows his
+        /// square once he stands beside it; the far one it does not smell.
+        /// </summary>
+        private static ScenarioDef WolfScent()
+        {
+            return Sensing("rules/fs-wolf-scent", "Scent tells that a foe is within 30 ft., and its square within 5 ft. (MM p.314, DMG p.298)", "CRE-308", "R17", "MM p.314")
+                .MaxRounds(2)
+                .Pc("near", Fighter("Near"), 14, 10, Control.Scripted)
+                .Tweak("near", Invisible)
+                .Pc("far", Fighter("Far"), 10, 19, Control.Idle)
+                .Tweak("far", Invisible)
+                .Npc("wolf", "wolf", 10, 10, Control.Scripted)
+                .Tweak("wolf", c => { Sturdy(c); Skill(c, "Spot", -40); })
+                .StartCondition("wolf", CombatConditionType.Deafened, 10)
+                .Initiative("wolf", "near", "far")
+                .Turn("wolf", 1, Notes("r1", ctx => { NoteKnown(ctx, "r1", "wolf", "near"); NoteKnown(ctx, "far", "wolf", "far"); }), Step.Pass())
+                .Turn("near", 1, Step.Move(11, 10), Notes("beside it", ctx => NoteKnown(ctx, "beside", "wolf", "near")))
+                .Turn("wolf", 2, Notes("r2", ctx => { NoteKnown(ctx, "r2", "wolf", "near"); NoteView(ctx, "view", "wolf", "near"); }), Step.Pass())
+                .Expect("At 20 ft. the wolf smells that something is there, at 45 ft. nothing", Expect.All(Fact("r1", "presence"), Fact("far", "nothing"), LogCount("smells something unseen nearby", 1)))
+                .Expect("Beside it he is pinpointed at once, and in its next turn", Expect.All(Fact("beside", "square"), Fact("r2", "square"), LogCount("smells something unseen at \\(11, 10\\)", 1)))
+                .Expect("He stays unseen", Fact("view", "unseen 50/50"))
+                .Expect("No die is rolled for it", Expect.All(Rolls(NoticeRules.ListenDiceContext, 1, 0), Rolls(NoticeRules.ListenDiceContext, 2, 0)))
+                .Build();
+        }
+
+        /// <summary>
+        /// An archer in plain view 45 ft. from a grimlock, which does not perceive her: she takes its Dexterity bonus, with no +2 for
+        /// that. A step nearer she is perceived.
+        /// </summary>
+        private static ScenarioDef GrimlockBeyond40()
+        {
+            return Sensing("rules/fs-grimlock-beyond-40", "To a grimlock whoever is more than 40 ft. off has total concealment (MM p.140)", "CRE-292", "R17", "MM p.140")
+                .MaxRounds(2)
+                .Pc("archer", Fighter("Archer", 5), 14, 10, Control.Ui)
+                .Tweak("archer", Longbow)
+                .Npc("grim", "grimlock", 5, 10, Control.Idle)
+                .Tweak("grim", Sturdy)
+                .Initiative("grim", "archer")
+                .Force(20, 18, null, -1)
+                .Turn("archer", 1, Notes("at 45", ctx => { NoteView(ctx, "at 45", "grim", "archer"); NoteGain(ctx, "gain 45", "archer", "grim"); NoteState(ctx, "state", "grim"); }), Step.Attack("grim"))
+                .Turn("archer", 2, Step.FiveFootStep(13, 10), Notes("at 40", ctx => { NoteView(ctx, "at 40", "grim", "archer"); NoteGain(ctx, "gain 40", "archer", "grim"); }), Step.Attack("grim"))
+                .Expect("At 45 ft. she is unperceived and denies it its Dexterity bonus", Expect.All(Fact("at 45", "unseen 50/50"), Fact("gain 45", "0 True")))
+                .Expect("The grimlock is not blinded for that", Fact("state", "0 False 100"))
+                .Expect("At 40 ft. she is perceived", Expect.All(Fact("at 40", "seen 0/0"), Fact("gain 40", "0 False")))
+                .Build();
+        }
+
+        /// <summary>
+        /// A dark room and a human archer with True Seeing: an invisible, displaced goblin 30 ft. off is plain to her, another behind
+        /// a fog cloud is not. When the spell ends the dark closes on both.
+        /// </summary>
+        private static ScenarioDef TrueSeeingFog()
+        {
+            return WithReserve(Lit(LightLevel.Dark, "rules/fs-true-seeing-fog", "True Seeing shows the invisible and displaced in the dark, but not through fog, and only while it lasts (PHB p.296)", "SPL-131", "SPL-485", "R17", "PHB p.296"))
+                .Covers("batch 17 step 7")
+                .MaxRounds(1)
+                .Pc("archer", Fighter("Archer", 5), 5, 10, Control.Ui)
+                .Tweak("archer", c => { Longbow(c); AddSpell(c, SpellNames.TRUE_SEEING); })
+                .Npc("hidden", "goblin_warrior", 11, 10, Control.Idle)
+                .Tweak("hidden", c => { Invisible(c); AddSpell(c, SpellNames.DISPLACEMENT); })
+                .Npc("fogged", "goblin_warrior", 5, 17, Control.Idle)
+                .Tweak("fogged", Sturdy)
+                .Initiative("reserve", "archer", "hidden", "fogged")
+                .Force(20, 18, null, -1)
+                .Turn("reserve", 1, Lays("a fog cloud to the north", ctx =>
+                    ctx.Gm.CreateFogCloudArea(At(5, 14), 10, 5, ctx.Get("reserve"), Block(3, 7, 13, 15))))
+                .Turn("archer", 1, Notes("sight", ctx =>
+                    {
+                        NoteView(ctx, "hidden", "archer", "hidden");
+                        NoteView(ctx, "fogged", "archer", "fogged");
+                        Note(ctx, "blinded", SightRules.IsBlindedByDarkness(ctx.Get("archer")));
+                    }),
+                    Step.Attack("hidden"),
+                    Notes("ended", ctx =>
+                    {
+                        ctx.Get("archer").StatusEffectManager.RemoveEffectsBySpellId(SpellNames.TRUE_SEEING);
+                        NoteView(ctx, "ended", "archer", "hidden");
+                        Note(ctx, "sees invisible", ctx.Get("archer").CanSeeInvisible());
+                    }))
+                .Expect("The invisible, displaced goblin in the dark is plain to see", Expect.All(Fact("hidden", "seen 0/0"), Fact("blinded", false)))
+                .Expect("The one behind the fog is not", Fact("fogged", "unseen 50/50"))
+                .Expect("The arrow hits with no miss chance", HitsPlainly("archer", "hidden"))
+                .Expect("Nothing of it outlasts the spell", Expect.All(Fact("ended", "unseen 50/50"), Fact("sees invisible", false)))
+                .Build();
+        }
+
+        /// <summary>
+        /// An orc and a drow in a lit room; a Daylight falls on both. The orc is dazzled (-1) until it walks out; the drow is
+        /// blinded for a round, then dazzled.
+        /// </summary>
+        private static ScenarioDef OrcInDaylight()
+        {
+            return WithReserve(Sensing("rules/fs-orc-in-daylight", "A Daylight dazzles an orc while it stays in it, and blinds a drow for a round first (MM p.203, p.103)", "CHR-019", "CRE-012", "R20", "DR19"))
+                .MaxRounds(3)
+                .Pc("hero", Fighter("Hero", 5), 11, 10, Control.Idle)
+                .Tweak("hero", Sturdy)
+                .Pc("drow", Fighter("Drow", 5), 10, 13, Control.Scripted)
+                .Tweak("drow", c => { Sturdy(c); OfRace(c, "Drow"); })
+                .Npc("orc", "orc_warrior", 10, 10, Control.Scripted)
+                .Tweak("orc", Sturdy)
+                .Initiative("reserve", "orc", "drow", "hero")
+                .Force(20, 18, null, -1)
+                .Turn("reserve", 1, new[] { Notes("before", ctx => { NoteDazzled(ctx, "orc before", "orc"); NoteDazzled(ctx, "drow before", "drow"); }) }.Concat(Lays("a Daylight", ctx =>
+                    ctx.Gm.CreateDaylightArea(At(10, 11), 10, 5, ctx.Get("reserve"), Block(8, 13, 8, 15)))).ToArray())
+                .Turn("orc", 1, Notes("in it", ctx => { NoteDazzled(ctx, "orc in it", "orc"); NoteDazzled(ctx, "drow in it", "drow"); }), Step.Attack("hero"))
+                .Turn("drow", 3, Notes("later", ctx => NoteDazzled(ctx, "drow later", "drow")), Step.Pass())
+                .Turn("orc", 2, Step.Move(5, 10), Notes("out of it", ctx => NoteDazzled(ctx, "orc out", "orc")))
+                .Expect("A lit room troubles neither (DR19)", Expect.All(Fact("orc before", "False 0"), Fact("drow before", "False 0")))
+                .Expect("In the Daylight the orc is dazzled, the drow blinded", Expect.All(Fact("orc in it", "False -1"), Fact("drow in it", "True 0")))
+                .Expect("The log tells both, once", Expect.All(LogCount("is dazzled by the daylight", 1), LogCount("is blinded by the daylight for 1 round", 1)))
+                .Expect("Later the drow sees and is dazzled", Fact("drow later", "False -1"))
+                .Expect("Out of the light the orc is well again", Fact("orc out", "False 0"))
+                .Build();
+        }
+
+        /// <summary>Notes whether <paramref name="who"/> is blinded, and its conditions' term on attack rolls.</summary>
+        private static void NoteDazzled(ScenarioContext ctx, string key, string who)
+            => Note(ctx, key, ctx.Get(who).HasCondition(CombatConditionType.Blinded) + " " + ctx.Get(who).Stats.ConditionAttackPenalty);
     }
 }
 #endif

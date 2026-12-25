@@ -43,7 +43,7 @@ public class SwordOfSubtletyBehavior : SpecificItemBehavior
         bool targetDeniedDex = (target.Stats != null && target.Stats.IsDexDeniedByFlatFooted) // uncanny dodge keeps it (CMB-028)
             || target.HasCondition(CombatConditionType.Stunned)
             || target.HasCondition(CombatConditionType.Paralyzed)
-            || target.HasCondition(CombatConditionType.Blinded) || SightRules.IsBlindedByDarkness(target)
+            || SightRules.IsBlindOrInTheDark(target)
             || target.HasCondition(CombatConditionType.Feinted);
 
         return targetDeniedDex;

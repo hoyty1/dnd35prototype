@@ -123,7 +123,13 @@ public static class ScrollValidator
             result.FailureReason = $"{character.Stats.CharacterName} is blinded and cannot read a scroll.";
             return result;
         }
-        if (SightRules.IsBlindedByDarkness(character))
+        // Blindsight reads nothing (DMG p.290), so it helps neither a creature without eyes nor one in the dark (batch 17 step 7).
+        if (OtherSenses.LacksSight(character))
+        {
+            result.FailureReason = $"{character.Stats.CharacterName} has no eyes to read a scroll with.";
+            return result;
+        }
+        if (LightField.StandsInTheDark(character))
         {
             result.FailureReason = $"It is too dark for {character.Stats.CharacterName} to read a scroll.";
             return result;

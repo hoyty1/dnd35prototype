@@ -166,8 +166,9 @@ public partial class GameManager
         // In the radius, measured from the bearer's space (PHB p.147 count).
         if (bearer.GetMinimumDistanceToTarget(c, chebyshev: false) > radiusSquares)
             return false;
-        // A witness sees the bearer (delegated RAW reading, D12).
-        if (!c.CanVisuallyPerceive(bearer))
+        // A witness sees the bearer (delegated RAW reading, D12), with its eyes, as for a gaze or the mummy's despair: blindsight
+        // shows no frightful sight (batch 17 step 7).
+        if (!SightRules.SeesWithEyes(c, bearer))
             return false;
         // Immune for 24 hours after a save (MM p.309), kept for the encounter.
         if (FrightfulPresenceLedger.IsImmune(c, bearer))

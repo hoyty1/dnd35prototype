@@ -31,7 +31,7 @@ public struct UnseenAttacker
 
     /// <summary>
     /// The attack roll bonus: <see cref="InvisibleAttackBonus"/> once, whether the attacker is invisible, blinks or both, and
-    /// 0 against a blinded or sightless target (PHB p.151 note 2, p.309), or in melee against one that Blind-Fight helps
+    /// 0 against a target that is blinded or has no eyes (PHB p.151 note 2, p.309) or whose blindsight reaches the attacker, or in melee against one that Blind-Fight helps
     /// (PHB p.89). Uncanny dodge does not take it away.
     /// </summary>
     public int AttackBonus(bool isRanged) => _blindFightHelps && !isRanged ? 0 : _attackBonus;
@@ -52,8 +52,10 @@ public struct UnseenAttacker
             return u;
 
         bool invisible = SightRules.IsInvisibleTo(target, attacker);
-        // The blinking creature strikes as an invisible one, unless the target sees the invisible (PHB p.206).
-        bool blinks = attacker.HasActiveBlinkEffect && (target == null || !target.CanSeeInvisible(attacker));
+        // The blinking creature strikes as an invisible one, unless the target sees the invisible (PHB p.206) or needs no eyes to
+        // perceive it (DMG p.290).
+        bool blinks = attacker.HasActiveBlinkEffect
+            && (target == null || (!target.CanSeeInvisible(attacker) && !OtherSenses.PerceivesByBlindsight(target, attacker)));
         bool unseen = invisible;
         string why = string.Empty;
         if (target != null)
@@ -67,13 +69,12 @@ public struct UnseenAttacker
             return u;
 
         u.Label = invisible ? "Invisible attacker" : blinks ? "Blinking attacker" : "Unseen attacker (" + why + ")";
-        bool blinded = target != null && (target.HasCondition(CombatConditionType.Blinded) || SightRules.IsBlindedByDarkness(target));
-        bool sightless = MirrorImageRules.IsSightless(target);
-        if ((invisible || blinks) && !blinded && !sightless)
+        bool blinded = SightRules.IsBlindOrInTheDark(target);
+        // To a creature without eyes an invisible attacker is no harder to notice than another (PHB p.309): no +2. But one beyond
+        // its blindsight it does not perceive at all, so it loses its Dexterity bonus (batch 17 step 7, R17).
+        if ((invisible || blinks) && !blinded && !SightRules.HasNoEyes(target))
             u._attackBonus = InvisibleAttackBonus;
-        // A creature without eyes (an ooze, a grimlock) never used sight to defend itself: hiding from sight gains nothing
-        // (PHB p.309). Batch 17 step 7 asks for its blindsight's range instead.
-        u._deniesDex = blinded || (!sightless && (target == null || target.Stats == null || !target.Stats.HasUncannyDodge));
+        u._deniesDex = blinded || target == null || target.Stats == null || !target.Stats.HasUncannyDodge;
         u._blindFightHelps = !blinded && BlindFightRules.Helps(target, attacker);
         return u;
     }

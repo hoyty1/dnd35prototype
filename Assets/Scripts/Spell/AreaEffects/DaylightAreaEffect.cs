@@ -68,6 +68,7 @@ public class DaylightAreaEffect : PersistentAreaEffect
 
         string timing = isInitial ? "is in" : "enters";
         LogEffect($"{character.Stats.CharacterName} {timing} bright daylight.");
+        LightSensitivityRules.Update(character, gameManager != null ? gameManager : GameManager.Instance);
     }
 
     protected override void OnCreatureInAreaAtRoundStart(CharacterController character)
@@ -82,6 +83,7 @@ public class DaylightAreaEffect : PersistentAreaEffect
             return;
 
         LogEffect($"{character.Stats.CharacterName} leaves the area of daylight.");
+        LightSensitivityRules.Update(character, gameManager != null ? gameManager : GameManager.Instance);
     }
 
     protected override void OnAreaExpires()

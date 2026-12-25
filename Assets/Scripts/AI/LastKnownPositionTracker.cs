@@ -27,6 +27,8 @@ public class LastKnownPositionTracker : MonoBehaviour
     private readonly HashSet<CharacterController> _pinpointedThisRound = new HashSet<CharacterController>();
     /// <summary>What was noticed of a creature without its square: when, from where, and in which direction (null: no idea).</summary>
     private readonly Dictionary<CharacterController, NoticedPresence> _presences = new Dictionary<CharacterController, NoticedPresence>();
+    /// <summary>The creatures that a Listen or Spot check of this turn told of: heard or spotted, not only felt or smelled (FlightRules.IsFearAtRest).</summary>
+    private readonly HashSet<CharacterController> _heardOrSpottedThisTurn = new HashSet<CharacterController>();
     private readonly Dictionary<CharacterController, int> _consecutiveLastKnownAutoMisses = new Dictionary<CharacterController, int>();
 
     /// <summary>What the owner itself did that others can notice (NoticeRules).</summary>
@@ -72,7 +74,7 @@ public class LastKnownPositionTracker : MonoBehaviour
 
     /// <summary>True when nothing is tracked: no last-known square, no pinpoint, no presence, no auto-miss count (a fresh or reused slot).</summary>
     public bool IsEmpty => _lastKnownGridPositions.Count == 0 && _pinpointedThisRound.Count == 0 && _presences.Count == 0
-        && _consecutiveLastKnownAutoMisses.Count == 0;
+        && _heardOrSpottedThisTurn.Count == 0 && _consecutiveLastKnownAutoMisses.Count == 0;
 
     /// <summary>
     /// The owner's turn begins, a turn it loses included: the pinpoints of the last one are remembered squares from now on, and
@@ -81,6 +83,7 @@ public class LastKnownPositionTracker : MonoBehaviour
     internal void BeginTurn()
     {
         _pinpointedThisRound.Clear();
+        _heardOrSpottedThisTurn.Clear();
         PreviousTurnBeganAt = TurnBeganAt;
         TurnBeganAt = NoticeRules.NextReading();
         HasCheckedThisTurn = false;
@@ -178,6 +181,16 @@ public class LastKnownPositionTracker : MonoBehaviour
         _presences[character] = new NoticedPresence(TurnBeganAt, _owner.GridPosition, direction);
     }
 
+    /// <summary>A Listen or Spot check of the owner's turn told it of <paramref name="character"/>, however little (NoticeRules).</summary>
+    internal void NoteHeardOrSpotted(CharacterController character) => _heardOrSpottedThisTurn.Add(character);
+
+    /// <summary>
+    /// Whether the owner heard or spotted <paramref name="character"/> at the start of its current or last turn. What it only felt,
+    /// smelled or was struck by does not count.
+    /// </summary>
+    internal bool HasHeardOrSpotted(CharacterController character)
+        => character != null && _heardOrSpottedThisTurn.Contains(character);
+
     /// <summary>What this creature noticed of <paramref name="character"/> short of its square, since its last turn or in it.</summary>
     internal bool TryGetPresence(CharacterController character, out NoticedPresence presence)
     {
@@ -227,6 +240,7 @@ public class LastKnownPositionTracker : MonoBehaviour
         _lastKnownElevations.Remove(character);
         _pinpointedThisRound.Remove(character);
         _presences.Remove(character);
+        _heardOrSpottedThisTurn.Remove(character);
         _consecutiveLastKnownAutoMisses.Remove(character);
     }
 
@@ -246,6 +260,7 @@ public class LastKnownPositionTracker : MonoBehaviour
         _lastKnownElevations.Clear();
         _pinpointedThisRound.Clear();
         _presences.Clear();
+        _heardOrSpottedThisTurn.Clear();
         _consecutiveLastKnownAutoMisses.Clear();
         Activity.Clear();
         TurnBeganAt = PreviousTurnBeganAt = NoticeRules.NextReading();

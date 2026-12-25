@@ -380,7 +380,8 @@ public static class LightField
     /// <summary>
     /// Whether <paramref name="creature"/> cannot see what is in <paramref name="square"/> when it stands there with its feet at
     /// <paramref name="bottomFeet"/> (DR2: it stands or moves in darkness it cannot see through). Its own light goes along with
-    /// it, so a bearer never walks into the dark.
+    /// it, so a bearer never walks into the dark. True seeing sees through it (PHB p.296). Of the eyes alone: that blindsight needs
+    /// no light is for the callers to ask (<see cref="OtherSenses.BlindsightFeetOf"/>).
     /// </summary>
     internal static bool IsDarkFor(CharacterController creature, Vector2Int square, int bottomFeet, float heightFeet)
     {
@@ -390,7 +391,7 @@ public static class LightField
         if (At(at, null) != LightLevel.Dark)
             return false;
         CreatureSenses senses = SenseRules.Of(creature);
-        if (senses.Sightless || senses.SeesInMagicalDarkness || senses.DarkvisionFeet > 0 || At(at, senses) != LightLevel.Dark)
+        if (senses.Sightless || senses.SeesInMagicalDarkness || senses.TrueSeeing || senses.DarkvisionFeet > 0 || At(at, senses) != LightLevel.Dark)
             return false;
         for (int i = 0; i < _sources.Count; i++)
             if (_sources[i].Bearer == creature && !ReferenceEquals(_sources[i].Bearer, null) && _sources[i].ShadowyFeet > 0)

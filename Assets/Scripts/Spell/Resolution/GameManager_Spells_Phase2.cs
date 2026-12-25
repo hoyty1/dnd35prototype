@@ -670,8 +670,7 @@ public partial class GameManager
         statusMgr.Init(target.Stats); // always rebind to the current stats, as the generic branch does
         ActiveSpellEffect effect = statusMgr.AddEffect(spell, casterName, casterLevel);
 
-        // Grant see invisibility via the proper system
-        target.ApplySeeInvisibilityEffect(durationRounds, caster);
+        // The tracked effect is all there is: what it sees through, and how far, is OtherSenses.SeesTruly's (SPL-485).
 
         sb.AppendLine($"  ✦ {target.Stats.CharacterName}: True Seeing active — sees through illusions, darkness, invisibility");
         sb.Append("═══════════════════════════════════");

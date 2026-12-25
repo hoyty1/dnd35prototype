@@ -194,6 +194,10 @@ public static class MovementTerrain
                 : FogHindrance.PoorVisibility;
             if (kind <= worst || !(mover != null ? zone.IsCellInArea(square, bottomFeet, heightFeet) : zone.IsCellInArea(square)))
                 continue;
+            // Blindsight finds its way through fog and sleet (R17, MM p.306): what is left of them is the ice underfoot.
+            if (kind == FogHindrance.PoorVisibility && OtherSenses.BlindsightFeetOf(mover) > 0
+                && !(zone is SleetStormAreaEffect && ZoneHindersMovement(mover, zone, forMove: true)))
+                continue;
             worst = kind;
             what = zone is SolidFogAreaEffect ? "solid fog" : zone is SleetStormAreaEffect ? "a sleet storm" : zone.EffectName;
         }
@@ -208,7 +212,8 @@ public static class MovementTerrain
     internal const string Darkness = "darkness";
 
     private static bool IsSlowedByDarkness(CharacterController mover, Vector2Int square, int bottomFeet, float heightFeet)
-        => LightField.CanHide && mover != null && !mover.IsIncorporeal && LightField.IsDarkFor(mover, square, bottomFeet, heightFeet);
+        => LightField.CanHide && mover != null && !mover.IsIncorporeal && LightField.IsDarkFor(mover, square, bottomFeet, heightFeet)
+            && OtherSenses.BlindsightFeetOf(mover) == 0;
 
     /// <summary>
     /// Whether darkness alone slows <paramref name="mover"/> with its space at <paramref name="anchor"/> and its feet at
@@ -255,10 +260,11 @@ public static class MovementTerrain
 
     /// <summary>
     /// Whether <paramref name="mover"/> is hampered by being blinded: half speed (PHB p.89, the Blinded condition's row) and no
-    /// 5-foot step (PHB p.304). Not an incorporeal creature, which moves at full speed even when it cannot see (MM p.311).
+    /// 5-foot step (PHB p.304). Not an incorporeal creature, which moves at full speed even when it cannot see (MM p.311), nor one
+    /// with blindsight (DMG p.290; <see cref="SightRules.IsBlind"/>).
     /// </summary>
     public static bool CannotSeeItsWay(CharacterController mover)
-        => mover != null && !mover.IsIncorporeal && mover.HasCondition(CombatConditionType.Blinded);
+        => mover != null && !mover.IsIncorporeal && SightRules.IsBlind(mover);
 
     /// <summary>
     /// Why <paramref name="mover"/> may take no 5-foot step out of its space, or with <paramref name="destination"/> into that

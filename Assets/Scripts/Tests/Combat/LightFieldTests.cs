@@ -237,7 +237,7 @@ public static class LightFieldTests
     {
         CharacterController human = Create("Human", 0), elf = Create("Elf", 0, "Elf"), dwarf = Create("Dwarf", 0, "Dwarf"), grimlock = Create("Grimlock", 0), devil = Create("Devil", 0),
             subject = Create("Subject", 3);
-        grimlock.Stats.Senses = new CreatureSenses { Sightless = true };
+        grimlock.Stats.Senses = new CreatureSenses { Sightless = true, BlindsightFeet = 40 };
         devil.Stats.Senses = new CreatureSenses { SeesInMagicalDarkness = true };
         string Views() => string.Join(", ", new[] { human, elf, dwarf, grimlock, devil }.ConvertAllViews(v => View(v, subject)));
         const string plain = "seen 0/0", dim = "seen 20/20", dark = "unseen 50/50";

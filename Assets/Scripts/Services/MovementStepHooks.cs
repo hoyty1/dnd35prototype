@@ -132,6 +132,7 @@ public sealed class AreaZoneEntryStepHook : IMovementStepHook
             if (areas[i] != null)
                 areas[i].NotifyCreatureStep(actor);
         }
+        LightSensitivityRules.Update(actor, GameManager.Instance); // out of a darkness that cancels a Daylight, too
     }
 }
 

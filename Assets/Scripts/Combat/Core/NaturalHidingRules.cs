@@ -80,7 +80,8 @@ public static class NaturalHidingRules
     /// </summary>
     private static bool IsWhollyLit(Space space) => !AnySquare(space, LightField.IsDark);
 
-    private static bool AnySquare(Space space, System.Predicate<Space> test)
+    /// <summary>Whether <paramref name="test"/> holds for any one square of <paramref name="space"/>.</summary>
+    internal static bool AnySquare(Space space, System.Predicate<Space> test)
     {
         for (int x = space.Base.x; x < space.Base.x + space.Size; x++)
             for (int y = space.Base.y; y < space.Base.y + space.Size; y++)

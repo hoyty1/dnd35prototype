@@ -216,7 +216,7 @@ public partial class GameManager
         if (SightRules.IsBlindedByDarkness(charger))
             return Legality.Refused("Cannot charge in the dark: it is in effect blinded (DMG p.302).");
         if (!SightRules.Sees(charger, target))
-            return Legality.Refused(charger.HasCondition(CombatConditionType.Blinded)
+            return Legality.Refused(SightRules.HasNoEyes(charger)
                 ? "A blinded creature cannot charge: it needs line of sight to the target at the start of its turn (PHB p.155)."
                 : "Cannot charge a target it does not see at the start of its turn (PHB p.155).");
 

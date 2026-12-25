@@ -82,7 +82,7 @@ namespace DND35.AI.Valuation
 
         /// <summary><paramref name="target"/> would not save against <paramref name="gazer"/>'s gaze: it does not see (blinded, or its eyes shut, included), or it is immune (GazeRules), read true.</summary>
         public static bool IgnoresGaze(CharacterController target, CharacterController gazer)
-            => GazeRules.IsSightless(target) || target.GazeStance == GazeStance.Shut || target.HasCondition(CombatConditionType.Blinded) || GazeRules.Immunity(target, gazer, GazeRules.GazeOf(gazer)) != null;
+            => GazeRules.IsSightless(target) || target.GazeStance == GazeStance.Shut || SightRules.HasNoEyes(target) || GazeRules.Immunity(target, gazer, GazeRules.GazeOf(gazer)) != null;
 
         /// <summary>The percent chance that <paramref name="looker"/> needs no save against <paramref name="gazer"/>'s gaze because of what lies between them or how it is lit: 20 when fog, magical darkness or dim light conceals the gazer (SightRules.ObscuredPercent, the rule's own), 100 when fog, sleet or a Wall of Fire hides it (no line of sight, so no gaze to meet; DR41) or darkness hides either from the other (DMG p.302), read true.</summary>
         public static int GazeObscuredPercent(CharacterController looker, CharacterController gazer)
@@ -170,14 +170,14 @@ namespace DND35.AI.Valuation
         /// The creature-side conditions of <paramref name="target"/>'s charge next round (GameManager.CanCharge's legality
         /// read ahead, PHB p.154; TurnOptionValue.FoeReach.CanChargeNextRound): a melee attack to make (a melee weapon, or
         /// unarmed: CharacterController.HasMeleeWeaponEquipped), standing, not grappling, not fatigued, exhausted or
-        /// entangled, not blinded, by the dark either (a charge needs line of sight to its target at the start of the turn, PHB p.155; batch 17
+        /// entangled, not blinded, by the dark either, unless it has blindsight (a charge needs line of sight to its target at the start of the turn, PHB p.155; batch 17
         /// step 3) and not limited to a move action. Read true, in that order (AI-089); the caller checks the move.
         /// </summary>
         public static bool ChargeConditionsMet(CharacterController target)
             => target != null && target.Stats != null && target.HasMeleeWeaponEquipped()
                && !target.HasCondition(CombatConditionType.Prone) && !target.IsGrappling()
                && !target.Stats.IsFatiguedOrExhausted && !target.HasCondition(CombatConditionType.Entangled)
-               && !target.HasCondition(CombatConditionType.Blinded) && !SightRules.IsBlindedByDarkness(target)
+               && !SightRules.IsBlindOrInTheDark(target)
                && (target.Actions == null || !target.Actions.MoveActionOnly);
 
         /// <summary><paramref name="target"/> may take only a single move or standard action this round (its action economy's SingleActionOnly; AI-089).</summary>
@@ -472,7 +472,7 @@ namespace DND35.AI.Valuation
             return CreatureLineOfEffect.Space.At(target, square.Value, BelievedElevationOf(observer, target) ?? 0);
         }
 
-        /// <summary>Whether magical darkness conceals anything from <paramref name="attacker"/> (SightRules.MeetsMagicalDarkness: not from a devil, MM p.51), read true.</summary>
+        /// <summary>Whether magical darkness conceals anything from <paramref name="attacker"/> (SightRules.MeetsMagicalDarkness: not from a devil, MM p.51, nor from true seeing), read true.</summary>
         public static bool MeetsMagicalDarkness(CharacterController attacker) => attacker != null && SightRules.MeetsMagicalDarkness(attacker);
 
         /// <summary>

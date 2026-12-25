@@ -34,7 +34,7 @@ public static class FlightRules
     /// Whether a frightened <paramref name="actor"/> need not flee this turn, since it can neither see nor hear
     /// <paramref name="source"/> (DMG p.294; CRE-297): it does not see it, and its Listen and Spot checks at the start of this
     /// turn did not tell it that the source is there (NoticeRules). What it noticed in an earlier turn does not count, nor does
-    /// a blow or a shot, which is neither sight nor hearing. The book's "sight (or hearing)" is read as both being lost, a
+    /// a blow, a shot, a smell or a tremor, which is neither sight nor hearing; blindsight counts as sight (SightRules.Sees). The book's "sight (or hearing)" is read as both being lost, a
     /// delegated RAW reading. The condition and its penalties stay, and it flees again on the first turn that starts with the
     /// source noticed. A panicked creature flees on (DMG p.301), and a turned one too (PHB p.159), which is no fear here.
     /// Asked once the turn's perception is done (GameManager.BeginActingTurn).
@@ -44,10 +44,17 @@ public static class FlightRules
         if (actor == null || source == null || actor.HasCondition(CombatConditionType.Panicked) || SightRules.Sees(actor, source))
             return false;
         LastKnownPositionTracker tracker = actor.GetComponent<LastKnownPositionTracker>();
-        return tracker == null
-            || (!tracker.IsPinpointedThisRound(source)
-                && !(tracker.TryGetPresence(source, out NoticedPresence presence) && presence.Turn == tracker.TurnBeganAt));
+        return tracker == null || !tracker.HasHeardOrSpotted(source);
     }
+
+    /// <summary>
+    /// Whether <paramref name="foe"/> is the source of the fear that <paramref name="actor"/> flees from as frightened. Its Listen and
+    /// Spot checks decide on that flight, so it makes them even when another sense gives the source's square (NoticeRules).
+    /// </summary>
+    internal static bool ListensForItsFear(CharacterController actor, CharacterController foe, GameManager gm)
+        => gm != null && actor.HasCondition(CombatConditionType.Frightened) && !actor.HasCondition(CombatConditionType.Panicked)
+           && gm.TryGetFrightenedTurnDecisionForAI(actor, out FrightenedBehaviorController.FrightenedTurnDecision fear)
+           && fear.CasterSource == foe;
 
     /// <summary>The creature a turned <paramref name="actor"/> flees from (see <see cref="Sources"/>); null when none resolves.</summary>
     public static CharacterController Turner(GameManager gm, CharacterController actor)

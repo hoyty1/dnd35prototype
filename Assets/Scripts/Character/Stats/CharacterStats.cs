@@ -1618,10 +1618,15 @@ public class CharacterStats
         for (int i = 0; i < ActiveConditions.Count; i++)
         {
             var def = ConditionRules.GetDefinition(ActiveConditions[i].Type);
+            if (def.Type == CombatConditionType.Blinded && HasWorkingBlindsight)
+                continue;
             total += selector(def);
         }
         return total;
     }
+
+    /// <summary>Its blindsight works, so blindness costs it nothing but its eyes (DMG p.290; batch 17 step 7, <see cref="SightRules.IsBlind"/>).</summary>
+    private bool HasWorkingBlindsight => OtherSenses.BlindsightFeetOf(OwnerCharacter) > 0;
 
     /// <summary>
     /// True when a condition takes away this creature's Dexterity bonus to AC. Flat-footed does not while it has uncanny
@@ -1632,8 +1637,8 @@ public class CharacterStats
 
     /// <summary>
     /// The first active condition that denies this creature its Dexterity bonus to AC, with the same uncanny dodge
-    /// exception as <see cref="DeniedDexToAcByCondition"/>. Darkness it cannot see through counts as Blinded
-    /// (<see cref="IsBlindedByDarkness"/>). <paramref name="ignoreFeinted"/> skips the Feinted mark, which
+    /// exception as <see cref="DeniedDexToAcByCondition"/>. Darkness it cannot see through, or a lost blindsight, counts as Blinded
+    /// (<see cref="IsInEffectBlinded"/>), and Blinded does not count for a creature with blindsight. <paramref name="ignoreFeinted"/> skips the Feinted mark, which
     /// the sneak attack test reads per attacker instead (CharacterController.IsTargetDeniedDexForSneakAttack).
     /// </summary>
     public bool TryGetDexDenyingCondition(bool ignoreFeinted, out CombatConditionType conditionType)
@@ -1652,25 +1657,35 @@ public class CharacterStats
                 continue;
 
             ConditionDefinition def = ConditionRules.GetDefinition(active.Type);
-            if (def.DeniesDexToAc)
+            if (def.DeniesDexToAc && !(normalized == CombatConditionType.Blinded && HasWorkingBlindsight))
             {
                 conditionType = normalized;
                 return true;
             }
         }
 
-        if (!IsBlindedByDarkness)
+        if (!IsInEffectBlinded)
             return false;
         conditionType = CombatConditionType.Blinded;
         return true;
     }
 
     /// <summary>
-    /// In effect blinded by the dark it stands in, and by nothing else (SightRules.IsBlindedByDarkness; DMG p.302): it loses
-    /// its Dexterity bonus to AC and takes the Blinded condition's -2 to AC and -4 on skills. A blinded creature has those already.
+    /// In effect blinded without the Blinded condition, by the dark it stands in (SightRules.IsBlindedByDarkness; DMG p.302) or
+    /// for want of the blindsight it uses in place of eyes (<see cref="LacksBlindsightForEyes"/>): it loses its Dexterity bonus to
+    /// AC and takes the condition's -2 to AC and -4 on skills. A blinded creature has those already.
     /// </summary>
-    private bool IsBlindedByDarkness
-        => LightField.CanHide && SightRules.IsBlindedByDarkness(OwnerCharacter) && !HasNormalizedCondition(CombatConditionType.Blinded);
+    private bool IsInEffectBlinded
+        => (LacksBlindsightForEyes || (LightField.CanHide && SightRules.IsBlindedByDarkness(OwnerCharacter)))
+           && !HasNormalizedCondition(CombatConditionType.Blinded);
+
+    /// <summary>A darkmantle or destrachan whose hearing fails (MM p.38, p.50): blinded, at half speed too.</summary>
+    private bool LacksBlindsightForEyes => OtherSenses.LacksSight(OwnerCharacter) && !HasWorkingBlindsight;
+
+    /// <summary>The -1 of the Dazzled condition (DMG p.300) that daylight gives a light-sensitive creature (<see cref="LightSensitivityRules"/>), once with the condition itself.</summary>
+    private int DaylightPenalty
+        => LightSensitivityRules.IsDazzled(OwnerCharacter) && !HasNormalizedCondition(CombatConditionType.Dazzled)
+            ? ConditionRules.GetDefinition(CombatConditionType.Dazzled).AttackModifier : 0;
 
     /// <summary>
     /// Flat-footed (PHB p.137) and without uncanny dodge, so flat-footedness alone denies this creature its Dexterity
@@ -1723,12 +1738,12 @@ public class CharacterStats
         EnfeeblementStrengthPenalty = HasStrength() ? Mathf.Max(0, totalPenalty) : 0;
     }
 
-    /// <summary>Aggregate attack modifier from active conditions.</summary>
-    public int ConditionAttackPenalty => SumConditionValue(d => d.AttackModifier) + HasteAttackBonus + SlowAttackPenalty;
+    /// <summary>Aggregate attack modifier from active conditions, the dazzling of daylight included.</summary>
+    public int ConditionAttackPenalty => SumConditionValue(d => d.AttackModifier) + DaylightPenalty + HasteAttackBonus + SlowAttackPenalty;
 
-    /// <summary>Aggregate armor class modifier from active conditions, being in the dark included (<see cref="IsBlindedByDarkness"/>).</summary>
+    /// <summary>Aggregate armor class modifier from active conditions, being in effect blinded included (<see cref="IsInEffectBlinded"/>).</summary>
     public int ConditionACPenalty => SumConditionValue(d => d.ArmorClassModifier)
-        + (IsBlindedByDarkness ? ConditionRules.GetDefinition(CombatConditionType.Blinded).ArmorClassModifier : 0);
+        + (IsInEffectBlinded ? ConditionRules.GetDefinition(CombatConditionType.Blinded).ArmorClassModifier : 0);
 
     /// <summary>Aggregate saving throw modifiers from active conditions.</summary>
     public int ConditionFortitudeModifier => SumConditionValue(d => d.FortitudeModifier);
@@ -1749,7 +1764,8 @@ public class CharacterStats
 
     /// <summary>
     /// Movement multiplier from conditions (smallest multiplier wins). Blindness halves the speed, Blind-Fight halves that loss
-    /// (three quarters of the speed, PHB p.89), and an incorporeal creature loses none (MM p.311; CHR-249).
+    /// (three quarters of the speed, PHB p.89), and an incorporeal creature (MM p.311; CHR-249) or one with blindsight (DMG p.290)
+    /// loses none. A creature whose blindsight is lost is blinded (<see cref="LacksBlindsightForEyes"/>); darkness is paid for by the square.
     /// </summary>
     public float ConditionMovementMultiplier
     {
@@ -1762,17 +1778,24 @@ public class CharacterStats
                     ? (ConditionRules.GetDefinition(ActiveConditions[i].Type).PreventsMovement ? 0f : 1f)
                     : ConditionRules.GetDefinition(ActiveConditions[i].Type).MovementMultiplier);
                 if (ActiveConditions[i].Type == CombatConditionType.Blinded)
-                {
-                    if (OwnerCharacter != null && OwnerCharacter.IsIncorporeal)
-                        continue;
-                    if (FeatManager.HasBlindFight(this))
-                        candidate = (1f + candidate) / 2f;
-                }
+                    candidate = BlindSpeedMultiplier;
                 if (candidate < mult) mult = candidate;
             }
-            return mult;
+            return LacksBlindsightForEyes ? Mathf.Min(mult, BlindSpeedMultiplier) : mult;
         }
     }
+
+    private float BlindSpeedMultiplier
+    {
+        get
+        {
+            if ((OwnerCharacter != null && OwnerCharacter.IsIncorporeal) || HasWorkingBlindsight)
+                return 1f;
+            float half = ConditionRules.GetDefinition(CombatConditionType.Blinded).MovementMultiplier;
+            return FeatManager.HasBlindFight(this) ? (1f + half) / 2f : half;
+        }
+    }
+
     /// <summary>
     /// Barbarian Fast Movement: +10 ft speed in medium or lighter armor.
     /// Always active (not lost when raging).
@@ -7583,15 +7606,15 @@ public class CharacterStats
                 continue;
 
             CombatConditionType normalized = ConditionRules.Normalize(active.Type);
+            if (normalized == CombatConditionType.Blinded && HasWorkingBlindsight)
+                continue;
             ConditionDefinition def = ConditionRules.GetDefinition(normalized);
             total += def.SkillCheckModifier;
 
             // Dazzled explicitly applies only to sight-based checks by SRD text.
             if (normalized == CombatConditionType.Dazzled)
             {
-                bool sightBased = string.Equals(skillName, "Spot", System.StringComparison.OrdinalIgnoreCase)
-                                  || string.Equals(skillName, "Search", System.StringComparison.OrdinalIgnoreCase);
-                if (!sightBased)
+                if (!IsSpotOrSearch(skillName))
                     total -= def.SkillCheckModifier;
             }
 
@@ -7609,11 +7632,17 @@ public class CharacterStats
                     total -= 4;
             }
         }
-        if (IsBlindedByDarkness)
+        if (IsInEffectBlinded)
             total += BlindedSkillModifier(skill);
+        if (IsSpotOrSearch(skillName))
+            total += DaylightPenalty;
 
         return total;
     }
+
+    private static bool IsSpotOrSearch(string skillName)
+        => string.Equals(skillName, "Spot", System.StringComparison.OrdinalIgnoreCase)
+           || string.Equals(skillName, "Search", System.StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The checks that fail without sight (DMG p.300: Spot, and those that take reading). Search only takes -4.</summary>
     private static bool ReliesOnSight(string skillName)
@@ -7653,7 +7682,7 @@ public class CharacterStats
         }
 
         if (string.Equals(skillName, "Listen", System.StringComparison.OrdinalIgnoreCase) || string.Equals(skillName, "Spot", System.StringComparison.OrdinalIgnoreCase))
-            modifier += SpellCaster.LullabyCheckPenalty(OwnerCharacter);
+            modifier += SpellCaster.LullabyCheckPenalty(OwnerCharacter) - OtherSenses.LostSkillBonus(OwnerCharacter);
 
         // Ring competence bonuses (D&D 3.5e: competence bonuses do not stack — use highest)
         if (string.Equals(skillName, "Climb", System.StringComparison.OrdinalIgnoreCase))
@@ -7853,8 +7882,8 @@ public class CharacterStats
             return -1;
         }
 
-        // Blinded, by a condition or by the dark it stands in (DMG p.300, p.302): what needs eyes fails.
-        if (ReliesOnSight(name) && (HasNormalizedCondition(CombatConditionType.Blinded) || IsBlindedByDarkness))
+        // Blinded, by a condition or by the dark it stands in (DMG p.300, p.302), or without eyes: what needs them fails, blindsight or not.
+        if (ReliesOnSight(name) && (HasNormalizedCondition(CombatConditionType.Blinded) || IsInEffectBlinded || OtherSenses.LacksSight(OwnerCharacter)))
         {
             Debug.Log($"[Skills] {CharacterName} automatically fails {name} while blinded.");
             return -1;

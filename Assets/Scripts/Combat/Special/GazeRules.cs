@@ -397,7 +397,7 @@ public static class GazeRules
             return Look.No("immune to gaze attacks: it does not see (MM p.140, p.313)");
         if (looker.HasCondition(CombatConditionType.Blinded))
             return Look.No("blinded: safe from gaze attacks (MM p.310)");
-        if (!looker.CanVisuallyPerceive(gazer))
+        if (!SightRules.SeesWithEyes(looker, gazer)) // what blindsight perceives has no gaze (DMG p.290)
             return Look.No("cannot see the gazer");
         // A creature that darkness blinds has no gaze (DMG p.302), judged for the pair (DR2): it still has one for a foe it sees.
         if (SightRules.IsHiddenByDarkness(gazer, looker))
@@ -413,7 +413,7 @@ public static class GazeRules
     /// sight" of the mummy, MM p.190, uses the looking test of the gaze rule): both in the fight, the bearer within
     /// <paramref name="rangeFeet"/> of the viewer (0: any distance at which it is seen; the 3D creature distance), the
     /// viewer's eyes open (MM p.310's shut eyes), not sightless and not blinded (DMG p.300), perceiving the bearer
-    /// (<see cref="CharacterController.CanVisuallyPerceive"/>) with line of effect between their spaces. Averted eyes do not
+    /// with its eyes (<see cref="SightRules.SeesWithEyes"/>) and with line of effect between their spaces. Averted eyes do not
     /// help: the viewer still sees the creature (MM p.310 averts a gaze, not a sight). Pure: rolls nothing.
     /// </summary>
     public static Look SightTest(CharacterController viewer, CharacterController bearer, int rangeFeet)
@@ -435,7 +435,7 @@ public static class GazeRules
             return Look.No("it does not see (MM p.140, p.313)");
         if (viewer.HasCondition(CombatConditionType.Blinded))
             return Look.No("blinded (DMG p.300)");
-        if (!viewer.CanVisuallyPerceive(bearer))
+        if (!SightRules.SeesWithEyes(viewer, bearer))
             return Look.No("cannot see the creature");
         if (!CreatureLineOfEffect.HasGazeLine(bearer, viewer))
             return Look.No("no line of effect");
@@ -676,8 +676,8 @@ public static class GazeRules
 
     /// <summary>
     /// Whether <paramref name="c"/> has a gazer in sight (the PC panel shows the stance control then, DC4): a creature in
-    /// the fight, not itself, with a gaze, not blinded (it has no gaze then), that it perceives
-    /// (<see cref="CharacterController.CanVisuallyPerceive"/>). A gaze that is turned off still counts: nothing shows that it
+    /// the fight, not itself, with a gaze, not blinded (it has no gaze then), that its eyes see
+    /// (<see cref="SightRules.SeesWithEyes"/>). A gaze that is turned off still counts: nothing shows that it
     /// is. Pure.
     /// </summary>
     public static bool GazerInSight(CharacterController c, IList<CharacterController> all)
@@ -689,7 +689,7 @@ public static class GazeRules
             CharacterController g = all[i];
             if (g == null || g == c || GazeOf(g) == null || CombatEndRules.IsOutOfFight(g) || g.HasCondition(CombatConditionType.Blinded))
                 continue;
-            if (c.CanVisuallyPerceive(g))
+            if (SightRules.SeesWithEyes(c, g))
                 return true;
         }
         return false;

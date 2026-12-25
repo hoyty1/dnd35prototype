@@ -128,13 +128,6 @@ public static class MirrorImageRules
         return !string.IsNullOrEmpty(type) && type.IndexOf("Ooze", StringComparison.OrdinalIgnoreCase) >= 0;
     }
 
-    /// <summary>True when <paramref name="creature"/> sees through illusions (True Seeing, PHB p.296).</summary>
-    public static bool HasTrueSeeing(CharacterController creature)
-    {
-        StatusEffectManager effects = creature != null ? creature.StatusEffectManager : null;
-        return effects != null && effects.HasEffect(SpellNames.TRUE_SEEING);
-    }
-
     /// <summary>
     /// Null when an attack or spell by <paramref name="attacker"/> against <paramref name="caster"/> picks a figure at
     /// random; otherwise why it goes straight to the caster: no images, the caster itself, an invisible caster, an
@@ -154,9 +147,9 @@ public static class MirrorImageRules
             return "the attacker is grappling the caster";
         if (IsSightless(attacker))
             return "the attacker cannot see";
-        if (!attacker.CanVisuallyPerceive(caster))
+        if (!SightRules.SeesWithEyes(attacker, caster)) // by blindsight it perceives the caster, not a figment
             return "the attacker cannot see the figures";
-        if (HasTrueSeeing(attacker))
+        if (OtherSenses.SeesTruly(attacker, caster))
             return "true seeing";
         if (KnowsRealFigure(attacker, caster))
             return "the attacker knows the real figure";
@@ -361,7 +354,7 @@ public static class MirrorImageRules
             CharacterController o = observers[i];
             if (o == null || o == caster || o.Stats == null || o.Stats.IsDead)
                 continue;
-            if (IsSightless(o) || !o.CanVisuallyPerceive(caster))
+            if (IsSightless(o) || !SightRules.SeesWithEyes(o, caster))
                 continue;
             if (figures.KnowsRealFigure.Add(o))
                 learned++;

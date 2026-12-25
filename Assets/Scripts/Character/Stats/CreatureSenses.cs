@@ -60,6 +60,8 @@ public sealed class CreatureSenses
     public bool SeesInMagicalDarkness;
     /// <summary>Its blindsight or blindsense works by hearing, so silence and deafness end it (MM p.38, p.50, p.63).</summary>
     public bool SensesByHearing;
+    /// <summary>The part of its racial bonus on Listen and on Spot that it loses with that sense: 4 for the darkmantle and the bats (MM p.38, p.63, p.238).</summary>
+    public int HearingSkillBonus;
     /// <summary>Constant true seeing (erinyes, MM p.54).</summary>
     public bool TrueSeeing;
     /// <summary>Range in feet at which it sees the invisible: 0 none, <see cref="int.MaxValue"/> without a limit (the spell).</summary>
@@ -106,6 +108,7 @@ public sealed class CreatureSenses
         LightBlind |= other.LightBlind;
         SeesInMagicalDarkness |= other.SeesInMagicalDarkness;
         SensesByHearing |= other.SensesByHearing;
+        HearingSkillBonus = Mathf.Max(HearingSkillBonus, other.HearingSkillBonus);
         TrueSeeing |= other.TrueSeeing;
         SeeInvisibleFeet = Mathf.Max(SeeInvisibleFeet, other.SeeInvisibleFeet);
         return this;
@@ -142,7 +145,7 @@ public sealed class CreatureSenses
         if (TremorsenseFeet > 0) parts.Add("tremorsense " + TremorsenseFeet);
         if (ScentFeet > 0) parts.Add("scent " + ScentFeet);
         if (TrueSeeing) parts.Add("true seeing");
-        if (SeeInvisibleFeet > 0) parts.Add("sees invisible" + (SeeInvisibleFeet == int.MaxValue ? "" : " " + SeeInvisibleFeet));
+        if (SeeInvisibleFeet > (TrueSeeing ? OtherSenses.TrueSeeingFeet : 0)) parts.Add("sees invisible" + (SeeInvisibleFeet == int.MaxValue ? "" : " " + SeeInvisibleFeet));
         if (SeesInMagicalDarkness) parts.Add("sees in magical darkness");
         if (LightSensitive) parts.Add("light sensitive");
         if (LightBlind) parts.Add("light blind");
@@ -247,8 +250,7 @@ public static class SenseRules
     /// <summary>
     /// Every sense <paramref name="c"/> has now: data, race, items, templates and spells together. A new record on each
     /// call, so a loop over targets asks once. The See Invisibility, True Seeing and Darkvision effects count; a scroll or wand of See
-    /// Invisibility gives none today (ITM-487). Under True Seeing <see cref="CreatureSenses.SeeInvisibleFeet"/> has no limit
-    /// where PHB p.296 gives 120 ft., because that spell also sets the See Invisibility effect (SPL-485, step 7 of batch 17).
+    /// Invisibility gives none today (ITM-487). True seeing sees the invisible within 120 ft. (PHB p.296).
     /// It says nothing about conditions: a blinded creature still has its eyes.
     /// </summary>
     public static CreatureSenses Of(CharacterController c)
@@ -256,8 +258,11 @@ public static class SenseRules
         CreatureSenses senses = Of(c != null ? c.Stats : null);
         if (c != null && c.HasActiveSeeInvisibilityEffect)
             senses.SeeInvisibleFeet = int.MaxValue; // PHB p.275: to the limit of its vision
-        if (MirrorImageRules.HasTrueSeeing(c))
-            senses.TrueSeeing = true; // PHB p.296, as the erinyes has it always (MM p.54)
+        if (OtherSenses.HasTrueSeeing(c)) // PHB p.296, as the erinyes has it always (MM p.54)
+        {
+            senses.TrueSeeing = true;
+            senses.SeeInvisibleFeet = Mathf.Max(senses.SeeInvisibleFeet, OtherSenses.TrueSeeingFeet);
+        }
         if (!senses.Sightless && c != null && c.StatusEffectManager != null && c.StatusEffectManager.HasEffect(DND35e.Identifiers.SpellNames.DARKVISION))
             senses.DarkvisionFeet = UnityEngine.Mathf.Max(senses.DarkvisionFeet, 60); // PHB p.216 (batch 17 step 5b)
         return senses;

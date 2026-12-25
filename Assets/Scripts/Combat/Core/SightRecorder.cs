@@ -14,7 +14,8 @@ using UnityEngine;
 /// it (a light, a purge, fog that lifted). So what a creature remembers is the square and the height where it last saw the other.
 /// <para>
 /// A remembered square stays until the observer learns better (DR8): it notices the foe elsewhere, it would see the foe there
-/// and does not, or it stands there itself. That the foe has left is never told.
+/// and does not, or it stands there itself. That the foe has left is never told. A foe that blindsense, tremorsense or a smell
+/// within 5 ft. gives away is pinpointed as it moves, and as the observer does (batch 17 step 7; OtherSenses).
 /// </para>
 /// Rolls nothing and logs nothing. While nothing on the field can hide anybody (<see cref="SightRules.IsClearField"/>) no sight
 /// is worked out: everybody sees everybody.
@@ -68,7 +69,7 @@ internal static class SightRecorder
         if (all == null || mover == null || mover.Stats == null || mover.Stats.IsDead || !mover.gameObject.activeInHierarchy)
             return;
         bool clear = SightRules.IsClearField(all);
-        NoteWhoSees(mover, all, clear);
+        NoteWhoSees(mover, all, clear, moving: true);
         // On a clear field every move was seen, so what the mover knows of the others is right already.
         if (!clear)
             LookAround(mover, all, false, null);
@@ -88,11 +89,27 @@ internal static class SightRecorder
     /// <summary><paramref name="observer"/> was struck by <paramref name="striker"/>, which it sees (NoticeRules.OnStruck).</summary>
     internal static void Saw(CharacterController observer, CharacterController striker) => Write(observer, striker);
 
-    internal static void NoteWhoSees(CharacterController creature, IList<CharacterController> all, bool clear)
+    internal static void NoteWhoSees(CharacterController creature, IList<CharacterController> all, bool clear, bool moving = false)
     {
         for (int i = 0; all != null && i < all.Count; i++)
-            if (IsFoe(all[i], creature) && (clear || SightRules.Sees(all[i], creature)))
+        {
+            if (!IsFoe(all[i], creature))
+                continue;
+            if (clear || SightRules.Sees(all[i], creature))
                 Write(all[i], creature);
+            else if (moving)
+                Feels(all[i], creature, moving: true);
+        }
+    }
+
+    /// <summary>Pinpoints a foe that <paramref name="observer"/> does not see when another sense tells its square.</summary>
+    private static bool Feels(CharacterController observer, CharacterController foe, bool moving)
+    {
+        LastKnownPositionTracker tracker = observer.GetComponent<LastKnownPositionTracker>();
+        if (OtherSenses.Feel(observer, foe, tracker != null ? tracker.PreviousTurnBeganAt : 0, moving, out _) != NoticeLevel.Square)
+            return false;
+        LastKnownPositionTracker.Ensure(observer).Pinpoint(foe);
+        return true;
     }
 
     private static void LookAround(CharacterController observer, IList<CharacterController> all, bool clear, List<CharacterController> unseen)
@@ -107,14 +124,15 @@ internal static class SightRecorder
                 Write(observer, foe);
                 continue;
             }
-            LearnBetter(observer, foe);
+            if (!Feels(observer, foe, moving: false))
+                LearnBetter(observer, foe);
             unseen?.Add(foe);
         }
     }
 
     /// <summary>
     /// Forgets the square <paramref name="observer"/> remembers for <paramref name="foe"/>, which is not there, when it stands
-    /// in it itself or would see the foe in it (DR8).
+    /// in it itself or would see or feel the foe in it (DR8).
     /// </summary>
     private static void LearnBetter(CharacterController observer, CharacterController foe)
     {
@@ -126,7 +144,7 @@ internal static class SightRecorder
         CreatureLineOfEffect.Space own = CreatureLineOfEffect.Space.Of(observer);
         bool standsThere = own.Overlaps(there)
             && VerticalGeometry.VerticalGapSquares(own.BottomFeet, own.HeightFeet, there.BottomFeet, there.HeightFeet) == 0;
-        if (standsThere || SightRules.WouldSeeAt(observer, foe, there))
+        if (standsThere || SightRules.WouldSeeAt(observer, foe, there) || OtherSenses.WouldFeelAt(observer, foe, there))
             tracker.ForgetSquare(foe);
     }
 
