@@ -271,6 +271,8 @@ namespace Tests.Scenarios
         public JsonObj AiTiming;
         /// <summary>The job's AI turns for ai-timing.tsv and the run's timing summary (not serialized per job).</summary>
         internal List<SoakStats.TimingRow> AiTurns;
+        /// <summary>A soak job's rounds for foe-squares.tsv (FoeSquareCount; not serialized per job), or null.</summary>
+        internal List<FoeSquareCount.RoundRow> FoeSquares;
         /// <summary>The job's decision time charged to no open turn (AiDecisionTimer.OutsideMs summed over the buckets).</summary>
         internal double AiOutsideMs;
         /// <summary>
@@ -1970,6 +1972,13 @@ namespace Tests.Scenarios
                 try { live = SoakNpcLive(job); }
                 catch (Exception ex) { result.Notes.Add("npc columns (end): " + ex.GetType().Name + ": " + ex.Message); }
                 result.Soak = SoakStats.ForJob(trace.Events, job.Outcome, result.Rounds, trace.CastStageRecords, live, trace.SpecialRecords);
+                result.FoeSquares = trace.FoeSquares?.Rows;
+                foreach (FoeSquareCount.RoundRow row in result.FoeSquares ?? new List<FoeSquareCount.RoundRow>())
+                {
+                    row.Id = result.Id;
+                    row.Seed = result.Seed;
+                    row.Rep = result.Rep;
+                }
             }
             List<string> lines = trace.HashLines();
             result.Hash = ScenarioTrace.Hash(lines);
@@ -2630,9 +2639,13 @@ namespace Tests.Scenarios
              .Set("wallSec", Time.realtimeSinceStartup - _runStartRealtime);
             if (Results.Any(r => r.Soak != null))
             {
-                s.Set("soak", SoakStats.Aggregate(Results.Where(r => r.Soak != null).ToList()));
+                JsonObj soak = SoakStats.Aggregate(Results.Where(r => r.Soak != null).ToList());
+                List<FoeSquareCount.RoundRow> foeSquares = Results.Where(r => r.FoeSquares != null).SelectMany(r => r.FoeSquares).ToList();
+                s.Set("soak", soak.Set("foeSquares", FoeSquareCount.Aggregate(foeSquares)));
                 try { SoakStats.WriteRows(RunDir, Results); }
                 catch (Exception ex) { Debug.LogWarning("[ScenarioHarness] soak rows: " + ex.Message); }
+                try { FoeSquareCount.WriteRows(RunDir, foeSquares); }
+                catch (Exception ex) { Debug.LogWarning("[ScenarioHarness] foe squares: " + ex.Message); }
             }
             s.Set("actionSet", ActionSetSummary());
             // The AI decision time over the run (batch 14 step 1): the whole-run summary without the warm-up job, and

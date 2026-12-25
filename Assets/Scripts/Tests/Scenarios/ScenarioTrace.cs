@@ -303,10 +303,14 @@ namespace Tests.Scenarios
         /// </summary>
         public IReadOnlyList<SpecialRecord> SpecialRecords => _specialRecords;
 
+        /// <summary>A soak job's count of the rounds in which a side knows no foe's square (batch 17 step 12), else null. Outside the hashed trace.</summary>
+        internal FoeSquareCount FoeSquares { get; private set; }
+
         public ScenarioTrace(ScenarioJob job, GameManager gm)
         {
             _job = job;
             _gm = gm;
+            FoeSquares = gm != null && job?.Def != null && job.Def.Tags.Contains(SoakStats.Tag) ? new FoeSquareCount() : null;
             _startFrame = Time.frameCount;
             LastProgressFrame = Time.frameCount;
             LastProgressTime = Time.time;
@@ -641,6 +645,17 @@ namespace Tests.Scenarios
                 _turnStartSnap[c] = Snapshot(c);
             _job.Checks.OnTurnStart(a, snaps, e.ResumesDelayedTurn);
             _job.OnTurnStarted(a, controller);
+            SampleFoeSquares();
+        }
+
+        /// <summary>Last in both turn handlers. A fault becomes a job note and drops the job's count; the job goes on.</summary>
+        private void SampleFoeSquares()
+        {
+            string fault = FoeSquares?.TrySample(_gm);
+            if (fault == null)
+                return;
+            _job.Notes.Add("foe squares (not counted for this job): " + fault);
+            FoeSquares = null;
         }
 
         private void OnTurnEnded(TurnEndedEvent e)
@@ -675,6 +690,7 @@ namespace Tests.Scenarios
             if (e.Delayed)
                 ev.Set("delayed", true); // the creature delayed: its turn is suspended (combat basics step 15)
             _job.Checks.OnTurnEnd(a, ev);
+            SampleFoeSquares();
         }
 
         private void OnAttack(CharacterController attacker, CombatResult r)

@@ -882,6 +882,23 @@ namespace Tests.Scenarios
             if (noTiming.Count > 0)
                 merged.Set("runsWithoutAiTiming", noTiming);
             o.Set("aiTiming", merged);
+
+            // The rounds in which a side knows no foe's square (batch 17 step 12). A run without the file (one from before
+            // that step, or a failed write) is named, so a count over part of the soak shows as one.
+            var foeSquares = new List<FoeSquareCount.RoundRow>();
+            var noFoeSquares = new List<string>();
+            foreach (string runId in runs)
+            {
+                List<FoeSquareCount.RoundRow> rows = FoeSquareCount.ReadRows(Path.Combine(ScenarioRunner.ScenariosDir, runId));
+                if (rows == null)
+                    noFoeSquares.Add(runId);
+                else
+                    foeSquares.AddRange(rows.Where(row => soakIds.Contains(row.Id)));
+            }
+            if (foeSquares.Count > 0)
+                o.Set("foeSquares", FoeSquareCount.Aggregate(foeSquares));
+            if (noFoeSquares.Count > 0)
+                o.Set("runsWithoutFoeSquares", noFoeSquares);
             return o;
         }
 
