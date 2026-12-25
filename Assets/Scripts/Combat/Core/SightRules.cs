@@ -101,6 +101,8 @@ internal struct SightQuery
     public bool IgnoreInvisibility;
     /// <summary>As if the subject did not hide (batch 17 step 10): whether a Spot check could find it (<see cref="HidingRules"/>).</summary>
     public bool IgnoreHiding;
+    /// <summary>The subject is looked at dead or alive (batch 17 step 16): its body lies in plain view, or does not.</summary>
+    public bool EvenDead;
     /// <summary>As if the subject stood there and not where it does. Sight only; <see cref="SightLook.Concealment"/> does not read it.</summary>
     public CreatureLineOfEffect.Space? SubjectAt;
 }
@@ -166,7 +168,21 @@ public static class SightRules
     {
         SightQuery query = PlainQuery(viewer, subject);
         query.SubjectAt = there;
+        query.EvenDead = true; // a living creature is asked for: whether the real one has died since is not told (PartyView)
         return subject != null && WhyUnseen(subject, query, out _) == SightCause.None;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="viewer"/> sees the body of a dead <paramref name="corpse"/> with its eyes where it lies. For the
+    /// party's map (PartyView, DR23): to every other question the dead are not in play.
+    /// </summary>
+    internal static bool SeesBody(CharacterController viewer, CharacterController corpse)
+    {
+        SightQuery query = PlainQuery(viewer, corpse);
+        query.EvenDead = true;
+        query.EyesOnly = true;
+        query.IgnoreHiding = true; // the dead do not hide
+        return corpse != null && WhyUnseen(corpse, query, out _) == SightCause.None;
     }
 
     /// <summary>Whether only invisibility, or Shadow Blend, keeps <paramref name="viewer"/> from seeing <paramref name="subject"/>: it can see the place (DR7).</summary>
@@ -408,7 +424,7 @@ public static class SightRules
     {
         why = string.Empty;
         CharacterController viewer = query.Viewer;
-        if (subject.Stats == null || subject.Stats.IsDead)
+        if (subject.Stats == null || (subject.Stats.IsDead && !query.EvenDead))
         {
             why = "Not in play";
             return SightCause.NotInPlay;

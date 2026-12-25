@@ -38,9 +38,9 @@ Entries per section:
 | [Encounters](issues/ENC.md) | ENC | 0 | 17 | 41 | 58 | ENC-067 |
 | [Items, store, crafting and treasure](issues/ITM.md) | ITM | 0 | 112 | 331 | 443 | ITM-561 |
 | [AI](issues/AI.md) | AI | 0 | 5 | 69 | 74 | AI-126 |
-| [UI](issues/UI.md) | UI | 0 | 4 | 65 | 69 | UI-074 |
+| [UI](issues/UI.md) | UI | 0 | 4 | 66 | 70 | UI-075 |
 | [Tests](issues/TST.md) | TST | 0 | 1 | 38 | 39 | TST-063 |
-| **All** | | 0 | 626 | 1452 | 2078 | |
+| **All** | | 0 | 626 | 1453 | 2079 | |
 
 ## Top issues
 

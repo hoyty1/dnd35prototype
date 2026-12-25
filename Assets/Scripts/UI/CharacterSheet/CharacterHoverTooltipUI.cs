@@ -101,19 +101,25 @@ public class CharacterHoverTooltipUI : MonoBehaviour
         }
     }
 
-    public void ShowTooltip(CharacterController character, Vector2 screenPosition)
+    /// <summary>
+    /// The tooltip of <paramref name="character"/>; under fair information what the party knows of a stranger, or of the "?" that
+    /// <paramref name="mark"/> puts there (batch 17 step 16, PartyView).
+    /// </summary>
+    public void ShowTooltip(CharacterController character, Vector2 screenPosition, PartyMark mark = default)
     {
         if (_panel == null || _text == null || _canvas == null || character == null || character.Stats == null)
             return;
 
-        int currentStateHash = CalculateCharacterStateHash(character);
+        // A stranger's state changes no hash of its own: its text is short, and written anew each time.
+        string strangerText = PartyView.IsOwn(character) ? null : mark.Draws ? PartyView.TooltipText(character) : PartyView.TooltipText(mark);
+        int currentStateHash = strangerText != null ? strangerText.GetHashCode() : CalculateCharacterStateHash(character);
         bool requiresRebuild = !_hasTooltipCache
             || character != _lastTooltipCharacter
             || currentStateHash != _lastTooltipStateHash;
 
         if (requiresRebuild)
         {
-            string rebuiltTooltipText = BuildTooltipText(character);
+            string rebuiltTooltipText = strangerText ?? BuildTooltipText(character);
             if (!string.Equals(_lastTooltipText, rebuiltTooltipText, StringComparison.Ordinal))
             {
                 _lastTooltipText = rebuiltTooltipText;

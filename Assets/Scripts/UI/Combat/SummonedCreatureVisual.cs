@@ -35,6 +35,27 @@ public class SummonedCreatureVisual : MonoBehaviour
         StartCoroutine(PlaySummonEffect());
     }
 
+    /// <summary>Whether the duration bar is left out: the summon is a stranger to the party (batch 17 step 16).</summary>
+    public bool HidesDuration
+    {
+        get => _hidesDuration;
+        set
+        {
+            if (_hidesDuration == value)
+                return;
+            _hidesDuration = value;
+            ShowDurationBar();
+        }
+    }
+
+    private void ShowDurationBar()
+    {
+        if (_durationBgRenderer != null) _durationBgRenderer.enabled = !_hidesDuration;
+        if (_durationFillRenderer != null) _durationFillRenderer.enabled = !_hidesDuration;
+    }
+
+    private bool _hidesDuration;
+
     public void SetDuration(int remainingRounds, int totalRounds)
     {
         _remainingRounds = Mathf.Max(0, remainingRounds);
@@ -158,6 +179,7 @@ public class SummonedCreatureVisual : MonoBehaviour
         MeshRenderer badgeRenderer = badgeGo.GetComponent<MeshRenderer>();
         if (badgeRenderer != null)
             badgeRenderer.sortingOrder = 62;
+        ShowDurationBar();
     }
 
     private void UpdateDurationVisuals()

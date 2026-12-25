@@ -291,7 +291,9 @@ public class AIService : MonoBehaviour
         string turnColor = isSummon ? "#66E8FF" : "#FF6666";
         string turnIcon = isSummon ? "✶" : "💀";
 
-        _gameManager.CombatUI?.SetTurnIndicator($"{_gameManager.GetSummonDisplayName(npc)}'s turn...");
+        string turnText = PartyView.TurnText(npc, _gameManager.GetSummonDisplayName(npc));
+        if (turnText != null)
+            _gameManager.CombatUI?.SetTurnIndicator(turnText);
         _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Summon("", $"<color={turnColor}>{turnIcon} {_gameManager.GetSummonDisplayName(npc)}'s turn begins</color>"));
         yield return CombatPacing.Wait(0.6f);
         if (CombatEnded())

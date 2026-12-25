@@ -1572,6 +1572,7 @@ namespace Tests.Scenarios
             _savedInformation = GameSettings.Instance.information;
             _informationSaved = true;
             GameSettings.Instance.information = job.Information;
+            if (gm.CombatUI != null) gm.CombatUI.RefreshInformationButton();
             global::CombatPresentation.Playback = job.Options.PlaybackFor(job.Options.Mode);
             global::CombatPresentation.ResetGroupLog();
 
@@ -2285,7 +2286,12 @@ namespace Tests.Scenarios
             }
             if (_informationSaved)
             {
-                try { GameSettings.Instance.information = _savedInformation; }
+                try
+                {
+                    GameSettings.Instance.information = _savedInformation;
+                    CombatUI infoHud = GameManager.Instance != null ? GameManager.Instance.CombatUI : null;
+                    if (infoHud != null) infoHud.RefreshInformationButton();
+                }
                 catch (Exception ex) { job.Notes.Add("restore information: " + ex.Message); }
                 _informationSaved = false;
             }

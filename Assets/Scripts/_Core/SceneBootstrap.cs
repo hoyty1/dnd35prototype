@@ -626,6 +626,30 @@ public class SceneBootstrap : MonoBehaviour
         groupLabel.raycastTarget = false;
         combatUI.GroupAiTurnsLabel = groupLabel;
 
+        // The information toggle (batch 17 step 16), left of the grouping toggle. Wired in WireButtons.
+        GameObject infoGO = new GameObject("InformationButton");
+        infoGO.transform.SetParent(logSection.transform, false);
+        RectTransform infoRT = infoGO.AddComponent<RectTransform>();
+        infoRT.anchorMin = new Vector2(1f, 1f);
+        infoRT.anchorMax = new Vector2(1f, 1f);
+        infoRT.pivot = new Vector2(1f, 1f);
+        infoRT.anchoredPosition = new Vector2(-170f, -8f);
+        infoRT.sizeDelta = new Vector2(110f, 13f);
+
+        Image infoImage = infoGO.AddComponent<Image>();
+        infoImage.color = aiSpeedColor;
+
+        Button infoButton = infoGO.AddComponent<Button>();
+        infoButton.colors = aiSpeedColors;
+        combatUI.InformationButton = infoButton;
+
+        Text infoLabel = CreateText(infoGO.transform, "InformationLabel",
+            Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f),
+            Vector2.zero, Vector2.zero,
+            PartyView.ButtonLabel, 10, new Color(0.9f, 0.95f, 1f), TextAnchor.MiddleCenter);
+        infoLabel.raycastTarget = false;
+        combatUI.InformationLabel = infoLabel;
+
         // --- Scroll Area (holds ScrollRect) ---
         GameObject scrollArea = new GameObject("CombatLogScrollArea");
         scrollArea.transform.SetParent(logSection.transform, false);
@@ -1374,6 +1398,13 @@ public class SceneBootstrap : MonoBehaviour
             ui.GroupAiTurnsButton.onClick.RemoveAllListeners();
             ui.GroupAiTurnsButton.onClick.AddListener(DebugCommands.ToggleGroupAiTurns);
             ui.RefreshGroupAiTurnsButton();
+        }
+
+        if (ui.InformationButton != null)
+        {
+            ui.InformationButton.onClick.RemoveAllListeners();
+            ui.InformationButton.onClick.AddListener(DebugCommands.ToggleInformation);
+            ui.RefreshInformationButton();
         }
 
         if (ui.ResetUILayoutButton != null)

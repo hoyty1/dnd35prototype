@@ -1344,7 +1344,7 @@ public sealed class CombatPresentation : MonoBehaviour
         Add(UiCallClass.Live,
             "BuildFlankingIndicator", "SetCurrentTarget", "GetCurrentTarget", "ClearCurrentTarget",
             "ClearCombatLog", "ClearTurnOrderDisplay", "ResetAllUI", "InitializeForCombat", "ShowPositioningInstructions",
-            "ExportCombatLog", "RefreshAiSpeedButton", "RefreshGroupAiTurnsButton", "ResetFloatingWindowLayout",
+            "ExportCombatLog", "RefreshAiSpeedButton", "RefreshGroupAiTurnsButton", "RefreshInformationButton", "ResetFloatingWindowLayout",
             "UpdateActionButtons", "RefreshActionButtons", "OnGrappleActionsClicked", "ResetDamageModeToggleVisual",
             "UpdateDamageModeToggle", "UpdateFeatControls", "UpdatePowerAttackLabel", "UpdateRapidShotLabel",
             "SetPCIcon", "SetNPCIcon", "BeginSpontaneousConversion", "BeginClassCast", "BeginSpellLikeCast", "ClearSpontaneousCastState",

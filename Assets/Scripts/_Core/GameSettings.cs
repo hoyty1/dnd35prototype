@@ -29,7 +29,7 @@ public enum InformationMode
 /// - No player-facing settings menu is wired yet.
 /// - Default remains Roll (D&D 3.5e standard).
 /// - The AI turn speed (aiTurnSpeed) has a combat HUD button (grouped AI turns step 6).
-/// - Fair information (information, batch 17 step 15b) is off by default and has no control yet.
+/// - Fair information (information, batch 17 step 15b) is off by default and has a combat HUD toggle (step 16).
 /// - Group AI turns (groupAiTurns, step 9) is on by default in play (Q1, step 11) and has a combat HUD toggle.
 /// </summary>
 public class GameSettings : MonoBehaviour
@@ -65,7 +65,8 @@ public class GameSettings : MonoBehaviour
     public AIService.AIDifficultyLevel aiDifficulty = AIService.AIDifficultyLevel.Normal;
 
     /// <summary>
-    /// What an AI-run creature knows (batch 17 step 15b): <see cref="InformationMode.Open"/> until step 24. Session-only. AIService
+    /// What an AI-run creature knows (batch 17 step 15b) and what the player's screen shows (PartyView, step 16; the HUD's "Info" toggle
+    /// and Ctrl+L): <see cref="InformationMode.Open"/> until step 24. Session-only. AIService
     /// points the knowledge provider here (KnowledgeService.InformationSource); the scenario harness sets it from its info= option
     /// and restores it, and the static suite runner pins it open. It can change between two decisions.
     /// </summary>

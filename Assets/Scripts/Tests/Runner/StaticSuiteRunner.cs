@@ -994,6 +994,7 @@ namespace Tests.Runner
             {
                 CombatUI hud = GameManager.Instance != null ? GameManager.Instance.CombatUI : null;
                 if (hud != null) hud.RefreshGroupAiTurnsButton();
+                if (hud != null) hud.RefreshInformationButton();
             }
             catch (Exception ex) { report.warnings.Add("Could not refresh the Group AI turns label: " + ex.Message); }
         }

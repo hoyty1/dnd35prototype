@@ -30,6 +30,8 @@ public class StatusEffectIndicator : MonoBehaviour
         public string Tooltip;
         public Color Color;
         public int Duration;
+        /// <summary>The spell behind the icon where its key does not name one; null elsewhere.</summary>
+        public string SpellId;
     }
 
     private void Start()
@@ -90,7 +92,7 @@ public class StatusEffectIndicator : MonoBehaviour
         BindForCapture();
         if (_character == null || _character.Stats == null)
             return new List<IconData>();
-        return BuildIconData();
+        return IconsForTheParty(PartyView.Of(_character));
     }
 
     /// <summary>The signature of <see cref="CaptureIcons"/> ("none" without icons; "" without a creature).</summary>
@@ -99,7 +101,7 @@ public class StatusEffectIndicator : MonoBehaviour
         BindForCapture();
         if (_character == null || _character.Stats == null)
             return "";
-        return BuildSignature(BuildIconData());
+        return BuildSignature(IconsForTheParty(PartyView.Of(_character)));
     }
 
     private void BindForCapture()
@@ -157,7 +159,7 @@ public class StatusEffectIndicator : MonoBehaviour
             return;
         }
 
-        List<IconData> iconData = BuildIconData();
+        List<IconData> iconData = IconsForTheParty(PartyView.ForFrame(_character));
         string signature = BuildSignature(iconData);
 
         if (signature != _lastSignature)
@@ -202,6 +204,144 @@ public class StatusEffectIndicator : MonoBehaviour
             Color = greater ? new Color(0.6f, 0.4f, 1f, 0.95f) : new Color(0.38f, 0.72f, 0.95f, 0.92f),
             Duration = rounds
         };
+    }
+
+    // -- Fair information (batch 17 step 16) --
+
+    /// <summary>
+    /// The spells whose icon is not told by a condition: the icon's key, and the spells that give it. An icon named neither here nor by a
+    /// condition is not shown on a stranger (a disease, negative levels, what a detection spell finds). A ward against an
+    /// alignment names its own spell (<see cref="IconData.SpellId"/>).
+    /// </summary>
+    private static readonly Dictionary<string, string[]> SpellsOfIcon = new Dictionary<string, string[]>
+    {
+        { "Invisibility", new[] { SpellNames.INVISIBILITY, SpellNames.INVISIBILITY_SPHERE } },
+        { "GreaterInvisibility", new[] { SpellNames.GREATER_INVISIBILITY, SpellNames.MISLEAD } },
+        { "ExpeditiousRetreat", new[] { SpellNames.EXPEDITIOUS_RETREAT } },
+        { "Blur", new[] { SpellNames.BLUR } },
+        { "Blink", new[] { SpellNames.BLINK } },
+        { "SeeInvisible", new[] { SpellNames.SEE_INVISIBILITY } },
+        { "Glitterdust", new[] { SpellNames.GLITTERDUST } },
+        { "MelfsAcidArrow", new[] { SpellNames.MELFS_ACID_ARROW } },
+        { "Haste", new[] { SpellNames.HASTE } },
+        { "Slow", new[] { SpellNames.SLOW } },
+        { "TouchOfIdiocy", new[] { SpellNames.TOUCH_OF_IDIOCY } },
+        { "Jump", new[] { SpellNames.JUMP } },
+        { "EnlargePerson", new[] { SpellNames.ENLARGE_PERSON, SpellNames.MASS_ENLARGE_PERSON } },
+        { "ReducePerson", new[] { SpellNames.REDUCE_PERSON, SpellNames.MASS_REDUCE_PERSON } },
+        { "ProtectionFromArrows", new[] { SpellNames.PROTECTION_FROM_ARROWS } },
+        { "Stoneskin", new[] { SpellNames.STONESKIN } },
+        { "DimensionalAnchor", new[] { SpellNames.DIMENSIONAL_ANCHOR } },
+        { "LesserGlobe", new[] { SpellNames.LESSER_GLOBE_OF_INVULNERABILITY, SpellNames.GLOBE_OF_INVULNERABILITY } },
+        { "BlackTentacles", new[] { SpellNames.EVARDS_BLACK_TENTACLES } },
+        { "ResistEnergy", new[] { SpellNames.RESIST_ENERGY } },
+        { "ProtEnergy", new[] { SpellNames.PROTECTION_FROM_ENERGY } },
+        { "BestowCurseGeneral", new[] { SpellNames.BESTOW_CURSE } },
+        { "BestowCurseAction", new[] { SpellNames.BESTOW_CURSE } },
+        { "BestowCurseAbility", new[] { SpellNames.BESTOW_CURSE } },
+        { "FireShieldWarm", new[] { SpellNames.FIRE_SHIELD } },
+        { "FireShieldChill", new[] { SpellNames.FIRE_SHIELD } },
+        { "ResilientSphere", new[] { SpellNames.RESILIENT_SPHERE } },
+        { "Sanctuary", new[] { SpellNames.SANCTUARY } },
+        { "HideFromUndead", new[] { SpellNames.HIDE_FROM_UNDEAD } },
+        { "RemoveFear", new[] { SpellNames.REMOVE_FEAR } },
+        { "EntropicShield", new[] { SpellNames.ENTROPIC_SHIELD } },
+        { "MagicStone", new[] { SpellNames.MAGIC_STONE } },
+        { "ShieldOfFaith", new[] { SpellNames.SHIELD_OF_FAITH } },
+        { "DeathKnell", new[] { SpellNames.DEATH_KNELL } },
+        { "ShieldOtherProtected", new[] { SpellNames.SHIELD_OTHER } },
+        { "Silence", new[] { SpellNames.SILENCE } },
+        { "SpiritualWeapon", new[] { SpellNames.SPIRITUAL_WEAPON } },
+        { "Prayer", new[] { SpellNames.PRAYER } },
+        { "InvisibilityPurge", new[] { SpellNames.INVISIBILITY_PURGE } },
+        { "DeathWard", new[] { SpellNames.DEATH_WARD } },
+        { "DivinePower", new[] { SpellNames.DIVINE_POWER } },
+        { "FreedomOfMovement", new[] { SpellNames.FREEDOM_OF_MOVEMENT } },
+        { "SpellImmunity", new[] { SpellNames.SPELL_IMMUNITY } },
+        { "RepelVermin", new[] { SpellNames.REPEL_VERMIN } },
+        { "NeutralizePoison", new[] { SpellNames.NEUTRALIZE_POISON } },
+        { "AlignWeapon", new[] { SpellNames.ALIGN_WEAPON } },
+        { "ImbueTarget", new[] { SpellNames.IMBUE_WITH_SPELL_ABILITY } }
+    };
+
+    /// <summary>What an icon says on a stranger when its own label tells a number.</summary>
+    private static readonly Dictionary<string, string> PlainLabels = new Dictionary<string, string>
+    {
+        { "ShieldOfFaith", "SF" }, // the bonus to armor class
+        { "MagicStone", "MS" },    // the stones left
+        { "RemoveFear", "RF" }     // the bonus on saves
+    };
+
+    /// <summary>
+    /// The icons the player may read: all of them under open information or on the party's own side; on a stranger that is drawn
+    /// (<paramref name="mark"/>) what the party knows of it, by name alone (no rounds left, no numbers, no source, no kind of
+    /// energy), each name once; none on a creature nobody sees. The conditions come first and in one fixed order: the order in which
+    /// they came would tell when a dying creature became stable.
+    /// </summary>
+    private List<IconData> IconsForTheParty(PartyMark mark)
+    {
+        if (PartyView.IsOwn(_character))
+            return BuildIconData();
+        var known = new List<IconData>();
+        if (!mark.Draws)
+            return known;
+        var names = new HashSet<string>();
+        var order = new List<int>(); // of the conditions, which come first in known
+        foreach (IconData icon in BuildIconData())
+        {
+            if (System.Enum.TryParse(icon.Key, out CombatConditionType condition))
+            {
+                // That a dying creature is stable does not show (DR23): it goes on looking as one that is dying.
+                if (condition == CombatConditionType.Stable)
+                    condition = CombatConditionType.Dying;
+                if (!PartyView.KnowsOfSeen(_character, condition) || !names.Add(condition.ToString()))
+                    continue;
+                string name = ConditionRules.GetDefinition(condition).DisplayName;
+                int at = 0;
+                while (at < order.Count && order[at] < (int)condition)
+                    at++;
+                order.Insert(at, (int)condition);
+                known.Insert(at, new IconData
+                {
+                    Key = condition.ToString(), ShortLabel = GetConditionLabel(condition), Color = GetConditionColor(condition),
+                    Tooltip = string.IsNullOrEmpty(name) ? condition.ToString() : name
+                });
+                continue;
+            }
+            SpellData spell = KnownSpellOf(icon);
+            if (spell == null || !names.Add(spell.Name))
+                continue;
+            int suffix = icon.Key.IndexOf('_');
+            string kind = suffix > 0 ? icon.Key.Substring(0, suffix) : icon.Key;
+            IconData plain = icon;
+            plain.Key = icon.SpellId != null ? kind + "_" + icon.SpellId : kind;
+            plain.Tooltip = spell.Name;
+            plain.Duration = 0;
+            if (PlainLabels.TryGetValue(kind, out string label))
+                plain.ShortLabel = label;
+            known.Add(plain);
+        }
+        return known;
+    }
+
+    /// <summary>The spell behind <paramref name="icon"/> when the party knows that it is on this creature, else null.</summary>
+    private SpellData KnownSpellOf(IconData icon)
+    {
+        StatusEffectManager effects = _character.StatusEffectManager;
+        if (effects == null || effects.ActiveEffects == null)
+            return null;
+        int suffix = icon.Key.IndexOf('_');
+        string[] spells = null;
+        if (icon.SpellId == null && !SpellsOfIcon.TryGetValue(suffix > 0 ? icon.Key.Substring(0, suffix) : icon.Key, out spells))
+            return null;
+        for (int i = 0; i < effects.ActiveEffects.Count; i++)
+        {
+            SpellData spell = effects.ActiveEffects[i]?.Spell;
+            if (spell?.SpellId != null && (icon.SpellId != null ? spell.SpellId == icon.SpellId : System.Array.IndexOf(spells, spell.SpellId) >= 0)
+                && PartyView.KnowsSpellOnSeen(_character, spell.SpellId))
+                return spell;
+        }
+        return null;
     }
 
     private List<IconData> BuildIconData()
@@ -762,6 +902,7 @@ public class StatusEffectIndicator : MonoBehaviour
                 list.Add(new IconData
                 {
                     Key = $"AlignProt_{protType}_{i}",
+                    SpellId = alignProt.Spell.SpellId,
                     ShortLabel = shortLabel,
                     Tooltip = $"{spellName}\n+2 deflection AC, +2 resistance saves vs {alignLabel.ToLower()} creatures\nBlocks mental control & summoned contact\nDuration: {(protRounds < 0 ? "∞" : $"{Mathf.Max(0, protRounds)} rounds")}",
                     Color = protColor,

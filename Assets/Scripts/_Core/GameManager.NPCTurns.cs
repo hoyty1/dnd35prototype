@@ -44,6 +44,8 @@ public partial class GameManager
         CurrentPhase = TurnPhase.NPCTurn;
         CombatUI?.SetActivePC(0, null); // No PC active
         CombatUI?.SetActiveNPC(NPCs.IndexOf(npc), npc); // Highlight active NPC (the creature overload, grouped AI turns step 8)
+        if (!PartyView.Of(npc).Draws)
+            CombatUI?.SetActiveNPC(-1, null); // the panel's place would tell who acts (batch 17 step 16)
         CombatUI?.SetActionButtonsVisible(false);
         CombatUI?.HideSummonContextMenu();
 

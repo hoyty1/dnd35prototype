@@ -311,12 +311,13 @@ public static class OmniscienceLintTests
 
     /// <summary>
     /// Files under Assets/Scripts that may read the fair-information setting or choose the provider: the setting, the service
-    /// that hands it to the provider choice, and the provider (batch 17 step 15b). The plan also allows PartyView, PartyLog and
-    /// the button (steps 16 and 22b); a rule never (DC3).
+    /// that hands it to the provider choice, the provider (batch 17 step 15b) and the player's screen (step 16; the button asks it). The
+    /// plan also allows PartyLog (step 22b); a rule never (DC3).
     /// </summary>
     private static readonly HashSet<string> MayReadSetting = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
-        "_Core/GameSettings.cs", "Services/AIService.cs", "AI/Knowledge/KnowledgeService.cs", "AI/Knowledge/PerceivedKnowledgeProvider.cs"
+        "_Core/GameSettings.cs", "Services/AIService.cs", "AI/Knowledge/KnowledgeService.cs", "AI/Knowledge/PerceivedKnowledgeProvider.cs",
+        "UI/Presentation/PartyView.cs"
     };
 
     /// <summary>Names that hold the creature that chooses (a leading underscore aside).</summary>

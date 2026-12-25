@@ -1152,6 +1152,7 @@ public partial class GameManager : MonoBehaviour
         BattleStartAwareness = null;
         // Nor its light (batch 17 step 5): the next fight starts bright, with no light source.
         LightField.Clear();
+        PartyView.Clear(); // nor the bodies the party saw (batch 17 step 16)
 
         // Nor an item retrieved into a hand (D7, batch 13 step 14): the next fight starts with it stowed.
         // Nor an AI damage memory (batch 14 step 2): it names creatures of the fight that ended.
@@ -3072,8 +3073,28 @@ public partial class GameManager : MonoBehaviour
 
         if (CombatUI != null)
             CombatUI.UpdateAllStats4PC(PCs, NPCs);
+        if (PartyView.InForce)
+            UpdateInitiativeUI(); // whom the strip names changes with what the party sees (batch 17 step 16)
 
         CharacterSheetUI?.RefreshIfOpen();
+    }
+
+    /// <summary>The information toggle (DebugCommands.ToggleInformation, batch 17 step 16): the setting changes and the screen follows at once.</summary>
+    public void TogglePartyInformation()
+    {
+        PartyView.ToggleInformation(GetAllCharacters());
+        if (CombatUI == null)
+            return;
+        CombatUI.RefreshInformationButton();
+        CombatUI.UpdateAllStats4PC(PCs, NPCs);
+        UpdateInitiativeUI();
+        // An AI-run turn writes these two once, when it begins (SingleNPCTurnFromInitiative, AIService.ExecuteNPCTurn).
+        CharacterController acting = CurrentCharacter;
+        if (CurrentPhase != TurnPhase.NPCTurn || acting == null || acting.Stats == null)
+            return;
+        bool drawn = PartyView.Of(acting).Draws;
+        CombatUI.SetActiveNPC(drawn ? NPCs.IndexOf(acting) : -1, drawn ? acting : null);
+        CombatUI.SetTurnIndicator(PartyView.TurnText(acting, GetSummonDisplayName(acting)) ?? string.Empty);
     }
 
     /// <summary>
@@ -3823,6 +3844,7 @@ public partial class GameManager : MonoBehaviour
         if (CombatUI == null)
             return;
 
+        PartyView.LookForBodies(GetAllCharacters());
         string display = _turnService != null ? _turnService.GetInitiativeDisplayString() : string.Empty;
         CombatUI.UpdateInitiativeDisplay(display);
     }
@@ -12749,14 +12771,17 @@ public partial class GameManager : MonoBehaviour
             return;
         }
 
-        CharacterController hoveredCharacter = hoveredCell.Occupant;
+        // Under fair information what the map shows there, not who is there (batch 17 step 16).
+        PartyMark mark = default;
+        CharacterController hoveredCharacter = PartyView.InForce ? PartyView.At(gridCoord, GetAllCharacters(), out mark) : hoveredCell.Occupant;
         if (!IsActiveCombatant(hoveredCharacter))
         {
             HideCharacterHoverTooltip();
             return;
         }
 
-        hoveredCharacter.RefreshAllTags();
+        if (PartyView.IsOwn(hoveredCharacter))
+            hoveredCharacter.RefreshAllTags();
 
         CharacterHoverTooltipUI tooltip = CharacterHoverTooltipUI.Instance;
         if (tooltip == null)
@@ -12770,9 +12795,9 @@ public partial class GameManager : MonoBehaviour
 
         Vector3 mouseScreenPos;
         if (_inputService != null && _inputService.TryGetMouseScreenPosition(out mouseScreenPos))
-            tooltip.ShowTooltip(hoveredCharacter, mouseScreenPos);
+            tooltip.ShowTooltip(hoveredCharacter, mouseScreenPos, mark);
         else
-            tooltip.ShowTooltip(hoveredCharacter, Input.mousePosition);
+            tooltip.ShowTooltip(hoveredCharacter, Input.mousePosition, mark);
 
         _lastHoveredCharacter = hoveredCharacter;
     }

@@ -55,7 +55,10 @@ internal static class SightRecorder
     /// <paramref name="unseen"/>.
     /// </summary>
     public static void AtTurnStart(CharacterController observer, IList<CharacterController> all, List<CharacterController> unseen)
-        => LookAround(observer, all, SightRules.IsClearField(all), unseen);
+    {
+        LookAround(observer, all, SightRules.IsClearField(all), unseen);
+        PartyView.OnLookedAround(observer, all);
+    }
 
     /// <summary>
     /// <paramref name="mover"/> stands somewhere else now, or at another height: the foes that see it know, and it sees what
@@ -79,6 +82,7 @@ internal static class SightRecorder
         // On a clear field every move was seen, so what the mover knows of the others is right already.
         if (!clear)
             LookAround(mover, all, false, null);
+        PartyView.OnLookedAround(mover, all); // presentation: the dead are not in play here (batch 17 step 16)
     }
 
     /// <summary><paramref name="creature"/> is about to vanish: whoever sees it now knows where that was (PHB p.152, DMG p.295).</summary>
@@ -146,12 +150,20 @@ internal static class SightRecorder
         Vector2Int? square = tracker != null ? tracker.GetLastKnownPosition(foe) : null;
         if (!square.HasValue || tracker.StandsWhereBelieved(foe))
             return;
-        CreatureLineOfEffect.Space there = CreatureLineOfEffect.Space.At(foe, square.Value, tracker.GetLastKnownElevation(foe) ?? 0);
+        if (FindsNobodyAt(observer, foe, CreatureLineOfEffect.Space.At(foe, square.Value, tracker.GetLastKnownElevation(foe) ?? 0)))
+            tracker.ForgetSquare(foe);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="observer"/> can tell that <paramref name="foe"/>, which is not there, is not <paramref name="there"/>:
+    /// it stands in it itself, or would see or feel the foe in it. The same for a foe that has died (PartyView). A question.
+    /// </summary>
+    internal static bool FindsNobodyAt(CharacterController observer, CharacterController foe, CreatureLineOfEffect.Space there)
+    {
         CreatureLineOfEffect.Space own = CreatureLineOfEffect.Space.Of(observer);
         bool standsThere = own.Overlaps(there)
             && VerticalGeometry.VerticalGapSquares(own.BottomFeet, own.HeightFeet, there.BottomFeet, there.HeightFeet) == 0;
-        if (standsThere || SightRules.WouldSeeAt(observer, foe, there) || OtherSenses.WouldFeelAt(observer, foe, there))
-            tracker.ForgetSquare(foe);
+        return standsThere || SightRules.WouldSeeAt(observer, foe, there) || OtherSenses.WouldFeelAt(observer, foe, there);
     }
 
     private static bool IsFoe(CharacterController observer, CharacterController other)

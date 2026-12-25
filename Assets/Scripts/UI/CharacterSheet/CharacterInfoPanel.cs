@@ -75,7 +75,7 @@ public class CharacterInfoPanel : MonoBehaviour
         for (int i = 0; i < _combatUI.NPCPanels.Count && i < npcs.Count; i++)
         {
             NPCPanelUI p = _combatUI.NPCPanels[i];
-            CaptureCharacterStats(snap, "NPC" + i, npcs[i], p.NameText, p.HPText, p.ACText, p.AtkText, p.SpeedText, p.AbilityText, p.HPBar);
+            CaptureCharacterStats(snap, "NPC" + i, npcs[i], p.NameText, p.HPText, p.ACText, p.AtkText, p.SpeedText, p.AbilityText, p.HPBar, p);
         }
 
         if (npcs.Count > 0)
@@ -98,7 +98,7 @@ public class CharacterInfoPanel : MonoBehaviour
         for (int i = 0; i < _combatUI.NPCPanels.Count && i < npcs.Count; i++)
         {
             NPCPanelUI p = _combatUI.NPCPanels[i];
-            CaptureCharacterStats(snap, "NPC" + i, npcs[i], p.NameText, p.HPText, p.ACText, p.AtkText, p.SpeedText, p.AbilityText, p.HPBar);
+            CaptureCharacterStats(snap, "NPC" + i, npcs[i], p.NameText, p.HPText, p.ACText, p.AtkText, p.SpeedText, p.AbilityText, p.HPBar, p);
         }
 
         if (npcs.Count > 0)
@@ -208,7 +208,8 @@ public class CharacterInfoPanel : MonoBehaviour
         Text atkText,
         Text speedText,
         Text abilityText,
-        Image hpBar)
+        Image hpBar,
+        NPCPanelUI panel = null)
     {
         if (ch == null || ch.Stats == null)
             return;
@@ -225,7 +226,14 @@ public class CharacterInfoPanel : MonoBehaviour
             SpeedText = speedText,
             AbilityText = abilityText,
             HpBar = hpBar,
+            Panel = panel?.Panel,
+            Icon = panel?.IconImage,
         };
+        if (PartyView.FillPanelRow(row, ch)) // fair information: what the party knows of a stranger
+        {
+            snap.Rows.Add(row);
+            return;
+        }
 
         if (nameText != null)
         {
@@ -343,6 +351,32 @@ public class CharacterInfoPanel : MonoBehaviour
             row.HpBar.fillAmount = row.BarFill;
             row.HpBar.color = row.BarColor;
         }
+        ApplyVeil(row);
+    }
+
+    /// <summary>
+    /// Leaves out the creature's picture, or its whole panel. By transparency: the panel's active state belongs to the encounter
+    /// setup (GameManager.NPCSetup). A panel that was never veiled gets no component.
+    /// </summary>
+    private static void ApplyVeil(PanelRowSnapshot row)
+    {
+        if (row.Panel != null)
+        {
+            CanvasGroup group = row.Panel.GetComponent<CanvasGroup>();
+            if (group == null && row.Veil == PanelVeil.All)
+                group = row.Panel.AddComponent<CanvasGroup>();
+            if (group != null)
+            {
+                group.alpha = row.Veil == PanelVeil.All ? 0f : 1f;
+                group.blocksRaycasts = row.Veil != PanelVeil.All;
+            }
+        }
+        if (row.Icon == null)
+            return;
+        Color color = row.Icon.color;
+        float alpha = row.Veil == PanelVeil.None ? 1f : 0f;
+        if (color.a != alpha)
+            row.Icon.color = new Color(color.r, color.g, color.b, alpha);
     }
 
     /// <summary>The Capture half of the former UpdateBuffDisplay (no row without its text target).</summary>

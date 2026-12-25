@@ -14773,6 +14773,8 @@ public class CharacterController : MonoBehaviour
         // Clean up Imbue with Spell Ability on death
         ImbueWithSpellAbilityManager.HandleDeath(this);
 
+        PartyView.OnDeath(this); // presentation: whether the party saw it fall (batch 17 step 16)
+
         Debug.Log($"[DeathFlow][OnDeath] EXIT | who={who} | hp={(Stats != null ? Stats.CurrentHP : 0)}");
     }
 

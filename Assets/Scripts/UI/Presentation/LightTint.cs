@@ -1,8 +1,8 @@
 using System.Collections.Generic;
 
 /// <summary>
-/// The dim tint of the squares that are not brightly lit (batch 17 step 5), as a human's eyes see them on the ground; whose
-/// eyes the map shows is the party view's business (step 16 of the batch). It goes through the presentation gate like every
+/// The dim tint of the squares that are not brightly lit (batch 17 step 5), as a human's eyes see them on the ground; the
+/// party's view (PartyView, step 16) left it so: it does not show what the acting character's own eyes see. It goes through the presentation gate like every
 /// other picture and shows nothing while the room is bright, so a lit fight looks and records as before.
 /// </summary>
 internal static class LightTint

@@ -194,6 +194,9 @@ public class CombatUI : MonoBehaviour
     /// <summary>The combat HUD's "Group AI turns" toggle beside the AI speed button (grouped AI turns step 11, Q1): turns GameSettings.groupAiTurns on or off.</summary>
     public Button GroupAiTurnsButton;
     public Text GroupAiTurnsLabel;
+    /// <summary>The combat HUD's information toggle beside the two (batch 17 step 16): open or fair information (PartyView).</summary>
+    public Button InformationButton;
+    public Text InformationLabel;
     public Vector2 DefaultCombatLogWindowPosition;
     public Vector2 DefaultCombatLogWindowSize;
     public Vector2 DefaultActionWindowPosition;
@@ -602,6 +605,13 @@ public class CombatUI : MonoBehaviour
     {
         if (GroupAiTurnsLabel != null)
             GroupAiTurnsLabel.text = GameSettings.GroupAiTurnsLabel(GameSettings.CurrentGroupAiTurns);
+    }
+
+    /// <summary>Shows on the information toggle what is in force.</summary>
+    public void RefreshInformationButton()
+    {
+        if (InformationLabel != null)
+            InformationLabel.text = PartyView.ButtonLabel;
     }
 
     public void ResetFloatingWindowLayout()

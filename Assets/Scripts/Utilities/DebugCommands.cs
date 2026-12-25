@@ -7,6 +7,7 @@ using UnityEngine;
 /// does (grouped AI turns step 6).
 /// Ctrl+G turns Group AI turns on or off (GameSettings.groupAiTurns), as the combat HUD's "Group AI turns" toggle does
 /// (grouped AI turns step 11); it applies from the next group.
+/// Ctrl+L turns fair information on or off (GameSettings.information), as the combat HUD's "Info" toggle does (batch 17 step 16).
 /// </summary>
 public class DebugCommands : MonoBehaviour
 {
@@ -36,6 +37,10 @@ public class DebugCommands : MonoBehaviour
         if (Input.GetKey(KeyCode.LeftControl) && Input.GetKeyDown(KeyCode.G))
         {
             ToggleGroupAiTurns();
+        }
+        if (Input.GetKey(KeyCode.LeftControl) && Input.GetKeyDown(KeyCode.L))
+        {
+            ToggleInformation();
         }
 #endif
     }
@@ -69,6 +74,15 @@ public class DebugCommands : MonoBehaviour
         if (ui != null)
             ui.RefreshGroupAiTurnsButton();
         Debug.Log("[Debug] Group AI turns: " + (on ? "on" : "off"));
+    }
+
+    /// <summary>Turns fair information on or off and refreshes the HUD toggle's label and the party's screen; it applies at once.</summary>
+    public static void ToggleInformation()
+    {
+        GameManager gm = GameManager.Instance;
+        if (gm != null)
+            gm.TogglePartyInformation();
+        Debug.Log("[Debug] " + PartyView.ButtonLabel);
     }
 
     private static void CycleHPMode()

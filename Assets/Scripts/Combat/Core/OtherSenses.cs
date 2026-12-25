@@ -93,7 +93,8 @@ public static class OtherSenses
     /// </summary>
     private static bool Reaches(CharacterController observer, CharacterController subject, int feet, Space? at)
     {
-        if (subject.Stats == null || subject.Stats.IsDead)
+        // Of a place it is asked as if the subject lived (SightRecorder.FindsNobodyAt).
+        if (subject.Stats == null || (subject.Stats.IsDead && !at.HasValue))
             return false;
         Space from = Space.Of(observer), to = at ?? Space.Of(subject);
         return from.DistanceSquaresTo(to) * VerticalGeometry.FeetPerSquare <= feet

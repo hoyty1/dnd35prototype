@@ -1105,6 +1105,9 @@ public class TurnService : MonoBehaviour
         return string.Join(" → ", parts);
     }
 
+    private const string UnseenColorHex = "#BBBBBB";
+
+    /// <summary>The strip as the player reads it: under fair information it names whom the party sees (PartyView.StripName).</summary>
     public string GetInitiativeDisplayString()
     {
         if (_initiativeOrder.Count == 0)
@@ -1114,23 +1117,28 @@ public class TurnService : MonoBehaviour
         for (int i = 0; i < _initiativeOrder.Count; i++)
         {
             InitiativeEntry e = _initiativeOrder[i];
-            if (e.Character == null || e.Character.Stats == null || e.Character.Stats.IsDead)
+            string known = PartyView.StripName(e.Character); // null: dead, or the party does not know of it
+            if (known == null)
                 continue;
 
-            string name = $"{GetInitiativeIcon(e.Character)}{e.Character.Stats.CharacterName}";
-            if (IsDelaying(e.Character))
+            bool named = known != PartyView.UnseenName;
+            string color = named ? GetInitiativeColorHex(e.Character) : UnseenColorHex;
+            string name = named ? GetInitiativeIcon(e.Character) + known : known;
+            if (named && IsDelaying(e.Character))
                 name += " (delaying)"; // combat basics step 15
             // No marker while the turn's creature has left the order (CRE-312): the index already holds the next one.
             if (i == _currentInitiativeIndex && ReferenceEquals(_vacatedTurnOwner, null))
                 parts.Add($"<color=#FFDD44><b>▶{name}</b></color>");
             else
-                parts.Add($"<color={GetInitiativeColorHex(e.Character)}>{name}</color>");
+                parts.Add($"<color={color}>{name}</color>");
         }
 
         string strip = (IsSurpriseRound ? "SURPRISE ROUND | Init: " : "Init: ") + string.Join(" → ", parts);
         // The unaware have no initiative count yet (combat basics step 22c): they are listed apart.
-        List<string> surprised = _surprised.FindAll(IsEligibleCombatant)
-            .ConvertAll(c => $"<color={GetInitiativeColorHex(c)}>{GetInitiativeIcon(c)}{c.Stats.CharacterName}</color>");
+        List<string> surprised = _surprised.FindAll(c => PartyView.StripName(c) != null)
+            .ConvertAll(c => PartyView.StripName(c) is string known && known != PartyView.UnseenName
+                ? $"<color={GetInitiativeColorHex(c)}>{GetInitiativeIcon(c)}{known}</color>"
+                : $"<color={UnseenColorHex}>{PartyView.UnseenName}</color>");
         return surprised.Count == 0 ? strip : strip + " | Surprised: " + string.Join(", ", surprised);
     }
 

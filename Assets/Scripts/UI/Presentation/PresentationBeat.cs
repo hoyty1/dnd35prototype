@@ -123,6 +123,17 @@ public sealed class PresentationBeat
     public static PresentationBeat Of(BeatKind kind, CombatUI ui) => new PresentationBeat { Kind = kind, Ui = ui };
 }
 
+/// <summary>How much of a creature's stat panel is drawn (batch 17 step 16).</summary>
+public enum PanelVeil
+{
+    /// <summary>All of it.</summary>
+    None,
+    /// <summary>Not its picture: the party knows of the creature but does not see it.</summary>
+    Look,
+    /// <summary>Nothing: the party does not know of the creature.</summary>
+    All
+}
+
 /// <summary>
 /// One row write of the stat panels, captured at call time by CharacterInfoPanel (the Capture half of the former
 /// UpdateCharacterStats and UpdateBuffDisplay) and written by its Apply half. A stats row holds the text of each field
@@ -146,6 +157,11 @@ public sealed class PanelRowSnapshot
     // Buff row.
     public Text BuffText;
     public string Buff;
+    // What fair information hides of an enemy's panel (batch 17 step 16, PartyView.FillPanelRow); nothing under open information.
+    public GameObject Panel;
+    public Image Icon;
+    public PanelVeil Veil;
+
     /// <summary>The buff row's GameObject state: null leaves it as it is (no creature), false hides it, true shows it.</summary>
     public bool? BuffShown;
 
@@ -165,6 +181,8 @@ public sealed class PanelRowSnapshot
         else
             sb.Append('~');
         sb.Append(Dead ? "|dead" : "");
+        if (Veil != PanelVeil.None)
+            sb.Append("|veil=").Append(Veil);
         return sb.ToString();
     }
 }
@@ -198,6 +216,8 @@ public struct TokenKeyframe
     public int ElevationFeet;
     /// <summary>True while the creature flies (AerialMovementRules.IsFlying).</summary>
     public bool IsFlying;
+    /// <summary>How the party's map shows it (batch 17 step 16; <see cref="PartyView.Of"/>).</summary>
+    public PartyMark Mark;
 
     /// <summary>The keyframe of <paramref name="view"/>'s model (default when the model is gone).</summary>
     public static TokenKeyframe Capture(TokenView view)
@@ -232,6 +252,7 @@ public struct TokenKeyframe
             kf.Icons = icons != null ? icons.CaptureIconSignature() : "";
             kf.ElevationFeet = c.ElevationFeet;
             kf.IsFlying = AerialMovementRules.HasFlySpeed(c) && AerialMovementRules.IsFlying(c);
+            kf.Mark = PartyView.Of(c);
         }
         return kf;
     }
@@ -256,6 +277,8 @@ public struct TokenKeyframe
             sb.Append("|ic=").Append(Icons);
         if (ElevationBadge.Shows(ElevationFeet, IsFlying))
             sb.Append("|el=").Append(IsFlying ? "fly" : "").Append(ElevationFeet);
+        if (Mark.Sight != PartySight.Shown)
+            sb.Append("|party=").Append(Mark);
         return sb.ToString();
     }
 }
@@ -289,6 +312,11 @@ public sealed class TokenPicture
     public int ElevationFeet;
     /// <summary>True when the creature flew at the boundary (the badge's flight marker while held).</summary>
     public bool IsFlying;
+    /// <summary>
+    /// How the party's map showed it at the boundary (batch 17 step 16): the token, a "?" on the square the party knew, or nothing.
+    /// A flag of its own: neither <see cref="Active"/> nor <see cref="Enabled"/> says it, and no model is deactivated for it.
+    /// </summary>
+    public PartyMark Mark;
 
     /// <summary>The picture of <paramref name="view"/>'s model, or null when the model is gone.</summary>
     public static TokenPicture Capture(TokenView view)
@@ -329,6 +357,7 @@ public sealed class TokenPicture
         {
             p.ElevationFeet = c.ElevationFeet;
             p.IsFlying = AerialMovementRules.HasFlySpeed(c) && AerialMovementRules.IsFlying(c);
+            p.Mark = PartyView.Of(c);
         }
         return p;
     }
@@ -346,7 +375,7 @@ public sealed class TokenPicture
                && FlipX == other.FlipX && FlipY == other.FlipY && SortingLayerId == other.SortingLayerId
                && SortingOrder == other.SortingOrder && Material == other.Material && DrawMode == other.DrawMode
                && Size == other.Size && string.Equals(IconSignature, other.IconSignature, StringComparison.Ordinal)
-               && ElevationFeet == other.ElevationFeet && IsFlying == other.IsFlying;
+               && ElevationFeet == other.ElevationFeet && IsFlying == other.IsFlying && Mark.Equals(other.Mark);
     }
 
     /// <summary>
@@ -362,7 +391,7 @@ public sealed class TokenPicture
                && FlipX == other.FlipX && FlipY == other.FlipY && SortingLayerId == other.SortingLayerId
                && SortingOrder == other.SortingOrder && Material == other.Material && DrawMode == other.DrawMode
                && Size == other.Size && string.Equals(IconSignature, other.IconSignature, StringComparison.Ordinal)
-               && ElevationFeet == other.ElevationFeet && IsFlying == other.IsFlying;
+               && ElevationFeet == other.ElevationFeet && IsFlying == other.IsFlying && Mark.Equals(other.Mark);
     }
 }
 

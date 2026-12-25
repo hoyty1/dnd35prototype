@@ -28,6 +28,10 @@ using UnityEngine;
 /// the keyframe's while held. The blur pulse and the grapple blink do
 /// not play while held (a held grappling token stays drawn; cosmetic).
 ///
+/// Fair information (batch 17 step 16): the view shows its token as the party knows it (<see cref="PartyMark"/>, from
+/// <see cref="PartyView.ForFrame"/> live, from the keyframe while held): not at all, or as a "?" on the square the party last knew, when nobody
+/// of the party sees the creature. The Body stays active and only its renderers are not drawn, as for a view that waits for its spawn.
+///
 /// Presentation only: the view never draws from UnityEngine.Random, never writes rules state, and never calls SetActive
 /// or Destroy on its model. A reused pool slot (CRE-046) needs no reset: the view copies whatever its model shows.
 /// </summary>
@@ -49,6 +53,9 @@ public sealed class TokenView : MonoBehaviour
     private bool _hiddenUntilSpawn;
     private bool _pendingRemoval;
     private StatusEffectIndicator _heldIndicator;
+    private PartyMark _mark;
+    private PartyMarker _partyMarker;
+    private static readonly List<Renderer> _renderers = new List<Renderer>();
 
     /// <summary>
     /// The picture last recorded for this view while holding (CombatPresentation records a Keyframe beat only when the
@@ -94,6 +101,12 @@ public sealed class TokenView : MonoBehaviour
     /// show (a creature that never flew or left the ground).
     /// </summary>
     public ElevationBadge ElevationBadge => _elevationBadge;
+
+    /// <summary>How the party's map shows this token now (batch 17 step 16).</summary>
+    public PartyMark Mark => _mark;
+
+    /// <summary>The ring and the "?" of this view; null while it never needed one.</summary>
+    internal PartyMarker PartyMarker => _partyMarker;
 
     /// <summary>Every view not yet released (for CleanCheck and the tests); destroyed entries are dropped first.</summary>
     public static IReadOnlyList<TokenView> Live
@@ -153,9 +166,12 @@ public sealed class TokenView : MonoBehaviour
             // A model destroyed without its OnDestroy release (a backstop): follow it, through the presentation.
             if (_model == null && !_released)
                 Release();
-            return;
         }
-        SyncFromModel();
+        else
+            SyncFromModel();
+        // The icons, badges and summon effects build renderers of their own at any time.
+        if (!_mark.Draws)
+            DrawBody();
     }
 
     /// <summary>
@@ -184,6 +200,7 @@ public sealed class TokenView : MonoBehaviour
             _body.localScale = scale;
 
         SyncElevationBadgeFromModel();
+        ShowMark(PartyView.ForFrame(_controller));
 
         if (_renderer == null)
             return;
@@ -231,8 +248,35 @@ public sealed class TokenView : MonoBehaviour
             _elevationBadge = _body.gameObject.AddComponent<ElevationBadge>();
         }
         _elevationBadge.Show(elevationFeet, flying);
-        if (_hiddenUntilSpawn && _elevationBadge.Renderer != null)
+        if ((_hiddenUntilSpawn || !_mark.Draws) && _elevationBadge.Renderer != null)
             _elevationBadge.Renderer.forceRenderingOff = true;
+    }
+
+    // -- The party's map (batch 17 step 16) --
+
+    private void ShowMark(PartyMark mark)
+    {
+        bool drew = _mark.Draws;
+        _mark = mark;
+        if (_partyMarker == null && (mark.HasSquare || mark.Sight == PartySight.ShownToOthers))
+            _partyMarker = new PartyMarker(transform, _renderer);
+        _partyMarker?.Show(_hiddenUntilSpawn ? default : mark);
+        if (_summonVisual != null)
+            _summonVisual.HidesDuration = !PartyView.IsOwn(_controller); // how long a stranger's summons last does not show
+        if (drew != mark.Draws)
+            DrawBody();
+    }
+
+    /// <summary>Draws the Body's renderers, or not while the view waits for its spawn or the party does not see the creature.</summary>
+    private void DrawBody()
+    {
+        if (_body == null)
+            return;
+        bool off = _hiddenUntilSpawn || !_mark.Draws;
+        _body.GetComponentsInChildren(true, _renderers);
+        for (int i = 0; i < _renderers.Count; i++)
+            _renderers[i].forceRenderingOff = off;
+        _renderers.Clear();
     }
 
     private static void CopyRenderer(SpriteRenderer from, SpriteRenderer to)
@@ -345,11 +389,8 @@ public sealed class TokenView : MonoBehaviour
         _hiddenUntilSpawn = hidden;
         if (hidden)
             _maybeHeld = true;
-        if (_body == null)
-            return;
-        Renderer[] renderers = _body.GetComponentsInChildren<Renderer>(true);
-        for (int i = 0; i < renderers.Length; i++)
-            renderers[i].forceRenderingOff = hidden;
+        _partyMarker?.Show(hidden ? default : _mark);
+        DrawBody();
     }
 
     /// <summary>The Spawned beat: a view created during the group draws from here (its keyframes follow).</summary>
@@ -396,10 +437,13 @@ public sealed class TokenView : MonoBehaviour
             }
         }
         ShowElevationBadge(p.ElevationFeet, p.IsFlying);
+        ShowMark(p.Mark);
         if (_heldIndicator == null)
             HoldIndicator();
         if (_heldIndicator != null && p.Icons != null)
             _heldIndicator.ApplyHeld(p.Icons);
+        if (!_mark.Draws)
+            DrawBody(); // the icons may be new
     }
 
     /// <summary>A Step beat in progress: the held view stands at <paramref name="position"/> (the playback's tween).</summary>

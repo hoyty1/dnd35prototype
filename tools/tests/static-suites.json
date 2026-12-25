@@ -2773,6 +2773,17 @@
       "notes": "Added 2026-12-23 (UI-069, SPL-531, SPL-529, UI-003, CHR-116, CHR-215, CHR-203; PHB p.12, p.28, p.41, p.54, p.59, p.87, p.101). The feat and spell pickers on the suite's own canvas, driven through their buttons: no Cancel in the level-up flow (creation keeps it), a monk with both bonus feats goes on without a pick and one with one of them picks the other, Toughness raises current hit points (once, and twice for a wounded fighter), a sorcerer 4 and a bard 2 pick by each spell level's own number, a refused spell joins no list, a wizard who becomes a sorcerer and a cleric who becomes a wizard pick from the new class's own list, the creation picker asks for the table's numbers by Charisma, a wizard with nothing to learn is not held, and the creation feat step tests scores with one racial adjustment. 49/49 in the Play pass 20261224T010223Z-play."
     },
     {
+      "type": "Tests.UI.PartyViewTests",
+      "needs": "play",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 99,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Added 2026-12-25 (batch 17 step 16, UI-054; DC5, DC9, DC10, R16, DR23). The player's screen under fair information, on a FairBoard with a party of its own (PartyView.PartyForTests): each row of the screen table, the union of the party's knowledge and who counts, the dead (a body seen stays, a foe that dies unseen keeps its question mark), asking writes nothing, the initiative strip and its Surprised list, the turn indicator, a stranger's panel row, tooltip and icons, the square under the pointer, the token live and while a group is recorded, the toggle and its button. Under open information everything is as before. Review repairs the same day: a foe that died unseen against a living one, icons without numbers and with the right spell, a stable foe that looks dying, a shared square, the toggle during a turn. 99/99 in the Play pass 20261225T214400Z-play."
+    },
+    {
       "type": "Tests.UI.PlaybackSchedulerTests",
       "needs": "either",
       "skip": "",
