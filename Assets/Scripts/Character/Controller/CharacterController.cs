@@ -10845,6 +10845,7 @@ public class CharacterController : MonoBehaviour
 
     private int GetMinimumDistanceToTargetSquares(CharacterController target, bool chebyshev)
     {
+        if (TruthProbe.On) TruthProbe.ReadPlace(this, target);
         if (target == null) return int.MaxValue;
 
         int minDist = SquareGridUtils.MinDistanceBetween(GetOccupiedSquares(), target.GetOccupiedSquares(), chebyshev);
@@ -10861,6 +10862,7 @@ public class CharacterController : MonoBehaviour
     /// </summary>
     public int GetMinimumDistanceToTargetFrom(Vector2Int anchor, CharacterController target, bool chebyshev = true)
     {
+        if (TruthProbe.On) TruthProbe.ReadPlace(this, target);
         if (target == null) return int.MaxValue;
         int minDist = SquareGridUtils.MinDistanceBetween(GetOccupiedSquaresAt(anchor), target.GetOccupiedSquares(), chebyshev);
         int horizontal = minDist == int.MaxValue ? 0 : minDist;

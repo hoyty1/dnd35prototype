@@ -10,26 +10,27 @@ namespace DND35.AI.Valuation
     /// immunities). Since batch 17 step 13 a number comes from the knowledge provider (<see cref="KnowledgeService.Numbers"/>,
     /// <see cref="SubjectNumbers"/>) and a square from <see cref="KnowledgeService.Where"/>; the bodies are in
     /// <see cref="TrueNumbers"/>. Where a description below says "read true", that is open information's answer.
-    /// These signatures name no observer yet, so every answer is the truth, whatever the provider: step 13b puts the
-    /// observer first. The members from <see cref="BelievedSquareOf"/> to <see cref="BelievedSpaceOf"/> are not part of that:
-    /// they respect sight already, by the sight rule and the sighting store, and keep their own code (the plan's F8). The
+    /// The first parameter is the observer, the creature that decides, and the answer is the numbers it goes by (batch 17
+    /// step 13b): AI code always names it (the lint holds a null observer to a counted table); null is the truth, for rules
+    /// and tests. An attacker's own terms are read the same way by AttackValue and TurnOptionValue (AI-092). The members from
+    /// <see cref="BelievedSquareOf"/> to <see cref="BelievedSpaceOf"/> keep their own code: they respect sight already, by the
+    /// sight rule and the sighting store (the plan's F8). The
     /// omniscience lint (OmniscienceLintTests) skips this file's number reads. Name no member here Stats, GridPosition,
     /// HasCondition or Is*: the lint's target pattern (target*) matches the class name itself, so a call such as
     /// TargetNumbers.IsAlive(foe) is flagged in every caller. Pure reads: no dice, nothing changed.
     /// </summary>
-    [KnowledgeLegacy("these signatures name no observer, so the provider answers with the truth; batch 17 step 13b gives each the observer")]
     public static class TargetNumbers
     {
-        /// <summary>The numbers of <paramref name="subject"/> with no observer named: the truth.</summary>
-        private static SubjectNumbers Of(CharacterController subject) => KnowledgeService.Numbers(null, subject);
+        /// <summary>The numbers of <paramref name="subject"/> as <paramref name="observer"/> knows them; null: the truth.</summary>
+        private static SubjectNumbers Of(CharacterController observer, CharacterController subject) => KnowledgeService.Numbers(observer, subject);
 
         /// <summary>The whole modifier of <paramref name="self"/>'s maneuver touch attack on <paramref name="target"/> at <paramref name="bab"/> (its racial bonus against the target's kind included).</summary>
-        public static int TouchAttackModifier(CharacterController self, CharacterController target, int? bab)
-            => Of(target).TouchAttackModifierOf(self, bab);
+        public static int TouchAttackModifier(CharacterController observer, CharacterController self, CharacterController target, int? bab)
+            => Of(observer, target).TouchAttackModifierOf(self, bab);
 
         /// <summary><paramref name="target"/>'s touch AC against <paramref name="self"/>'s maneuver touch attack.</summary>
-        public static int TouchArmorClass(CharacterController self, CharacterController target)
-            => Of(target).TouchArmorClassAgainst(self);
+        public static int TouchArmorClass(CharacterController observer, CharacterController self, CharacterController target)
+            => Of(observer, target).TouchArmorClassAgainst(self);
 
         /// <summary>
         /// The share of <paramref name="self"/>'s nonspell touch attacks on <paramref name="target"/> (a trip or grapple
@@ -40,45 +41,45 @@ namespace DND35.AI.Valuation
         /// <paramref name="targetHasAttacked"/>: the target attacks first (a counter-disarm's target), which ends an
         /// invisibility that an attack ends (PHB p.245).
         /// </summary>
-        public static float TouchNotConcealedChance(CharacterController self, CharacterController target, bool ranged, bool targetHasAttacked = false)
-            => Of(target).TouchNotConcealedChance(self, ranged, targetHasAttacked);
+        public static float TouchNotConcealedChance(CharacterController observer, CharacterController self, CharacterController target, bool ranged, bool targetHasAttacked = false)
+            => Of(observer, target).TouchNotConcealedChance(self, ranged, targetHasAttacked);
 
         /// <summary>
         /// <paramref name="target"/>'s current hit points, read true (0 without a creature): the death touch's value needs
         /// the number its 1d6 per cleric level must reach (PHB p.186; batch 14 step 14).
         /// </summary>
-        public static int CurrentHitPoints(CharacterController target)
-            => Of(target).CurrentHitPoints;
+        public static int CurrentHitPoints(CharacterController observer, CharacterController target)
+            => Of(observer, target).CurrentHitPoints;
 
         /// <summary>
         /// <paramref name="target"/> is a living creature: it has stats and is not dead (CharacterStats.IsDead), read true
         /// (false without a creature). The foe-reach estimate (TurnOptionValue.FoeReach, batch 14 step 13) reads it for the
         /// foe and for the creature it could attack; moved here by AI-089 so the valuation reads no foe past this choke point.
         /// </summary>
-        public static bool Alive(CharacterController target)
-            => Of(target).Alive;
+        public static bool Alive(CharacterController observer, CharacterController target)
+            => Of(observer, target).Alive;
 
         // ── A gaze's value (GazeValue, batch 16 step 13) ──
 
         /// <summary><paramref name="target"/>'s gaze stance (CharacterController.GazeStance; MM p.310), read true; Normal without a creature.</summary>
-        public static GazeStance GazeStanceOf(CharacterController target)
-            => Of(target).GazeStance;
+        public static GazeStance GazeStanceOf(CharacterController observer, CharacterController target)
+            => Of(observer, target).GazeStance;
 
         /// <summary>
         /// Whether <paramref name="target"/> would save against <paramref name="gazer"/>'s gaze now: it looks
         /// (GazeRules.LookingTest: range, sight, line of effect, its eyes open) and is not immune (GazeRules.Immunity), read
         /// true. The averting 50% is the caller's (<see cref="GazeStanceOf"/>).
         /// </summary>
-        public static bool MeetsGaze(CharacterController target, CharacterController gazer)
-            => Of(target).MeetsGaze(gazer);
+        public static bool MeetsGaze(CharacterController observer, CharacterController target, CharacterController gazer)
+            => Of(observer, target).MeetsGaze(gazer);
 
         /// <summary><paramref name="target"/> would not save against <paramref name="gazer"/>'s gaze: it does not see (blinded, or its eyes shut, included), or it is immune (GazeRules), read true.</summary>
-        public static bool IgnoresGaze(CharacterController target, CharacterController gazer)
-            => Of(target).IgnoresGaze(gazer);
+        public static bool IgnoresGaze(CharacterController observer, CharacterController target, CharacterController gazer)
+            => Of(observer, target).IgnoresGaze(gazer);
 
         /// <summary>The percent chance that <paramref name="looker"/> needs no save against <paramref name="gazer"/>'s gaze because of what lies between them or how it is lit: 20 when fog, magical darkness or dim light conceals the gazer (SightRules.ObscuredPercent, the rule's own), 100 when fog, sleet or a Wall of Fire hides it (no line of sight, so no gaze to meet; DR41) or darkness hides either from the other (DMG p.302), read true.</summary>
-        public static int GazeObscuredPercent(CharacterController looker, CharacterController gazer)
-            => Of(looker).GazeObscuredPercent(gazer);
+        public static int GazeObscuredPercent(CharacterController observer, CharacterController looker, CharacterController gazer)
+            => Of(observer, looker).GazeObscuredPercent(gazer);
 
         // ── A sonic attack's value (SonicAttackValue, batch 16 step 18) ──
 
@@ -86,45 +87,58 @@ namespace DND35.AI.Valuation
         /// The creatures <paramref name="self"/>'s effect <paramref name="mode"/> aimed at <paramref name="aim"/> would call
         /// on to save now (AuraTriggerRules.Subjects: in the area, in scope, not immune), read true.
         /// </summary>
-        public static List<CharacterController> SonicAttackSubjects(CharacterController self, AuraAbilityDefinition mode, CharacterController aim,
+        public static List<CharacterController> SonicAttackSubjects(CharacterController observer, CharacterController self, AuraAbilityDefinition mode, CharacterController aim,
             IList<CharacterController> all, GameManager gm)
-            => Of(self).SonicAttackSubjects(mode, aim, all, gm);
+            => Of(observer, self).SonicAttackSubjects(mode, aim, all, gm);
 
         // ── A breath's value (BreathValue, batch 16 step 11 review) ──
 
         /// <summary><paramref name="target"/> has <paramref name="condition"/> (CharacterController.HasCondition), read true; false without stats.</summary>
-        public static bool Suffers(CharacterController target, CombatConditionType condition)
-            => Of(target).Suffers(condition);
+        public static bool Suffers(CharacterController observer, CharacterController target, CombatConditionType condition)
+            => Of(observer, target).Suffers(condition);
 
         /// <summary><paramref name="target"/>'s attack penalty from a slow effect (CharacterStats.SlowAttackPenalty: below 0 while slowed), read true; 0 without stats.</summary>
-        public static int SlowAttackPenaltyOf(CharacterController target)
-            => Of(target).SlowAttackPenalty;
+        public static int SlowAttackPenaltyOf(CharacterController observer, CharacterController target)
+            => Of(observer, target).SlowAttackPenalty;
 
         /// <summary>
         /// Charm person's +5 on <paramref name="target"/>'s save against <paramref name="charmer"/> (SaveRules.SituationalBonus,
         /// SpellCaster.IsBeingThreatenedBy; PHB p.209), read true; 0 when it does not apply.
         /// </summary>
-        public static int CharmThreatBonus(CharacterController target, CharacterController charmer)
-            => Of(target).CharmThreatBonus(charmer);
+        public static int CharmThreatBonus(CharacterController observer, CharacterController target, CharacterController charmer)
+            => Of(observer, target).CharmThreatBonus(charmer);
 
         /// <summary>
         /// <paramref name="bearer"/>'s <paramref name="aura"/> already holds <paramref name="target"/>, so it makes no new save
         /// (AuraEffectRules.AlreadyHeldBy, the rule's own test; batch 16 step 19), read true.
         /// </summary>
-        public static bool HeldByAura(CharacterController target, CharacterController bearer, AuraAbilityDefinition aura)
-            => Of(target).HeldByAura(bearer, aura);
+        public static bool HeldByAura(CharacterController observer, CharacterController target, CharacterController bearer, AuraAbilityDefinition aura)
+            => Of(observer, target).HeldByAura(bearer, aura);
 
         /// <summary><paramref name="target"/> has Evasion (CharacterStats.HasEvasion; PHB p.50), read true.</summary>
-        public static bool HasEvasion(CharacterController target)
-            => Of(target).HasEvasion;
+        public static bool HasEvasion(CharacterController observer, CharacterController target)
+            => Of(observer, target).HasEvasion;
 
         /// <summary><paramref name="target"/> has Improved Evasion (CharacterStats.HasImprovedEvasion; PHB p.41-42), read true.</summary>
-        public static bool HasImprovedEvasion(CharacterController target)
-            => Of(target).HasImprovedEvasion;
+        public static bool HasImprovedEvasion(CharacterController observer, CharacterController target)
+            => Of(observer, target).HasImprovedEvasion;
 
-        /// <summary><paramref name="target"/>'s anchor square (its true square, as AoESystem.IsCreatureInArea reads it); (0,0) without a creature.</summary>
-        public static UnityEngine.Vector2Int SquareOf(CharacterController target)
-            => KnowledgeService.Where(null, target).Square;
+        /// <summary>
+        /// <paramref name="target"/>'s anchor square as <paramref name="observer"/> places it (<see cref="KnowledgeService.Where"/>:
+        /// under open information its true square, as AoESystem.IsCreatureInArea reads it); (0,0) without a creature. With an
+        /// observer the answer carries a sight walk: ask once per creature and decision, never in a loop over squares.
+        /// </summary>
+        public static UnityEngine.Vector2Int SquareOf(CharacterController observer, CharacterController target)
+            => KnowledgeService.Where(observer, target).Square;
+
+        /// <summary>
+        /// <paramref name="attacker"/>'s melee attack modifier against <paramref name="target"/> for an estimate: with a melee
+        /// weapon in the main hand the shared attack terms (CharacterController.BuildAttackBonus, CMB-043) plus its enhancement
+        /// or masterwork bonus, as the roll adds them; else its melee attack estimate (CharacterStats.GetMeleeAttackBonus), with
+        /// Weapon Focus in its primary natural attack when it has one. 0 without a creature.
+        /// </summary>
+        public static int MeleeModifierAgainst(CharacterController observer, CharacterController attacker, CharacterController target)
+            => Of(observer, attacker).MeleeModifierAgainst(target);
 
         /// <summary>
         /// The expected damage of one hit of <paramref name="attacker"/> with <paramref name="weapon"/> (null: a natural
@@ -139,13 +153,13 @@ namespace DND35.AI.Valuation
         /// whose own damage types the hit deals (NaturalAttackDefinition.GetPhysicalDamageTypes, MM p.312; combat basics step 6,
         /// CMB-140); null for an unarmed strike (bludgeoning).
         /// </summary>
-        public static float HitAfterMitigation(CharacterController attacker, CharacterController subject, int count, int sides,
+        public static float HitAfterMitigation(CharacterController observer, CharacterController attacker, CharacterController subject, int count, int sides,
             int bonus, ItemData weapon, bool isRangedAttack, NaturalAttackDefinition natural = null)
-            => Of(subject).HitAfterMitigation(attacker, count, sides, bonus, weapon, isRangedAttack, natural);
+            => Of(observer, subject).HitAfterMitigation(attacker, count, sides, bonus, weapon, isRangedAttack, natural);
 
         /// <summary><paramref name="target"/>'s move in squares this round (CharacterStats.MoveRange: 0 when a condition blocks movement), read true (0 without stats; AI-089).</summary>
-        public static int MoveSquares(CharacterController target)
-            => Of(target).MoveSquares;
+        public static int MoveSquares(CharacterController observer, CharacterController target)
+            => Of(observer, target).MoveSquares;
 
         /// <summary>
         /// The creature-side conditions of <paramref name="target"/>'s charge next round (GameManager.CanCharge's legality
@@ -154,59 +168,59 @@ namespace DND35.AI.Valuation
         /// entangled, not blinded, by the dark either, unless it has blindsight (a charge needs line of sight to its target at the start of the turn, PHB p.155; batch 17
         /// step 3) and not limited to a move action. Read true, in that order (AI-089); the caller checks the move.
         /// </summary>
-        public static bool ChargeConditionsMet(CharacterController target)
-            => Of(target).ChargeConditionsMet;
+        public static bool ChargeConditionsMet(CharacterController observer, CharacterController target)
+            => Of(observer, target).ChargeConditionsMet;
 
         /// <summary><paramref name="target"/> may take only a single move or standard action this round (its action economy's SingleActionOnly; AI-089).</summary>
-        public static bool SingleActionOnly(CharacterController target)
-            => Of(target).SingleActionOnly;
+        public static bool SingleActionOnly(CharacterController observer, CharacterController target)
+            => Of(observer, target).SingleActionOnly;
 
         /// <summary><paramref name="target"/>'s modifier to resist a trip: the better of Strength and Dexterity, size, stability (PHB p.158).</summary>
-        public static int TripResistModifier(CharacterController target)
-            => Of(target).TripResistModifier;
+        public static int TripResistModifier(CharacterController observer, CharacterController target)
+            => Of(observer, target).TripResistModifier;
 
         /// <summary><paramref name="target"/>'s Strength-check modifier when it trips (its counter-trip, PHB p.158).</summary>
-        public static int TripCheckModifier(CharacterController target)
-            => Of(target).TripCheckModifier;
+        public static int TripCheckModifier(CharacterController observer, CharacterController target)
+            => Of(observer, target).TripCheckModifier;
 
         /// <summary>May <paramref name="target"/> try to trip <paramref name="self"/> back after a trip by it fails (PHB p.158; CharacterController.CanCounterTrip)?</summary>
-        public static bool CanCounterTrip(CharacterController self, CharacterController target)
-            => Of(target).CanCounterTrip(self);
+        public static bool CanCounterTrip(CharacterController observer, CharacterController self, CharacterController target)
+            => Of(observer, target).CanCounterTrip(self);
 
         /// <summary><paramref name="target"/>'s opposed grapple-check modifier against a grapple started on it (PHB p.156).</summary>
-        public static int GrappleResistModifier(CharacterController target)
-            => Of(target).GrappleResistModifier;
+        public static int GrappleResistModifier(CharacterController observer, CharacterController target)
+            => Of(observer, target).GrappleResistModifier;
 
         /// <summary>A hold by <paramref name="self"/> automatically fails: <paramref name="target"/> is two or more sizes larger (PHB p.156).</summary>
-        public static bool GrappleHoldFailsBySize(CharacterController self, CharacterController target)
-            => Of(target).GrappleHoldFailsBySize(self);
+        public static bool GrappleHoldFailsBySize(CharacterController observer, CharacterController self, CharacterController target)
+            => Of(observer, target).GrappleHoldFailsBySize(self);
 
         /// <summary>The terms of a disarm by <paramref name="self"/> on <paramref name="target"/>'s item in <paramref name="slot"/> (null: the default); false when it holds nothing to disarm.</summary>
-        public static bool TryDisarm(CharacterController self, CharacterController target, EquipSlot? slot, int? bab,
+        public static bool TryDisarm(CharacterController observer, CharacterController self, CharacterController target, EquipSlot? slot, int? bab,
             out CharacterController.DisarmCheckModifiers modifiers, ItemData attackerWeaponOverride = null)
-            => Of(target).TryDisarm(self, slot, bab, out modifiers, attackerWeaponOverride);
+            => Of(observer, target).TryDisarm(self, slot, bab, out modifiers, attackerWeaponOverride);
 
         /// <summary>The terms of <paramref name="target"/>'s counter-disarm on <paramref name="self"/> (PHB p.155; ResolveDisarm's counter: its main-hand weapon, full BAB, the default item).</summary>
-        public static bool TryCounterDisarm(CharacterController self, CharacterController target, out CharacterController.DisarmCheckModifiers modifiers)
-            => Of(target).TryCounterDisarm(self, out modifiers);
+        public static bool TryCounterDisarm(CharacterController observer, CharacterController self, CharacterController target, out CharacterController.DisarmCheckModifiers modifiers)
+            => Of(observer, target).TryCounterDisarm(self, out modifiers);
 
         /// <summary>The terms of a sunder by <paramref name="self"/> on <paramref name="target"/>'s item in <paramref name="slot"/> (null: the default), with <paramref name="attackerWeaponOverride"/> or natural attack <paramref name="naturalAttackIndex"/> (0 or more) when given; false when nothing can be sundered.</summary>
-        public static bool TrySunder(CharacterController self, CharacterController target, EquipSlot? slot, int? bab,
+        public static bool TrySunder(CharacterController observer, CharacterController self, CharacterController target, EquipSlot? slot, int? bab,
             out CharacterController.SunderCheckModifiers modifiers, ItemData attackerWeaponOverride = null, int naturalAttackIndex = -1)
-            => Of(target).TrySunder(self, slot, bab, out modifiers, attackerWeaponOverride, naturalAttackIndex);
+            => Of(observer, target).TrySunder(self, slot, bab, out modifiers, attackerWeaponOverride, naturalAttackIndex);
 
         /// <summary>The chance <paramref name="provoker"/>'s AoO hits <paramref name="victim"/> (ThreatSystem.EstimateAoOHitChance), read true.</summary>
-        public static float AoOHitChance(CharacterController provoker, CharacterController victim)
-            => Of(provoker).AoOHitChance(victim);
+        public static float AoOHitChance(CharacterController observer, CharacterController provoker, CharacterController victim)
+            => Of(observer, provoker).AoOHitChance(victim);
 
         /// <summary>The expected damage of <paramref name="provoker"/>'s AoO on <paramref name="victim"/> (ThreatSystem.EstimateExpectedAoODamage), read true.</summary>
-        public static float ExpectedAoODamage(CharacterController provoker, CharacterController victim)
-            => Of(provoker).ExpectedAoODamage(victim);
+        public static float ExpectedAoODamage(CharacterController observer, CharacterController provoker, CharacterController victim)
+            => Of(observer, provoker).ExpectedAoODamage(victim);
 
         /// <summary>The creatures that take an AoO when <paramref name="self"/> starts <paramref name="type"/> on <paramref name="target"/> (ThreatSystem.GetManeuverAoOProvokers, the rule the maneuver core resolves).</summary>
-        public static List<CharacterController> ManeuverProvokers(CharacterController self, CharacterController target, SpecialAttackType type,
+        public static List<CharacterController> ManeuverProvokers(CharacterController observer, CharacterController self, CharacterController target, SpecialAttackType type,
             List<CharacterController> allCharacters)
-            => Of(target).ManeuverProvokers(self, type, allCharacters);
+            => Of(observer, target).ManeuverProvokers(self, type, allCharacters);
 
         /// <summary>
         /// The creatures that take an AoO when <paramref name="self"/>, having won a grapple hold, moves into
@@ -214,38 +228,38 @@ namespace DND35.AI.Valuation
         /// destination CharacterController.TryPlanGrappleEntry picks; combat basics step 20). Empty when it would not move
         /// (already there, or it cannot move in and would let go).
         /// </summary>
-        public static List<CharacterController> GrappleEntryProvokers(CharacterController self, CharacterController target, List<CharacterController> allCharacters)
-            => Of(target).GrappleEntryProvokers(self, allCharacters);
+        public static List<CharacterController> GrappleEntryProvokers(CharacterController observer, CharacterController self, CharacterController target, List<CharacterController> allCharacters)
+            => Of(observer, target).GrappleEntryProvokers(self, allCharacters);
 
         // ── A spell's value (SpellValue, batch 15 step 12) ──
 
         /// <summary><paramref name="target"/>'s name for a trace reason ("" without a creature).</summary>
-        public static string NameOf(CharacterController target)
-            => Of(target).Name;
+        public static string NameOf(CharacterController observer, CharacterController target)
+            => Of(observer, target).Name;
 
         /// <summary><paramref name="target"/>'s armor class, read true (0 without a creature).</summary>
-        public static int ArmorClassOf(CharacterController target)
-            => Of(target).ArmorClass;
+        public static int ArmorClassOf(CharacterController observer, CharacterController target)
+            => Of(observer, target).ArmorClass;
 
         /// <summary>The hit points <paramref name="target"/> has lost, read true (0 without a creature).</summary>
-        public static int HitPointsLost(CharacterController target)
-            => Of(target).HitPointsLost;
+        public static int HitPointsLost(CharacterController observer, CharacterController target)
+            => Of(observer, target).HitPointsLost;
 
         /// <summary>Whether <paramref name="spell"/>'s energy harms <paramref name="target"/> (SpellDiceRules.Harms: a cure harms an undead, PHB p.215); true without stats.</summary>
-        public static bool HarmedBy(SpellData spell, CharacterController target)
-            => Of(target).HarmedBy(spell);
+        public static bool HarmedBy(CharacterController observer, SpellData spell, CharacterController target)
+            => Of(observer, target).HarmedBy(spell);
 
         /// <summary>
         /// Whether <paramref name="target"/> is a swarm immune to <paramref name="spell"/> (a spell that targets a specific
         /// number of creatures, MM p.316; batch 15 step 13, AI-059), as an onlooker sees it (SwarmRules.LooksImmuneToSpell:
         /// the hive mind from its visible tag, not the swarm's exact hit points); false without stats.
         /// </summary>
-        public static bool SwarmImmuneTo(SpellData spell, CharacterController target)
-            => Of(target).SwarmImmuneTo(spell);
+        public static bool SwarmImmuneTo(CharacterController observer, SpellData spell, CharacterController target)
+            => Of(observer, target).SwarmImmuneTo(spell);
 
         /// <summary>Whether <paramref name="spell"/> heals <paramref name="target"/> (SpellDiceRules.Heals); false without stats.</summary>
-        public static bool HealedBy(SpellData spell, CharacterController target)
-            => Of(target).HealedBy(spell);
+        public static bool HealedBy(CharacterController observer, SpellData spell, CharacterController target)
+            => Of(observer, target).HealedBy(spell);
 
         /// <summary>
         /// <paramref name="target"/>'s resistance to <paramref name="type"/> by the damage pipeline's own getters (batch 15
@@ -253,40 +267,40 @@ namespace DND35.AI.Valuation
         /// Immunities flags, MM p.310), else the higher of its resistance entries and an active Resist Energy
         /// (CharacterStats.GetResistanceAgainst, PHB p.272), 0 without one or without a creature.
         /// </summary>
-        public static int EnergyResistance(CharacterController target, DamageType type)
-            => Of(target).EnergyResistance(type);
+        public static int EnergyResistance(CharacterController observer, CharacterController target, DamageType type)
+            => Of(observer, target).EnergyResistance(type);
 
         /// <summary><paramref name="target"/> is immune to mind-affecting effects (SpellUtilities.IsImmuneToMindAffecting: undead, constructs, mindless creatures and the like), read true; false without a creature.</summary>
-        public static bool ImmuneToMindAffecting(CharacterController target)
-            => Of(target).ImmuneToMindAffecting;
+        public static bool ImmuneToMindAffecting(CharacterController observer, CharacterController target)
+            => Of(observer, target).ImmuneToMindAffecting;
 
         /// <summary>
         /// Why <paramref name="target"/> cannot understand <paramref name="caster"/>'s language-dependent
         /// <paramref name="spell"/> (LanguageDependentRules.SpellProblem: Int 2 or less, deafened, a Silence; PHB p.174;
         /// batch 16 step 8c), read true; null when it can, when the spell is not language-dependent, or without a creature.
         /// </summary>
-        public static string LanguageProblem(SpellData spell, CharacterController caster, CharacterController target)
-            => Of(target).LanguageProblem(spell, caster);
+        public static string LanguageProblem(CharacterController observer, SpellData spell, CharacterController caster, CharacterController target)
+            => Of(observer, target).LanguageProblem(spell, caster);
 
         /// <summary>
         /// <paramref name="target"/> already follows a suggestion from <paramref name="caster"/> or one of its allies (any
         /// Suggested condition whose suggester is on the caster's side; BardicMusicRules.IsSuggestedBySideOf), read true;
         /// false without either.
         /// </summary>
-        public static bool SuggestedBySide(CharacterController target, CharacterController caster)
-            => Of(target).SuggestedBySide(caster);
+        public static bool SuggestedBySide(CharacterController observer, CharacterController target, CharacterController caster)
+            => Of(observer, target).SuggestedBySide(caster);
 
         /// <summary>
         /// The change in the average of one hit of <paramref name="target"/>'s main attack's dice when it grows
         /// (<paramref name="sizeShift"/> +1) or shrinks (-1) one size category (DMG p.28, WeaponDamageScaler; the dice from
         /// AttackValue.MainHitDice at its current size, CharacterStats.CurrentSizeCategory); 0 without a creature or a step.
         /// </summary>
-        public static float SizeStepHitChange(CharacterController target, int sizeShift)
-            => Of(target).SizeStepHitChange(sizeShift);
+        public static float SizeStepHitChange(CharacterController observer, CharacterController target, int sizeShift)
+            => Of(observer, target).SizeStepHitChange(sizeShift);
 
         /// <summary><paramref name="target"/>'s hit dice (CharacterStats.GetHitDice, CHR-071), read true (0 without a creature).</summary>
-        public static int HitDiceOf(CharacterController target)
-            => Of(target).HitDice;
+        public static int HitDiceOf(CharacterController observer, CharacterController target)
+            => Of(observer, target).HitDice;
 
         /// <summary>
         /// The AC a buff's typed bonuses add to <paramref name="target"/> after stacking (PHB p.171: bonuses of one type do
@@ -295,41 +309,41 @@ namespace DND35.AI.Valuation
         /// already has (CharacterStats.ArmorClass's own terms: worn armor with Magic Vestment or a spell's armor bonus, the
         /// shield bonus, EffectiveDeflectionBonus, NaturalArmorEnhancementBonus), at least 0. The listed sum without a creature.
         /// </summary>
-        public static int ArmorClassGain(CharacterController target, int armor, int shield, int deflection, int naturalEnhancement)
-            => Of(target).ArmorClassGain(armor, shield, deflection, naturalEnhancement);
+        public static int ArmorClassGain(CharacterController observer, CharacterController target, int armor, int shield, int deflection, int naturalEnhancement)
+            => Of(observer, target).ArmorClassGain(armor, shield, deflection, naturalEnhancement);
 
         /// <summary>
         /// <paramref name="target"/>'s save bonus for a spell whose saving throw text is <paramref name="savingThrowType"/>
         /// (Fortitude, Reflex or Will, matched by its first letters); null when the text names none of them or without a creature.
         /// </summary>
-        public static int? SaveBonusAgainst(CharacterController target, string savingThrowType)
-            => Of(target).SaveBonusAgainst(savingThrowType);
+        public static int? SaveBonusAgainst(CharacterController observer, CharacterController target, string savingThrowType)
+            => Of(observer, target).SaveBonusAgainst(savingThrowType);
 
         /// <summary><paramref name="target"/>'s spell resistance, read true (0 without a creature).</summary>
-        public static int SpellResistanceOf(CharacterController target)
-            => Of(target).SpellResistance;
+        public static int SpellResistanceOf(CharacterController observer, CharacterController target)
+            => Of(observer, target).SpellResistance;
 
         /// <summary>
         /// The miss chance <paramref name="attacker"/> faces against <paramref name="target"/> (CharacterController.GetMissChance:
         /// its concealment, read true; batch 16 step 8b, ConcealmentValue). 0 without a target.
         /// </summary>
-        public static int MissChanceAgainst(CharacterController attacker, CharacterController target, bool ranged)
-            => Of(target).MissChanceFrom(attacker, ranged);
+        public static int MissChanceAgainst(CharacterController observer, CharacterController attacker, CharacterController target, bool ranged)
+            => Of(observer, target).MissChanceFrom(attacker, ranged);
 
         /// <summary>
         /// The miss chance <paramref name="attacker"/> would face against <paramref name="target"/> if a Faerie Fire outline
         /// were on it (CharacterController.GetMissChanceIfOutlined; batch 16 step 8b). 0 without a target.
         /// </summary>
-        public static int MissChanceIfOutlinedAgainst(CharacterController attacker, CharacterController target, bool ranged)
-            => Of(target).MissChanceIfOutlinedFrom(attacker, ranged);
+        public static int MissChanceIfOutlinedAgainst(CharacterController observer, CharacterController attacker, CharacterController target, bool ranged)
+            => Of(observer, target).MissChanceIfOutlinedFrom(attacker, ranged);
 
         /// <summary>
         /// The miss chance <paramref name="attacker"/> would face against <paramref name="target"/> with no magical darkness
         /// in play (CharacterController.GetMissChanceWithoutMagicalDarkness: its other concealment, read true; batch 16 step
         /// 8b review, ConcealmentValue.ZoneValue). 0 without a target.
         /// </summary>
-        public static int MissChanceWithoutMagicalDarknessAgainst(CharacterController attacker, CharacterController target, bool ranged)
-            => Of(target).MissChanceWithoutMagicalDarknessFrom(attacker, ranged);
+        public static int MissChanceWithoutMagicalDarknessAgainst(CharacterController observer, CharacterController attacker, CharacterController target, bool ranged)
+            => Of(observer, target).MissChanceWithoutMagicalDarknessFrom(attacker, ranged);
 
         /// <summary>
         /// The square <paramref name="observer"/> believes <paramref name="target"/> is in (batch 16 step 8b, Faerie Fire's
@@ -397,21 +411,22 @@ namespace DND35.AI.Valuation
         }
 
         /// <summary>Whether magical darkness conceals anything from <paramref name="attacker"/> (SightRules.MeetsMagicalDarkness: not from a devil, MM p.51, nor from true seeing), read true.</summary>
-        public static bool MeetsMagicalDarkness(CharacterController attacker)
-            => Of(attacker).MeetsMagicalDarkness;
+        public static bool MeetsMagicalDarkness(CharacterController observer, CharacterController attacker)
+            => Of(observer, attacker).MeetsMagicalDarkness;
 
         /// <summary>
         /// Whether <paramref name="attacker"/>'s Blind-Fight rerolls a concealment miss in melee against <paramref name="target"/>
         /// (BlindFightRules.Helps; PHB p.89), read true.
         /// </summary>
-        public static bool RerollsConcealment(CharacterController attacker, CharacterController target)
-            => Of(attacker).RerollsConcealment(target);
+        public static bool RerollsConcealment(CharacterController observer, CharacterController attacker, CharacterController target)
+            => Of(observer, attacker).RerollsConcealment(target);
 
         /// <summary>Whether <paramref name="target"/> holds only ranged weapons (CharacterController.IsRangedOnlyCombatLoadout), read true.</summary>
-        public static bool FightsAtRangeOnly(CharacterController target)
-            => Of(target).FightsAtRangeOnly;
+        public static bool FightsAtRangeOnly(CharacterController observer, CharacterController target)
+            => Of(observer, target).FightsAtRangeOnly;
 
         /// <summary>The squares between <paramref name="from"/> and <paramref name="target"/> (SquareGridUtils.GetDistance); int.MaxValue without both.</summary>
+        [KnowledgeLegacy("measures to the true square and names no observer; batch 17 step 18 asks where the observer places the target")]
         public static int SquaresApart(CharacterController from, CharacterController target)
             => from != null && target != null ? SquareGridUtils.GetDistance(from.GridPosition, target.GridPosition) : int.MaxValue;
     }

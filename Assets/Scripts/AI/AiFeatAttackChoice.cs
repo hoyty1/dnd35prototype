@@ -57,10 +57,10 @@ public static class AiFeatAttackChoice
         {
             CharacterController t = targets[i];
             int ac = KnownAC(npc, t);
-            float single = TurnOptionValue.SingleAttackDamage(npc, ac, 0, true, t);
+            float single = TurnOptionValue.SingleAttackDamage(npc, npc, ac, 0, true, t);
             value += single;
             bestSingle = Mathf.Max(bestSingle, single);
-            alternative = Mathf.Max(alternative, AttackValue.ExpectedRoundDamage(npc, ac, t));
+            alternative = Mathf.Max(alternative, AttackValue.ExpectedRoundDamage(npc, ac, t, npc));
         }
         var choice = new Choice
         {
@@ -103,12 +103,12 @@ public static class AiFeatAttackChoice
         {
             CharacterController t = targets[i];
             int ac = KnownAC(npc, t);
-            float single = TurnOptionValue.SingleAttackDamage(npc, ac, 0, false, t);
+            float single = TurnOptionValue.SingleAttackDamage(npc, npc, ac, 0, false, t);
             bestSingle = Mathf.Max(bestSingle, single);
-            alternative = Mathf.Max(alternative, full ? AttackValue.ExpectedRoundDamage(npc, ac, t) : single);
+            alternative = Mathf.Max(alternative, full ? AttackValue.ExpectedRoundDamage(npc, ac, t, npc) : single);
             for (int n = 2; n <= most; n++)
             {
-                float v = n * TurnOptionValue.SingleAttackDamage(npc, ac, ManyshotRules.Penalty(n), false, t);
+                float v = n * TurnOptionValue.SingleAttackDamage(npc, npc, ac, ManyshotRules.Penalty(n), false, t);
                 if (best == null || v > best.Value)
                     best = new Choice { ActionId = ActionIds.Manyshot, Target = t, Arrows = n, Value = v };
             }
@@ -155,10 +155,10 @@ public static class AiFeatAttackChoice
         {
             int ac = KnownAC(npc, target);
             float hit = AttackValue.HitChance(npc.Stats.GetMeleeAttackBonus(), ac);
-            float fail = GazeValue.FailChance(TargetNumbers.SaveBonusAgainst(target, "Fortitude"), StunningFistRules.Dc(npc.Stats));
-            float denied = AttackValue.ExpectedRoundDamage(target, npc.Stats.ArmorClass, npc);
+            float fail = GazeValue.FailChance(TargetNumbers.SaveBonusAgainst(npc, target, "Fortitude"), StunningFistRules.Dc(npc.Stats));
+            float denied = AttackValue.ExpectedRoundDamage(target, npc.Stats.ArmorClass, npc, npc);
             value = hit * fail * denied;
-            margin = Mathf.Max(0.5f, 0.15f * TurnOptionValue.SingleAttackDamage(npc, ac, 0, true, target));
+            margin = Mathf.Max(0.5f, 0.15f * TurnOptionValue.SingleAttackDamage(npc, npc, ac, 0, true, target));
         }
         bool take = value >= margin;
         string values = string.Format(CultureInfo.InvariantCulture, "value={0:0.##} margin={1:0.##} target={2} dc={3}",

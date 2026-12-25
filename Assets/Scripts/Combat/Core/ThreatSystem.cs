@@ -368,7 +368,8 @@ public static class ThreatSystem
             if (!alreadyFiltered && !CanMakeAoOAgainst(enemy, attacker))
                 continue;
 
-            totalExpectedDamage += EstimateExpectedAoODamage(enemy, attacker);
+            // As the attacker, who decides whether to shoot, knows the enemy's numbers (AI-092, batch 17 step 13b).
+            totalExpectedDamage += DND35.AI.Valuation.TargetNumbers.ExpectedAoODamage(attacker, enemy, attacker);
         }
 
         return totalExpectedDamage;
@@ -377,8 +378,8 @@ public static class ThreatSystem
     /// <summary>
     /// The AI's estimate of the damage one AoO by <paramref name="threatener"/> deals <paramref name="target"/>: its hit
     /// chance (<see cref="EstimateAoOHitChance"/>) times the average of one hit of its main attack. An estimate for
-    /// choosing, never a rule. Internal since batch 14 step 8: the AI's maneuver odds (DND35.AI.Valuation.ManeuverOdds)
-    /// price the AoOs a maneuver provokes with it.
+    /// choosing, never a rule. It reads the true numbers and belongs to the knowledge provider (TrueNumbers): AI code asks
+    /// TargetNumbers.ExpectedAoODamage as the creature that decides, or the omniscience lint fails.
     /// </summary>
     internal static float EstimateExpectedAoODamage(CharacterController threatener, CharacterController target)
     {

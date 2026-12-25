@@ -254,7 +254,7 @@ public static class KnowledgeFactsTests
     /// <summary>
     /// Batch 17 step 13 (docs/designs/fair_sight_batch17.md "New types"): under open information the roster is everybody in
     /// the fight's own order, every creature is seen in its true square, invisible or not, and the numbers are the true ones;
-    /// TargetNumbers' old signatures ask the provider; asking writes nothing; and RulesRoster keeps only the seen.
+    /// TargetNumbers and AttackValue ask the provider as their observer (step 13b); asking writes nothing; and RulesRoster keeps only the seen.
     /// </summary>
     private static void TestRosterWhereNumbers(List<CharacterController> made)
     {
@@ -283,10 +283,10 @@ public static class KnowledgeFactsTests
         Assert(provider.Where(o, null).Kind == LocationKind.None && !provider.Where(o, null).HasSquare && provider.Where(null, s).Square == s.GridPosition,
             "no subject, no sighting; no observer, the truth");
 
-        // The numbers, and TargetNumbers' old signatures over them.
+        // The numbers.
         SubjectNumbers n = provider.Numbers(o, s);
         Assert(n is TrueNumbers && n.Observer == o && n.Subject == s && n.Name == s.Stats.CharacterName && n.Alive
-            && n.CurrentHitPoints == s.Stats.CurrentHP && n.HitDice == s.Stats.GetHitDice() && n.ArmorClass == s.Stats.ArmorClass
+            && n.CurrentHitPoints == s.Stats.CurrentHP && n.CurrentMoveSquares == (GameManager.Instance != null ? GameManager.Instance.GetCurrentMoveRangeSquares(s) : 0) && n.HitDice == s.Stats.GetHitDice() && n.ArmorClass == s.Stats.ArmorClass
             && n.SpellResistance == s.Stats.SpellResistance && n.SaveBonusAgainst("Will negates") == s.Stats.WillSave && n.MoveSquares == s.Stats.MoveRange
             && n.TripResistModifier == s.GetTripOrOverrunDefenderCheckModifier() && n.AoOHitChance(o) == ThreatSystem.EstimateAoOHitChance(s, o),
             "the true numbers read the creature's own getters");
@@ -305,9 +305,23 @@ public static class KnowledgeFactsTests
             Assert(KnowledgeService.KnownTo(o).SequenceEqual(new[] { ally, s, o }) && KnowledgeService.RulesRoster(o).SequenceEqual(new[] { ally, o })
                 && KnowledgeService.Where(o, s).Square == new Vector2Int(90, 90),
                 "KnownTo is the provider's roster and RulesRoster only the creatures it sees, in the same order; Where is the provider's");
-            int ac = TargetNumbers.ArmorClassOf(s);
-            Assert(ac == s.Stats.ArmorClass && stub.AskedNumbersBy.Count == 1 && stub.AskedNumbersBy[0] == null,
-                "TargetNumbers' old signatures ask the provider, with no observer until step 13b");
+            int ac = TargetNumbers.ArmorClassOf(o, s);
+            Assert(ac == s.Stats.ArmorClass && stub.AskedNumbersBy.Count == 1 && stub.AskedNumbersBy[0] == o,
+                "TargetNumbers asks the provider for the numbers its observer goes by");
+            stub.AskedNumbersBy.Clear();
+            float asked = AttackValue.ExpectedRoundDamage(s, 15, o, o) + AttackValue.ExpectedSingleAttackDamage(s, 15, o, o) + AttackValue.AverageMeleeDamage(s, o)
+                + TurnOptionValue.SingleAttackDamage(o, s, 15, subject: o) + TurnOptionValue.AverageHitOn(o, s, o) + new TurnOptionValue.FoeReach(o, s).DamageOn(o, 15);
+            Assert(asked > 0f && stub.AskedNumbersBy.Count >= 6 && stub.AskedNumbersBy.TrueForAll(c => c == o),
+                "AI-092: what a foe does as the attacker is asked as the creature that weighs it, every number of it", stub.AskedNumbersBy.Count + " questions");
+            stub.AskedNumbersBy.Clear();
+            float risk = ThreatSystem.CalculateExpectedAoODamageForRangedAttack(o, new List<CharacterController> { s }, alreadyFiltered: true);
+            CharacterController askedAs = stub.AskedNumbersBy.Count > 0 ? stub.AskedNumbersBy[0] : null; // the provider then asks itself for the truth behind its answer
+            Assert(risk > 0f && askedAs == o && risk == ThreatSystem.EstimateExpectedAoODamage(s, o),
+                "AI-092: an archer weighs the opportunity attacks on its shot by the numbers it goes by, equal to the rule's estimate under the truth");
+            stub.AskedNumbersBy.Clear();
+            float truth = AttackValue.ExpectedRoundDamage(s, 15, o);
+            Assert(truth > 0f && stub.AskedNumbersBy.Count >= 1 && stub.AskedNumbersBy.TrueForAll(c => c == null),
+                "without an observer the estimate is the truth, for rules and tests");
         }
         finally
         {

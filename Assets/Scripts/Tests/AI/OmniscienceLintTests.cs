@@ -31,9 +31,11 @@ namespace Tests.AI
 /// <para>What the counted lint takes for another creature: every receiver whose name does not say it is the chooser
 /// (<see cref="ChooserNames"/>; in a method of a rules partial, its first CharacterController parameter too; a <c>caster</c> in
 /// Combat/Behaviors is the charmer or the source of the confusion, not the chooser, and counts). So an
-/// <c>attacker</c> counts even where it is the chooser (AI-092: it is a foe elsewhere), and an ally counts, because where an
+/// <c>attacker</c> counts even where it is the chooser (it is a foe elsewhere: AI-092, whose reads step 13b sent through
+/// the attacker's numbers), and an ally counts, because where an
 /// unseen ally stands is not known either. It is a ratchet on these textual forms, not a full guarantee. It does not see: a
-/// read through a CharacterStats local (making the local is counted once), a condition or a sign that is seen anyway
+/// read through a CharacterStats local (making the local is counted once), another getter of the creature than those in
+/// <see cref="CreatureRead"/>, a condition or a sign that is seen anyway
 /// (<see cref="SeenOrNamed"/>, HasCondition, IsUnconscious), a call that measures to a creature's true place
 /// (GetMinimumDistanceToTarget, a flanking or threat test), or a foe held in a variable with a chooser's name. The
 /// strict lint above still holds AI/Personality and AI/Valuation to none for a target.</para>
@@ -216,18 +218,20 @@ public static class OmniscienceLintTests
         { "Spell/Resolution/GameManager_Spells_D.cs", new[] { "FindDimensionDoorEscapeDestination" } },
     };
 
-    // The four tables start at the counts of batch 17 step 13 (2026-12-25) and may only fall: Census() prints them.
+    // The four tables start at the counts of batch 17 step 13 (2026-12-25) and may only fall: Census() prints them. Step 13b
+    // added the weapon in hand, the reach and the move of this turn to the numbers (9 reads).
 
     /// <summary>Another creature's hit points, armor class, saves, defenses and other hidden numbers, or its whole CharacterStats handed on: ask KnowledgeService.Numbers.</summary>
     private static readonly Dictionary<string, int> NumberReads = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
     {
         { "AI/AIProfile.cs", 20 },
         { "AI/AISpellcastingStrategist.cs", 37 },
+        { "AI/AiAttackGuard.cs", 4 }, // its attacker is the chooser, and a foe where the AI asks whether that foe can shoot
         { "AI/AiFeatAttackChoice.cs", 1 },
-        { "AI/AiHeightChoice.cs", 2 },
+        { "AI/AiHeightChoice.cs", 3 },
         { "AI/AiManeuverChooser.cs", 1 },
         { "AI/AiMoveAttackMoveChoice.cs", 1 },
-        { "AI/AiReadyChoice.cs", 1 },
+        { "AI/AiReadyChoice.cs", 2 },
         { "AI/AiTargetFilter.cs", 2 },
         { "AI/Consumables/AiConsumableChooser.cs", 1 },
         { "AI/Custom/CustomAIExample.cs", 3 },
@@ -239,15 +243,14 @@ public static class OmniscienceLintTests
         { "AI/Profiles/UndeadIncorporealAIProfile.cs", 6 },
         { "AI/Profiles/UndeadTacticalAIProfile.cs", 2 },
         { "AI/Profiles/VampireAIProfile.cs", 5 },
-        { "AI/Spellcasting/AiCastChoiceHeuristics.cs", 2 },
+        { "AI/Spellcasting/AiCastChoiceHeuristics.cs", 4 },
         { "AI/Spellcasting/AiMetamagicPlanner.cs", 5 },
         { "AI/Spellcasting/AreaAimSearch.cs", 5 },
-        { "AI/Valuation/AttackValue.cs", 7 },
-        { "AI/Valuation/TurnOptionValue.cs", 3 },
         { "Combat/Behaviors/CharmedBehaviorController.cs", 5 },
         { "Combat/Maneuvers/GrappleSystem.cs", 2 },
         { "Combat/Special/SmiteRules.cs", 1 },
-        { "Services/AIService.cs", 37 },
+        { "Services/AIService.cs", 33 },
+        { "_Core/GameManager.NPCTurns.cs", 1 },
     };
 
     /// <summary>Another creature's true square, space or height: ask KnowledgeService.Where.</summary>
@@ -300,11 +303,11 @@ public static class OmniscienceLintTests
         { "Services/AIService.cs", 6 },
     };
 
-    /// <summary>A knowledge question with a literal null observer, which is answered with the truth: name the creature that asks.</summary>
-    private static readonly Dictionary<string, int> NullObservers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
-    {
-        { "AI/Valuation/TargetNumbers.cs", 2 },
-    };
+    /// <summary>
+    /// A knowledge question with a literal null observer, or an estimate of AttackValue that leaves its optional observer out
+    /// (<see cref="LacksObserver"/>) or of ThreatSystem (<see cref="TrueAoOEstimate"/>), which is answered with the truth: name the creature that asks. None since step 13b.
+    /// </summary>
+    private static readonly Dictionary<string, int> NullObservers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// Files under Assets/Scripts that may read the fair-information setting or choose the provider: none yet. The plan allows
@@ -329,7 +332,7 @@ public static class OmniscienceLintTests
     };
 
     private static readonly Regex CreatureRead = new Regex(
-        @"(?:\b(?<id>[A-Za-z_]\w*)\s*(?:\[[^\]]*\])?|[\)\]])\s*[?!]?\s*\.\s*(?<m>Stats|GridPosition|ElevationFeet|GetOccupiedSquares|GetGrappleModifier|Spellcasting)\b"
+        @"(?:\b(?<id>[A-Za-z_]\w*)\s*(?:\[[^\]]*\])?|[\)\]])\s*[?!]?\s*\.\s*(?<m>Stats|GridPosition|ElevationFeet|GetOccupiedSquares|GetGrappleModifier|GetEquippedMainWeapon|GetMeleeMaxAttackDistance|Spellcasting)\b"
         + @"(?!\s*(?:[!=]=\s*null|is\s+(?:not\s+)?null)\b)(?:\s*[?!]?\s*\.\s*(?<s>\w+))?", RegexOptions.Compiled);
 
     /// <summary>CharacterStats members that tell a class, a level, a feat or a class-like ability.</summary>
@@ -339,8 +342,47 @@ public static class OmniscienceLintTests
         + @"|SpontaneousCasting|ChosenDomains|SpellLikeAbilities)$", RegexOptions.Compiled);
 
     private static readonly Regex NullObserver = new Regex(
-        @"\b(?:KnowledgeService\s*\.\s*(?:ViewOf|KnownTo|RulesRoster|Where|Numbers)|Provider\s*\.\s*(?:GetView|Roster|Where|Numbers)|TargetNumbers\s*\.\s*\w+)"
+        @"\b(?:KnowledgeService\s*\.\s*(?:ViewOf|KnownTo|RulesRoster|Where|Numbers)|Provider\s*\.\s*(?:GetView|Roster|Where|Numbers)|TargetNumbers\s*\.\s*\w+"
+        + @"|TurnOptionValue\s*\.\s*(?:SingleAttackDamage|AverageHitOn|FoeReach)|BreathValue\s*\.\s*AlreadyAffected)"
         + @"\s*\(\s*(?:observer\s*:\s*)?null\b", RegexOptions.Compiled);
+
+    /// <summary>A creature's move of this turn, asked of the GameManager with the creature as the argument (SubjectNumbers.CurrentMoveSquares).</summary>
+    private static readonly Regex MoveRead = new Regex(@"\bGetCurrentMoveRangeSquares\s*\(\s*(?<id>\w+)\s*(?:\[[^\]]*\])?\s*\)", RegexOptions.Compiled);
+
+    /// <summary>The rules' own opportunity attack estimates, which are the truth: ask TargetNumbers.AoOHitChance or ExpectedAoODamage as the chooser.</summary>
+    private static readonly Regex TrueAoOEstimate = new Regex(@"\bThreatSystem\s*\.\s*(?:EstimateExpectedAoODamage|EstimateAoOHitChance)\s*\(", RegexOptions.Compiled);
+
+    /// <summary>AttackValue's estimates, whose observer comes last and may be left out (the truth, for rules and tests), with the place it has in the list.</summary>
+    private static readonly Regex AttackEstimate = new Regex(
+        @"\bAttackValue\s*\.\s*(?<f>ExpectedRoundDamage|ExpectedSingleAttackDamage|ExpectedNaturalAttacksBesideWeapon|AverageMeleeDamage|MainHitDice)\s*\(", RegexOptions.Compiled);
+
+    /// <summary>Whether the call of an <see cref="AttackEstimate"/> whose bracket opens at <paramref name="open"/> names no observer.</summary>
+    private static bool LacksObserver(string code, string function, int open)
+    {
+        int close = AfterClose(code, open) - 1;
+        var arguments = new List<string>();
+        int depth = 0, from = open + 1;
+        for (int i = open + 1; i <= close && i < code.Length; i++)
+        {
+            char c = code[i];
+            if (i == close || (c == ',' && depth == 0))
+            {
+                arguments.Add(code.Substring(from, i - from).Trim());
+                from = i + 1;
+            }
+            else if (c == '(' || c == '[' || c == '{')
+                depth++;
+            else if (c == ')' || c == ']' || c == '}')
+                depth--;
+        }
+        int place = function == "AverageMeleeDamage" ? 1 : function == "MainHitDice" ? 4 : 3;
+        string observer = arguments.Find(a => Regex.IsMatch(a, @"^observer\s*:"));
+        if (observer != null)
+            observer = observer.Substring(observer.IndexOf(':') + 1).Trim();
+        else if (arguments.Count > place)
+            observer = arguments[place];
+        return observer == null || observer == "null";
+    }
 
     /// <summary>The setting by name, the provider being set, or a test of which provider it is (the setting by the back door).</summary>
     private static readonly Regex SettingRead = new Regex(
@@ -389,8 +431,19 @@ public static class OmniscienceLintTests
             else if (!SeenOrNamed.Contains(stat))
                 Add(Read.Number, m);
         }
+        for (Match m = MoveRead.Match(code, start, end - start); m.Success; m = m.NextMatch())
+        {
+            string id = m.Groups["id"].Value;
+            if (id == notChooser || !(ChooserNames.Contains(id.TrimStart('_')) || id == chooser))
+                Add(Read.Number, m);
+        }
         for (Match m = NullObserver.Match(code, start, end - start); m.Success; m = m.NextMatch())
             Add(Read.NullObserver, m);
+        for (Match m = TrueAoOEstimate.Match(code, start, end - start); m.Success; m = m.NextMatch())
+            Add(Read.NullObserver, m);
+        for (Match m = AttackEstimate.Match(code, start, end - start); m.Success; m = m.NextMatch())
+            if (LacksObserver(code, m.Groups["f"].Value, m.Index + m.Length - 1))
+                Add(Read.NullObserver, m);
         return found;
     }
 
@@ -550,6 +603,13 @@ public static class OmniscienceLintTests
             ("bool c = foe.Spellcasting.CanCast();", "C"),
             ("var n = KnowledgeService.Numbers(null, foe); int ac = TargetNumbers.ArmorClassOf(null);", "OO"),
             ("Sighting s = KnowledgeService.Provider.Where(observer: null, foe);", "O"),
+            ("float v = AttackValue.ExpectedRoundDamage(foe, ac, npc) + AttackValue.ExpectedSingleAttackDamage(foe, Mathf.Max(ac, 10), npc, null);", "OO"),
+            ("float v = AttackValue.AverageMeleeDamage(ally); bool r = new TurnOptionValue.FoeReach(null, foe).CanAttack;", "OO"),
+            ("float v = AttackValue.ExpectedRoundDamage(foe, KnownAC(npc, foe), npc, npc) + AttackValue.ExpectedRoundDamage(foe, ac, observer: npc) + AttackValue.AverageMeleeDamage(ally, npc);", ""),
+            ("ItemData w = foe.GetEquippedMainWeapon(); int r = enemies[i].GetMeleeMaxAttackDistance(); ItemData mine = npc.GetEquippedMainWeapon();", "NN"),
+            ("int m = gm.GetCurrentMoveRangeSquares(foe) + gm.GetCurrentMoveRangeSquares(npc) + KnowledgeService.Numbers(npc, foe).CurrentMoveSquares;", "N"),
+            ("float d = ThreatSystem.EstimateExpectedAoODamage(foe, npc) * ThreatSystem.EstimateAoOHitChance(foe, npc);", "OO"),
+            ("float d = ThreatSystem.CalculateExpectedAoODamageForRangedAttack(npc, foes, alreadyFiltered: true) + TargetNumbers.ExpectedAoODamage(npc, foe, npc);", ""),
             ("if (target.Stats == null || foe.Stats != null || foe.Stats is null) return;", ""),
             ("string n = target.Stats.CharacterName; bool d = target.Stats.IsDead || target.IsUnconscious;", ""),
             ("int hp = npc.Stats.CurrentHP; var p = _mover.GridPosition; var q = view.Observer.Stats;", ""),

@@ -293,7 +293,7 @@ public static class AlterSelfRules
         int shift = (int)st.CurrentSizeCategory - (int)st.BaseSizeCategory;
         SizeCategory formCurrent = (SizeCategory)Mathf.Clamp((int)form.SizeCategory + shift, (int)SizeCategory.Fine, (int)SizeCategory.Colossal);
         int melee = st.GetMeleeAttackBonus() - st.SizeModifier + formCurrent.GetAttackAndAcModifier();
-        int foeAC = DND35.AI.Valuation.TargetNumbers.ArmorClassOf(foe);
+        int foeAC = DND35.AI.Valuation.TargetNumbers.ArmorClassOf(caster, foe);
         bool multiattack = st.HasFeat("Multiattack") || (form.BonusFeats != null && form.BonusFeats.Contains("Multiattack"));
         float total = 0f;
         for (int i = 0; i < weapons.Count; i++)
@@ -309,7 +309,7 @@ public static class AlterSelfRules
             }
             int bonus = a.GetDamageBonus(st.STRMod) + a.BonusDamage;
             total += Mathf.Max(1, a.Count) * hit
-                * DND35.AI.Valuation.TargetNumbers.HitAfterMitigation(caster, foe, count, sides, bonus, null, isRangedAttack: false, a);
+                * DND35.AI.Valuation.TargetNumbers.HitAfterMitigation(caster, caster, foe, count, sides, bonus, null, isRangedAttack: false, a);
         }
         return total;
     }

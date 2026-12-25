@@ -44,7 +44,8 @@ namespace Tests.Scenarios
         /// repeat=N (compares the trace hash of each repetition per seed), sweep=N (seeds 1..N, aggregated per id),
         /// record=dice, keep (stop after the first job and skip its cleanup so a human can look), wallCap=seconds,
         /// difficulty=easy|normal|hard (the AI difficulty of jobs whose scenario pins none; default Normal; batch 14 step 4),
-        /// aiSpeed=1|1.5|2|3|4 (GameSettings.aiTurnSpeed for every job; default 1; grouped AI turns step 6).
+        /// aiSpeed=1|1.5|2|3|4 (GameSettings.aiTurnSpeed for every job; default 1; grouped AI turns step 6),
+        /// probe=on (the truth probe: truth-probe.tsv lists the AI code that reads a foe's true numbers; slow; batch 17 step 13b).
         /// </summary>
         public static string Start(string filter, string seeds = "1", string options = "")
         {

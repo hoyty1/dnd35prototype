@@ -68,6 +68,8 @@ public static class AiDecisionTimer
     {
         public TurnSample Turn;
         public int Bucket;
+        /// <summary>The creature that decides (<see cref="CurrentActor"/>).</summary>
+        public object Actor;
     }
 
     private static readonly Dictionary<object, TurnSample> _open = new Dictionary<object, TurnSample>();
@@ -75,6 +77,7 @@ public static class AiDecisionTimer
     private static readonly List<Frame> _stack = new List<Frame>();
     private static readonly long[] _outsideTicks = new long[BucketCount];
     private static TurnSample _lastBegun;
+    private static object _lastBegunActor;
     private static long _mark;
     private static int _generation = 1;
     private static bool? _enabledOverride;
@@ -102,6 +105,15 @@ public static class AiDecisionTimer
     /// <summary>The turns open now (read only; a scenario expectation counts them with the completed ones).</summary>
     public static IEnumerable<TurnSample> OpenTurnSamples => _open.Values;
 
+    /// <summary>
+    /// The creature whose decision is being timed now: the innermost open scope's actor, or, for a scope opened without one,
+    /// the scope's around it, else the actor of the turn begun last; null outside every scope (TruthProbe, batch 17 step 13b).
+    /// </summary>
+    public static object CurrentActor => _stack.Count > 0 ? _stack[_stack.Count - 1].Actor : null;
+
+    /// <summary>The innermost open scope's bucket; null outside every scope.</summary>
+    public static AiTimeBucket? CurrentBucket => _stack.Count > 0 ? (AiTimeBucket)_stack[_stack.Count - 1].Bucket : (AiTimeBucket?)null;
+
     /// <summary>Decision time charged to no turn (a scope for an actor whose turn is not open), in milliseconds.</summary>
     public static double OutsideMs(AiTimeBucket b) => ToMs(_outsideTicks[(int)b]);
 
@@ -115,6 +127,7 @@ public static class AiDecisionTimer
         _stack.Clear();
         Array.Clear(_outsideTicks, 0, _outsideTicks.Length);
         _lastBegun = null;
+        _lastBegunActor = null;
         Dropped = 0;
         _generation++;
     }
@@ -132,6 +145,7 @@ public static class AiDecisionTimer
         var t = new TurnSample(BucketCount) { Actor = name ?? "?", Round = round };
         _open[actor] = t;
         _lastBegun = t;
+        _lastBegunActor = actor;
     }
 
     /// <summary>Closes the turn of <paramref name="actor"/> and returns it, or null when none was open.</summary>
@@ -153,7 +167,10 @@ public static class AiDecisionTimer
             return;
         _open.Remove(actor);
         if (ReferenceEquals(_lastBegun, t))
+        {
             _lastBegun = null;
+            _lastBegunActor = null;
+        }
     }
 
     /// <summary>Closes every open turn as unclosed (a coroutine stopped before its EndTurn); the harness calls it at a job's end.</summary>
@@ -174,7 +191,10 @@ public static class AiDecisionTimer
     {
         _open.Remove(actor);
         if (ReferenceEquals(_lastBegun, t))
+        {
             _lastBegun = null;
+            _lastBegunActor = null;
+        }
         if (_completed.Count < MaxSamples)
             _completed.Add(t);
         else
@@ -192,6 +212,7 @@ public static class AiDecisionTimer
             return default;
         long now = Clock();
         TurnSample turn;
+        object decider = actor ?? (_stack.Count > 0 ? _stack[_stack.Count - 1].Actor : _lastBegunActor);
         if (actor != null)
             _open.TryGetValue(actor, out turn);
         else if (_stack.Count > 0)
@@ -200,7 +221,7 @@ public static class AiDecisionTimer
             turn = _lastBegun;
         if (_stack.Count > 0)
             Charge(_stack[_stack.Count - 1], now - _mark);
-        _stack.Add(new Frame { Turn = turn, Bucket = (int)bucket });
+        _stack.Add(new Frame { Turn = turn, Bucket = (int)bucket, Actor = decider });
         _mark = now;
         return new Scope(_stack.Count, _generation);
     }

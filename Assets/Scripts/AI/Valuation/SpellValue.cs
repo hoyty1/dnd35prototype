@@ -13,7 +13,7 @@ namespace DND35.AI.Valuation
     /// not deal while it lasts; a summon a creature's expected damage. Each is counted over at most
     /// <see cref="HorizonRounds"/> rounds. An estimate for choosing, never a rule: the cast core resolves the real spell.
     /// AISpellcastingStrategist.ScoreSpellComprehensive adds it as the score's "effect" term. Its reads of other creatures
-    /// go through the [KnowledgeLegacy] choke point TargetNumbers; the long reasons (damage, buff, control, summon) are built
+    /// go through TargetNumbers with the caster as the observer; the long reasons (damage, buff, control, summon) are built
     /// only while a SpellScoreTerms collector is open. Known estimate gaps (AI-096): hit-die limits (Sleep's 4 HD, Color
     /// Spray's effects by HD, Daze's 4 HD) are not applied to the foes counted.
     /// </summary>
@@ -78,7 +78,7 @@ namespace DND35.AI.Valuation
             {
                 case SpellEffectType.Damage:
                     // An inflict spell on the healer's patient, a wounded undead ally, cures it (PHB p.244; AI-062).
-                    if (placement == null && IsFriend(caster, target) && TargetNumbers.HealedBy(spell, target))
+                    if (placement == null && IsFriend(caster, target) && TargetNumbers.HealedBy(caster, spell, target))
                         return RestoreValue(spell, caster, target, out reason);
                     return DamageValue(spell, caster, target, allCombatants, placement, out reason);
                 case SpellEffectType.Healing:
@@ -147,12 +147,12 @@ namespace DND35.AI.Valuation
             string mitigation = null;
             if (foe != null)
             {
-                if (spell.Energy != SpellEnergy.None && !TargetNumbers.HarmedBy(spell, foe))
+                if (spell.Energy != SpellEnergy.None && !TargetNumbers.HarmedBy(caster, spell, foe))
                 {
-                    reason = "its energy does not harm " + TargetNumbers.NameOf(foe);
+                    reason = "its energy does not harm " + TargetNumbers.NameOf(caster, foe);
                     return 0f;
                 }
-                perFoe = Mathf.Max(0f, average - ResistanceAgainst(foe, spell, out mitigation));
+                perFoe = Mathf.Max(0f, average - ResistanceAgainst(caster, foe, spell, out mitigation));
             }
             float save = SaveShare(spell, caster, foe, halfOnSave: true);
             float sr = SpellResistanceShare(spell, caster, foe);
@@ -174,11 +174,11 @@ namespace DND35.AI.Valuation
         /// </summary>
         public static float DirectedRamValue(SpellData spell, CharacterController caster, CharacterController foe)
         {
-            if (spell == null || foe == null || !TargetNumbers.Alive(foe))
+            if (spell == null || foe == null || !TargetNumbers.Alive(caster, foe))
                 return 0f;
-            if (spell.Energy != SpellEnergy.None && !TargetNumbers.HarmedBy(spell, foe))
+            if (spell.Energy != SpellEnergy.None && !TargetNumbers.HarmedBy(caster, spell, foe))
                 return 0f;
-            float perFoe = Mathf.Max(0f, AverageDamage(spell, caster) - ResistanceAgainst(foe, spell, out _));
+            float perFoe = Mathf.Max(0f, AverageDamage(spell, caster) - ResistanceAgainst(caster, foe, spell, out _));
             return perFoe * SaveShare(spell, caster, foe, halfOnSave: spell.SaveHalves) * SpellResistanceShare(spell, caster, foe);
         }
 
@@ -222,7 +222,7 @@ namespace DND35.AI.Valuation
                 : SpellDiceRules.CasterLevelFor(caster != null ? caster.Stats : null, spell);
 
         /// <summary>The foe's resistance to the spell's damage type: its amount, or a large number for an immunity; 0 without one.</summary>
-        private static float ResistanceAgainst(CharacterController foe, SpellData spell, out string note)
+        private static float ResistanceAgainst(CharacterController caster, CharacterController foe, SpellData spell, out string note)
         {
             note = null;
             if (foe == null || string.IsNullOrEmpty(spell.DamageType))
@@ -230,7 +230,7 @@ namespace DND35.AI.Valuation
             DamageType type = DamageTextUtils.ParseSingleDamageType(spell.DamageType);
             if (type == DamageType.Untyped || type == DamageType.Force)
                 return 0f;
-            int resistance = TargetNumbers.EnergyResistance(foe, type);
+            int resistance = TargetNumbers.EnergyResistance(caster, foe, type);
             if (resistance < 0)
             {
                 note = "(immune)";
@@ -261,19 +261,19 @@ namespace DND35.AI.Valuation
                 reason = "restores no hit points";
                 return 0f;
             }
-            CharacterController subject = IsFriend(caster, target) && Wounded(target) > 0 && TargetNumbers.HealedBy(spell, target)
+            CharacterController subject = IsFriend(caster, target) && Wounded(caster, target) > 0 && TargetNumbers.HealedBy(caster, spell, target)
                 ? target : MostWoundedFriend(caster, spell, allCombatants);
             if (subject == null)
             {
                 reason = "heal " + Fmt(heal) + ", nobody it heals is hurt";
                 return 0f;
             }
-            float value = Mathf.Min(heal, Wounded(subject));
-            reason = "heal " + Fmt(heal) + " of " + Wounded(subject) + " lost by " + TargetNumbers.NameOf(subject);
+            float value = Mathf.Min(heal, Wounded(caster, subject));
+            reason = "heal " + Fmt(heal) + " of " + Wounded(caster, subject) + " lost by " + TargetNumbers.NameOf(caster, subject);
             return value;
         }
 
-        private static int Wounded(CharacterController c) => TargetNumbers.HitPointsLost(c);
+        private static int Wounded(CharacterController caster, CharacterController c) => TargetNumbers.HitPointsLost(caster, c);
 
         /// <summary>
         /// An inflict spell cast to cure <paramref name="patient"/>, a wounded undead ally (PHB p.244; batch 15 step 13,
@@ -284,9 +284,9 @@ namespace DND35.AI.Valuation
         {
             int casterLevel = DiceCasterLevel(caster, spell);
             float heal = SpellDiceRules.Damage(spell, casterLevel).Average;
-            int lost = Wounded(patient);
+            int lost = Wounded(caster, patient);
             float value = Mathf.Min(heal, lost);
-            reason = "negative energy cures " + Fmt(heal) + " of " + lost + " lost by " + TargetNumbers.NameOf(patient);
+            reason = "negative energy cures " + Fmt(heal) + " of " + lost + " lost by " + TargetNumbers.NameOf(caster, patient);
             return Mathf.Max(0f, value);
         }
 
@@ -300,29 +300,29 @@ namespace DND35.AI.Valuation
             List<CharacterController> allCombatants, out string reason)
         {
             reason = null;
-            CharacterController foe = target != null && TargetNumbers.Alive(target) && caster != null && TeamUtility.IsEnemy(caster, target)
-                                      && TargetNumbers.HarmedBy(spell, target) && !TargetNumbers.SwarmImmuneTo(spell, target)
+            CharacterController foe = target != null && TargetNumbers.Alive(caster, target) && caster != null && TeamUtility.IsEnemy(caster, target)
+                                      && TargetNumbers.HarmedBy(caster, spell, target) && !TargetNumbers.SwarmImmuneTo(caster, spell, target)
                 ? target
-                : NearestEnemyWhere(caster, allCombatants, c => TargetNumbers.HarmedBy(spell, c) && !TargetNumbers.SwarmImmuneTo(spell, c));
+                : NearestEnemyWhere(caster, allCombatants, c => TargetNumbers.HarmedBy(caster, spell, c) && !TargetNumbers.SwarmImmuneTo(caster, spell, c));
             if (foe == null)
                 return 0f;
             int casterLevel = DiceCasterLevel(caster, spell);
             float average = SpellDiceRules.Healing(spell, casterLevel).Average;
             float save = 0.75f;
-            int? bonus = TargetNumbers.SaveBonusAgainst(foe, "Will");
+            int? bonus = TargetNumbers.SaveBonusAgainst(caster, foe, "Will");
             if (bonus != null && caster != null && caster.Stats != null)
             {
                 float success = Mathf.Clamp((21f + bonus.Value - SpellUtilities.GetSpellSaveDC(caster, spell)) / 20f, 0.05f, 0.95f);
                 save = (1f - success) + 0.5f * success;
             }
             float sr = 1f;
-            int resistance = TargetNumbers.SpellResistanceOf(foe);
+            int resistance = TargetNumbers.SpellResistanceOf(caster, foe);
             if (resistance > 0 && caster != null && caster.Stats != null)
                 sr = AISpellcastingStrategist.SpellResistanceSuccessChance(
                     AiItemCastCandidates.CasterLevelFor(caster, spell) + FeatManager.GetSpellPenetrationBonus(caster.Stats), resistance);
             float value = average * save * sr;
             reason = SpellScoreTerms.Current == null ? null
-                : "positive energy harms " + TargetNumbers.NameOf(foe) + " " + Fmt(average) + " x Will half " + Fmt(save) + (sr < 1f ? " x SR " + Fmt(sr) : "");
+                : "positive energy harms " + TargetNumbers.NameOf(caster, foe) + " " + Fmt(average) + " x Will half " + Fmt(save) + (sr < 1f ? " x SR " + Fmt(sr) : "");
             return value;
         }
 
@@ -330,21 +330,21 @@ namespace DND35.AI.Valuation
         {
             CharacterController best = null;
             int bestLost = 0;
-            if (caster != null && caster.Stats != null && !caster.Stats.IsDead && SpellDiceRules.Heals(spell, caster.Stats) && Wounded(caster) > bestLost)
+            if (caster != null && caster.Stats != null && !caster.Stats.IsDead && SpellDiceRules.Heals(spell, caster.Stats) && Wounded(caster, caster) > bestLost)
             {
                 best = caster;
-                bestLost = Wounded(caster);
+                bestLost = Wounded(caster, caster);
             }
             if (all == null)
                 return best;
             for (int i = 0; i < all.Count; i++)
             {
                 CharacterController c = all[i];
-                if (c == null || c == caster || !TargetNumbers.Alive(c) || !TeamUtility.IsAlly(caster, c))
+                if (c == null || c == caster || !TargetNumbers.Alive(caster, c) || !TeamUtility.IsAlly(caster, c))
                     continue;
-                if (!TargetNumbers.HealedBy(spell, c))
+                if (!TargetNumbers.HealedBy(caster, spell, c))
                     continue;
-                int lost = Wounded(c);
+                int lost = Wounded(caster, c);
                 if (lost > bestLost)
                 {
                     best = c;
@@ -411,7 +411,7 @@ namespace DND35.AI.Valuation
                 strMod = sizeShift;
                 dexMod = -sizeShift;
                 sizeMod = -sizeShift;
-                diceChange = TargetNumbers.SizeStepHitChange(subject, sizeShift);
+                diceChange = TargetNumbers.SizeStepHitChange(caster, subject, sizeShift);
             }
 
             int armor = spell.BuffACBonus;
@@ -427,14 +427,14 @@ namespace DND35.AI.Valuation
             if (typedAC > 0 || dexMod != 0 || sizeMod != 0)
             {
                 modelled = true;
-                int ac = (typedAC > 0 ? TargetNumbers.ArmorClassGain(subject, armor, spell.BuffShieldBonus, spell.BuffDeflectionBonus, natural) : 0)
+                int ac = (typedAC > 0 ? TargetNumbers.ArmorClassGain(caster, subject, armor, spell.BuffShieldBonus, spell.BuffDeflectionBonus, natural) : 0)
                     + dexMod + sizeMod;
                 if (ac != 0 && subject != null && foe != null)
                 {
                     // Negative for a lower AC (Enlarge Person): the extra damage the subject takes.
-                    int subjectAC = TargetNumbers.ArmorClassOf(subject);
-                    float prevented = AttackValue.ExpectedRoundDamage(foe, subjectAC, subject)
-                        - AttackValue.ExpectedRoundDamage(foe, subjectAC + ac, subject);
+                    int subjectAC = TargetNumbers.ArmorClassOf(caster, subject);
+                    float prevented = AttackValue.ExpectedRoundDamage(foe, subjectAC, subject, observer: caster)
+                        - AttackValue.ExpectedRoundDamage(foe, subjectAC + ac, subject, observer: caster);
                     perRound += prevented;
                     parts?.Add(ac.ToString("+0;-0") + " AC saves " + Fmt(prevented) + "/round");
                 }
@@ -451,10 +451,10 @@ namespace DND35.AI.Valuation
                 modelled = true;
                 if (subject != null && foe != null)
                 {
-                    int foeAC = TargetNumbers.ArmorClassOf(foe);
-                    float now = AttackValue.ExpectedRoundDamage(subject, foeAC, foe);
-                    float withAttack = AttackValue.ExpectedRoundDamage(subject, foeAC - attack, foe);
-                    float hits = now / Mathf.Max(1f, AttackValue.AverageMeleeDamage(subject));
+                    int foeAC = TargetNumbers.ArmorClassOf(caster, foe);
+                    float now = AttackValue.ExpectedRoundDamage(subject, foeAC, foe, observer: caster);
+                    float withAttack = AttackValue.ExpectedRoundDamage(subject, foeAC - attack, foe, observer: caster);
+                    float hits = now / Mathf.Max(1f, AttackValue.AverageMeleeDamage(subject, caster));
                     float added = (withAttack - now) + (damage + diceChange) * hits;
                     perRound += added;
                     parts?.Add(attack.ToString("+0;-0") + "/" + Fmt(damage + diceChange) + " damage adds " + Fmt(added) + "/round");
@@ -490,7 +490,7 @@ namespace DND35.AI.Valuation
             }
             if (conMod > 0)
             {
-                int hp = conMod * Mathf.Max(1, TargetNumbers.HitDiceOf(subject));
+                int hp = conMod * Mathf.Max(1, TargetNumbers.HitDiceOf(caster, subject));
                 once += hp;
                 parts?.Add(hp + " hit points");
             }
@@ -541,18 +541,18 @@ namespace DND35.AI.Valuation
                 return 0f;
             }
             CharacterStats st = caster.Stats;
-            int foeAC = TargetNumbers.ArmorClassOf(foe);
+            int foeAC = TargetNumbers.ArmorClassOf(caster, foe);
             float perRound = 0f;
             float attackGain = 0f;
             if (caster.GetEquippedMainWeapon() == null)
-                attackGain = Mathf.Max(0f, formAttack - AttackValue.ExpectedRoundDamage(caster, foeAC, foe));
+                attackGain = Mathf.Max(0f, formAttack - AttackValue.ExpectedRoundDamage(caster, foeAC, foe, observer: caster));
             perRound += attackGain;
             int ac = (form.NaturalArmorBonus - st.NaturalArmorBonus) + (form.SizeCategory.GetAttackAndAcModifier() - st.BaseSizeCategory.GetAttackAndAcModifier());
             float prevented = 0f;
             if (ac != 0)
             {
-                int subjectAC = TargetNumbers.ArmorClassOf(caster);
-                prevented = AttackValue.ExpectedRoundDamage(foe, subjectAC, caster) - AttackValue.ExpectedRoundDamage(foe, subjectAC + ac, caster);
+                int subjectAC = TargetNumbers.ArmorClassOf(caster, caster);
+                prevented = AttackValue.ExpectedRoundDamage(foe, subjectAC, caster, observer: caster) - AttackValue.ExpectedRoundDamage(foe, subjectAC + ac, caster, observer: caster);
                 perRound += prevented;
             }
             int rounds = LastingRounds(spell, caster);
@@ -589,7 +589,7 @@ namespace DND35.AI.Valuation
                 return UnmodelledBuffValue(CastingLevel(caster, spell));
             }
             int rounds = LastingRounds(spell, caster);
-            float perRound = 0.5f * Mathf.Max(MinimumFoeRound, AttackValue.ExpectedRoundDamage(foe, TargetNumbers.ArmorClassOf(subject), subject));
+            float perRound = 0.5f * Mathf.Max(MinimumFoeRound, AttackValue.ExpectedRoundDamage(foe, TargetNumbers.ArmorClassOf(caster, subject), subject, observer: caster));
             reason = "misses half of " + Fmt(perRound * 2f) + "/round x " + rounds + " rounds";
             return perRound * rounds;
         }
@@ -611,9 +611,9 @@ namespace DND35.AI.Valuation
                 reason = noFoe;
                 return 0f;
             }
-            if (foe != null && spell.IsMindAffecting && TargetNumbers.ImmuneToMindAffecting(foe))
+            if (foe != null && spell.IsMindAffecting && TargetNumbers.ImmuneToMindAffecting(caster, foe))
             {
-                reason = TargetNumbers.NameOf(foe) + " is immune to mind-affecting effects";
+                reason = TargetNumbers.NameOf(caster, foe) + " is immune to mind-affecting effects";
                 return 0f;
             }
             // A foe that cannot understand a language-dependent spell (PHB p.174) or already follows a suggestion from this
@@ -621,7 +621,7 @@ namespace DND35.AI.Valuation
             float affected = SaveShare(spell, caster, foe, halfOnSave: false) * SpellResistanceShare(spell, caster, foe);
             float foeRound = MinimumFoeRound;
             if (foe != null && caster != null && caster.Stats != null)
-                foeRound = Mathf.Max(MinimumFoeRound, AttackValue.ExpectedRoundDamage(foe, caster.Stats.ArmorClass, caster));
+                foeRound = Mathf.Max(MinimumFoeRound, AttackValue.ExpectedRoundDamage(foe, caster.Stats.ArmorClass, caster, observer: caster));
             int rounds = LastingRounds(spell, caster);
             int count = placement != null ? Mathf.Max(1, placement.EnemiesHit) : 1;
             float value = affected * foeRound * rounds * count * share;
@@ -646,7 +646,7 @@ namespace DND35.AI.Valuation
             float success = 0.5f;
             if (foe != null && caster != null && caster.Stats != null)
             {
-                int? bonus = TargetNumbers.SaveBonusAgainst(foe, spell.SavingThrowType);
+                int? bonus = TargetNumbers.SaveBonusAgainst(caster, foe, spell.SavingThrowType);
                 if (bonus == null)
                     return 1f;
                 int dc = SpellUtilities.GetSpellSaveDC(caster, spell);
@@ -658,7 +658,7 @@ namespace DND35.AI.Valuation
         /// <summary>The chance the spell gets past the foe's spell resistance (PHB p.177; Spell Penetration counted); 1 without it.</summary>
         public static float SpellResistanceShare(SpellData spell, CharacterController caster, CharacterController foe)
         {
-            int resistance = TargetNumbers.SpellResistanceOf(foe);
+            int resistance = TargetNumbers.SpellResistanceOf(caster, foe);
             if (spell == null || !spell.SpellResistanceApplies || resistance <= 0 || caster == null || caster.Stats == null)
                 return 1f;
             int effective = AiItemCastCandidates.CasterLevelFor(caster, spell) + FeatManager.GetSpellPenetrationBonus(caster.Stats);
@@ -686,7 +686,7 @@ namespace DND35.AI.Valuation
                 : caster != null && caster.Spellcasting != null ? caster.Spellcasting.GetCastingSpellLevel(spell) : spell != null ? spell.SpellLevel : 0;
 
         private static bool IsFriend(CharacterController caster, CharacterController c)
-            => c != null && TargetNumbers.Alive(c) && (c == caster || (caster != null && TeamUtility.IsAlly(caster, c)));
+            => c != null && TargetNumbers.Alive(caster, c) && (c == caster || (caster != null && TeamUtility.IsAlly(caster, c)));
 
         /// <summary>
         /// The foe a harmful spell is valued against: <see cref="EnemyFor"/>, except that a single-target spell (no aimed
@@ -709,7 +709,7 @@ namespace DND35.AI.Valuation
                 return foe;
             CharacterController other = NearestEnemyWhere(caster, all, c => SingleTargetRefusal(spell, caster, c) == null);
             if (other == null)
-                noFoe = TargetNumbers.NameOf(foe) + " " + refusal;
+                noFoe = TargetNumbers.NameOf(caster, foe) + " " + refusal;
             return other;
         }
 
@@ -719,12 +719,12 @@ namespace DND35.AI.Valuation
         /// </summary>
         private static string SingleTargetRefusal(SpellData spell, CharacterController caster, CharacterController foe)
         {
-            if (TargetNumbers.SwarmImmuneTo(spell, foe))
+            if (TargetNumbers.SwarmImmuneTo(caster, spell, foe))
                 return "is a swarm, immune to a spell that targets creatures";
-            string language = TargetNumbers.LanguageProblem(spell, caster, foe);
+            string language = TargetNumbers.LanguageProblem(caster, spell, caster, foe);
             if (language != null)
                 return language;
-            if (spell != null && spell.SpellId == SpellNames.SUGGESTION && TargetNumbers.SuggestedBySide(foe, caster))
+            if (spell != null && spell.SpellId == SpellNames.SUGGESTION && TargetNumbers.SuggestedBySide(caster, foe, caster))
                 return "already follows a suggestion from this caster's side";
             return null;
         }
@@ -739,7 +739,7 @@ namespace DND35.AI.Valuation
             for (int i = 0; i < all.Count; i++)
             {
                 CharacterController c = all[i];
-                if (c == null || !TargetNumbers.Alive(c) || !TeamUtility.IsEnemy(caster, c) || !where(c))
+                if (c == null || !TargetNumbers.Alive(caster, c) || !TeamUtility.IsEnemy(caster, c) || !where(c))
                     continue;
                 int d = TargetNumbers.SquaresApart(caster, c);
                 if (d < bestDistance)
@@ -754,7 +754,7 @@ namespace DND35.AI.Valuation
         /// <summary>The turn's target when it is a living enemy of the caster, else the caster's nearest enemy.</summary>
         public static CharacterController EnemyFor(CharacterController caster, CharacterController target, List<CharacterController> all)
         {
-            if (target != null && TargetNumbers.Alive(target) && caster != null && TeamUtility.IsEnemy(caster, target))
+            if (target != null && TargetNumbers.Alive(caster, target) && caster != null && TeamUtility.IsEnemy(caster, target))
                 return target;
             return NearestEnemy(caster, caster, all);
         }
@@ -769,7 +769,7 @@ namespace DND35.AI.Valuation
             for (int i = 0; i < all.Count; i++)
             {
                 CharacterController c = all[i];
-                if (c == null || !TargetNumbers.Alive(c) || !TeamUtility.IsEnemy(side, c))
+                if (c == null || !TargetNumbers.Alive(side, c) || !TeamUtility.IsEnemy(side, c))
                     continue;
                 int d = TargetNumbers.SquaresApart(from, c);
                 if (d < bestDistance)

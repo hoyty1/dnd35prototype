@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Globalization;
+using DND35.AI.Knowledge;
 using DND35.AI.Valuation;
 using UnityEngine;
 
@@ -113,9 +114,9 @@ public sealed class AiHeightChoice
         _minimumForwardFeet = AerialMovementRules.MinimumForwardFeet(mover.Stats);
         MeleeOnly = !hasRangedOption;
 
-        int moverAc = TargetNumbers.ArmorClassOf(mover);
+        int moverAc = TargetNumbers.ArmorClassOf(mover, mover);
         if (focus != null && focus.Stats != null && !focus.IsDead)
-            _ownSingle = AttackValue.ExpectedSingleAttackDamage(mover, TargetNumbers.ArmorClassOf(focus), focus);
+            _ownSingle = AttackValue.ExpectedSingleAttackDamage(mover, TargetNumbers.ArmorClassOf(mover, focus), focus, mover);
 
         GameManager gm = GameManager.Instance;
         for (int i = 0; all != null && i < all.Count; i++)
@@ -125,7 +126,8 @@ public sealed class AiHeightChoice
                 continue;
             if (!TeamUtility.IsEnemy(mover, foe))
                 continue;
-            ItemData weapon = foe.GetEquippedMainWeapon();
+            SubjectNumbers numbers = KnowledgeService.Numbers(mover, foe);
+            ItemData weapon = numbers.MainWeapon;
             // A foe that shoots reaches every height alike: the height changes nothing against it.
             if (weapon != null && weapon.IsWeapon && weapon.IsRangedWeapon)
                 continue;
@@ -133,10 +135,10 @@ public sealed class AiHeightChoice
             {
                 Creature = foe,
                 Flies = AerialMovementRules.CanFly(foe.Stats),
-                ReachSquares = foe.GetMeleeMaxAttackDistance(),
-                MoveSquares = gm != null ? gm.GetCurrentMoveRangeSquares(foe) : 6,
-                RoundDamage = AttackValue.ExpectedRoundDamage(foe, moverAc, mover),
-                SingleDamage = AttackValue.ExpectedSingleAttackDamage(foe, moverAc, mover),
+                ReachSquares = numbers.MeleeReachSquares,
+                MoveSquares = gm != null ? numbers.CurrentMoveSquares : 6,
+                RoundDamage = AttackValue.ExpectedRoundDamage(foe, moverAc, mover, mover),
+                SingleDamage = AttackValue.ExpectedSingleAttackDamage(foe, moverAc, mover, mover),
                 BottomFeet = foe.ElevationFeet,
                 HeightFeet = VerticalGeometry.HeightFeet(foe),
                 Squares = foe.GetOccupiedSquares()

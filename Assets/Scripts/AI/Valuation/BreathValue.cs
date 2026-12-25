@@ -91,17 +91,17 @@ namespace DND35.AI.Valuation
         /// condition, already petrified, slowed (the Slow spell's penalties), compelled away (Suggested) or tormented. Ability
         /// damage always adds.
         /// </summary>
-        public static bool AlreadyAffected(BreathEffect effect, CharacterController foe)
+        public static bool AlreadyAffected(CharacterController observer, BreathEffect effect, CharacterController foe)
         {
             if (effect == null || foe == null)
                 return false;
             switch (effect.Kind)
             {
-                case BreathEffectKind.Petrify: return TargetNumbers.Suffers(foe, CombatConditionType.Petrified);
-                case BreathEffectKind.Condition: return TargetNumbers.Suffers(foe, effect.Condition);
-                case BreathEffectKind.Slowed: return TargetNumbers.SlowAttackPenaltyOf(foe) < 0;
-                case BreathEffectKind.Repel: return TargetNumbers.Suffers(foe, CombatConditionType.Suggested);
-                case BreathEffectKind.AttackAcPenalty: return TargetNumbers.Suffers(foe, CombatConditionType.Tormented);
+                case BreathEffectKind.Petrify: return TargetNumbers.Suffers(observer, foe, CombatConditionType.Petrified);
+                case BreathEffectKind.Condition: return TargetNumbers.Suffers(observer, foe, effect.Condition);
+                case BreathEffectKind.Slowed: return TargetNumbers.SlowAttackPenaltyOf(observer, foe) < 0;
+                case BreathEffectKind.Repel: return TargetNumbers.Suffers(observer, foe, CombatConditionType.Suggested);
+                case BreathEffectKind.AttackAcPenalty: return TargetNumbers.Suffers(observer, foe, CombatConditionType.Tormented);
                 default: return false;
             }
         }
@@ -164,18 +164,18 @@ namespace DND35.AI.Valuation
             for (int i = 0; i < allCombatants.Count; i++)
             {
                 CharacterController foe = allCombatants[i];
-                if (foe == null || foe == self || !TargetNumbers.Alive(foe) || !gm.IsEnemyTeamForAI(self, foe))
+                if (foe == null || foe == self || !TargetNumbers.Alive(self, foe) || !gm.IsEnemyTeamForAI(self, foe))
                     continue;
                 if (!AoESystem.IsCreatureInArea(cells, foe))
                     continue;
-                int? saveBonus = TargetNumbers.SaveBonusAgainst(foe, bw.SaveType.ToString());
+                int? saveBonus = TargetNumbers.SaveBonusAgainst(self, foe, bw.SaveType.ToString());
                 float success = saveBonus.HasValue ? Mathf.Clamp((21f + saveBonus.Value - bw.SaveDC) / 20f, 0.05f, 0.95f) : 0f;
-                int hitPoints = TargetNumbers.CurrentHitPoints(foe);
+                int hitPoints = TargetNumbers.CurrentHitPoints(self, foe);
                 bool energyHarmed = true;
                 if (bw.DealsDamage)
                 {
                     float average = AttackValue.AverageOfDice(bw.DamageCount, bw.DamageDice, bw.DamageBonus);
-                    int resistance = TargetNumbers.EnergyResistance(foe, bw.DamageType);
+                    int resistance = TargetNumbers.EnergyResistance(self, foe, bw.DamageType);
                     float perFoe = resistance < 0 ? 0f : Mathf.Max(0f, average - resistance);
                     energyHarmed = perFoe > 0f;
                     // The shares the breath's damage takes (GameManager's breath resolution): half on a save unless the save
@@ -185,16 +185,16 @@ namespace DND35.AI.Valuation
                     float saveShare = bw.SaveNegates ? 0f : 0.5f;
                     if (bw.IsReflexSave && !bw.SaveNegates)
                     {
-                        if (TargetNumbers.HasEvasion(foe))
+                        if (TargetNumbers.HasEvasion(self, foe))
                             saveShare = 0f;
-                        if (TargetNumbers.HasImprovedEvasion(foe))
+                        if (TargetNumbers.HasImprovedEvasion(self, foe))
                             failShare = 0.5f;
                     }
                     float share = perFoe * ((1f - success) * failShare + success * saveShare);
                     // Damage wakes a sleeping foe (PHB p.280, CharacterController.OnCurrentHPChanged), and a sleeper is
                     // helpless (PHB p.310): the damage costs the sleep it ends, DC2's sleep value (0.8 of its hit points),
                     // so the AI does not breathe fire into foes its own gas just put to sleep (batch 16 step 11 review).
-                    if (perFoe > 0f && TargetNumbers.Suffers(foe, CombatConditionType.Asleep))
+                    if (perFoe > 0f && TargetNumbers.Suffers(self, foe, CombatConditionType.Asleep))
                         share = Mathf.Max(0f, share - hitPoints * SleepWeight);
                     total += share;
                 }
@@ -205,7 +205,7 @@ namespace DND35.AI.Valuation
                 }
                 if (effect != null
                     && BreathEffectRules.Immunity(effect, bw, self, foe, energyHarmed) == null
-                    && !AlreadyAffected(effect, foe))
+                    && !AlreadyAffected(self, effect, foe))
                     total += (1f - success) * hitPoints * EffectWeight(effect, hitPoints);
             }
             return total;
@@ -237,7 +237,7 @@ namespace DND35.AI.Valuation
                 if (gm.IsEnemyTeamForAI(self, c))
                 {
                     if (effectOnly != null
-                        && (AlreadyAffected(effectOnly, c) || BreathEffectRules.Immunity(effectOnly, bw, self, c, true) != null))
+                        && (AlreadyAffected(self, effectOnly, c) || BreathEffectRules.Immunity(effectOnly, bw, self, c, true) != null))
                         continue;
                     enemies.Add(c);
                 }
@@ -364,6 +364,10 @@ namespace DND35.AI.Valuation
             int bestEnemyHits = 0;
             int bestAllyHits = int.MaxValue;
             MoveSearch moves = gm.OpenMoveSearch(self, avoidThreats: false, maxRangeOverride: moveRange);
+            // The foes' spaces, asked once: the question walks a sight line (TargetNumbers.SquareOf, batch 17 step 13b).
+            var enemySquares = new Vector2Int[candidatePositions.Count > 1 ? enemies.Count : 0];
+            for (int i = 0; i < enemySquares.Length; i++)
+                enemySquares[i] = TargetNumbers.SquareOf(self, enemies[i]);
             for (int p = 0; p < candidatePositions.Count; p++)
             {
                 Vector2Int candidatePos = candidatePositions[p];
@@ -373,7 +377,7 @@ namespace DND35.AI.Valuation
                     // Every foe and no ally: no later square (each needs a move) can beat it.
                     if (best.HasValue && bestEnemyHits >= enemies.Count && bestAllyHits == 0)
                         break;
-                    int within = FoesWithin(candidatePos, Mathf.Max(1, moverSize), enemies, rangeSquares + 1);
+                    int within = FoesWithin(candidatePos, Mathf.Max(1, moverSize), enemies, enemySquares, rangeSquares + 1);
                     if (within == 0 || within < bestEnemyHits || (within == bestEnemyHits && bestAllyHits == 0))
                         continue;
                     if (!IsReachable(moves, candidatePos, reachable))
@@ -413,18 +417,18 @@ namespace DND35.AI.Valuation
         }
 
         /// <summary>
-        /// How many foes' spaces are within <paramref name="squares"/> (Chebyshev, horizontal) of a space of
+        /// How many foes' spaces (<paramref name="enemySquares"/>, one anchor per foe) are within <paramref name="squares"/> (Chebyshev, horizontal) of a space of
         /// <paramref name="size"/> squares anchored at <paramref name="anchor"/>: a bound below every breath distance (the
         /// 5-10-5 count and the height only add), so no aim from that space reaches more foes than this.
         /// </summary>
-        private static int FoesWithin(Vector2Int anchor, int size, List<CharacterController> enemies, int squares)
+        private static int FoesWithin(Vector2Int anchor, int size, List<CharacterController> enemies, Vector2Int[] enemySquares, int squares)
         {
             int count = 0;
             for (int i = 0; i < enemies.Count; i++)
             {
                 CharacterController foe = enemies[i];
                 int foeSize = Mathf.Max(1, foe.GetVisualSquaresOccupied());
-                Vector2Int f = TargetNumbers.SquareOf(foe);
+                Vector2Int f = enemySquares[i];
                 int dx = Mathf.Max(0, Mathf.Max(f.x - (anchor.x + size - 1), anchor.x - (f.x + foeSize - 1)));
                 int dy = Mathf.Max(0, Mathf.Max(f.y - (anchor.y + size - 1), anchor.y - (f.y + foeSize - 1)));
                 if (Mathf.Max(dx, dy) <= squares)

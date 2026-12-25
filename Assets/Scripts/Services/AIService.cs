@@ -1306,12 +1306,12 @@ public class AIService : MonoBehaviour
     private float ThreatenersRoundDamage(CharacterController npc, List<CharacterController> all)
     {
         float total = 0f;
-        int ac = DND35.AI.Valuation.TargetNumbers.ArmorClassOf(npc);
+        int ac = DND35.AI.Valuation.TargetNumbers.ArmorClassOf(npc, npc);
         foreach (CharacterController foe in ThreatSystem.GetThreateningEnemies(npc.GridPosition, npc, all))
         {
             if (foe == null || foe.Stats == null || foe.IsDead || !foe.CanTakeTurnActions())
                 continue;
-            total += DND35.AI.Valuation.AttackValue.ExpectedRoundDamage(foe, ac, npc);
+            total += DND35.AI.Valuation.AttackValue.ExpectedRoundDamage(foe, ac, npc, npc);
         }
         return total;
     }
@@ -1593,23 +1593,6 @@ public class AIService : MonoBehaviour
         return ac.IsKnown ? ac.Number : target.Stats.ArmorClass;
     }
 
-    /// <summary>
-    /// <paramref name="c"/>'s melee attack modifier against <paramref name="target"/> for the AI's estimates: with a melee
-    /// weapon in the main hand the shared attack terms (CharacterController.BuildAttackBonus, CMB-043) plus its enhancement
-    /// or masterwork bonus, as the roll adds them; else its melee attack estimate (CharacterStats.GetMeleeAttackBonus), with
-    /// Weapon Focus in its primary natural attack when it has one.
-    /// </summary>
-    private static int EstimatedMeleeModifier(CharacterController c, CharacterController target)
-    {
-        ItemData weapon = c.GetEquippedMainWeapon();
-        if (weapon != null && weapon.IsWeapon && weapon.WeaponCat == WeaponCategory.Melee)
-            return c.BuildAttackBonus(target, weapon, false, null, false, 0, c.Stats.BaseAttackBonus, CharacterController.IsWeaponTwoHanded(weapon)).Total
-                   + weapon.GetEnhancementAttackBonus() + weapon.MasterworkAttackBonus;
-        // A natural fighter: plus Weapon Focus with its primary natural attack, as the roll adds it (CHR-008)
-        NaturalAttackDefinition natural = weapon == null ? c.Stats.GetPrimaryNaturalAttack() : null;
-        return c.Stats.GetMeleeAttackBonus() + (natural != null ? FeatManager.GetWeaponFocusBonus(c.Stats, natural.Name) : 0);
-    }
-
     /// <summary><paramref name="npc"/> and the living creatures of its side, and the reach of each living foe (TurnOptionValue.FoeReach).</summary>
     private void GatherSides(CharacterController npc, out List<CharacterController> side, out List<DND35.AI.Valuation.TurnOptionValue.FoeReach> foes)
     {
@@ -1624,7 +1607,7 @@ public class AIService : MonoBehaviour
             if (c == npc || TeamUtility.IsAlly(npc, c))
                 side.Add(c);
             else if (_gameManager.IsEnemyTeamForAI(npc, c))
-                foes.Add(new DND35.AI.Valuation.TurnOptionValue.FoeReach(c));
+                foes.Add(new DND35.AI.Valuation.TurnOptionValue.FoeReach(npc, c));
         }
     }
 
@@ -1644,7 +1627,7 @@ public class AIService : MonoBehaviour
             CharacterController c = all[i];
             if (c == null || c == npc || c.Stats == null || c.Stats.IsDead || !_gameManager.IsEnemyTeamForAI(npc, c))
                 continue;
-            if (new DND35.AI.Valuation.TurnOptionValue.FoeReach(c).ReachOf(npc) != DND35.AI.Valuation.TurnOptionValue.ReachKind.None)
+            if (new DND35.AI.Valuation.TurnOptionValue.FoeReach(npc, c).ReachOf(npc) != DND35.AI.Valuation.TurnOptionValue.ReachKind.None)
                 return true;
         }
         return false;
@@ -1678,8 +1661,8 @@ public class AIService : MonoBehaviour
 
         int targetAC = KnownAC(npc, target);
         ctx.AttackValue = npc.Actions.HasFullRoundAction
-            ? DND35.AI.Valuation.AttackValue.ExpectedRoundDamage(npc, targetAC)
-            : DND35.AI.Valuation.TurnOptionValue.SingleAttackDamage(npc, targetAC);
+            ? DND35.AI.Valuation.AttackValue.ExpectedRoundDamage(npc, targetAC, observer: npc)
+            : DND35.AI.Valuation.TurnOptionValue.SingleAttackDamage(npc, npc, targetAC);
 
         if (AiLegal.CanUse(npc, ActionIds.AidAnother, _gameManager))
         {
@@ -1705,8 +1688,8 @@ public class AIService : MonoBehaviour
                         continue;
                     if (allyThreatens && DND35.AI.Knowledge.KnowledgeFacts.CanAttackThisRound(ally))
                     {
-                        float offense = DND35.AI.Valuation.TurnOptionValue.AidOffense(aidModifier, EstimatedMeleeModifier(ally, opponent), opponentAC,
-                            DND35.AI.Valuation.AttackValue.AverageMeleeDamage(ally));
+                        float offense = DND35.AI.Valuation.TurnOptionValue.AidOffense(aidModifier, DND35.AI.Valuation.TargetNumbers.MeleeModifierAgainst(npc, ally, opponent), opponentAC,
+                            DND35.AI.Valuation.AttackValue.AverageMeleeDamage(ally, npc));
                         if (offense > bestOffense && _gameManager.GetAidAnotherTargetRefusal(npc, ally, opponent) == null)
                         {
                             bestOffense = offense;
@@ -1720,8 +1703,8 @@ public class AIService : MonoBehaviour
                     if (share <= 0f)
                         continue;
                     // The opponent's hit on the ally, after the ally's resistance and damage reduction (AI-091).
-                    float opponentHit = DND35.AI.Valuation.TurnOptionValue.AverageHitOn(opponent, ally);
-                    float defense = DND35.AI.Valuation.TurnOptionValue.AidDefense(aidModifier, EstimatedMeleeModifier(opponent, ally), ally.Stats.ArmorClass,
+                    float opponentHit = DND35.AI.Valuation.TurnOptionValue.AverageHitOn(npc, opponent, ally);
+                    float defense = DND35.AI.Valuation.TurnOptionValue.AidDefense(aidModifier, DND35.AI.Valuation.TargetNumbers.MeleeModifierAgainst(npc, opponent, ally), ally.Stats.ArmorClass,
                         opponentHit, share, DND35.AI.Valuation.TurnOptionValue.DropWeightFor(opponentHit, ally.Stats.CurrentHP));
                     if (defense > bestDefense && _gameManager.GetAidAnotherTargetRefusal(npc, ally, opponent) == null)
                     {
@@ -1751,7 +1734,7 @@ public class AIService : MonoBehaviour
                     continue;
                 // The foe's hits after the creature's own resistance and damage reduction (AI-091): a foe that cannot pass
                 // it neither drops the creature nor deals the damage total defense would keep off.
-                float hit = DND35.AI.Valuation.TurnOptionValue.AverageHitOn(reach.Foe, npc);
+                float hit = DND35.AI.Valuation.TurnOptionValue.AverageHitOn(npc, reach.Foe, npc);
                 float atAC = reach.DamageOn(npc, ac);
                 incoming += atAC * share;
                 keptOff += DND35.AI.Valuation.TurnOptionValue.TotalDefensePart(atAC,
@@ -1862,7 +1845,7 @@ public class AIService : MonoBehaviour
     /// best value among those the domain-power entry would take (DomainPowerLegal: the executor's own check, a living
     /// creature past every direct-attack gate, the same for the PC's button), with S the attack it would replace, only
     /// while the standard action is left and no attack has been made. P(touch) is the core's formula (TargetNumbers'
-    /// touch modifier and touch AC, the [KnowledgeLegacy] choke point) and the foe's current hit points are read true
+    /// touch modifier and touch AC, with the cleric as the observer) and the foe's current hit points are read true
     /// (TargetNumbers.CurrentHitPoints, until batch 17 hides them); an unrolled ward save and a death ward are not
     /// known, so such a foe is touched and the core rolls the save or finds the ward;</item>
     /// <item>Smite: the feat of strength and the smite, on the sequence's first swing with the target in the weapon's
@@ -1897,8 +1880,8 @@ public class AIService : MonoBehaviour
                     break;
                 int targetAC = KnownAC(npc, target);
                 ctx.AttackValue = npc.Actions.HasFullRoundAction
-                    ? DND35.AI.Valuation.AttackValue.ExpectedRoundDamage(npc, targetAC)
-                    : DND35.AI.Valuation.TurnOptionValue.SingleAttackDamage(npc, targetAC);
+                    ? DND35.AI.Valuation.AttackValue.ExpectedRoundDamage(npc, targetAC, observer: npc)
+                    : DND35.AI.Valuation.TurnOptionValue.SingleAttackDamage(npc, npc, targetAC);
                 List<CharacterController> all = _gameManager.GetAllCharactersForAI();
                 for (int i = 0; i < all.Count; i++)
                 {
@@ -1908,11 +1891,11 @@ public class AIService : MonoBehaviour
                     if (!DomainPowerLegal(npc, "Death", foe))
                         continue;
                     float touch = DND35.AI.Valuation.AttackValue.HitChance(
-                        DND35.AI.Valuation.TargetNumbers.TouchAttackModifier(npc, foe, null),
-                        DND35.AI.Valuation.TargetNumbers.TouchArmorClass(npc, foe))
-                        * DND35.AI.Valuation.TargetNumbers.TouchNotConcealedChance(npc, foe, false); // the touch meets concealment (combat basics step 7)
+                        DND35.AI.Valuation.TargetNumbers.TouchAttackModifier(npc, npc, foe, null),
+                        DND35.AI.Valuation.TargetNumbers.TouchArmorClass(npc, npc, foe))
+                        * DND35.AI.Valuation.TargetNumbers.TouchNotConcealedChance(npc, npc, foe, false); // the touch meets concealment (combat basics step 7)
                     float value = DND35.AI.Valuation.DomainPowerValue.DeathTouch(touch, clericLevel,
-                        DND35.AI.Valuation.TargetNumbers.CurrentHitPoints(foe));
+                        DND35.AI.Valuation.TargetNumbers.CurrentHitPoints(npc, foe));
                     if (ctx.DeathTarget == null || value > ctx.DeathTouchValue)
                     {
                         ctx.DeathOpen = true;
@@ -1932,8 +1915,8 @@ public class AIService : MonoBehaviour
                     || !DomainPowerLegal(npc, "Destruction"))
                     break;
                 ctx.DestructionOpen = true;
-                ctx.SmiteGain = DND35.AI.Valuation.DomainPowerValue.SmiteGain(EstimatedMeleeModifier(npc, target), KnownAC(npc, target),
-                    DND35.AI.Valuation.AttackValue.AverageMeleeDamage(npc), clericLevel);
+                ctx.SmiteGain = DND35.AI.Valuation.DomainPowerValue.SmiteGain(DND35.AI.Valuation.TargetNumbers.MeleeModifierAgainst(npc, npc, target), KnownAC(npc, target),
+                    DND35.AI.Valuation.AttackValue.AverageMeleeDamage(npc, npc), clericLevel);
                 break;
             }
         }
@@ -3419,7 +3402,7 @@ public class AIService : MonoBehaviour
                 continue;
             float v = GazeValue.PassiveValue(npc, c);
             if (foe)
-                foes += TargetNumbers.GazeStanceOf(c) == GazeStance.Averted ? v * (1f - GazeRules.AllyAvertChancePercent / 100f) : v;
+                foes += TargetNumbers.GazeStanceOf(npc, c) == GazeStance.Averted ? v * (1f - GazeRules.AllyAvertChancePercent / 100f) : v;
             else
                 allies += v * (1f - GazeRules.AllyAvertChancePercent / 100f);
         }
@@ -3493,25 +3476,25 @@ public class AIService : MonoBehaviour
             CharacterController foe = allCombatants[i];
             if (foe == null || foe == npc || foe.Stats == null || foe.IsDead || !gm.IsEnemyTeamForAI(npc, foe))
                 continue;
-            int ac = DND35.AI.Valuation.TargetNumbers.ArmorClassOf(foe);
+            int ac = DND35.AI.Valuation.TargetNumbers.ArmorClassOf(npc, foe);
             float v;
             string how;
             bool charge = false;
             if (AiAttackGuard.Passes(npc, foe, allowThrow: false))
             {
                 v = fullRound
-                    ? DND35.AI.Valuation.AttackValue.ExpectedRoundDamage(npc, ac, foe)
-                    : DND35.AI.Valuation.AttackValue.ExpectedSingleAttackDamage(npc, ac, foe);
+                    ? DND35.AI.Valuation.AttackValue.ExpectedRoundDamage(npc, ac, foe, npc)
+                    : DND35.AI.Valuation.AttackValue.ExpectedSingleAttackDamage(npc, ac, foe, npc);
                 how = fullRound ? "full attack" : "one attack";
             }
             else if (canMove && npc.GetMinimumDistanceToTarget(foe, chebyshev: false) <= moveReach)
             {
-                v = DND35.AI.Valuation.AttackValue.ExpectedSingleAttackDamage(npc, ac, foe);
+                v = DND35.AI.Valuation.AttackValue.ExpectedSingleAttackDamage(npc, ac, foe, npc);
                 how = "move and attack";
             }
             else if (singleAction && !threatensFoe && gm.CanChargeTarget(npc, foe, logFailures: false))
             {
-                v = DND35.AI.Valuation.AttackValue.ExpectedSingleAttackDamage(npc, ac - 2, foe);
+                v = DND35.AI.Valuation.AttackValue.ExpectedSingleAttackDamage(npc, ac - 2, foe, npc);
                 how = "partial charge";
                 charge = true;
             }
@@ -6961,7 +6944,7 @@ public class AIService : MonoBehaviour
         }
         if (target != null && target.Stats != null && !target.Stats.IsDead && TeamUtility.IsEnemy(caster, target)
             && caster.IsTargetInCurrentWeaponRange(target))
-            best = Mathf.Max(best, AttackValue.ExpectedSingleAttackDamage(caster, TargetNumbers.ArmorClassOf(target), target));
+            best = Mathf.Max(best, AttackValue.ExpectedSingleAttackDamage(caster, TargetNumbers.ArmorClassOf(caster, target), target, caster));
         return best;
     }
 

@@ -14,6 +14,7 @@ namespace Tests.AI
 /// <item>Turns are keyed by actor: two open turns (CORE-012 re-entry) keep their own time; a scope naming an actor with
 /// no open turn charges no turn.</item>
 /// <item>A second BeginTurn of an open actor closes the first as unclosed; FlushOpenTurns closes the rest.</item>
+/// <item>The creature that decides now, for the truth probe (batch 17 step 13b).</item>
 /// <item>Off, the timer is a no-op: no turn, no time, an inert scope.</item>
 /// <item>The timed enumerable times each step of the walk but not the consumer's work between items.</item>
 /// <item>Nearest-rank percentiles and the 50 ms count.</item>
@@ -44,6 +45,7 @@ public static class AiDecisionTimerTests
             TestTurnsKeyedByActor();
             TestStaleAndFlushedTurns();
             TestTimedEnumerable();
+            TestCurrentActor();
             TestDisabledNoOp();
             TestPercentiles();
         }
@@ -104,6 +106,35 @@ public static class AiDecisionTimerTests
         Assert(Near(t.Ms, 18), "Exclusive: the turn total is the sum of the buckets, nothing counted twice and no time outside a scope", t.Ms.ToString());
         Assert(!t.Unclosed && t.Actor == "A" && t.Round == 1, "Exclusive: the turn keeps its actor and round and is closed");
         Assert(AiDecisionTimer.Completed.Count == 1 && AiDecisionTimer.OpenTurns == 0, "Exclusive: one completed turn, none open");
+    }
+
+    /// <summary>Who decides now (batch 17 step 13b, for the truth probe): the innermost scope's actor, or the one around it, or the turn begun last.</summary>
+    private static void TestCurrentActor()
+    {
+        AiDecisionTimer.Reset();
+        _now = 0;
+        var a = new object();
+        var b = new object();
+        AiDecisionTimer.BeginTurn(a, "A", 1);
+        bool outside = AiDecisionTimer.CurrentActor == null && AiDecisionTimer.CurrentBucket == null;
+        bool turns, named, inner, back;
+        using (AiDecisionTimer.Open(AiTimeBucket.Action))
+        {
+            turns = AiDecisionTimer.CurrentActor == a && AiDecisionTimer.CurrentBucket == AiTimeBucket.Action;
+            using (AiDecisionTimer.Open(AiTimeBucket.Spell, b))
+            {
+                named = AiDecisionTimer.CurrentActor == b;
+                using (AiDecisionTimer.Open(AiTimeBucket.LegalSet))
+                    inner = AiDecisionTimer.CurrentActor == b && AiDecisionTimer.CurrentBucket == AiTimeBucket.LegalSet;
+            }
+            back = AiDecisionTimer.CurrentActor == a;
+        }
+        AiDecisionTimer.EndTurn(a);
+        bool nobody;
+        using (AiDecisionTimer.Open(AiTimeBucket.Action))
+            nobody = AiDecisionTimer.CurrentActor == null;
+        Assert(outside && turns && named && inner && back && nobody && AiDecisionTimer.CurrentActor == null,
+            "Actor: a scope without an actor takes the scope's around it, else the turn begun last; none outside a scope or after the turn");
     }
 
     private static void TestTurnsKeyedByActor()

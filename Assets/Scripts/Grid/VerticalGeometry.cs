@@ -136,6 +136,7 @@ public static class VerticalGeometry
     /// </summary>
     public static int AnchorDistanceSquares(CharacterController a, CharacterController b, bool chebyshev = false)
     {
+        if (TruthProbe.On) TruthProbe.ReadPlace(a, b);
         if (a == null || b == null)
             return int.MaxValue;
         int horizontal = chebyshev ? SquareGridUtils.GetChebyshevDistance(a.GridPosition, b.GridPosition) : SquareGridUtils.GetDistance(a.GridPosition, b.GridPosition);

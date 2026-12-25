@@ -85,17 +85,19 @@ namespace DND35.AI.Valuation
         /// (a move and an attack): its ranged estimate with a ranged weapon in the main hand (unless <paramref name="meleeOnly"/>),
         /// else its melee estimate, plus <paramref name="extraBonus"/> (a charge's +2), times AttackValue.AverageMeleeDamage
         /// (the weapon, the primary natural attack or the unarmed strike), taken after <paramref name="subject"/>'s
-        /// immunity, resistance and damage reduction when a subject is given (<see cref="AverageHitOn"/>, AI-091).
+        /// immunity, resistance and damage reduction when a subject is given (<see cref="AverageHitOn"/>, AI-091); all as
+        /// <paramref name="observer"/>, the deciding creature, knows the numbers (AI-092; null: the truth).
         /// </summary>
-        public static float SingleAttackDamage(CharacterController attacker, int targetAC, int extraBonus = 0, bool meleeOnly = false,
+        public static float SingleAttackDamage(CharacterController observer, CharacterController attacker, int targetAC, int extraBonus = 0, bool meleeOnly = false,
             CharacterController subject = null)
         {
             if (attacker == null || attacker.Stats == null)
                 return 0f;
-            ItemData weapon = attacker.GetEquippedMainWeapon();
+            SubjectNumbers of = KnowledgeService.Numbers(observer, attacker);
+            ItemData weapon = of.MainWeapon;
             bool ranged = !meleeOnly && weapon != null && weapon.IsWeapon && weapon.IsRangedWeapon;
-            int bonus = ranged ? attacker.Stats.GetRangedAttackBonus() : attacker.Stats.GetMeleeAttackBonus();
-            return AttackValue.HitChance(bonus + extraBonus, targetAC) * HitOn(attacker, subject, weapon, ranged);
+            int bonus = ranged ? of.RangedAttackBonus : of.MeleeAttackBonus;
+            return AttackValue.HitChance(bonus + extraBonus, targetAC) * HitOn(observer, attacker, of, subject, weapon, ranged);
         }
 
         /// <summary>
@@ -106,22 +108,23 @@ namespace DND35.AI.Valuation
         /// read it, so a foe none of whose rolls passes the creature's reduction counts no hit; the raw average without a
         /// subject.
         /// </summary>
-        public static float AverageHitOn(CharacterController attacker, CharacterController subject)
+        public static float AverageHitOn(CharacterController observer, CharacterController attacker, CharacterController subject)
         {
             if (attacker == null || attacker.Stats == null)
                 return 0f;
-            ItemData weapon = attacker.GetEquippedMainWeapon();
-            return HitOn(attacker, subject, weapon, weapon != null && weapon.IsWeapon && weapon.IsRangedWeapon);
+            SubjectNumbers of = KnowledgeService.Numbers(observer, attacker);
+            ItemData weapon = of.MainWeapon;
+            return HitOn(observer, attacker, of, subject, weapon, weapon != null && weapon.IsWeapon && weapon.IsRangedWeapon);
         }
 
-        private static float HitOn(CharacterController attacker, CharacterController subject, ItemData weapon, bool ranged)
+        private static float HitOn(CharacterController observer, CharacterController attacker, SubjectNumbers of, CharacterController subject, ItemData weapon, bool ranged)
         {
-            if (!AttackValue.MainHitDice(attacker, out int count, out int sides, out int bonus))
+            if (!of.MainHitDice(out int count, out int sides, out int bonus))
                 return 0f;
             bool weaponHit = weapon != null && weapon.IsWeapon;
             // With no weapon, the primary natural attack's own damage types (MainHitDice's dice; CMB-140).
-            return TargetNumbers.HitAfterMitigation(attacker, subject, count, sides, bonus,
-                weaponHit ? weapon : null, ranged, weaponHit ? null : attacker.Stats.GetPrimaryNaturalAttack());
+            return TargetNumbers.HitAfterMitigation(observer, attacker, subject, count, sides, bonus,
+                weaponHit ? weapon : null, ranged, weaponHit ? null : of.PrimaryNaturalAttack);
         }
 
         /// <summary>How a foe can attack a creature next round.</summary>
@@ -146,11 +149,14 @@ namespace DND35.AI.Valuation
         /// <summary>
         /// What one foe can do next round, read once: the squares it threatens, its melee reach, its move and its ranged
         /// weapon's range. A foe that cannot attack this round (KnowledgeFacts.CanAttackThisRound) reaches nothing. Its
-        /// state (alive, move, the charge's conditions) and the subject's (alive) are read through the [KnowledgeLegacy]
-        /// choke point TargetNumbers (AI-089), so the omniscience lint holds this file to the knowledge facade.
+        /// state (alive, move, the charge's conditions) and the subject's (alive) are read through the
+        /// choke point TargetNumbers (AI-089), so the omniscience lint holds this file to the knowledge facade; its reach and
+        /// its ranged weapon are its numbers as the deciding creature knows them (<see cref="Observer"/>, AI-092).
         /// </summary>
         public sealed class FoeReach
         {
+            /// <summary>The creature that decides, whose knowledge of the foe this is.</summary>
+            public readonly CharacterController Observer;
             public readonly CharacterController Foe;
             public readonly bool CanAttack;
             private readonly HashSet<Vector2Int> _threatened;
@@ -167,22 +173,21 @@ namespace DND35.AI.Valuation
             /// </summary>
             public readonly bool CanChargeNextRound;
 
-            public FoeReach(CharacterController foe)
+            public FoeReach(CharacterController observer, CharacterController foe)
             {
+                Observer = observer;
                 Foe = foe;
-                CanAttack = TargetNumbers.Alive(foe) && KnowledgeFacts.CanAttackThisRound(foe);
+                CanAttack = TargetNumbers.Alive(observer, foe) && KnowledgeFacts.CanAttackThisRound(foe);
                 if (!CanAttack)
                     return;
                 _threatened = ThreatSystem.GetThreatenedSquares(foe, log: false);
-                _meleeReach = Mathf.Max(1, foe.GetMeleeMaxAttackDistance());
-                _move = Mathf.Max(0, TargetNumbers.MoveSquares(foe));
-                ItemData weapon = foe.GetEquippedMainWeapon();
-                if (weapon != null && weapon.WeaponCat == WeaponCategory.Ranged && weapon.RangeIncrement > 0
-                    && AiAttackGuard.CheckWeapon(foe, null).Ok)
-                    _rangedSquares = RangeCalculator.GetMaxRangeSquares(weapon.RangeIncrement, weapon.IsThrown);
-                CanChargeNextRound = _move > 0 && TargetNumbers.ChargeConditionsMet(foe);
+                SubjectNumbers of = KnowledgeService.Numbers(observer, foe);
+                _meleeReach = Mathf.Max(1, of.MeleeReachSquares);
+                _move = Mathf.Max(0, TargetNumbers.MoveSquares(observer, foe));
+                _rangedSquares = of.ShotRangeSquares;
+                CanChargeNextRound = _move > 0 && TargetNumbers.ChargeConditionsMet(observer, foe);
                 if (CanChargeNextRound)
-                    _chargeSquares = TargetNumbers.SingleActionOnly(foe) ? _move : 2 * _move;
+                    _chargeSquares = TargetNumbers.SingleActionOnly(observer, foe) ? _move : 2 * _move;
             }
 
             /// <summary>It threatens <paramref name="square"/> now.</summary>
@@ -212,7 +217,7 @@ namespace DND35.AI.Valuation
             /// <summary>How it can attack <paramref name="subject"/> next round (<see cref="ReachKind"/>).</summary>
             public ReachKind ReachOf(CharacterController subject)
             {
-                if (!CanAttack || subject == null || subject == Foe || !TargetNumbers.Alive(subject))
+                if (!CanAttack || subject == null || subject == Foe || !TargetNumbers.Alive(Observer, subject))
                     return ReachKind.None;
                 List<Vector2Int> squares = subject.GetOccupiedSquares();
                 // At the subject's height (batch 16 step 4, DR10): the ground set when the subject is as far above or below
@@ -241,11 +246,11 @@ namespace DND35.AI.Valuation
                 {
                     case ReachKind.Threatens:
                     case ReachKind.Ranged:
-                        return AttackValue.ExpectedRoundDamage(Foe, ac, subject);
+                        return AttackValue.ExpectedRoundDamage(Foe, ac, subject, Observer);
                     case ReachKind.Move:
-                        return SingleAttackDamage(Foe, ac, subject: subject);
+                        return SingleAttackDamage(Observer, Foe, ac, subject: subject);
                     case ReachKind.Charge:
-                        return SingleAttackDamage(Foe, ac, ChargeAttackBonus, meleeOnly: true, subject: subject);
+                        return SingleAttackDamage(Observer, Foe, ac, ChargeAttackBonus, meleeOnly: true, subject: subject);
                     default:
                         return 0f;
                 }

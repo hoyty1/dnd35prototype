@@ -304,7 +304,7 @@ public static class SwarmImmunityStageTests
             Assert(AISpellcastingStrategist.IsWastedOnSwarm(missile, swarm) && !AISpellcastingStrategist.IsWastedOnSwarm(missile, foe)
                    && !AISpellcastingStrategist.IsWastedOnSwarm(burning, swarm),
                 "The AI's target test: Magic Missile is wasted on the swarm only, Burning Hands is not");
-            Assert(TargetNumbers.SwarmImmuneTo(missile, swarm) && !TargetNumbers.SwarmImmuneTo(burning, swarm),
+            Assert(TargetNumbers.SwarmImmuneTo(null, missile, swarm) && !TargetNumbers.SwarmImmuneTo(null, burning, swarm),
                 "TargetNumbers.SwarmImmuneTo reads the swarm rule");
             var all = new List<CharacterController> { caster, swarm, foe };
             CharacterController valued = SpellValue.FoeFor(missile, caster, swarm, all, null, out string noFoe);

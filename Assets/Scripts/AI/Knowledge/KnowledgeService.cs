@@ -104,7 +104,10 @@ namespace DND35.AI.Knowledge
 
         /// <summary>The current provider's view, or null when either creature is missing.</summary>
         public static ITargetView ViewOf(CharacterController observer, CharacterController subject)
-            => subject == null ? null : Provider.GetView(observer, subject);
+        {
+            if (TruthProbe.On && observer == null) TruthProbe.AskedByNobody(subject);
+            return subject == null ? null : Provider.GetView(observer, subject);
+        }
 
         /// <summary>The creatures <paramref name="observer"/> knows to be in the fight (<see cref="IKnowledgeProvider.Roster"/>): what an AI choice picks from. A rule asks for the fight's creatures instead.</summary>
         public static List<CharacterController> KnownTo(CharacterController observer) => Provider.Roster(observer);
@@ -123,10 +126,18 @@ namespace DND35.AI.Knowledge
         /// SightRules.Look, LastKnownPositionTracker) keeps its own code, or open information would start to find invisible
         /// creatures.
         /// </summary>
-        public static Sighting Where(CharacterController observer, CharacterController subject) => Provider.Where(observer, subject);
+        public static Sighting Where(CharacterController observer, CharacterController subject)
+        {
+            if (TruthProbe.On && observer == null) TruthProbe.AskedByNobody(subject);
+            return Provider.Where(observer, subject);
+        }
 
         /// <summary>The numbers <paramref name="observer"/> goes by for <paramref name="subject"/> (<see cref="IKnowledgeProvider.Numbers"/>).</summary>
-        public static SubjectNumbers Numbers(CharacterController observer, CharacterController subject) => Provider.Numbers(observer, subject);
+        public static SubjectNumbers Numbers(CharacterController observer, CharacterController subject)
+        {
+            if (TruthProbe.On && observer == null) TruthProbe.AskedByNobody(subject);
+            return Provider.Numbers(observer, subject);
+        }
     }
 
     /// <summary>

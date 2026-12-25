@@ -294,7 +294,7 @@ public static class AerialAiTests
     {
         CharacterController foe = Create("AA_3dFoe", new Vector2Int(4, 3), CharacterTeam.Player, 60, FlyManeuverability.Good, 0, ItemIDs.LONGSWORD, level: 6);
         CharacterController flier = Create("AA_3dFlier", new Vector2Int(5, 3), CharacterTeam.Enemy, 60, FlyManeuverability.Good, 15);
-        int ac = DND35.AI.Valuation.TargetNumbers.ArmorClassOf(flier);
+        int ac = DND35.AI.Valuation.TargetNumbers.ArmorClassOf(null, flier);
         float round = DND35.AI.Valuation.AttackValue.ExpectedRoundDamage(foe, ac, flier);
         float single = DND35.AI.Valuation.AttackValue.ExpectedSingleAttackDamage(foe, ac, flier);
         Assert(round > single + 0.01f, $"Fixture: a fighter 6 makes two attacks in a full round ({round:0.##} > {single:0.##})");

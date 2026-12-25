@@ -67,19 +67,19 @@ namespace DND35.AI.Valuation
             for (int i = 0; i < outlined.Count; i++)
             {
                 CharacterController c = outlined[i];
-                if (!TargetNumbers.Alive(c))
+                if (!TargetNumbers.Alive(caster, c))
                     continue;
                 CharacterController attacker = NearestOpposed(c, all, caster);
                 if (attacker == null)
                     continue;
                 bool melee = AttacksInMelee(attacker, c, caster);
-                bool rerolls = melee && TargetNumbers.RerollsConcealment(attacker, c);
-                int now = TargetNumbers.MissChanceAgainst(attacker, c, !melee);
-                int outlinedMiss = TargetNumbers.MissChanceIfOutlinedAgainst(attacker, c, !melee);
+                bool rerolls = melee && TargetNumbers.RerollsConcealment(caster, attacker, c);
+                int now = TargetNumbers.MissChanceAgainst(caster, attacker, c, !melee);
+                int outlinedMiss = TargetNumbers.MissChanceIfOutlinedAgainst(caster, attacker, c, !melee);
                 if (outlinedMiss >= now)
                     continue;
                 negated++;
-                float gain = AttackValue.ExpectedRoundDamage(attacker, TargetNumbers.ArmorClassOf(c), c)
+                float gain = AttackValue.ExpectedRoundDamage(attacker, TargetNumbers.ArmorClassOf(caster, c), c, caster)
                              * (MissShare(now, rerolls) - MissShare(outlinedMiss, rerolls))
                              * SpellValue.SpellResistanceShare(spell, caster, c);
                 if (c == caster || TeamUtility.IsAlly(caster, c))
@@ -126,7 +126,7 @@ namespace DND35.AI.Valuation
             for (int i = 0; i < all.Count; i++)
             {
                 CharacterController attacker = all[i];
-                if (!TargetNumbers.Alive(attacker) || !TargetNumbers.MeetsMagicalDarkness(attacker))
+                if (!TargetNumbers.Alive(caster, attacker) || !TargetNumbers.MeetsMagicalDarkness(caster, attacker))
                     continue;
                 CreatureLineOfEffect.Space? from = TargetNumbers.BelievedSpaceOf(caster, attacker);
                 if (!from.HasValue)
@@ -142,19 +142,19 @@ namespace DND35.AI.Valuation
                 bool darkAfter = SightZones.Conceals(from.Value, to.Value, !melee, after);
                 if (darkBefore == darkAfter)
                     continue;
-                bool rerolls = melee && TargetNumbers.RerollsConcealment(attacker, mark);
-                int now = TargetNumbers.MissChanceAgainst(attacker, mark, !melee);
+                bool rerolls = melee && TargetNumbers.RerollsConcealment(caster, attacker, mark);
+                int now = TargetNumbers.MissChanceAgainst(caster, attacker, mark, !melee);
                 // The zone adds the darkness's 20% where none was (concealment does not stack, PHB p.152: the higher one);
                 // or takes it away, leaving the attack's other concealment (its miss chance with no magical darkness: a
                 // Blur's or a cloak's 20% stays).
                 int then = darkAfter
                     ? Mathf.Max(now, DarknessMissChance)
-                    : TargetNumbers.MissChanceWithoutMagicalDarknessAgainst(attacker, mark, !melee);
+                    : TargetNumbers.MissChanceWithoutMagicalDarknessAgainst(caster, attacker, mark, !melee);
                 float lostShare = MissShare(then, rerolls) - MissShare(now, rerolls); // > 0: the attacker hits less
                 if (Mathf.Abs(lostShare) < 1e-5f)
                     continue;
                 changed++;
-                float lost = AttackValue.ExpectedRoundDamage(attacker, TargetNumbers.ArmorClassOf(mark), mark) * lostShare;
+                float lost = AttackValue.ExpectedRoundDamage(attacker, TargetNumbers.ArmorClassOf(caster, mark), mark, caster) * lostShare;
                 if (attacker == caster || TeamUtility.IsAlly(caster, attacker))
                     forCaster -= lost;
                 else if (TeamUtility.IsEnemy(caster, attacker))
@@ -186,7 +186,7 @@ namespace DND35.AI.Valuation
             for (int i = 0; i < all.Count; i++)
             {
                 CharacterController other = all[i];
-                if (other == null || other == c || !TargetNumbers.Alive(other) || !TeamUtility.IsEnemy(c, other))
+                if (other == null || other == c || !TargetNumbers.Alive(observer, other) || !TeamUtility.IsEnemy(c, other))
                     continue;
                 Vector2Int? there = TargetNumbers.BelievedSquareOf(observer, other);
                 if (!there.HasValue)
@@ -210,7 +210,7 @@ namespace DND35.AI.Valuation
             Vector2Int? a = TargetNumbers.BelievedSquareOf(observer, attacker);
             Vector2Int? m = TargetNumbers.BelievedSquareOf(observer, mark);
             return a.HasValue && m.HasValue && SquareGridUtils.GetDistance(a.Value, m.Value) <= 1
-                   && !TargetNumbers.FightsAtRangeOnly(attacker);
+                   && !TargetNumbers.FightsAtRangeOnly(observer, attacker);
         }
     }
 }

@@ -116,7 +116,7 @@ public static class ConcealmentValueTests
 
         AddEffect(hero, SpellNames.BLUR);
         float blurred = ConcealmentValue.OutlineValue(ff, druid, new List<CharacterController> { hero }, all, 3, out string reason);
-        float expected = AttackValue.ExpectedRoundDamage(brute, TargetNumbers.ArmorClassOf(hero), hero) * 0.2f * 3f;
+        float expected = AttackValue.ExpectedRoundDamage(brute, TargetNumbers.ArmorClassOf(null, hero), hero) * 0.2f * 3f;
         Assert(blurred > 0f && Mathf.Abs(blurred - expected) < 0.01f,
             "Faerie Fire on a blurred foe is worth its nearest attacker's expected round damage x 20% x 3 rounds",
             "value " + blurred + ", expected " + expected + " (" + reason + ")");
@@ -162,8 +162,8 @@ public static class ConcealmentValueTests
         var none = new List<LightAgainstDarkness.Zone>();
 
         float value = ConcealmentValue.ZoneValue(darkness, adept, all, cells, none, none, 3, out string reason);
-        float knightLoss = AttackValue.ExpectedRoundDamage(knight, TargetNumbers.ArmorClassOf(adept), adept) * 0.2f;
-        float adeptLoss = AttackValue.ExpectedRoundDamage(adept, TargetNumbers.ArmorClassOf(knight), knight) * 0.2f;
+        float knightLoss = AttackValue.ExpectedRoundDamage(knight, TargetNumbers.ArmorClassOf(null, adept), adept) * 0.2f;
+        float adeptLoss = AttackValue.ExpectedRoundDamage(adept, TargetNumbers.ArmorClassOf(null, knight), knight) * 0.2f;
         Assert(value > 0f && Mathf.Abs(value - (knightLoss - adeptLoss) * 3f) < 0.01f,
             "Darkness over a strong foe and a weak caster is worth the foe's lost damage less the caster's (20% each, 3 rounds)",
             "value " + value + ", expected " + ((knightLoss - adeptLoss) * 3f) + " (" + reason + ")");
@@ -272,15 +272,15 @@ public static class ConcealmentValueTests
                 zone.AffectedCells.Add(cell);
             AreaEffectManager.Instance.RegisterAreaEffect(zone);
             DarknessAreaEffect.InvalidateVisionCache();
-            Assert(TargetNumbers.MissChanceAgainst(adept, knight, false) == 20
-                   && TargetNumbers.MissChanceWithoutMagicalDarknessAgainst(adept, knight, false) == 20
-                   && TargetNumbers.MissChanceWithoutMagicalDarknessAgainst(knight, adept, false) == 0,
+            Assert(TargetNumbers.MissChanceAgainst(null, adept, knight, false) == 20
+                   && TargetNumbers.MissChanceWithoutMagicalDarknessAgainst(null, adept, knight, false) == 20
+                   && TargetNumbers.MissChanceWithoutMagicalDarknessAgainst(null, knight, adept, false) == 0,
                 "Without magical darkness the blurred knight keeps 20%, the adept has none");
             var dark = new List<LightAgainstDarkness.Zone>();
             var lit = new List<LightAgainstDarkness.Zone>();
             LightAgainstDarkness.CurrentZones(dark, lit);
             float value = ConcealmentValue.ZoneValue(daylight, knight, all, cells, dark, lit, 3, out string reason);
-            float expected = AttackValue.ExpectedRoundDamage(knight, TargetNumbers.ArmorClassOf(adept), adept) * 0.2f * 3f;
+            float expected = AttackValue.ExpectedRoundDamage(knight, TargetNumbers.ArmorClassOf(null, adept), adept) * 0.2f * 3f;
             Assert(Mathf.Abs(value - expected) < 0.01f,
                 "Daylight over a blurred knight's darkness is worth the knight's gain only (the adept still faces the Blur's 20%)",
                 "value " + value + ", expected " + expected + " (" + reason + ")");

@@ -123,9 +123,9 @@ public static class BreathValueTests
             float want = 0f;
             foreach (CharacterController h in new[] { h1, h2 })
             {
-                int? bonus = TargetNumbers.SaveBonusAgainst(h, "Will");
+                int? bonus = TargetNumbers.SaveBonusAgainst(null, h, "Will");
                 float success = bonus.HasValue ? Mathf.Clamp((21f + bonus.Value - 15) / 20f, 0.05f, 0.95f) : 0f;
-                want += (1f - success) * TargetNumbers.CurrentHitPoints(h) * 0.8f;
+                want += (1f - success) * TargetNumbers.CurrentHitPoints(null, h) * 0.8f;
             }
             Assert(gas > 0f && Mathf.Approximately(gas, want), "ExpectedValue: the sleep gas is worth each foe's hit points x its chance to fail x 0.8", $"({gas} against {want})");
 
@@ -144,7 +144,7 @@ public static class BreathValueTests
             gm.ApplyCondition(h2, CombatConditionType.Asleep, 5, b);
             bool asleep = h1.HasCondition(CombatConditionType.Asleep) && h2.HasCondition(CombatConditionType.Asleep);
             Assert(asleep, "setup: both foes asleep");
-            Assert(BreathValue.AlreadyAffected(sleep, h1) && BreathValue.ExpectedValue(b, 1, b.GridPosition, h1, all, gm) == 0f,
+            Assert(BreathValue.AlreadyAffected(null, sleep, h1) && BreathValue.ExpectedValue(b, 1, b.GridPosition, h1, all, gm) == 0f,
                 "AlreadyAffected: the sleep gas is worth nothing at foes already asleep");
             Assert(BreathValue.ExpectedValue(b, 0, b.GridPosition, h1, all, gm) == 0f,
                 "ExpectedValue: a 2d6 fire cone at sleeping 200-hp foes is worth nothing (it would wake them: less than DC2's 0.8 of their hit points)");

@@ -333,7 +333,7 @@ namespace DND35.AI
             if (wholeAttack)
             {
                 i.StepsLeft = 0;
-                i.AttackValue = canContinue ? Mathf.Max(hit * hitDamage, AttackValue.ExpectedRoundDamage(npc, ac)) : hit * hitDamage;
+                i.AttackValue = canContinue ? Mathf.Max(hit * hitDamage, AttackValue.ExpectedRoundDamage(npc, ac, observer: npc)) : hit * hitDamage;
             }
             else
             {
@@ -343,7 +343,7 @@ namespace DND35.AI
 
             i.AlliesThreatening = AlliesThreatening(npc, target, roster);
             ItemData own = npc.GetEquippedMainWeapon();
-            i.OwnWeaponValue = own != null && own.IsWeapon ? DisarmThreatFactor * AttackValue.ExpectedRoundDamage(npc, ac) : 0f;
+            i.OwnWeaponValue = own != null && own.IsWeapon ? DisarmThreatFactor * AttackValue.ExpectedRoundDamage(npc, ac, observer: npc) : 0f;
 
             Personality.PersonalityProfile p = npc.Personality;
             if (p != null)
@@ -371,7 +371,7 @@ namespace DND35.AI
                 NaturalAttackDefinition natural = index >= 0 ? st.GetNaturalAttackAtSequenceIndex(index) : st.GetPrimaryNaturalAttack();
                 // Weapon Focus with that natural weapon, as its roll adds it (AttackCalculator.ApplyWeaponChoiceFeats; CHR-008)
                 modifier = stepBab + meleeTerms + (natural != null ? FeatManager.GetWeaponFocusBonus(st, natural.Name) : 0);
-                damage = natural != null ? AttackValue.AverageNaturalDamage(st, natural) : AttackValue.AverageMeleeDamage(npc);
+                damage = natural != null ? AttackValue.AverageNaturalDamage(st, natural) : AttackValue.AverageMeleeDamage(npc, npc);
                 return;
             }
             if (weapon != null && weapon.IsWeapon)
@@ -381,7 +381,7 @@ namespace DND35.AI
                 return;
             }
             modifier = stepBab + meleeTerms;
-            damage = AttackValue.AverageMeleeDamage(npc);
+            damage = AttackValue.AverageMeleeDamage(npc, npc);
         }
 
         /// <summary>Whether another attack step can follow this one this turn: a full attack already, or the move action is still free (PHB p.143).</summary>

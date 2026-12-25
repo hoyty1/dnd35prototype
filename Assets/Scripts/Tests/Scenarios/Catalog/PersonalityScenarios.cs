@@ -1111,13 +1111,13 @@ namespace Tests.Scenarios
             int atk, def;
             if (type == SpecialAttackType.Sunder)
             {
-                got = TargetNumbers.TrySunder(fighter, orc, slot, bab, out CharacterController.SunderCheckModifiers m);
+                got = TargetNumbers.TrySunder(null, fighter, orc, slot, bab, out CharacterController.SunderCheckModifiers m);
                 atk = m.AttackerModifier;
                 def = m.DefenderModifier;
             }
             else
             {
-                got = TargetNumbers.TryDisarm(fighter, orc, slot, bab, out CharacterController.DisarmCheckModifiers m);
+                got = TargetNumbers.TryDisarm(null, fighter, orc, slot, bab, out CharacterController.DisarmCheckModifiers m);
                 atk = m.AttackerModifier;
                 def = m.DefenderModifier;
             }

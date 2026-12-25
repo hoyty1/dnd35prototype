@@ -525,7 +525,7 @@ public static class GazeRulesTests
             without + " / " + withNaga + " threatened " + threatened);
         wounded.Stats.CurrentHP -= 1;
         Assert(SpellCaster.IsBeingThreatenedBy(wounded, naga) && SaveRules.Modifier(wounded.Stats, "Will", ctx) == without + 5
-               && DND35.AI.Valuation.TargetNumbers.CharmThreatBonus(wounded, naga) == 5,
+               && DND35.AI.Valuation.TargetNumbers.CharmThreatBonus(null, wounded, naga) == 5,
             "A creature already under attack gets the +5, and the AI's value reads it", SaveRules.Modifier(wounded.Stats, "Will", ctx).ToString());
 
         ScenarioHooks.RollFilter = (sides, c, natural) => sides == 20 && (c ?? "").Contains(GazeRules.SaveDiceContext) ? 1 : natural;
@@ -559,7 +559,7 @@ public static class GazeRulesTests
         gm.ApplyCondition(wounded, CombatConditionType.Charmed, 10, friend, null, false, false, null, "Spell", DND35e.Identifiers.SpellNames.CHARM_PERSON);
         float heldValue = DND35.AI.Valuation.GazeValue.ActiveValue(naga, looker);
         float otherValue = DND35.AI.Valuation.GazeValue.ActiveValue(naga, wounded);
-        Assert(DND35.AI.Valuation.TargetNumbers.HeldByAura(looker, naga, gaze) && !DND35.AI.Valuation.TargetNumbers.HeldByAura(wounded, naga, gaze)
+        Assert(DND35.AI.Valuation.TargetNumbers.HeldByAura(null, looker, naga, gaze) && !DND35.AI.Valuation.TargetNumbers.HeldByAura(null, wounded, naga, gaze)
                && heldValue == 0f && otherValue > 0f,
             "The active charm gaze is worth nothing against a foe the naga holds and something against one another creature charmed",
             heldValue + " / " + otherValue);

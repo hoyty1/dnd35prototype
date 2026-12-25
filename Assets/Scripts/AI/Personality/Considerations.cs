@@ -111,7 +111,7 @@ namespace DND35.AI.Personality
             if (!ac.IsKnown)
                 return 0f;
             FactValue cover = view.Get(FactKey.CoverFromObserver);
-            return AttackValue.ExpectedRoundDamage(me, ac.Number + (cover.IsKnown ? cover.Number : 0));
+            return AttackValue.ExpectedRoundDamage(me, ac.Number + (cover.IsKnown ? cover.Number : 0), observer: me);
         }
 
         /// <summary>

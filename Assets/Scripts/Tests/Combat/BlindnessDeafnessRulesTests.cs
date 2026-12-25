@@ -347,9 +347,9 @@ public static class BlindnessDeafnessRulesTests
             "A cure of the deafened condition alone ends the deafness and its 20% spell failure");
 
         // The AI's read-ahead of a foe's charge asks the charge's own sight condition (PHB p.155; TargetNumbers.ChargeConditionsMet).
-        bool sightedCharge = DND35.AI.Valuation.TargetNumbers.ChargeConditionsMet(blindTarget);
+        bool sightedCharge = DND35.AI.Valuation.TargetNumbers.ChargeConditionsMet(null, blindTarget);
         blindTarget.ApplyCondition(CombatConditionType.Blinded, 5, "Test");
-        Assert(sightedCharge && !DND35.AI.Valuation.TargetNumbers.ChargeConditionsMet(blindTarget), "A blinded foe is not read as able to charge next round");
+        Assert(sightedCharge && !DND35.AI.Valuation.TargetNumbers.ChargeConditionsMet(null, blindTarget), "A blinded foe is not read as able to charge next round");
         blindTarget.RemoveCondition(CombatConditionType.Blinded);
 
         // A blinded creature cannot read a scroll (DMG p.238; ITM-512).

@@ -504,9 +504,9 @@ public static class AiSpellScaleTests
             Assert(SpellValue.SizeChangeShift(SpellDatabase.GetSpell(SpellNames.ENLARGE_PERSON)) == 1
                     && SpellValue.SizeChangeShift(SpellDatabase.GetSpell(SpellNames.REDUCE_PERSON)) == -1,
                 "Enlarge Person grows its subject one size, Reduce Person shrinks it");
-            Assert(Near(DND35.AI.Valuation.TargetNumbers.SizeStepHitChange(fighter, 1), 0f)
-                    || DND35.AI.Valuation.TargetNumbers.SizeStepHitChange(fighter, 1) > 0f,
-                "A size step up never lowers a hit's dice", "got " + DND35.AI.Valuation.TargetNumbers.SizeStepHitChange(fighter, 1));
+            Assert(Near(DND35.AI.Valuation.TargetNumbers.SizeStepHitChange(null, fighter, 1), 0f)
+                    || DND35.AI.Valuation.TargetNumbers.SizeStepHitChange(null, fighter, 1) > 0f,
+                "A size step up never lowers a hit's dice", "got " + DND35.AI.Valuation.TargetNumbers.SizeStepHitChange(null, fighter, 1));
             SpellScoreTerms.Begin();
             float enlarge, reduce;
             string enlargeWhy, reduceWhy;
@@ -542,7 +542,7 @@ public static class AiSpellScaleTests
             Assert(AISpellcastingStrategist.ScoreSpellComprehensive(hands, sorc, foe, all, null) <= AISpellcastingStrategist.DoingNothingScore,
                 "and its score is not above doing nothing");
             foe.Stats.Immunities.immuneToFire = false;
-            Assert(DND35.AI.Valuation.TargetNumbers.EnergyResistance(foe, DamageType.Fire) == 0, "Without it the foe resists nothing");
+            Assert(DND35.AI.Valuation.TargetNumbers.EnergyResistance(null, foe, DamageType.Fire) == 0, "Without it the foe resists nothing");
         }
         finally
         {
@@ -567,10 +567,10 @@ public static class AiSpellScaleTests
                 $"bare {bare}, with deflection {ringed} [{why}]");
             cleric.Stats.DeflectionBonus = 0;
 
-            Assert(DND35.AI.Valuation.TargetNumbers.ArmorClassGain(cleric, 4, 0, 0, 0) == 4 - Mathf.Max(cleric.Stats.ArmorBonus, cleric.Stats.SpellACBonus),
+            Assert(DND35.AI.Valuation.TargetNumbers.ArmorClassGain(null, cleric, 4, 0, 0, 0) == 4 - Mathf.Max(cleric.Stats.ArmorBonus, cleric.Stats.SpellACBonus),
                 "Mage Armor adds the part of its armor bonus above the armor bonus the subject has");
             cleric.Stats.ArmorBonus = 5;
-            Assert(DND35.AI.Valuation.TargetNumbers.ArmorClassGain(cleric, 4, 0, 0, 0) == 0, "Mage Armor adds nothing over +5 armor");
+            Assert(DND35.AI.Valuation.TargetNumbers.ArmorClassGain(null, cleric, 4, 0, 0, 0) == 0, "Mage Armor adds nothing over +5 armor");
         }
         finally
         {

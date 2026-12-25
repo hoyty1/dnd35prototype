@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using DND35.AI.Knowledge;
 using UnityEngine;
 
 namespace DND35.AI.Valuation
@@ -8,7 +9,9 @@ namespace DND35.AI.Valuation
     /// the hit chance of a d20 roll against an AC and the average damage of one hit. They are estimates for choosing, never
     /// a rule: the attack code rolls the real attack. Extracted from AIProfile's private HitChance and AverageWeaponDamage
     /// and ThreatSystem's EstimateAverageMeleeDamage, which now delegate here with the same formulas (AttackValueTests pin
-    /// them). Batch 22's evaluator reuses them.
+    /// them). Batch 22's evaluator reuses them. What an attacker swings, and how well, is read from its numbers as the
+    /// optional last parameter, the observer, knows them (KnowledgeService.Numbers; batch 17 step 13b, AI-092): AI code
+    /// names its deciding creature, and without an observer they are the true numbers, for rules and tests.
     /// </summary>
     public static class AttackValue
     {
@@ -40,8 +43,8 @@ namespace DND35.AI.Valuation
         /// attack (size-scaled, with its own Strength multiple), else its unarmed strike; at least 1. 0 without a creature.
         /// The dice and bonus are <see cref="MainHitDice"/>'s, averaged by <see cref="AverageOfDice"/>.
         /// </summary>
-        public static float AverageMeleeDamage(CharacterController attacker)
-            => MainHitDice(attacker, out int count, out int sides, out int bonus) ? AverageOfDice(count, sides, bonus) : 0f;
+        public static float AverageMeleeDamage(CharacterController attacker, CharacterController observer = null)
+            => MainHitDice(attacker, out int count, out int sides, out int bonus, observer) ? AverageOfDice(count, sides, bonus) : 0f;
 
         /// <summary>The average damage of one hit with <paramref name="natural"/> (size-scaled dice and its Strength share); at least 1.</summary>
         public static float AverageNaturalDamage(CharacterStats stats, NaturalAttackDefinition natural)
@@ -58,42 +61,8 @@ namespace DND35.AI.Valuation
         /// An AI estimate: no criticals, no feats (Power Attack, Weapon Specialization) and no 1-1/2 times Strength for a
         /// two-handed weapon (AI-094).
         /// </summary>
-        public static bool MainHitDice(CharacterController attacker, out int count, out int sides, out int bonus)
-        {
-            count = 0;
-            sides = 0;
-            bonus = 0;
-            if (attacker == null || attacker.Stats == null)
-                return false;
-
-            ItemData weapon = attacker.GetEquippedMainWeapon();
-            if (weapon != null && weapon.IsWeapon)
-            {
-                attacker.GetScaledWeaponDamageDice(weapon, out count, out sides);
-                if (count <= 0 || sides <= 0)
-                {
-                    count = 1;
-                    sides = 4;
-                }
-                bonus = weapon.BonusDamage;
-                if (weapon.WeaponCat == WeaponCategory.Melee || weapon.IsThrown)
-                    bonus += attacker.Stats.STRMod;
-                return true;
-            }
-
-            NaturalAttackDefinition natural = attacker.Stats.GetPrimaryNaturalAttack();
-            if (natural != null)
-            {
-                NaturalHitDice(attacker.Stats, natural, out count, out sides, out bonus);
-                return true;
-            }
-
-            var unarmed = attacker.GetUnarmedDamage();
-            count = unarmed.damageCount;
-            sides = unarmed.damageDice;
-            bonus = unarmed.bonusDamage + attacker.Stats.STRMod;
-            return true;
-        }
+        public static bool MainHitDice(CharacterController attacker, out int count, out int sides, out int bonus, CharacterController observer = null)
+            => KnowledgeService.Numbers(observer, attacker).MainHitDice(out count, out sides, out bonus);
 
         /// <summary>The dice (size-scaled) and flat bonus (its Strength share) of one hit with <paramref name="natural"/>.</summary>
         public static void NaturalHitDice(CharacterStats stats, NaturalAttackDefinition natural, out int count, out int sides, out int bonus)
@@ -152,33 +121,33 @@ namespace DND35.AI.Valuation
         /// attack at its full melee or ranged estimate; otherwise its best natural attack at the full melee estimate (a
         /// creature with one attack uses its primary attack at its full bonus, MM p.312); otherwise its unarmed strike. As
         /// <see cref="ExpectedRoundDamage"/>: no criticals, riders or feats, each hit after <paramref name="subject"/>'s
-        /// mitigation when given.
+        /// mitigation when given, the attacker's numbers as <paramref name="observer"/> knows them (null: the truth).
         /// </summary>
-        public static float ExpectedSingleAttackDamage(CharacterController attacker, int targetAC, CharacterController subject = null)
+        public static float ExpectedSingleAttackDamage(CharacterController attacker, int targetAC, CharacterController subject = null, CharacterController observer = null)
         {
             if (attacker == null || attacker.Stats == null)
                 return 0f;
-            CharacterStats st = attacker.Stats;
-            ItemData weapon = attacker.GetEquippedMainWeapon();
+            SubjectNumbers st = KnowledgeService.Numbers(observer, attacker);
+            ItemData weapon = st.MainWeapon;
             if (weapon == null || !weapon.IsWeapon)
             {
-                List<NaturalAttackDefinition> naturals = st.GetValidNaturalAttacks();
+                List<NaturalAttackDefinition> naturals = st.NaturalAttacks;
                 if (naturals.Count > 0)
                 {
-                    float hit = HitChance(st.GetMeleeAttackBonus(), targetAC);
+                    float hit = HitChance(st.MeleeAttackBonus, targetAC);
                     float best = 0f;
                     for (int i = 0; i < naturals.Count; i++)
                     {
-                        NaturalHitDice(st, naturals[i], out int count, out int sides, out int damageBonus);
-                        best = Mathf.Max(best, hit * TargetNumbers.HitAfterMitigation(attacker, subject, count, sides, damageBonus, null, isRangedAttack: false, naturals[i]));
+                        st.NaturalHitDice(naturals[i], out int count, out int sides, out int damageBonus);
+                        best = Mathf.Max(best, hit * TargetNumbers.HitAfterMitigation(observer, attacker, subject, count, sides, damageBonus, null, isRangedAttack: false, naturals[i]));
                     }
                     return best;
                 }
             }
             bool ranged = weapon != null && weapon.IsWeapon && weapon.IsRangedWeapon;
-            int bonus = ranged ? st.GetRangedAttackBonus() : st.GetMeleeAttackBonus();
-            MainHitDice(attacker, out int hitCount, out int hitSides, out int hitBonus);
-            return HitChance(bonus, targetAC) * TargetNumbers.HitAfterMitigation(attacker, subject, hitCount, hitSides, hitBonus,
+            int bonus = ranged ? st.RangedAttackBonus : st.MeleeAttackBonus;
+            st.MainHitDice(out int hitCount, out int hitSides, out int hitBonus);
+            return HitChance(bonus, targetAC) * TargetNumbers.HitAfterMitigation(observer, attacker, subject, hitCount, hitSides, hitBonus,
                 weapon != null && weapon.IsWeapon ? weapon : null, ranged);
         }
 
@@ -195,46 +164,47 @@ namespace DND35.AI.Valuation
         /// <item>otherwise its unarmed strike on the iterative steps.</item>
         /// </list>
         /// With <paramref name="subject"/>, each hit is taken after the subject's immunity, resistance and damage reduction
-        /// against that attack, roll by roll (TargetNumbers.HitAfterMitigation, AI-091); without one, the raw average as before.
+        /// against that attack, roll by roll (TargetNumbers.HitAfterMitigation, AI-091); without one, the raw average as before. The attacker's
+        /// numbers are the ones <paramref name="observer"/> knows (AI-092; null: the truth).
         /// </summary>
-        public static float ExpectedRoundDamage(CharacterController attacker, int targetAC, CharacterController subject = null)
+        public static float ExpectedRoundDamage(CharacterController attacker, int targetAC, CharacterController subject = null, CharacterController observer = null)
         {
             if (attacker == null || attacker.Stats == null)
                 return 0f;
-            CharacterStats st = attacker.Stats;
+            SubjectNumbers st = KnowledgeService.Numbers(observer, attacker);
             int bab = st.BaseAttackBonus;
 
-            ItemData weapon = attacker.GetEquippedMainWeapon();
+            ItemData weapon = st.MainWeapon;
             if (weapon == null || !weapon.IsWeapon)
             {
-                List<NaturalAttackDefinition> naturals = st.GetValidNaturalAttacks();
+                List<NaturalAttackDefinition> naturals = st.NaturalAttacks;
                 if (naturals.Count > 0)
                 {
-                    int melee = st.GetMeleeAttackBonus();
+                    int melee = st.MeleeAttackBonus;
                     float natTotal = 0f;
                     for (int i = 0; i < naturals.Count; i++)
                     {
                         NaturalAttackDefinition a = naturals[i];
-                        float hit = HitChance(melee + st.GetNaturalAttackSequencePenalty(a), targetAC);
-                        NaturalHitDice(st, a, out int count, out int sides, out int damageBonus);
+                        float hit = HitChance(melee + st.NaturalAttackPenalty(a), targetAC);
+                        st.NaturalHitDice(a, out int count, out int sides, out int damageBonus);
                         natTotal += Mathf.Max(1, a.Count) * hit
-                            * TargetNumbers.HitAfterMitigation(attacker, subject, count, sides, damageBonus, null, isRangedAttack: false, a);
+                            * TargetNumbers.HitAfterMitigation(observer, attacker, subject, count, sides, damageBonus, null, isRangedAttack: false, a);
                     }
                     return natTotal;
                 }
             }
 
             bool ranged = weapon != null && weapon.IsWeapon && weapon.IsRangedWeapon;
-            int bonus = ranged ? st.GetRangedAttackBonus() : st.GetMeleeAttackBonus();
-            MainHitDice(attacker, out int hitCount, out int hitSides, out int hitBonus);
-            float perHit = TargetNumbers.HitAfterMitigation(attacker, subject, hitCount, hitSides, hitBonus,
+            int bonus = ranged ? st.RangedAttackBonus : st.MeleeAttackBonus;
+            st.MainHitDice(out int hitCount, out int hitSides, out int hitBonus);
+            float perHit = TargetNumbers.HitAfterMitigation(observer, attacker, subject, hitCount, hitSides, hitBonus,
                 weapon != null && weapon.IsWeapon ? weapon : null, ranged);
             float total = 0f;
             List<int> ladder = CharacterCombatStats.GetBaseAttackLadder(bab);
             for (int i = 0; i < ladder.Count; i++)
                 total += HitChance(bonus + (ladder[i] - bab), targetAC) * perHit;
             if (!ranged)
-                total += ExpectedNaturalAttacksBesideWeapon(attacker, targetAC, subject);
+                total += ExpectedNaturalAttacksBesideWeapon(attacker, targetAC, subject, observer);
             return total;
         }
 
@@ -247,26 +217,24 @@ namespace DND35.AI.Valuation
         /// 10 ft.: the executor's natural step refuses it, CharacterController.IsTargetInUnarmedReach). A subject neither
         /// reaches yet is valued as the weapon's steps are, as if the attacker closes in.
         /// </summary>
-        public static float ExpectedNaturalAttacksBesideWeapon(CharacterController attacker, int targetAC, CharacterController subject = null)
+        public static float ExpectedNaturalAttacksBesideWeapon(CharacterController attacker, int targetAC, CharacterController subject = null, CharacterController observer = null)
         {
             if (attacker == null || attacker.Stats == null)
                 return 0f;
             if (subject != null && attacker.IsTargetInCurrentWeaponRange(subject) && !attacker.IsTargetInUnarmedReach(subject))
                 return 0f;
-            CharacterStats st = attacker.Stats;
-            List<int> indices = attacker.GetNaturalAttackIndicesBesideWeapon();
-            if (indices.Count == 0)
+            SubjectNumbers st = KnowledgeService.Numbers(observer, attacker);
+            List<NaturalAttackDefinition> beside = st.NaturalAttacksBesideWeapon;
+            if (beside.Count == 0)
                 return 0f;
-            int melee = st.GetMeleeAttackBonus();
+            int melee = st.MeleeAttackBonus;
             float total = 0f;
-            for (int i = 0; i < indices.Count; i++)
+            for (int i = 0; i < beside.Count; i++)
             {
-                NaturalAttackDefinition a = attacker.GetNaturalAttackBesideWeapon(indices[i]);
-                if (a == null)
-                    continue;
-                float hit = HitChance(melee + st.GetNaturalAttackSequencePenalty(a), targetAC);
-                NaturalHitDice(st, a, out int count, out int sides, out int damageBonus);
-                total += hit * TargetNumbers.HitAfterMitigation(attacker, subject, count, sides, damageBonus, null, isRangedAttack: false, a);
+                NaturalAttackDefinition a = beside[i];
+                float hit = HitChance(melee + st.NaturalAttackPenalty(a), targetAC);
+                st.NaturalHitDice(a, out int count, out int sides, out int damageBonus);
+                total += hit * TargetNumbers.HitAfterMitigation(observer, attacker, subject, count, sides, damageBonus, null, isRangedAttack: false, a);
             }
             return total;
         }

@@ -475,10 +475,10 @@ public static class AiConsumableChooser
             return 0f;
         float legacy = AIService.AvoidsAoOs(self, self.aiProfile) ? AiBlend.AoOForbidPrice : AiBlend.AoOForCeiling;
         float price = AiBlend.AoOCost(self, legacy);
-        int ac = TargetNumbers.ArmorClassOf(self);
+        int ac = TargetNumbers.ArmorClassOf(self, self);
         var damage = new List<float>(provokers.Count);
         for (int i = 0; i < provokers.Count; i++)
-            damage.Add(AttackValue.ExpectedSingleAttackDamage(provokers[i], ac, self));
+            damage.Add(AttackValue.ExpectedSingleAttackDamage(provokers[i], ac, self, self));
         return AoOHitPointCost(price, damage);
     }
 

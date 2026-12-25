@@ -242,22 +242,22 @@ public static class AttackValueTests
                && bonus == fighter.Stats.STRMod + sword.BonusDamage && AttackValue.AverageOfDice(count, sides, bonus) == rawHit,
             "AI-091: MainHitDice gives the longsword's 1d8 plus Strength, whose average is AverageMeleeDamage", count + "d" + sides + "+" + bonus);
         Assert(raw > 0f && AttackValue.ExpectedRoundDamage(fighter, ac, plain) == raw && AttackValue.ExpectedRoundDamage(fighter, ac, null) == raw
-               && TurnOptionValue.AverageHitOn(fighter, plain) == rawHit,
+               && TurnOptionValue.AverageHitOn(null, fighter, plain) == rawHit,
             "AI-091: a subject without immunity, damage reduction or resistance leaves the round and the hit unchanged", raw + " / " + rawHit);
 
         int melee = fighter.Stats.GetMeleeAttackBonus();
         float steps = AttackValue.HitChance(melee, ac) + AttackValue.HitChance(melee - 5, ac);
         float straddle = AttackValue.ExpectedHitAfterReduction(1, 8, bonus, 10);
-        Assert(Mathf.Approximately(TurnOptionValue.AverageHitOn(fighter, wolf), straddle)
+        Assert(Mathf.Approximately(TurnOptionValue.AverageHitOn(null, fighter, wolf), straddle)
                && Mathf.Approximately(AttackValue.ExpectedRoundDamage(fighter, ac, wolf), steps * straddle)
-               && Mathf.Approximately(TurnOptionValue.SingleAttackDamage(fighter, ac, subject: wolf), AttackValue.HitChance(melee, ac) * straddle),
-            "AI-091: a plain longsword on DR 10/silver keeps only the rolls above 10 (MM p.307, DMG p.291)", "hit " + TurnOptionValue.AverageHitOn(fighter, wolf));
+               && Mathf.Approximately(TurnOptionValue.SingleAttackDamage(null, fighter, ac, subject: wolf), AttackValue.HitChance(melee, ac) * straddle),
+            "AI-091: a plain longsword on DR 10/silver keeps only the rolls above 10 (MM p.307, DMG p.291)", "hit " + TurnOptionValue.AverageHitOn(null, fighter, wolf));
         sword.IsSilvered = true;
-        Assert(AttackValue.ExpectedRoundDamage(fighter, ac, wolf) == raw && TurnOptionValue.AverageHitOn(fighter, wolf) == rawHit,
+        Assert(AttackValue.ExpectedRoundDamage(fighter, ac, wolf) == raw && TurnOptionValue.AverageHitOn(null, fighter, wolf) == rawHit,
             "AI-091: a silvered longsword passes DR 10/silver: the raw round");
         sword.IsSilvered = false;
 
-        Assert(AttackValue.ExpectedRoundDamage(fighter, ac, swarm) == 0f && TurnOptionValue.AverageHitOn(fighter, swarm) == 0f,
+        Assert(AttackValue.ExpectedRoundDamage(fighter, ac, swarm) == 0f && TurnOptionValue.AverageHitOn(null, fighter, swarm) == 0f,
             "AI-091: a swarm's weapon immunity leaves a longsword nothing (MM p.315-316)");
 
         wolf.Stats.RemoveDamageReduction(10, DamageBypassTag.Silver);
@@ -265,7 +265,7 @@ public static class AttackValueTests
         float perHit = AttackValue.ExpectedHitAfterReduction(1, 8, bonus, 5);
         float expected = steps * perHit;
         Assert(Mathf.Approximately(AttackValue.ExpectedRoundDamage(fighter, ac, wolf), expected)
-               && Mathf.Approximately(TurnOptionValue.AverageHitOn(fighter, wolf), perHit) && perHit > rawHit - 5f,
+               && Mathf.Approximately(TurnOptionValue.AverageHitOn(null, fighter, wolf), perHit) && perHit > rawHit - 5f,
             "AI-091: DR 5/- comes off each roll of each iterative hit (more than the average less 5)",
             "got " + AttackValue.ExpectedRoundDamage(fighter, ac, wolf) + " expected " + expected);
         wolf.Stats.RemoveDamageReduction(5, DamageBypassTag.None);
@@ -421,7 +421,7 @@ public static class AttackValueTests
             float melee = AIService.AttackValueThisTurn(gm, dragon, all, out string why, out CharacterController foe, out bool partialCharge);
             bool canCharge = gm.CanChargeTarget(dragon, hero, logFailures: false);
             Assert(canCharge, "AI-102 setup: the single-action dragon may make a partial charge on Hero (PHB p.154)");
-            int heroAc = DND35.AI.Valuation.TargetNumbers.ArmorClassOf(hero);
+            int heroAc = DND35.AI.Valuation.TargetNumbers.ArmorClassOf(null, hero);
             Assert(partialCharge && foe == hero && why.StartsWith("partial charge")
                 && Mathf.Approximately(melee, DND35.AI.Valuation.AttackValue.ExpectedSingleAttackDamage(dragon, heroAc - 2, hero)),
                 "AI-102: a single-action creature's melee on a foe it does not threaten is the partial charge (one attack at +2)", $"({why}: {melee})");
@@ -457,7 +457,7 @@ public static class AttackValueTests
             far1.MoveToCell(gm.Grid.GetCell(new Vector2Int(14, 9)), markAsMoved: false);
             bool chargeable = far1.GridPosition == new Vector2Int(14, 9) && gm.CanChargeTarget(dragon, far1, logFailures: false)
                 && !AiAttackGuard.Passes(dragon, far1, allowThrow: false)
-                && DND35.AI.Valuation.TargetNumbers.ArmorClassOf(far1) == heroAc;
+                && DND35.AI.Valuation.TargetNumbers.ArmorClassOf(null, far1) == heroAc;
             Assert(chargeable, "AI-102 setup: a second foe of Hero's AC within partial-charge range, not threatened");
             float threatenedFirst = AIService.AttackValueThisTurn(gm, dragon, all, out string whyBoth2, out CharacterController foeBoth2, out bool chargeBoth2);
             Assert(!chargeBoth2 && foeBoth2 == hero && whyBoth2.StartsWith("one attack") && Mathf.Approximately(threatenedFirst, adjacent),

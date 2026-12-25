@@ -596,6 +596,7 @@ public class CharacterStats
 
     public int GetClassLevel(string className)
     {
+        if (TruthProbe.On) TruthProbe.Read(this, TruthKind.Class);
         if (string.IsNullOrWhiteSpace(className))
             return 0;
 
@@ -1102,6 +1103,7 @@ public class CharacterStats
     {
         get
         {
+            if (TruthProbe.On) TruthProbe.Read(this, TruthKind.Class);
             EnsureMulticlassDataInitialized();
             ClassRegistry.Init();
             for (int i = 0; i < ClassLevels.Count; i++)
@@ -2511,6 +2513,7 @@ public class CharacterStats
     /// </summary>
     public int GetSaveTotal(SavingThrowType save)
     {
+        if (TruthProbe.On) TruthProbe.Read(this, TruthKind.Save);
         int shared = DivineGraceBonus + RacialAllSavesBonus + EffectSaveBonus(save)
             + EffectiveResistanceSaveBonus + EffectiveCompetenceSaveBonus;
         switch (save)
@@ -2548,6 +2551,7 @@ public class CharacterStats
     /// </summary>
     public bool HasFeat(string featName)
     {
+        if (TruthProbe.On) TruthProbe.Read(this, TruthKind.Feat);
         if (Feats.Contains(featName))
             return !RangerRules.LosesFeatToMissingStylePrerequisite(this, featName);
         return RangerRules.CombatStyleTreatsAsHavingFeat(this, featName);
@@ -2994,7 +2998,14 @@ public class CharacterStats
     }
 
     /// <summary>Total Max HP including feat bonuses, spell bonuses, familiar bonuses, wondrous CON bonus, and negative level reduction.</summary>
-    public int TotalMaxHP => Mathf.Max(1, MaxHP + FeatHPBonus + BonusMaxHP + WondrousCONBonusHP + (WizardFamiliar != null ? WizardFamiliar.HitPointBonus : 0) - NegativeLevelHpPenalty);
+    public int TotalMaxHP
+    {
+        get
+        {
+            if (TruthProbe.On) TruthProbe.Read(this, TruthKind.HitPoints);
+            return Mathf.Max(1, MaxHP + FeatHPBonus + BonusMaxHP + WondrousCONBonusHP + (WizardFamiliar != null ? WizardFamiliar.HitPointBonus : 0) - NegativeLevelHpPenalty);
+        }
+    }
 
     /// <summary>AC bonus from Dodge feat.</summary>
     public int FeatACBonus => FeatManager.GetACBonus(this);
@@ -3498,6 +3509,7 @@ public class CharacterStats
     {
         get
         {
+            if (TruthProbe.On) TruthProbe.Read(this, TruthKind.Attack);
             if (BaseAttackBonusOverride.HasValue)
                 return BaseAttackBonusOverride.Value;
 
@@ -4081,7 +4093,11 @@ public class CharacterStats
     private int _currentHP;
     public int CurrentHP
     {
-        get => _currentHP;
+        get
+        {
+            if (TruthProbe.On) TruthProbe.Read(this, TruthKind.HitPoints);
+            return _currentHP;
+        }
         set
         {
             if (_currentHP == value)
@@ -4628,6 +4644,7 @@ public class CharacterStats
     {
         get
         {
+            if (TruthProbe.On) TruthProbe.Read(this, TruthKind.ArmorClass);
             int dexToAC = DexToArmorClass;
             // Mage Armor is an armor bonus — it doesn't stack with worn armor.
             // Use the higher of ArmorBonus (from equipment) or SpellACBonus (from spells).
@@ -4655,6 +4672,7 @@ public class CharacterStats
     {
         get
         {
+            if (TruthProbe.On) TruthProbe.Read(this, TruthKind.ArmorClass);
             return 10 + DexToArmorClass + SizeModifier
                    + MonkACBonus + DodgeACBonus + RageACPenalty + SpellRageACPenalty + EffectiveDeflectionBonus + ConditionACPenalty
                    + SlowACPenalty + RacialDodgeACBonus;
@@ -5786,6 +5804,7 @@ public class CharacterStats
     public int GetResistanceAgainst(HashSet<DamageType> types, out int typedResistance, out int resistEnergyResistance,
         out DamageType resistEnergyTypeMatched)
     {
+        if (TruthProbe.On) TruthProbe.Read(this, TruthKind.Defense);
         typedResistance = 0;
         if (types != null && DamageResistances != null)
         {
@@ -5820,6 +5839,7 @@ public class CharacterStats
     /// </summary>
     public bool TryGetTypedImmunity(HashSet<DamageType> types, out DamageType immuneType)
     {
+        if (TruthProbe.On) TruthProbe.Read(this, TruthKind.Defense);
         immuneType = DamageType.Untyped;
         if (types == null)
             return false;

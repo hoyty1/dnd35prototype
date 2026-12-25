@@ -123,44 +123,44 @@ namespace DND35.AI.Valuation
                     odds.Supported = true;
                     odds.CanSucceed = true;
                     odds.HasTouchAttack = true;
-                    odds.TouchChance = TouchHitChance(TargetNumbers.TouchAttackModifier(self, target, stepBab), TargetNumbers.TouchArmorClass(self, target))
-                        * TargetNumbers.TouchNotConcealedChance(self, target, false); // the concealment miss chance (combat basics step 7)
-                    odds.CheckChance = CharacterController.EstimateOpposedCheckWinChance(self.GetTripAttackerCheckModifier(), TargetNumbers.TripResistModifier(target));
-                    odds.CounterPossible = TargetNumbers.CanCounterTrip(self, target);
+                    odds.TouchChance = TouchHitChance(TargetNumbers.TouchAttackModifier(self, self, target, stepBab), TargetNumbers.TouchArmorClass(self, self, target))
+                        * TargetNumbers.TouchNotConcealedChance(self, self, target, false); // the concealment miss chance (combat basics step 7)
+                    odds.CheckChance = CharacterController.EstimateOpposedCheckWinChance(self.GetTripAttackerCheckModifier(), TargetNumbers.TripResistModifier(self, target));
+                    odds.CounterPossible = TargetNumbers.CanCounterTrip(self, self, target);
                     if (odds.CounterPossible)
-                        odds.CounterChance = CharacterController.EstimateOpposedCheckWinChance(TargetNumbers.TripCheckModifier(target), self.GetTripOrOverrunDefenderCheckModifier());
+                        odds.CounterChance = CharacterController.EstimateOpposedCheckWinChance(TargetNumbers.TripCheckModifier(self, target), self.GetTripOrOverrunDefenderCheckModifier());
                     break;
 
                 case SpecialAttackType.Grapple:
                     odds.Supported = true;
-                    odds.CanSucceed = !TargetNumbers.GrappleHoldFailsBySize(self, target);
+                    odds.CanSucceed = !TargetNumbers.GrappleHoldFailsBySize(self, self, target);
                     // Joining a grapple (PHB p.157; combat basics step 20): the grab succeeds automatically.
                     odds.HasTouchAttack = !GrappleEntryRules.IsJoin(target);
                     odds.TouchChance = odds.HasTouchAttack
-                        ? TouchHitChance(TargetNumbers.TouchAttackModifier(self, target, stepBab), TargetNumbers.TouchArmorClass(self, target))
-                            * TargetNumbers.TouchNotConcealedChance(self, target, false) // the concealment miss chance (combat basics step 7)
+                        ? TouchHitChance(TargetNumbers.TouchAttackModifier(self, self, target, stepBab), TargetNumbers.TouchArmorClass(self, self, target))
+                            * TargetNumbers.TouchNotConcealedChance(self, self, target, false) // the concealment miss chance (combat basics step 7)
                         : 1f;
                     // The grapple check keeps the step's BAB but not a secondary natural attack's penalty (CMB-102): the
                     // penalty of the natural attack the step would give up, not the last one recorded.
                     int checkBab = GameManager.Instance != null
                         ? self.GetGrappleCheckBabAfterTouchAttack(stepBab, true, StepNaturalAttackIndex(self, false))
                         : self.GetGrappleCheckBabAfterTouchAttack(stepBab, true);
-                    odds.CheckChance = CharacterController.EstimateOpposedCheckWinChance(self.GetGrappleCheckModifierToStart(checkBab), TargetNumbers.GrappleResistModifier(target));
+                    odds.CheckChance = CharacterController.EstimateOpposedCheckWinChance(self.GetGrappleCheckModifierToStart(checkBab), TargetNumbers.GrappleResistModifier(self, target));
                     break;
 
                 case SpecialAttackType.Disarm:
                     odds.Supported = true;
-                    if (TargetNumbers.TryDisarm(self, target, itemSlot, stepBab, out CharacterController.DisarmCheckModifiers disarm, attackerWeaponOverride))
+                    if (TargetNumbers.TryDisarm(self, self, target, itemSlot, stepBab, out CharacterController.DisarmCheckModifiers disarm, attackerWeaponOverride))
                     {
                         odds.CanSucceed = true;
                         odds.CheckChance = CharacterController.EstimateOpposedCheckWinChance(disarm.AttackerModifier, disarm.DefenderModifier);
-                        odds.NotConcealedChance = TargetNumbers.TouchNotConcealedChance(self, target, false);
+                        odds.NotConcealedChance = TargetNumbers.TouchNotConcealedChance(self, self, target, false);
                         if (!self.Stats.HasFeat("Improved Disarm")
-                            && TargetNumbers.TryCounterDisarm(self, target, out CharacterController.DisarmCheckModifiers counter))
+                            && TargetNumbers.TryCounterDisarm(self, self, target, out CharacterController.DisarmCheckModifiers counter))
                         {
                             odds.CounterPossible = true;
                             odds.CounterChance = CharacterController.EstimateOpposedCheckWinChance(counter.AttackerModifier, counter.DefenderModifier)
-                                * TargetNumbers.TouchNotConcealedChance(target, self, false, targetHasAttacked: true); // the disarm has ended Invisibility
+                                * TargetNumbers.TouchNotConcealedChance(self, target, self, false, targetHasAttacked: true); // the disarm has ended Invisibility
                         }
                     }
                     break;
@@ -176,13 +176,13 @@ namespace DND35.AI.Valuation
                         if (sunderNatural < 0)
                             break;
                     }
-                    if (TargetNumbers.TrySunder(self, target, itemSlot, stepBab, out CharacterController.SunderCheckModifiers sunder, attackerWeaponOverride, sunderNatural))
+                    if (TargetNumbers.TrySunder(self, self, target, itemSlot, stepBab, out CharacterController.SunderCheckModifiers sunder, attackerWeaponOverride, sunderNatural))
                     {
                         odds.CanSucceed = true;
                         odds.DealsNoDamage = sunder.DealsNonlethalDamage;
                         // ResolveSunder: the attacker wins when its total is at least the defender's.
                         odds.CheckChance = ChanceAtLeast(sunder.AttackerModifier, sunder.DefenderModifier);
-                        odds.NotConcealedChance = TargetNumbers.TouchNotConcealedChance(self, target, false);
+                        odds.NotConcealedChance = TargetNumbers.TouchNotConcealedChance(self, self, target, false);
                     }
                     break;
 
@@ -192,15 +192,15 @@ namespace DND35.AI.Valuation
 
             GameManager gm = GameManager.Instance;
             List<CharacterController> all = allCharacters ?? (gm != null ? gm.GetAllCharactersForAI() : null);
-            List<CharacterController> provokers = TargetNumbers.ManeuverProvokers(self, target, type, all);
+            List<CharacterController> provokers = TargetNumbers.ManeuverProvokers(self, self, target, type, all);
             bool hitsDisrupt = ThreatSystem.CanManeuverAoOHitDisruptAttempt(type);
             for (int i = 0; i < provokers.Count; i++)
             {
                 CharacterController provoker = provokers[i];
                 odds.Provokers++;
-                odds.ExpectedAoODamage += TargetNumbers.ExpectedAoODamage(provoker, self);
+                odds.ExpectedAoODamage += TargetNumbers.ExpectedAoODamage(self, provoker, self);
                 if (hitsDisrupt)
-                    odds.NotFoiledChance *= 1f - TargetNumbers.AoOHitChance(provoker, self);
+                    odds.NotFoiledChance *= 1f - TargetNumbers.AoOHitChance(self, provoker, self);
             }
 
             // A won hold moves the grappler into the target's space, provoking from the other threatening opponents (PHB p.156
@@ -208,9 +208,9 @@ namespace DND35.AI.Valuation
             if (type == SpecialAttackType.Grapple && odds.CanSucceed)
             {
                 float holdChance = odds.NotFoiledChance * odds.TouchChance * odds.CheckChance;
-                List<CharacterController> entryProvokers = TargetNumbers.GrappleEntryProvokers(self, target, all);
+                List<CharacterController> entryProvokers = TargetNumbers.GrappleEntryProvokers(self, self, target, all);
                 for (int i = 0; i < entryProvokers.Count; i++)
-                    odds.ExpectedAoODamage += holdChance * TargetNumbers.ExpectedAoODamage(entryProvokers[i], self);
+                    odds.ExpectedAoODamage += holdChance * TargetNumbers.ExpectedAoODamage(self, entryProvokers[i], self);
             }
 
             return odds;

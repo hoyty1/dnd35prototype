@@ -10,12 +10,13 @@ namespace DND35.AI.Knowledge
     /// docs/designs/fair_sight_batch17.md "New types"). Given by <see cref="KnowledgeService.Numbers"/>:
     /// <see cref="TrueNumbers"/> under open information; step 15b adds estimates for a creature that does not know them. AI
     /// estimates only: no rule reads these, and asking writes nothing and rolls nothing. Each member is described at its
-    /// caller's side, <see cref="TargetNumbers"/>, which most AI code goes through. Never null, but <see cref="Subject"/> may
+    /// caller's side, <see cref="TargetNumbers"/>, which most AI code goes through (the attacker's terms:
+    /// <see cref="AttackValue"/> and TurnOptionValue, batch 17 step 13b). Never null, but <see cref="Subject"/> may
     /// be: every member then gives the value its description names for "without a creature".
     /// </summary>
     public abstract class SubjectNumbers
     {
-        /// <summary>Whose knowledge this is; null for the truth (rules, tests, and callers that name no observer yet).</summary>
+        /// <summary>Whose knowledge this is; null for the truth (rules and tests; AI code names its deciding creature).</summary>
         public CharacterController Observer { get; }
         public CharacterController Subject { get; }
 
@@ -42,6 +43,8 @@ namespace DND35.AI.Knowledge
 
         // Its next round.
         public abstract int MoveSquares { get; }
+        /// <summary>One move action's squares now, conditions counted: 0 while it grapples (GameManager.GetCurrentMoveRangeSquares); 0 without a fight.</summary>
+        public abstract int CurrentMoveSquares { get; }
         public abstract bool ChargeConditionsMet { get; }
         public abstract bool SingleActionOnly { get; }
 
@@ -90,7 +93,30 @@ namespace DND35.AI.Knowledge
             List<CharacterController> allCharacters);
         public abstract List<CharacterController> GrappleEntryProvokers(CharacterController self, List<CharacterController> allCharacters);
 
-        // It as the attacker.
+        // It as the attacker (AI-092): what AttackValue's and TurnOptionValue's estimates are made of.
+        /// <summary>The weapon in its main hand; null without one.</summary>
+        public abstract ItemData MainWeapon { get; }
+        public abstract int BaseAttackBonus { get; }
+        /// <summary>Its full melee attack estimate (CharacterStats.GetMeleeAttackBonus).</summary>
+        public abstract int MeleeAttackBonus { get; }
+        /// <summary>Its full ranged attack estimate (CharacterStats.GetRangedAttackBonus).</summary>
+        public abstract int RangedAttackBonus { get; }
+        /// <summary>Its melee attack modifier against <paramref name="target"/>, with the weapon's own bonuses or Weapon Focus in its primary natural attack.</summary>
+        public abstract int MeleeModifierAgainst(CharacterController target);
+        /// <summary>The dice and flat bonus of one hit of its main attack (AttackValue.MainHitDice); false without a creature.</summary>
+        public abstract bool MainHitDice(out int count, out int sides, out int bonus);
+        /// <summary>The natural attacks of its full attack; empty without any.</summary>
+        public abstract List<NaturalAttackDefinition> NaturalAttacks { get; }
+        /// <summary>The natural attacks it adds beside a manufactured melee weapon (MM p.311-312); empty without any.</summary>
+        public abstract List<NaturalAttackDefinition> NaturalAttacksBesideWeapon { get; }
+        public abstract NaturalAttackDefinition PrimaryNaturalAttack { get; }
+        /// <summary>The attack penalty of <paramref name="natural"/> in a full attack (a secondary attack's, MM p.312).</summary>
+        public abstract int NaturalAttackPenalty(NaturalAttackDefinition natural);
+        /// <summary>The dice (size-scaled) and flat bonus of one hit with <paramref name="natural"/>.</summary>
+        public abstract void NaturalHitDice(NaturalAttackDefinition natural, out int count, out int sides, out int bonus);
+        public abstract int MeleeReachSquares { get; }
+        /// <summary>How far the ranged weapon in its hand shoots now (maximum range); 0 without one, or when it cannot shoot.</summary>
+        public abstract int ShotRangeSquares { get; }
         public abstract float AoOHitChance(CharacterController victim);
         public abstract float ExpectedAoODamage(CharacterController victim);
         public abstract bool RerollsConcealment(CharacterController target);
@@ -140,6 +166,9 @@ namespace DND35.AI.Knowledge
         public override int SlowAttackPenalty => Subject != null && Subject.Stats != null ? Subject.Stats.SlowAttackPenalty : 0;
 
         public override int MoveSquares => Subject != null && Subject.Stats != null ? Subject.Stats.MoveRange : 0;
+
+        public override int CurrentMoveSquares
+            => GameManager.Instance != null ? GameManager.Instance.GetCurrentMoveRangeSquares(Subject) : 0;
 
         public override bool ChargeConditionsMet
             => Subject != null && Subject.Stats != null && Subject.HasMeleeWeaponEquipped()
@@ -192,7 +221,7 @@ namespace DND35.AI.Knowledge
         {
             if (Subject == null || Subject.Stats == null || sizeShift == 0)
                 return 0f;
-            if (!AttackValue.MainHitDice(Subject, out int count, out int sides, out _))
+            if (!MainHitDice(out int count, out int sides, out _))
                 return 0f;
             SizeCategory from = Subject.Stats.CurrentSizeCategory;
             SizeCategory to;
@@ -320,6 +349,114 @@ namespace DND35.AI.Knowledge
                 || !self.TryPlanGrappleEntry(Subject, out Vector2Int destination, out bool alreadyThere, out _) || alreadyThere)
                 return new List<CharacterController>();
             return ThreatSystem.GetGrappleEntryMoveAoOProvokers(self, Subject, destination, allCharacters);
+        }
+
+        public override ItemData MainWeapon => Subject != null ? Subject.GetEquippedMainWeapon() : null;
+
+        public override int BaseAttackBonus => Subject != null && Subject.Stats != null ? Subject.Stats.BaseAttackBonus : 0;
+
+        public override int MeleeAttackBonus => Subject != null && Subject.Stats != null ? Subject.Stats.GetMeleeAttackBonus() : 0;
+
+        public override int RangedAttackBonus => Subject != null && Subject.Stats != null ? Subject.Stats.GetRangedAttackBonus() : 0;
+
+        public override int MeleeModifierAgainst(CharacterController target)
+        {
+            if (Subject == null || Subject.Stats == null)
+                return 0;
+            ItemData weapon = Subject.GetEquippedMainWeapon();
+            if (weapon != null && weapon.IsWeapon && weapon.WeaponCat == WeaponCategory.Melee)
+                return Subject.BuildAttackBonus(target, weapon, false, null, false, 0, Subject.Stats.BaseAttackBonus, CharacterController.IsWeaponTwoHanded(weapon)).Total
+                       + weapon.GetEnhancementAttackBonus() + weapon.MasterworkAttackBonus;
+            // A natural fighter: plus Weapon Focus with its primary natural attack, as the roll adds it (CHR-008)
+            NaturalAttackDefinition natural = weapon == null ? Subject.Stats.GetPrimaryNaturalAttack() : null;
+            return Subject.Stats.GetMeleeAttackBonus() + (natural != null ? FeatManager.GetWeaponFocusBonus(Subject.Stats, natural.Name) : 0);
+        }
+
+        public override bool MainHitDice(out int count, out int sides, out int bonus)
+        {
+            count = 0;
+            sides = 0;
+            bonus = 0;
+            if (Subject == null || Subject.Stats == null)
+                return false;
+
+            ItemData weapon = Subject.GetEquippedMainWeapon();
+            if (weapon != null && weapon.IsWeapon)
+            {
+                Subject.GetScaledWeaponDamageDice(weapon, out count, out sides);
+                if (count <= 0 || sides <= 0)
+                {
+                    count = 1;
+                    sides = 4;
+                }
+                bonus = weapon.BonusDamage;
+                if (weapon.WeaponCat == WeaponCategory.Melee || weapon.IsThrown)
+                    bonus += Subject.Stats.STRMod;
+                return true;
+            }
+
+            NaturalAttackDefinition natural = Subject.Stats.GetPrimaryNaturalAttack();
+            if (natural != null)
+            {
+                NaturalHitDice(natural, out count, out sides, out bonus);
+                return true;
+            }
+
+            var unarmed = Subject.GetUnarmedDamage();
+            count = unarmed.damageCount;
+            sides = unarmed.damageDice;
+            bonus = unarmed.bonusDamage + Subject.Stats.STRMod;
+            return true;
+        }
+
+        public override List<NaturalAttackDefinition> NaturalAttacks
+            => Subject != null && Subject.Stats != null ? Subject.Stats.GetValidNaturalAttacks() : new List<NaturalAttackDefinition>();
+
+        public override List<NaturalAttackDefinition> NaturalAttacksBesideWeapon
+        {
+            get
+            {
+                var beside = new List<NaturalAttackDefinition>();
+                if (Subject == null || Subject.Stats == null)
+                    return beside;
+                List<int> indices = Subject.GetNaturalAttackIndicesBesideWeapon();
+                for (int i = 0; i < indices.Count; i++)
+                {
+                    NaturalAttackDefinition a = Subject.GetNaturalAttackBesideWeapon(indices[i]);
+                    if (a != null)
+                        beside.Add(a);
+                }
+                return beside;
+            }
+        }
+
+        public override NaturalAttackDefinition PrimaryNaturalAttack
+            => Subject != null && Subject.Stats != null ? Subject.Stats.GetPrimaryNaturalAttack() : null;
+
+        public override int NaturalAttackPenalty(NaturalAttackDefinition natural)
+            => Subject != null && Subject.Stats != null ? Subject.Stats.GetNaturalAttackSequencePenalty(natural) : 0;
+
+        public override void NaturalHitDice(NaturalAttackDefinition natural, out int count, out int sides, out int bonus)
+        {
+            count = 0;
+            sides = 0;
+            bonus = 0;
+            if (Subject != null && Subject.Stats != null)
+                AttackValue.NaturalHitDice(Subject.Stats, natural, out count, out sides, out bonus);
+        }
+
+        public override int MeleeReachSquares => Subject != null ? Subject.GetMeleeMaxAttackDistance() : 0;
+
+        public override int ShotRangeSquares
+        {
+            get
+            {
+                ItemData weapon = MainWeapon;
+                return weapon != null && weapon.WeaponCat == WeaponCategory.Ranged && weapon.RangeIncrement > 0
+                       && AiAttackGuard.CheckWeapon(Subject, null).Ok
+                    ? RangeCalculator.GetMaxRangeSquares(weapon.RangeIncrement, weapon.IsThrown)
+                    : 0;
+            }
         }
 
         public override float AoOHitChance(CharacterController victim)

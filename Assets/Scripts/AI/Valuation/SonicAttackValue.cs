@@ -48,17 +48,17 @@ namespace DND35.AI.Valuation
         /// from it than it has lost (panicked or nauseated, it makes no attack, so fear, nausea and penalties add nothing;
         /// frightened, so being shaken adds nothing). A hold still adds to a foe that only flees or is sick.
         /// </summary>
-        private static bool AlreadyAffected(AuraEffectType effect, CharacterController subject)
+        private static bool AlreadyAffected(CharacterController observer, AuraEffectType effect, CharacterController subject)
         {
-            if (TargetNumbers.Suffers(subject, CombatConditionType.Paralyzed) || TargetNumbers.Suffers(subject, CombatConditionType.Helpless)
-                || TargetNumbers.Suffers(subject, CombatConditionType.Petrified) || TargetNumbers.Suffers(subject, CombatConditionType.Stunned)
-                || TargetNumbers.Suffers(subject, CombatConditionType.Asleep) || TargetNumbers.Suffers(subject, CombatConditionType.Cowering))
+            if (TargetNumbers.Suffers(observer, subject, CombatConditionType.Paralyzed) || TargetNumbers.Suffers(observer, subject, CombatConditionType.Helpless)
+                || TargetNumbers.Suffers(observer, subject, CombatConditionType.Petrified) || TargetNumbers.Suffers(observer, subject, CombatConditionType.Stunned)
+                || TargetNumbers.Suffers(observer, subject, CombatConditionType.Asleep) || TargetNumbers.Suffers(observer, subject, CombatConditionType.Cowering))
                 return true;
-            bool noAttack = TargetNumbers.Suffers(subject, CombatConditionType.Panicked) || TargetNumbers.Suffers(subject, CombatConditionType.Nauseated);
+            bool noAttack = TargetNumbers.Suffers(observer, subject, CombatConditionType.Panicked) || TargetNumbers.Suffers(observer, subject, CombatConditionType.Nauseated);
             switch (effect)
             {
                 case AuraEffectType.Shaken:
-                    if (noAttack || TargetNumbers.Suffers(subject, CombatConditionType.Frightened))
+                    if (noAttack || TargetNumbers.Suffers(observer, subject, CombatConditionType.Frightened))
                         return true;
                     break;
                 case AuraEffectType.Fear:
@@ -71,7 +71,7 @@ namespace DND35.AI.Valuation
                     break;
             }
             CombatConditionType? condition = AuraEffectRules.ConditionFor(effect);
-            return condition.HasValue && TargetNumbers.Suffers(subject, condition.Value);
+            return condition.HasValue && TargetNumbers.Suffers(observer, subject, condition.Value);
         }
 
         /// <summary>The value of <paramref name="self"/>'s effect <paramref name="mode"/> aimed at <paramref name="aimTarget"/> (null for a spread) now.</summary>
@@ -89,14 +89,14 @@ namespace DND35.AI.Valuation
                 partialWeight = GazeValue.EffectWeight(partial) * DurationFactor(Mathf.Max(1, mode.PartialRounds));
             }
             string saveName = mode.IsWillSave ? "Will" : "Fortitude";
-            foreach (CharacterController subject in TargetNumbers.SonicAttackSubjects(self, mode, aimTarget, all, gm))
+            foreach (CharacterController subject in TargetNumbers.SonicAttackSubjects(self, self, mode, aimTarget, all, gm))
             {
-                if (!TargetNumbers.Alive(subject))
+                if (!TargetNumbers.Alive(self, subject))
                     continue;
-                float fail = mode.NoSave ? 1f : GazeValue.FailChance(TargetNumbers.SaveBonusAgainst(subject, saveName), mode.SaveDC);
-                float hp = TargetNumbers.CurrentHitPoints(subject);
-                float v = AlreadyAffected(mode.Effect, subject) ? 0f : hp * fail * weight;
-                if (mode.HasPartialEffect && !AlreadyAffected(mode.PartialEffect, subject))
+                float fail = mode.NoSave ? 1f : GazeValue.FailChance(TargetNumbers.SaveBonusAgainst(self, subject, saveName), mode.SaveDC);
+                float hp = TargetNumbers.CurrentHitPoints(self, subject);
+                float v = AlreadyAffected(self, mode.Effect, subject) ? 0f : hp * fail * weight;
+                if (mode.HasPartialEffect && !AlreadyAffected(self, mode.PartialEffect, subject))
                     v += hp * (1f - fail) * partialWeight;
                 if (TeamUtility.IsEnemy(self, subject) && !CharmRules.RefusesToHarm(self, subject))
                 {
@@ -132,7 +132,7 @@ namespace DND35.AI.Valuation
                 for (int i = 0; i < all.Count; i++)
                 {
                     CharacterController aimTarget = all[i];
-                    if (aimTarget == null || aimTarget == self || !TargetNumbers.Alive(aimTarget) || AuraTriggerRules.AimRefusal(self, mode, aimTarget, gm) != null)
+                    if (aimTarget == null || aimTarget == self || !TargetNumbers.Alive(self, aimTarget) || AuraTriggerRules.AimRefusal(self, mode, aimTarget, gm) != null)
                         continue;
                     Consider(ref best, Value(gm, self, mode, aimTarget, all));
                 }

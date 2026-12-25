@@ -478,9 +478,9 @@ public static class AiLeftoverHookTests
             cleric.Stats.BaseAttackBonusOverride = 3;
             int calm = GameManager.DeathTouchAttackModifier(cleric, foe);
             Assert(calm == cleric.GetManeuverTouchAttackModifierAgainst(foe)
-                   && calm == DND35.AI.Valuation.TargetNumbers.TouchAttackModifier(cleric, foe, null)
+                   && calm == DND35.AI.Valuation.TargetNumbers.TouchAttackModifier(null, cleric, foe, null)
                    && GameManager.DeathTouchArmorClass(cleric, foe) == foe.GetManeuverTouchArmorClassAgainst(cleric)
-                   && GameManager.DeathTouchArmorClass(cleric, foe) == DND35.AI.Valuation.TargetNumbers.TouchArmorClass(cleric, foe),
+                   && GameManager.DeathTouchArmorClass(cleric, foe) == DND35.AI.Valuation.TargetNumbers.TouchArmorClass(null, cleric, foe),
                 "death touch: the core's modifier and touch AC are the shared melee touch formula the AI's estimate reads",
                 "mod " + calm + ", touch AC " + GameManager.DeathTouchArmorClass(cleric, foe));
             cleric.ApplyConditionDirect(CombatConditionType.Shaken, 2, "ALH test");

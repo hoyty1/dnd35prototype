@@ -42,10 +42,10 @@ namespace DND35.AI.Valuation
             => saveBonus.HasValue ? 1f - Mathf.Clamp((21f + saveBonus.Value - dc) / 20f, 0.05f, 0.95f) : 0f;
 
         /// <summary><paramref name="subject"/>'s save bonus against <paramref name="gazer"/>'s gaze: charm person's +5 included for a gaze that works as it (PHB p.209; the spirit naga, batch 16 step 19).</summary>
-        private static int? SaveBonus(AuraAbilityDefinition gaze, CharacterController subject, CharacterController gazer)
+        private static int? SaveBonus(CharacterController observer, AuraAbilityDefinition gaze, CharacterController subject, CharacterController gazer)
         {
-            int? bonus = TargetNumbers.SaveBonusAgainst(subject, SaveTypeName(gaze));
-            return gaze.Effect == AuraEffectType.CharmPerson ? bonus + TargetNumbers.CharmThreatBonus(subject, gazer) : bonus;
+            int? bonus = TargetNumbers.SaveBonusAgainst(observer, subject, SaveTypeName(gaze));
+            return gaze.Effect == AuraEffectType.CharmPerson ? bonus + TargetNumbers.CharmThreatBonus(observer, subject, gazer) : bonus;
         }
 
         /// <summary>
@@ -53,8 +53,8 @@ namespace DND35.AI.Valuation
         /// fog or magical darkness conceals the gazer from it: 0.8 then, 0 when fog, sleet or a Wall of Fire hides the gazer
         /// altogether (DR41), else 1 (DMG p.294; the rule's own chance, batch 17 step 4).
         /// </summary>
-        private static float CaughtShare(CharacterController looker, CharacterController gazer)
-            => 1f - TargetNumbers.GazeObscuredPercent(looker, gazer) / 100f;
+        private static float CaughtShare(CharacterController observer, CharacterController looker, CharacterController gazer)
+            => 1f - TargetNumbers.GazeObscuredPercent(observer, looker, gazer) / 100f;
 
         private static string SaveTypeName(AuraAbilityDefinition gaze) => gaze != null && gaze.IsWillSave ? "Will" : "Fortitude";
 
@@ -64,12 +64,12 @@ namespace DND35.AI.Valuation
         /// GazeRules.ResolveGazeSave does): only this gazer's charm stops the save, so a foe charmed by another creature
         /// keeps its value.
         /// </summary>
-        private static bool AlreadyAffected(AuraAbilityDefinition gaze, CharacterController subject, CharacterController gazer)
+        private static bool AlreadyAffected(CharacterController observer, AuraAbilityDefinition gaze, CharacterController subject, CharacterController gazer)
         {
             if (gaze.Effect == AuraEffectType.CharmPerson)
-                return TargetNumbers.HeldByAura(subject, gazer, gaze);
+                return TargetNumbers.HeldByAura(observer, subject, gazer, gaze);
             CombatConditionType? condition = AuraEffectRules.ConditionFor(gaze.Effect);
-            return condition.HasValue && TargetNumbers.Suffers(subject, condition.Value);
+            return condition.HasValue && TargetNumbers.Suffers(observer, subject, condition.Value);
         }
 
         /// <summary>
@@ -81,11 +81,11 @@ namespace DND35.AI.Valuation
         public static float ActiveValue(CharacterController self, CharacterController foe)
         {
             AuraAbilityDefinition gaze = GazeRules.GazeOf(self);
-            if (gaze == null || !TargetNumbers.Alive(foe) || !TargetNumbers.MeetsGaze(foe, self) || AlreadyAffected(gaze, foe, self))
+            if (gaze == null || !TargetNumbers.Alive(self, foe) || !TargetNumbers.MeetsGaze(self, foe, self) || AlreadyAffected(self, gaze, foe, self))
                 return 0f;
-            float looks = TargetNumbers.GazeStanceOf(foe) == GazeStance.Averted ? 1f - GazeRules.AllyAvertChancePercent / 100f : 1f;
-            float fail = FailChance(SaveBonus(gaze, foe, self), gaze.SaveDC);
-            return looks * CaughtShare(foe, self) * TargetNumbers.CurrentHitPoints(foe) * fail * EffectWeight(gaze);
+            float looks = TargetNumbers.GazeStanceOf(self, foe) == GazeStance.Averted ? 1f - GazeRules.AllyAvertChancePercent / 100f : 1f;
+            float fail = FailChance(SaveBonus(self, gaze, foe, self), gaze.SaveDC);
+            return looks * CaughtShare(self, foe, self) * TargetNumbers.CurrentHitPoints(self, foe) * fail * EffectWeight(gaze);
         }
 
         /// <summary>
@@ -97,9 +97,9 @@ namespace DND35.AI.Valuation
         public static float PassiveValue(CharacterController self, CharacterController target)
         {
             AuraAbilityDefinition gaze = GazeRules.GazeOf(self);
-            if (gaze == null || !TargetNumbers.Alive(target) || TargetNumbers.IgnoresGaze(target, self) || AlreadyAffected(gaze, target, self))
+            if (gaze == null || !TargetNumbers.Alive(self, target) || TargetNumbers.IgnoresGaze(self, target, self) || AlreadyAffected(self, gaze, target, self))
                 return 0f;
-            return CaughtShare(target, self) * TargetNumbers.CurrentHitPoints(target) * FailChance(SaveBonus(gaze, target, self), gaze.SaveDC) * EffectWeight(gaze);
+            return CaughtShare(self, target, self) * TargetNumbers.CurrentHitPoints(self, target) * FailChance(SaveBonus(self, gaze, target, self), gaze.SaveDC) * EffectWeight(gaze);
         }
 
         /// <summary>
@@ -112,10 +112,10 @@ namespace DND35.AI.Valuation
         {
             AuraAbilityDefinition gaze = GazeRules.GazeOf(gazer);
             if (gaze == null || self == null || self.Stats == null || GazeRules.IsSightless(self) || GazeRules.Immunity(self, gazer, gaze) != null
-                || (gaze.Effect == AuraEffectType.CharmPerson && TargetNumbers.HeldByAura(self, gazer, gaze)))
+                || (gaze.Effect == AuraEffectType.CharmPerson && TargetNumbers.HeldByAura(self, self, gazer, gaze)))
                 return 0f;
-            float fail = FailChance(SaveBonus(gaze, self, gazer), gaze.SaveDC);
-            return CaughtShare(self, gazer) * Mathf.Max(0, self.Stats.CurrentHP) * fail * EffectWeight(gaze);
+            float fail = FailChance(SaveBonus(self, gaze, self, gazer), gaze.SaveDC);
+            return CaughtShare(self, self, gazer) * Mathf.Max(0, self.Stats.CurrentHP) * fail * EffectWeight(gaze);
         }
     }
 }

@@ -62,7 +62,7 @@ public static class AiMoveAttackMoveChoice
             float single = eval.Single(t);
             bestSingle = Mathf.Max(bestSingle, single);
             if (MoveAttackMoveRules.CanAttackFrom(npc, kind, t, here, npc.ElevationFeet))
-                alternative = Mathf.Max(alternative, AttackValue.ExpectedRoundDamage(npc, eval.KnownAC(t), t)
+                alternative = Mathf.Max(alternative, AttackValue.ExpectedRoundDamage(npc, eval.KnownAC(t), t, npc)
                     - eval.Exposure(here) - (kind == MoveAttackMoveKind.ShotOnTheRun ? eval.ShotProvokes(here, null) : 0f));
         }
 
@@ -214,7 +214,7 @@ public static class AiMoveAttackMoveChoice
                     continue;
                 if (!gm.IsEnemyTeamForAI(npc, c))
                     continue;
-                _foes.Add(new TurnOptionValue.FoeReach(c));
+                _foes.Add(new TurnOptionValue.FoeReach(npc, c));
                 // A target the attack could not be made on (a Resilient Sphere, the hold bar, a known failed ward save, the
                 // charm link: MoveAttackMoveRules.AttackGateRefusal, the plan's own gate) is no candidate (the owner's
                 // 2026-10-29 rule; step 18 review).
@@ -236,7 +236,7 @@ public static class AiMoveAttackMoveChoice
         {
             if (!_single.TryGetValue(target, out float v))
             {
-                v = TurnOptionValue.SingleAttackDamage(_npc, KnownAC(target), 0, _kind == MoveAttackMoveKind.SpringAttack, target);
+                v = TurnOptionValue.SingleAttackDamage(_npc, _npc, KnownAC(target), 0, _kind == MoveAttackMoveKind.SpringAttack, target);
                 _single[target] = v;
             }
             return v;
@@ -333,7 +333,7 @@ public static class AiMoveAttackMoveChoice
         {
             if (!_full.TryGetValue(foe, out float v))
             {
-                v = AttackValue.ExpectedRoundDamage(foe, _ac, _npc);
+                v = AttackValue.ExpectedRoundDamage(foe, _ac, _npc, _npc);
                 _full[foe] = v;
             }
             return v;
@@ -343,7 +343,7 @@ public static class AiMoveAttackMoveChoice
         {
             if (!_one.TryGetValue(foe, out float v))
             {
-                v = TurnOptionValue.SingleAttackDamage(foe, _ac, 0, true, _npc);
+                v = TurnOptionValue.SingleAttackDamage(_npc, foe, _ac, 0, true, _npc);
                 _one[foe] = v;
             }
             return v;

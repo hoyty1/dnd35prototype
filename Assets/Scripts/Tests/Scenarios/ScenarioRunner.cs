@@ -60,6 +60,12 @@ namespace Tests.Scenarios
         /// (batch 17 step 5, CMB-342; ScenarioBuilder.Light wins). Default bright, as in play, so every hash is kept.
         /// </summary>
         public LightLevel Light = LightLevel.Bright;
+        /// <summary>
+        /// probe=on: the truth probe (TruthProbe, batch 17 step 13b) reports the AI code that reads a foe's true numbers and
+        /// place in a decision, in truth-probe.tsv and the summary's "truthProbe". It changes no hash; the run is slow and its
+        /// aiTiming means nothing.
+        /// </summary>
+        public bool Probe;
 
         public const float DefaultWallCapSeconds = 120f;
 
@@ -156,6 +162,14 @@ namespace Tests.Scenarios
                             default: error = "light must be bright, shadowy or dark"; return null;
                         }
                         break;
+                    case "probe":
+                        switch (val.ToLowerInvariant())
+                        {
+                            case "on": o.Probe = true; break;
+                            case "off": o.Probe = false; break;
+                            default: error = "probe must be on or off"; return null;
+                        }
+                        break;
                     case "aispeed":
                         if (!float.TryParse(val, NumberStyles.Float, CultureInfo.InvariantCulture, out float sp) || !GameSettings.IsAiTurnSpeedChoice(sp))
                         { error = "aiSpeed must be 1, 1.5, 2, 3 or 4"; return null; }
@@ -178,7 +192,8 @@ namespace Tests.Scenarios
                + (Group != GroupMode.Off ? ";group=" + Group.ToString().ToLowerInvariant() : "")
                + (Playback.HasValue ? ";playback=" + Playback.Value.ToString().ToLowerInvariant() : "")
                + (Awareness != AwarenessMode.All ? ";awareness=" + Awareness.ToString().ToLowerInvariant() : "")
-               + (Light != LightLevel.Bright ? ";light=" + Light.ToString().ToLowerInvariant() : "");
+               + (Light != LightLevel.Bright ? ";light=" + Light.ToString().ToLowerInvariant() : "")
+               + (Probe ? ";probe=on" : "");
 
         /// <summary>The playback a job runs with: the playback= option, else timed in watch mode and instant otherwise.</summary>
         public PlaybackMode PlaybackFor(string mode) => Playback ?? (mode == "watch" ? PlaybackMode.Timed : PlaybackMode.Instant);
@@ -738,6 +753,10 @@ namespace Tests.Scenarios
             }
 
             State = RunState.Running;
+            if (options.Probe)
+                global::TruthProbe.Start();
+            else
+                global::TruthProbe.Stop();
             _runStartRealtime = Time.realtimeSinceStartup;
             EditorApplication.update -= EditorTick;
             EditorApplication.update += EditorTick;
@@ -948,6 +967,7 @@ namespace Tests.Scenarios
             Current = null;
             try { WriteSummary(); }
             catch (Exception ex) { SummaryError = ex.GetType().Name + ": " + ex.Message; }
+            global::TruthProbe.Stop(); // the record stays readable
             State = RunState.Done;
             WriteStatus(true);
             EditorApplication.update -= EditorTick;
@@ -2658,6 +2678,15 @@ namespace Tests.Scenarios
             {
                 try { SoakStats.WriteTimingRows(RunDir, aiTurns); }
                 catch (Exception ex) { Debug.LogWarning("[ScenarioHarness] ai timing rows: " + ex.Message); }
+            }
+            // The truth probe's work list (batch 17 step 13b, probe=on). Outside every trace hash.
+            if (Options.Probe)
+            {
+                s.Set("truthProbe", new JsonObj().Set("sites", global::TruthProbe.Sites().Count)
+                    .Set("reads", global::TruthProbe.Sites().Sum(x => x.Reads)).Set("answered", global::TruthProbe.Answered)
+                    .Set("unplaced", global::TruthProbe.Unplaced));
+                try { Json.WriteFileAtomic(Path.Combine(RunDir, global::TruthProbe.FileName), global::TruthProbe.Tsv()); }
+                catch (Exception ex) { Debug.LogWarning("[ScenarioHarness] truth probe: " + ex.Message); }
             }
             s.Set("results", Results.Select(r => r.ToJson()).ToList());
             SummaryJson = Json.Serialize(s);
