@@ -615,6 +615,12 @@ public sealed class AttackSequenceOutcome
     /// <summary>Rapid Shot was declared for this round (PHB p.99, D9).</summary>
     public bool RapidShotDeclared;
 
+    /// <summary>A held charge's touch was spent on a square where nobody is (batch 17 step 8); the charge is still held.</summary>
+    public bool TouchedNobody;
+
+    /// <summary>The foes attacked at a square without being seen (batch 17 step 8), and whether an attack there hit. It is what the attacker itself knows.</summary>
+    internal readonly Dictionary<CharacterController, bool> AttackedUnseen = new Dictionary<CharacterController, bool>();
+
     public CombatResult LastResult;
     public AttackSequenceStep LastStep;
 

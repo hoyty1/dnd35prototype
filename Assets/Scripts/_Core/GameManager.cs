@@ -5193,7 +5193,7 @@ public partial class GameManager : MonoBehaviour
     /// True when the weapon was dropped. Run by the post-attack hook (OnAttackResolved) for PCs and NPCs alike; the PC
     /// attack paths read their UI fields back from the inventory afterwards.
     /// </summary>
-    private bool ResolveThrownWeaponAfterAttack(CharacterController thrower, CharacterController target, ItemData thrownWeapon, AttackIntent intent)
+    private bool ResolveThrownWeaponAfterAttack(CharacterController thrower, CharacterController target, ItemData thrownWeapon, AttackIntent intent, AttackAim aim = null)
     {
         if (intent == null || !intent.IsThrowOf(thrownWeapon))
             return false;
@@ -5202,7 +5202,8 @@ public partial class GameManager : MonoBehaviour
             return false;
 
         bool offHand = intent.Hand == AttackStepKind.OffHand;
-        Vector2Int landingPosition = target != null ? target.GridPosition : thrower.GridPosition;
+        // Thrown at a square, it lands there, so that where it lies tells nothing of the foe (batch 17 step 8).
+        Vector2Int landingPosition = aim != null ? aim.Square : target != null ? target.GridPosition : thrower.GridPosition;
         if (!TryDropThrownWeaponToGround(thrower, thrownWeapon, landingPosition, offHand ? EquipSlot.LeftHand : EquipSlot.RightHand, out string dropFeedback))
         {
             Debug.LogWarning($"[Attack][Thrown] {dropFeedback}");

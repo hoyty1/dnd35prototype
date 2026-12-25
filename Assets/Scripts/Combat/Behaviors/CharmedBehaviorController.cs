@@ -148,7 +148,7 @@ public sealed class CharmedBehaviorController
             yield break;
         }
 
-        if (!actor.IsTargetInCurrentWeaponRange(hostileToCaster) && HasAnyMoveAction(actor)
+        if (!SquareAttackRules.InWeaponRange(actor, hostileToCaster) && HasAnyMoveAction(actor)
             && TryFindCellTowardTarget(gameManager, actor, hostileToCaster, out Vector2Int approachCell))
         {
             var approachMove = new MoveAttempt();

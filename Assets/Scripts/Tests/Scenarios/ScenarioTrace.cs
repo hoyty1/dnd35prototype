@@ -718,6 +718,9 @@ namespace Tests.Scenarios
             // image's AC, never a hit on the target. Set only then, so every other attack event keeps its hash.
             if (r.MirrorImageFigure)
                 ev.Set("mirrorImage", true).Set("imageStruck", r.MirrorImageFigureHit);
+            // An attack at a square whose occupant the attacker does not see (DMG p.295; batch 17 step 8). Set only then, likewise.
+            if (r.AtUnseenSquare)
+                ev.Set("square", r.AimedAt).Set("empty", r.StruckEmptySquare);
             _attackByResult[r] = ev;
             _job.Checks.OnAttack(attacker, ev);
         }

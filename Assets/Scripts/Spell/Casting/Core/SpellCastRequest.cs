@@ -57,6 +57,9 @@ public sealed class SpellCastRequest
     /// </summary>
     public int? DeliveryStepBab;
 
+    /// <summary>The delivery's attack step was spent on a square where nobody is (batch 17 step 8): no cast ran, and the charge is still held.</summary>
+    public bool DeliveryTouchedNobody;
+
     /// <summary>
     /// A held-charge delivery made as an attack of opportunity (combat basics step 8, CMB-194; GameManager.DeliverHeldChargeAsAoO;
     /// PHB p.141: the touch spell is a credible threat, as if it were a weapon): the attack of opportunity ThreatSystem.ExecuteAoO

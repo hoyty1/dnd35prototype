@@ -45,6 +45,7 @@ public static class ReadyRulesTests
         TestLapseAndReset();
         TestPromptAnswerState();
         TestStartRefusedWhileGrappling();
+        TestUnperceivedTriggers();
 
         Debug.Log($"====== Ready Rules Results: {_passed} passed, {_failed} failed ======");
     }
@@ -176,6 +177,55 @@ public static class ReadyRulesTests
         finally
         {
             Destroy(readier, enemy, ally, far);
+        }
+    }
+
+    /// <summary>DR31 (batch 17 step 8): a trigger the readier does not perceive fires nothing.</summary>
+    private static void TestUnperceivedTriggers()
+    {
+        var at = new Vector2Int(-30, -110);
+        CharacterController readier = Make("DR31 Readier", CharacterTeam.Player, at);
+        CharacterController foe = Make("DR31 Foe", CharacterTeam.Enemy, at + Vector2Int.right);
+        try
+        {
+            ArmWith(readier, ItemID.WeaponLongsword);
+            var enters = new ReadiedAction { Trigger = ReadyTrigger.EnemyEntersThreatenedSquare, Kind = ReadiedActionKind.Attack };
+            var moves = new ReadiedAction { Trigger = ReadyTrigger.CreatureMoves, Kind = ReadiedActionKind.Attack, Watched = foe };
+            var casts = new ReadiedAction { Trigger = ReadyTrigger.CreatureCasts, Kind = ReadiedActionKind.Attack };
+            var attacks = new ReadiedAction { Trigger = ReadyTrigger.CreatureAttacks, Kind = ReadiedActionKind.Attack };
+            bool Any() => ReadyRules.MatchesMovement(readier, enters, foe, true) || ReadyRules.MatchesMovement(readier, moves, foe, true)
+                          || ReadyRules.MatchesCast(readier, casts, foe, false) || ReadyRules.MatchesAttack(readier, attacks, foe);
+            bool Every() => ReadyRules.MatchesMovement(readier, enters, foe, true) && ReadyRules.MatchesMovement(readier, moves, foe, true)
+                            && ReadyRules.MatchesCast(readier, casts, foe, false) && ReadyRules.MatchesAttack(readier, attacks, foe);
+            Assert(Every(), "DR31: a foe in plain view sets off every trigger");
+            foe.ApplyInvisibilityEffect(10, foe, isMoving: false);
+            LastKnownPositionTracker knows = LastKnownPositionTracker.Ensure(readier);
+            knows.ForgetTarget(foe);
+            Assert(!Any(), "DR31: unseen and unnoticed it sets off none (PHB p.160)");
+            Assert(ReadyRules.MatchesCast(readier, casts, foe, false, heard: true), "DR31: but its casting does when its words are heard");
+            knows.Pinpoint(foe);
+            Assert(Every(), "DR31: pinpointed, it sets off every trigger");
+            foe.GridPosition = at + Vector2Int.up;
+            Assert(!Any(), "DR31: once it has left the pinpointed square unnoticed, none");
+
+            SpellData spell = SpellDatabase.GetSpell(SpellNames.MAGIC_MISSILE);
+            var silent = new MetamagicData();
+            silent.Toggle(MetamagicFeatId.SilentSpell);
+            Assert(CastComponentRules.IsHeardBy(readier, foe, spell, null, null) && !CastComponentRules.IsHeardBy(readier, foe, spell, silent, null),
+                "The words of a spell are heard, a silent spell has none (PHB p.100, p.174)");
+            Assert(CastComponentRules.CanBeIdentifiedBy(readier, foe, spell, null, null) && !CastComponentRules.CanBeIdentifiedBy(readier, foe, spell, silent, null),
+                "Heard, the spell of an unseen caster may be identified; silent, not (PHB p.82)");
+            readier.ApplyCondition(CombatConditionType.Deafened, 3, "ReadyRulesTests");
+            Assert(!CastComponentRules.IsHeardBy(readier, foe, spell, null, null), "A deaf creature hears no words");
+            foe.ForceEndInvisibility("test");
+            Assert(CastComponentRules.CanBeIdentifiedBy(readier, foe, spell, silent, null), "but it sees the gestures of a caster in view");
+            var still = new MetamagicData();
+            still.Toggle(MetamagicFeatId.StillSpell);
+            Assert(!CastComponentRules.CanBeIdentifiedBy(readier, foe, spell, still, null), "and a stilled spell shows it none");
+        }
+        finally
+        {
+            Destroy(readier, foe);
         }
     }
 

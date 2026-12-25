@@ -232,7 +232,7 @@ public class AIService : MonoBehaviour
             || !npc.Actions.HasFullRoundAction || !AiLegal.CanUse(npc, ActionIds.MinimumMove, _gameManager))
             yield break;
         CharacterController focus = SelectBestTarget(npc, _gameManager.GetAllCharactersForAI());
-        if (focus == null || (npc.IsTargetInCurrentWeaponRange(focus) && AiAttackGuard.Passes(npc, focus)) || ApproachCannotReach(npc, focus) || _gameManager.IsTurnedByForAI(focus, npc))
+        if (focus == null || AiAttackGuard.Passes(npc, focus) || ApproachCannotReach(npc, focus) || _gameManager.IsTurnedByForAI(focus, npc))
             yield break;
         AIProfile profile = GetProfile(npc);
         bool neverProvokes = DND35.AI.Personality.AiBlend.AoOCost(npc, AvoidsAoOs(npc, profile)
@@ -1139,10 +1139,10 @@ public class AIService : MonoBehaviour
             yield break;
 
         CharacterController target = SelectBestTarget(npc, _gameManager.GetAllCharactersForAI());
-        if (target == null || target.Stats == null || npc.IsTargetInCurrentWeaponRange(target))
+        if (target == null || target.Stats == null || SquareAttackRules.InWeaponRange(npc, target))
             yield break;
 
-        SquareCell bestCell = EvaluateMovementOptions(npc, target.GridPosition, retreat: false, target, GetProfile(npc));
+        SquareCell bestCell = EvaluateMovementOptions(npc, PlaceToGo(npc, target), retreat: false, target, GetProfile(npc));
         if (bestCell == null)
             yield break;
 
@@ -1203,7 +1203,7 @@ public class AIService : MonoBehaviour
         }
 
         List<CharacterController> all = _gameManager.GetAllCharactersForAI();
-        ctx.FocusOutOfReach = focus != null && focus.Stats != null && !focus.IsDead && !npc.IsTargetInCurrentWeaponRange(focus)
+        ctx.FocusOutOfReach = focus != null && focus.Stats != null && !focus.IsDead && !SquareAttackRules.InWeaponRange(npc, focus)
             // A focus the creature has turned is no approach target: approaching within 10 feet ends the turning (PHB p.159).
             && !_gameManager.IsTurnedByForAI(focus, npc);
         int keepAway = DND35.AI.Personality.AiBlend.KeepAwayDistance(npc, DND35.AI.Personality.AiBlend.LegacyKeepAwaySquares,
@@ -2602,7 +2602,7 @@ public class AIService : MonoBehaviour
         bool neverProvokes = DND35.AI.Personality.AiBlend.AoOCost(npc, AvoidsAoOs(npc, profile)
             ? DND35.AI.Personality.AiBlend.AoOForbidPrice
             : DND35.AI.Personality.AiBlend.AoOForCeiling) >= DND35.AI.Personality.AiBlend.AoOForbidPrice;
-        SquareCell cell = EvaluateMovementOptions(npc, focus.GridPosition, retreat: false, focus, profile, preferredRange,
+        SquareCell cell = EvaluateMovementOptions(npc, PlaceToGo(npc, focus), retreat: false, focus, profile, preferredRange,
             rejectCell: c => _gameManager.WouldBreakTurningAtForAI(npc, c), rejectProvokingPaths: neverProvokes);
         if (IsNoMove(npc, cell))
             yield break;
@@ -2761,10 +2761,10 @@ public class AIService : MonoBehaviour
         // This approach takes the move action (AI-034): after a search move it is skipped, and only the out-of-reach approach
         // below may still move the NPC, with its standard action (AiOutOfReach, TrySecondApproach).
         bool triedApproach = false;
-        if (!npc.IsTargetInCurrentWeaponRange(target) && AiLegal.CanMoveNow(npc, _gameManager) && !ApproachCannotReach(npc, target))
+        if (!SquareAttackRules.InWeaponRange(npc, target) && AiLegal.CanMoveNow(npc, _gameManager) && !ApproachCannotReach(npc, target))
         {
             triedApproach = true;
-            SquareCell bestCell = EvaluateMovementOptions(npc, target.GridPosition, retreat: false, target, profile);
+            SquareCell bestCell = EvaluateMovementOptions(npc, PlaceToGo(npc, target), retreat: false, target, profile);
             if (bestCell != null)
             {
                 var advanceMove = new MoveAttempt();
@@ -3722,9 +3722,9 @@ public class AIService : MonoBehaviour
 
         // Move toward target if not in range (priority 3: movement evaluator respects AoO avoidance).
         // Needs the move action (AI-034): a breath-positioning move already spent it.
-        if (!npc.IsTargetInCurrentWeaponRange(target) && AiLegal.CanMoveNow(npc, _gameManager))
+        if (!SquareAttackRules.InWeaponRange(npc, target) && AiLegal.CanMoveNow(npc, _gameManager))
         {
-            SquareCell bestCell = EvaluateMovementOptions(npc, target.GridPosition, retreat: false, target, dragonProfile);
+            SquareCell bestCell = EvaluateMovementOptions(npc, PlaceToGo(npc, target), retreat: false, target, dragonProfile);
             if (bestCell != null)
             {
                 var advanceMove = new MoveAttempt();
@@ -3790,8 +3790,9 @@ public class AIService : MonoBehaviour
 
         LastKnownPositionTracker tracker = LastKnownPositionTracker.Ensure(npc);
 
-        // Neither seen nor (until batch 17 step 8) a target of a blinded shooter that strikes blind.
-        if (!SightRules.SeesOrStrikesBlind(npc, closestPC))
+        // A foe it does not see. A shooter that sees nobody (blinded, or in the dark) goes on with the routine, whose attack goes to a
+        // square or in a random direction just the same (batch 17 step 8).
+        if (!SightRules.Sees(npc, closestPC) && !SightRules.IsBlindOrInTheDark(npc))
         {
             // What it knows of the square it learned from its turn-start checks, a blow or an earlier sight (NoticeRules,
             // SightRecorder; DMG p.295, AI-007): it rolls nothing here.
@@ -3814,7 +3815,7 @@ public class AIService : MonoBehaviour
 
             if (npc.Actions.HasMoveAction && MovementService.CanStartMovement(npc, MoveKind.Move).Ok)
             {
-                SquareCell blindSearchCell = EvaluateMovementOptions(npc, closestPC.GridPosition, retreat: false, closestPC, profile);
+                SquareCell blindSearchCell = EvaluateMovementOptions(npc, PlaceToGo(npc, closestPC), retreat: false, closestPC, profile);
                 // A search moves toward a known position: a climb or dive in its own square finds no one (batch 16 step 8 review).
                 if (blindSearchCell != null && blindSearchCell.Coords != npc.GridPosition)
                 {
@@ -4310,10 +4311,10 @@ public class AIService : MonoBehaviour
 
         // Moving needs the move action (AI-034).
         bool triedApproach = false;
-        if (!npc.IsTargetInCurrentWeaponRange(target) && AiLegal.CanMoveNow(npc, _gameManager) && !ApproachCannotReach(npc, target))
+        if (!SquareAttackRules.InWeaponRange(npc, target) && AiLegal.CanMoveNow(npc, _gameManager) && !ApproachCannotReach(npc, target))
         {
             triedApproach = true;
-            SquareCell bestCell = EvaluateMovementOptions(npc, target.GridPosition, retreat: false, target, profile);
+            SquareCell bestCell = EvaluateMovementOptions(npc, PlaceToGo(npc, target), retreat: false, target, profile);
             if (bestCell != null)
             {
                 var advanceMove = new MoveAttempt();
@@ -4818,6 +4819,9 @@ public class AIService : MonoBehaviour
 
         var visibleTargets = new List<CharacterController>();
         var concealedTrackedTargets = new List<CharacterController>();
+        // In the dark, foes in reach of whose squares it has no idea: it strikes about it at random (DMG p.302). One farther off
+        // it does not know of at all, and it searches instead of walking up to it.
+        var flailedAt = new List<CharacterController>();
 
         for (int i = 0; i < allCombatants.Count; i++)
         {
@@ -4839,6 +4843,10 @@ public class AIService : MonoBehaviour
             else if (tracker.HasLastKnownPosition(candidate) && (filter == null || filter(candidate)))
             {
                 concealedTrackedTargets.Add(candidate);
+            }
+            else if (SquareAttackRules.StrikesAtRandom(npc, candidate) && npc.IsTargetInCurrentWeaponRange(candidate) && (filter == null || filter(candidate)))
+            {
+                flailedAt.Add(candidate);
             }
         }
 
@@ -4874,7 +4882,7 @@ public class AIService : MonoBehaviour
                 return trackedTarget;
         }
 
-        return null;
+        return flailedAt.Count > 0 ? SelectBestTargetFromCandidates(npc, flailedAt) : null;
     }
 
     /// <summary>
@@ -4979,8 +4987,14 @@ public class AIService : MonoBehaviour
         return SelectBestTargetDefault(npc, candidateTargets);
     }
 
-    /// <summary>Whether target choice takes <paramref name="target"/> as a creature it can aim at: seen, or struck at blind until batch 17 step 8 (SightRules).</summary>
-    private static bool CanSeeTarget(CharacterController npc, CharacterController target) => SightRules.SeesOrStrikesBlind(npc, target);
+    /// <summary>Whether target choice takes <paramref name="target"/> as a creature it sees; an unseen one is chosen by the square it is believed in (batch 17 step 8).</summary>
+    private static bool CanSeeTarget(CharacterController npc, CharacterController target) => SightRules.Sees(npc, target);
+
+    /// <summary>
+    /// Where <paramref name="npc"/> goes to fight <paramref name="foe"/>: to the foe it sees, and for an unseen one to the square it will
+    /// attack, where it believes it to be (batch 17 step 8). Its true square when it has none in mind.
+    /// </summary>
+    internal static Vector2Int PlaceToGo(CharacterController npc, CharacterController foe) => TargetNumbers.BelievedSquareOf(npc, foe) ?? foe.GridPosition;
 
     private CharacterController SelectBestTargetFromProfile(CharacterController npc, List<CharacterController> allCombatants, AIProfile profile)
     {
@@ -6755,7 +6769,7 @@ public class AIService : MonoBehaviour
 
         // In reach: an attack. Whether a step becomes a maneuver is decided per step by the attack sequence's evaluator
         // (AiManeuverChooser, batch 14 step 9); no caller reads SpecialManeuver, so the choice is not made twice here.
-        if (npc.IsTargetInCurrentWeaponRange(target))
+        if (SquareAttackRules.InWeaponRange(npc, target))
             return AIActionType.Attack;
 
         if (distance > 1 && npc.Actions.HasMoveAction)

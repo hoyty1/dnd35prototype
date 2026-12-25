@@ -80,6 +80,9 @@ public static class AttackLegalityTests
             Run(TestCoverImprovedPreciseShotAndAoO);
             Run(TestShootingIntoMelee);
             Run(TestReflexCover);
+            Run(TestAttackAtBelievedSquare);
+            Run(TestRandomStrikeInTheDark);
+            Run(TestBothDiceAtTheUnseen);
         }
         finally
         {
@@ -611,6 +614,139 @@ public static class AttackLegalityTests
         Assert(!CoverRules.HasReflexCover(CoverOrigin.FromCreature(breather), saver), "Reflex cover: soft cover gives no Reflex bonus (PHB p.151)");
         Assert(CoverRules.IsSpread(SpellDatabase.GetSpell(SpellNames.FIREBALL)) && !CoverRules.IsSpread(SpellDatabase.GetSpell(SpellNames.LIGHTNING_BOLT)),
             "Reflex cover: Fireball is a spread (no cover bonus, PHB p.175), Lightning Bolt is not");
+    }
+
+    // ── Attacks at a square (batch 17 step 8; R4, R11, DR10, DR11) ──────
+
+    private static Legality AtSquare(CharacterController a, CharacterController t, out AttackAim aim, bool believes = true)
+        => SquareAttackRules.Check(a, t, DirectAttackKind.Weapon, null, AttackLegalityChecks.All, believes, stepRange: false, out aim);
+
+    private static CharacterController Swordsman(string name, int x, int y)
+    {
+        CharacterController c = Create(name, new Vector2Int(x, y), CharacterTeam.Player);
+        Equip(c, ItemDatabase.CloneItem(ItemID.WeaponLongsword));
+        return c;
+    }
+
+    private static void Hide(CharacterController c) => c.ApplyInvisibilityEffect(10, c, isMoving: false);
+
+    private static void Place(CharacterController c, int x, int y) => c.GridPosition = new Vector2Int(x, y);
+
+    private static void TestAttackAtBelievedSquare()
+    {
+        CharacterController a = Swordsman("AL_SquareA", -40, -20), t = Create("AL_SquareT", new Vector2Int(-39, -20), CharacterTeam.Enemy);
+        Assert(AtSquare(a, t, out AttackAim aim).Ok && aim == null, "Square: a foe it sees is attacked as a creature");
+        Hide(t);
+        LastKnownPositionTracker knows = LastKnownPositionTracker.Ensure(a);
+        knows.ForgetTarget(t);
+        Legality lost = AtSquare(a, t, out aim);
+        Assert(!lost.Ok && lost.Bar == LegalityBar.Target && !AiAttackGuard.Check(a, t).Ok, "Square: with no idea where the unseen foe is there is nothing to attack, though it stands in reach");
+        Assert(AtSquare(a, t, out _, believes: false).Ok, "Square: the player's click still attacks it there (until step 8b)");
+
+        knows.Pinpoint(t);
+        Assert(AtSquare(a, t, out aim).Ok && aim != null && aim.Square == t.GridPosition && aim.Meant == t, "Square: a pinpointed foe is attacked at its square");
+        SquareAttackRules.FindStruck(aim, a, t, DirectAttackKind.Weapon, null, ranged: false);
+        Assert(SquareAttackRules.OccupantOf(aim.Square, aim.Feet, a, t) == t && aim.Struck == t, "Square: and is there to be struck (PHB p.152)");
+
+        Place(t, -36, -20);
+        Assert(AtSquare(a, t, out aim).Ok && aim.Square == new Vector2Int(-39, -20) && AiAttackGuard.Check(a, t).Ok, "Square: gone unnoticed, it is still attacked where it is believed to be");
+        SquareAttackRules.FindStruck(aim, a, t, DirectAttackKind.Weapon, null, ranged: false);
+        Assert(aim.Struck == null, "Square: and nobody is there (DMG p.295)");
+        Assert(AtSquare(a, t, out aim, believes: false).Ok && aim.Square == new Vector2Int(-39, -20), "Square: so does the player's attack, once the character has a square in mind");
+        Assert(SquareAttackRules.InWeaponRange(a, t) && !a.IsTargetInCurrentWeaponRange(t), "Square: reach is what the attacker believes");
+
+        Place(t, -39, -20);
+        t.SetElevation(10, "test");
+        AtSquare(a, t, out aim);
+        SquareAttackRules.FindStruck(aim, a, t, DirectAttackKind.Weapon, null, ranged: false);
+        Assert(aim.Feet == 0 && aim.Struck == null, "Square: a foe that has climbed in its own column is not there (DMG p.295)");
+        t.SetElevation(0, "test");
+
+        Place(t, -36, -20);
+        knows.Pinpoint(t);
+        Place(t, -39, -20);
+        Legality far = AtSquare(a, t, out _);
+        Assert(!far.Ok && far.Bar == LegalityBar.Reach && !AiAttackGuard.Check(a, t).Ok, "Square: a square out of reach is refused, though the foe has come closer");
+
+        knows.Pinpoint(t);
+        ResilientSphereAreaEffect sphere = Sphere(t.GridPosition);
+        Assert(!AtSquare(a, t, out _).Ok && !AttackLegality.CheckSquare(a, t.GridPosition, 0, DirectAttackKind.Weapon, null).Ok, "Square: naming the square gets round no Resilient Sphere (PHB p.258)");
+        RemoveSphere(sphere);
+        Assert(AttackLegality.CheckSquare(a, t.GridPosition, 0, DirectAttackKind.Weapon, null).Ok
+            && AttackLegality.CheckSquare(a, t.GridPosition, 15, DirectAttackKind.Weapon, null).Bar == LegalityBar.Reach, "Square: the height counts for its reach");
+
+        CharacterController friend = Create("AL_SquareFriend", new Vector2Int(-39, -20), CharacterTeam.Player);
+        Place(t, -30, -20);
+        GameManager.Instance.PCs.Add(friend);
+        try
+        {
+            Assert(!AtSquare(a, t, out _).Ok, "Square: nobody strikes at a square where it sees a friend stand");
+        }
+        finally
+        {
+            GameManager.Instance.PCs.Remove(friend);
+        }
+        Object.DestroyImmediate(friend.gameObject);
+    }
+
+    private static void TestRandomStrikeInTheDark()
+    {
+        CharacterController a = Swordsman("AL_DarkA", -40, -40), t = Create("AL_DarkT", new Vector2Int(-39, -40), CharacterTeam.Enemy);
+        LastKnownPositionTracker knows = LastKnownPositionTracker.Ensure(a);
+        global::Tests.Utilities.TestHelpers.InLight(LightLevel.Dark, () =>
+        {
+            knows.ForgetTarget(t);
+            Assert(SquareAttackRules.StrikesAtRandom(a, t) && AtSquare(a, t, out AttackAim aim).Ok && aim.Random && aim.Meant == null, "Dark: without an idea of the square it strikes at random (DMG p.302)");
+            Assert(AiTargetFilter.Notices(a, t), "Dark: the AI may still choose the foe");
+            knows.Pinpoint(t);
+            Assert(!SquareAttackRules.StrikesAtRandom(a, t) && AtSquare(a, t, out aim).Ok && !aim.Random && aim.Square == t.GridPosition, "Dark: a pinpointed foe is attacked at its square (DR10)");
+            Place(t, -36, -40);
+            knows.BeginTurn();
+            Assert(!SquareAttackRules.StrikesAtRandom(a, t) && AtSquare(a, t, out aim).Ok && !aim.Random && aim.Square == new Vector2Int(-39, -40),
+                "Dark: a remembered square too, though the foe has left it: a sudden random strike would tell that it has");
+        });
+        Hide(t);
+        knows.ForgetTarget(t);
+        Assert(!SquareAttackRules.StrikesAtRandom(a, t) && !AiTargetFilter.Notices(a, t), "Lit: an invisible foe of unknown whereabouts draws no random strike");
+    }
+
+    /// <summary>DR11: whatever the attack die shows and whoever is in the square, both dice are rolled in the same order, and a miss reads the same.</summary>
+    private static void TestBothDiceAtTheUnseen()
+    {
+        string there = null, missed = null, gone = null;
+        foreach (int scene in new[] { 0, 1, 2 }) // the foe is there and the d% misses; the attack die misses; nobody is there
+        {
+            CharacterController a = Swordsman("AL_Dice" + "A", -40, -60), t = Create("AL_DiceT", new Vector2Int(-39, -60), CharacterTeam.Enemy);
+            Hide(t);
+            AttackAim aim = AttackAim.At(new Vector2Int(-39, -60), 0);
+            aim.Meant = t;
+            if (scene != 2)
+                aim.Strike(t);
+            var rolled = new List<int>();
+            ScenarioHooks.RollFilter = (sides, ctx, natural) => { rolled.Add(sides); return sides == 20 ? (scene == 1 ? 2 : 19) : sides == 100 ? 10 : natural; };
+            CombatResult r;
+            long foughtBefore = LastKnownPositionTracker.Ensure(a).Activity.FoughtAt;
+            a.StepAim = aim;
+            try
+            {
+                r = a.Attack(t);
+            }
+            finally
+            {
+                a.StepAim = null;
+                ScenarioHooks.RollFilter = null;
+            }
+            string text = r.GetAttackBreakdown("Attack 1") + "|" + r.GetDetailedSummary();
+            if (scene == 0) there = text; else if (scene == 1) missed = text; else gone = text;
+            rolled.RemoveAll(s => s != 20 && s != 100);
+            int first = rolled.IndexOf(20), percent = rolled.LastIndexOf(100);
+            Assert(!r.Hit && r.IsPlainMiss && r.StruckEmptySquare == (scene == 2) && first >= 0 && percent > first && rolled.FindAll(s => s == 100).Count == 1,
+                "Dice: the attack die, then one d%, scene " + scene, string.Join(",", rolled));
+            Assert(LastKnownPositionTracker.Ensure(a).Activity.FoughtAt > foughtBefore, "Dice: a blow at the unseen is heard, at nobody too (DMG p.295), scene " + scene);
+            Object.DestroyImmediate(a.gameObject);
+            Object.DestroyImmediate(t.gameObject);
+        }
+        Assert(there == missed && missed == gone && gone.Contains("the square (-39, -60)") && !gone.Contains("AL_DiceT"), "Dice: every miss at an unseen foe has one text, without its name", there + " / " + missed + " / " + gone);
     }
 
     // ── The AI attack guard (batch 13 step 5, D1) ───────────────────────

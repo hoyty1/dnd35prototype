@@ -634,15 +634,16 @@ public static class AISpellcastingStrategist
     /// <summary>
     /// Whether <paramref name="caster"/>, choosing a target, can aim <paramref name="spell"/> at the enemy <paramref name="target"/>: the
     /// rule's own test (SpellTargetingService.CanSeeOrTouch, PHB p.175, the cast core's and the PC's; batch 17 step 3) and,
-    /// for a touch at a creature it does not see, which the rule allows, knowing the square: struck at blind until batch 17
-    /// step 8, or pinpointed this round (CharacterController.HasPinpointed). What the chooser knows, never a legality: the AI's
+    /// for a touch at a creature it does not see, which the rule allows, knowing the square: pinpointed this round
+    /// (CharacterController.HasPinpointed); <paramref name="strikesBlind"/> keeps the player's target squares as they were, until step 8b of batch 17. What the chooser knows, never a legality: the AI's
     /// choices and the PC's target squares (GameManager.GetSpellTargetsInCell) ask it.
     /// </summary>
-    internal static bool CanFindSpellTarget(CharacterController caster, CharacterController target, SpellData spell)
+    internal static bool CanFindSpellTarget(CharacterController caster, CharacterController target, SpellData spell, bool strikesBlind = false)
     {
         if (!SpellTargetingService.CanSeeOrTouch(caster, target, spell))
             return false;
-        return target == caster || !spell.IsMeleeTouchSpell() || SightRules.SeesOrStrikesBlind(caster, target) || caster.HasPinpointed(target);
+        return target == caster || !spell.IsMeleeTouchSpell() || SightRules.Sees(caster, target) || caster.HasPinpointed(target)
+            || (strikesBlind && SightRules.SeesOrStrikesBlind(caster, target));
     }
 
     /// <summary>

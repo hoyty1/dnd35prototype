@@ -340,7 +340,20 @@ public static class ReadyRules
         => TriggerActorStopped(attacker) || !attacker.CanAttack();
 
     /// <summary>
-    /// T1 and T4 for <paramref name="mover"/>: T4 when it is the watched creature (any point of a move); T1 when it is an
+    /// Whether <paramref name="readier"/> perceives what <paramref name="creature"/> does (DR31, PHB p.160: a readied action answers a
+    /// condition; batch 17 step 8): it sees the creature, or has pinpointed the square where it now is. One that has left that square
+    /// unnoticed gives it nothing to respond to.
+    /// </summary>
+    public static bool Perceives(CharacterController readier, CharacterController creature)
+    {
+        if (readier == null || creature == null)
+            return false;
+        return SightRules.Sees(readier, creature)
+               || (readier.HasPinpointed(creature) && LastKnownPositionTracker.Ensure(readier).StandsWhereBelieved(creature));
+    }
+
+    /// <summary>
+    /// T1 and T4 for a <paramref name="mover"/> the readier perceives (<see cref="Perceives"/>): T4 when it is the watched creature (any point of a move); T1 when it is an
     /// enemy now standing in a square it has entered (<paramref name="entered"/>: not at the start of a move) that the
     /// readier threatens (the 3D threat test with line of effect, ThreatSystem.ThreatensFootprint, R11).
     /// </summary>
@@ -349,18 +362,19 @@ public static class ReadyRules
         if (readier == null || readied == null || mover == null || ReferenceEquals(readier, mover))
             return false;
         if (readied.Trigger == ReadyTrigger.CreatureMoves)
-            return ReferenceEquals(readied.Watched, mover);
+            return ReferenceEquals(readied.Watched, mover) && Perceives(readier, mover);
         if (readied.Trigger == ReadyTrigger.EnemyEntersThreatenedSquare)
-            return entered && TeamUtility.IsEnemy(readier, mover) && ThreatSystem.ThreatensFootprint(readier, mover);
+            return entered && TeamUtility.IsEnemy(readier, mover) && ThreatSystem.ThreatensFootprint(readier, mover) && Perceives(readier, mover);
         return false;
     }
 
     /// <summary>
     /// T2 for <paramref name="caster"/>: the watched creature, or any enemy. A spell-like ability triggers a readied attack
     /// or spell (MM p.315: it is used as a spell is cast; delegated RAW reading 2026-12-20) but never a counterspell (PHB
-    /// p.170, p.180; <paramref name="spellLike"/>).
+    /// p.170, p.180; <paramref name="spellLike"/>). The readier perceives the caster (<see cref="Perceives"/>), or hears the words of
+    /// the spell (<paramref name="heard"/>; CastComponentRules.IsHeardBy).
     /// </summary>
-    public static bool MatchesCast(CharacterController readier, ReadiedAction readied, CharacterController caster, bool spellLike)
+    public static bool MatchesCast(CharacterController readier, ReadiedAction readied, CharacterController caster, bool spellLike, bool heard = false)
     {
         if (readier == null || readied == null || caster == null || ReferenceEquals(readier, caster))
             return false;
@@ -368,11 +382,12 @@ public static class ReadyRules
             return false;
         if (readied.Kind == ReadiedActionKind.Counterspell && spellLike)
             return false;
-        return readied.Watched != null ? ReferenceEquals(readied.Watched, caster) : TeamUtility.IsEnemy(readier, caster);
+        return (readied.Watched != null ? ReferenceEquals(readied.Watched, caster) : TeamUtility.IsEnemy(readier, caster))
+               && (heard || Perceives(readier, caster));
     }
 
     /// <summary>
-    /// T3 for <paramref name="attacker"/>: the watched creature, or any enemy. "Attacks" is an attack roll or an attack
+    /// T3 for an <paramref name="attacker"/> the readier perceives (<see cref="Perceives"/>): the watched creature, or any enemy. "Attacks" is an attack roll or an attack
     /// maneuver (GameManager.RunAttackSequence, ExecuteManeuver) and a special attack (a gaze, breath weapon, ranged
     /// special, sonic attack or engulf: the MM's special attacks, MM p.309-315; GameManager.FireReadiedBeforeAction).
     /// </summary>
@@ -382,7 +397,8 @@ public static class ReadyRules
             return false;
         if (readied.Trigger != ReadyTrigger.CreatureAttacks)
             return false;
-        return readied.Watched != null ? ReferenceEquals(readied.Watched, attacker) : TeamUtility.IsEnemy(readier, attacker);
+        return (readied.Watched != null ? ReferenceEquals(readied.Watched, attacker) : TeamUtility.IsEnemy(readier, attacker))
+               && Perceives(readier, attacker);
     }
 
     /// <summary>
@@ -391,7 +407,7 @@ public static class ReadyRules
     /// (<see cref="MatchesCast"/>) or an attack (<see cref="MatchesAttack"/>; never a counterspell).
     /// </summary>
     public static bool Matches(CharacterController readier, ReadiedAction readied, ReadyPoint point, CharacterController trigger,
-        bool entered, bool spellLike)
+        bool entered, bool spellLike, bool heard = false)
     {
         if (readied == null)
             return false;
@@ -400,7 +416,7 @@ public static class ReadyRules
             case ReadyPoint.Movement:
                 return readied.Kind != ReadiedActionKind.Counterspell && MatchesMovement(readier, readied, trigger, entered);
             case ReadyPoint.Cast:
-                return MatchesCast(readier, readied, trigger, spellLike);
+                return MatchesCast(readier, readied, trigger, spellLike, heard);
             default:
                 return readied.Kind != ReadiedActionKind.Counterspell && MatchesAttack(readier, readied, trigger);
         }

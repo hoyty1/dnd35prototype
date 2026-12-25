@@ -1727,7 +1727,7 @@ public partial class GameManager
             // direct core run) resolves it here, as before.
             CounterspellResult counterspellResult = ctx.Request.ReadiedCounterspellChecked
                 ? ctx.Request.ReadiedCounterspellResult
-                : TryResolveCounterspell(caster, spell, spellLike);
+                : TryResolveCounterspell(caster, spell, spellLike, cast: ctx.Request);
             CastStageTrace.Mark(caster, spell, CastStageTrace.Counterspell,
                 counterspellResult == null ? (spellLike ? "spell-like" : "none") : counterspellResult.Success ? "countered" : "not-countered");
             if (counterspellResult != null && counterspellResult.Success)
@@ -2273,6 +2273,12 @@ public partial class GameManager
     /// <summary>The cast's result log: its prefixes, SpellCaster's log and, for a missed held-charge touch, the kept charge.</summary>
     private static void BuildCastResultLog(CastContext ctx)
     {
+        // A held charge's missed touch at an unseen foe tells no more than one at an empty square does (batch 17 step 8).
+        if (ctx.IsHeldChargeDelivery && ctx.Result.AimedAt != null && ctx.Result.RequiredAttackRoll && !ctx.Result.AttackHit)
+        {
+            ctx.ResultLog = TouchAttackRules.MissedHeldTouchText(ctx.Request.Caster, ctx.Result.AimedAt, ctx.Request.Spell);
+            return;
+        }
         string log = ctx.LogPrefix + ctx.Result.GetFormattedLog();
         if (ctx.RetainedHeldChargeOnMiss)
             log += $"\n✋ Touch attack missed — {ctx.Request.Caster.Stats.CharacterName} retains {ctx.Request.Spell.Name} charge.";

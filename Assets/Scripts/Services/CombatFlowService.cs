@@ -114,10 +114,10 @@ public class CombatFlowService : MonoBehaviour
         // direction (PHB p.258; creatures inside the same sphere attack each other normally, CMB-092) and a known failed
         // Sanctuary or Hide from Undead save (PHB p.274, p.241; D6). The target clicks and highlights check it first (reach
         // and range too); this keeps every caller of the PC attack entry on the same rule. Nothing is spent. It judges the
-        // attack the player chose, as the executor does, so a throw that Solid Fog stops (PHB p.281) ends no ward below.
+        // first step the executor would make, at the same square (batch 17 step 8), so an attack that would be refused there (a
+        // throw that Solid Fog stops, PHB p.281; an unseen foe's square out of reach) ends no ward below.
         AttackIntent uiIntent = AttackIntent.ForUi(_gameManager, attacker);
-        Legality legality = AttackLegality.Check(attacker, target, DirectAttackKind.Weapon, uiIntent,
-            AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm | AttackLegalityChecks.LineOfEffect);
+        Legality legality = _gameManager.ClickLegality(_gameManager.PendingAttackRequest(attacker, target));
         if (!legality.Ok)
         {
             _gameManager.CombatUI?.ShowCombatLog(ResilientSphereAreaEffect.DoesSphereBlockInteraction(attacker, target)
@@ -179,6 +179,10 @@ public class CombatFlowService : MonoBehaviour
     /// intent's (a thrown weapon in hand), else the main weapon.
     /// </summary>
     public RangeInfo CalculateRangeInfo(CharacterController attacker, CharacterController target, AttackIntent intent)
+        => CalculateRangeInfo(attacker, target, intent, null);
+
+    /// <summary>The same for an attack at a square (batch 17 step 8): the distance to it, not to the foe that is somewhere else.</summary>
+    internal RangeInfo CalculateRangeInfo(CharacterController attacker, CharacterController target, AttackIntent intent, AttackAim square)
     {
         ItemData weapon = intent != null && intent.Weapon != null
             ? intent.Weapon
@@ -186,7 +190,9 @@ public class CombatFlowService : MonoBehaviour
         bool usingThrownAttack = GameManager.IsUsingThrownAttackMode(attacker, weapon, intent);
         bool isRangedAttack = GameManager.IsAttackModeRanged(attacker, weapon, intent);
 
-        int sqDist = attacker != null && target != null
+        int sqDist = attacker != null && square != null
+            ? attacker.GetMinimumDistanceToCell(square.Square, square.Feet, chebyshev: false)
+            : attacker != null && target != null
             ? attacker.GetMinimumDistanceToTarget(target, chebyshev: false)
             : 0;
 
@@ -212,6 +218,8 @@ public class CombatFlowService : MonoBehaviour
     {
         if (result == null)
             return string.Empty;
+        if (result.IsPlainMiss)
+            return result.GetDetailedSummary();
 
         string attackerName = attacker != null && attacker.Stats != null
             ? attacker.Stats.CharacterName

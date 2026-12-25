@@ -41,8 +41,9 @@ public struct MissChanceRoll
     /// <paramref name="concealment"/> and <paramref name="other"/>, the part that is no concealment (they do not add up, PHB
     /// p.152). A melee miss that concealment caused is rolled once more by a creature with Blind-Fight (PHB p.89;
     /// <see cref="BlindFightRules.Helps"/>); one that the other part gives as well (an incorporeal body, a blinking one) is not.
+    /// <paramref name="untold"/>: the attacker does not see the target, so the log says nothing of the rolls (DR11).
     /// </summary>
-    public static MissChanceRoll Resolve(CharacterController attacker, CharacterController target, bool isRanged, int concealment, int other)
+    public static MissChanceRoll Resolve(CharacterController attacker, CharacterController target, bool isRanged, int concealment, int other, bool untold = false)
     {
         var r = new MissChanceRoll { Chance = Mathf.Max(concealment, other) };
         if (r.Chance <= 0)
@@ -54,8 +55,9 @@ public struct MissChanceRoll
             r.RerolledFrom = r.Roll;
             r.Roll = DiceService.Percentile("Blind-Fight concealment reroll");
             r.Misses = CombatCalculationService.ConcealmentMiss(r.Roll, r.Chance);
-            GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.IceBlue("👁",
-                $"Blind-Fight: {attacker.Stats.CharacterName} rerolls the miss chance ({r.RerolledFrom} ≤ {r.Chance}%): {r.Roll}, {(r.Misses ? "still a miss" : "the attack hits")} (PHB p.89)."));
+            if (!untold)
+                GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.IceBlue("👁",
+                    $"Blind-Fight: {attacker.Stats.CharacterName} rerolls the miss chance ({r.RerolledFrom} ≤ {r.Chance}%): {r.Roll}, {(r.Misses ? "still a miss" : "the attack hits")} (PHB p.89)."));
         }
         return r;
     }

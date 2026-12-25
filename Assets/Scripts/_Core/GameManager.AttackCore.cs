@@ -16,7 +16,8 @@ using UnityEngine;
 ///    p.160, TwoWeaponStepKind), or a held charge's touch after its casting round (SPL-156: a melee touch in place of a
 ///    regular attack, whose ward, roll and effect are its delivery cast's; it skips stages 4, 5, 7 and 9);
 /// 3. the attacker may attack that target (AttackLegality: the Resilient Sphere, the one-body-part hold bar, a known
-///    failed ward save) and it is in reach or range for the step's mode;
+///    failed ward save) and it is in reach or range for the step's mode; a foe the attacker does not see is attacked at a
+///    square, which answers for both (AttackAim, SquareAttackRules; batch 17 step 8, PHB p.152);
 /// 4. a ranged or thrown step: a weapon left to throw, the weapon usable (a crossbow loaded, CanAttackWithWeapon), a piece
 ///    of ammunition for a projectile (PHB p.113), and Rapid Shot declared before the first attack (PHB p.99, D9);
 /// 5. the attempt rolls the attacker's one save against the target's Sanctuary or Hide from Undead (WardSaveLedger, D6):
@@ -69,7 +70,9 @@ public partial class GameManager
         bool whirlwind = req.Kind == AttackSequenceKind.Whirlwind;
         bool manyshot = req.Kind == AttackSequenceKind.Manyshot;
         bool featPrepaid = whirlwind || manyshot;
-        bool forcedOffHand = !aoo && !heldTouch && !charge && !readied && !featPrepaid && req.Intent != null && req.Intent.Hand == AttackStepKind.OffHand;
+        // Whose idea of an unseen foe's square counts (batch 17 step 8): the AI's, a readied attack's and a Whirlwind Attack's own.
+        // The player's attack goes at the creature it clicked when the character has no square in mind, until step 8b gives it the square.
+        bool goesByBelief = req.Decider.IsSynchronous || readied || whirlwind;
 
         // A readied action waiting for this creature's attack (T3; combat basics step 16, PHB p.160) fires just before the
         // sequence's first attack that is the attacker's own action (an attack, a full attack's first step, a charge's
@@ -152,54 +155,14 @@ public partial class GameManager
                 break;
             }
 
-            // The step's intent: the request's, with the weapon in hand now (a thrown weapon is dropped after each throw and
-            // the next one drawn by the post-attack hook) and the step's hand: an off-hand step (an Off-Hand button, or the
-            // hand the two-weapon request picks, PHB p.160) uses the off-hand weapon; a held-charge touch is a melee touch
-            // made in place of a regular attack (SPL-156), a main-hand step.
-            AttackIntent intent = req.Intent != null ? req.Intent.CloneForStep() : AttackIntent.ForMode(AttackMode.Melee);
-            AttackStepKind kind;
-            bool ranged;
-            if (aoo || heldTouch)
-            {
-                intent.Weapon = aoo ? req.AoOWeapon : null;
-                ranged = false;
-                kind = AttackStepKind.MainHand;
-            }
-            else
-            {
-                ItemData mainWeapon = StepWeapon(req, attacker);
-                intent.Weapon = mainWeapon;
-                bool offHandStep = forcedOffHand
-                    || (req.InterleaveOffHand && !IsAttackModeRanged(attacker, mainWeapon, intent)
-                        && TwoWeaponStepKind(attacker) == AttackStepKind.OffHand);
-                if (offHandStep)
-                {
-                    intent.Weapon = forcedOffHand && req.Intent.Weapon != null ? req.Intent.Weapon : attacker.GetOffHandAttackWeapon();
-                    if (!forcedOffHand)
-                        intent.Mode = AttackMode.Melee;
-                }
-                ranged = IsAttackModeRanged(attacker, intent.Weapon, intent);
-                // A readied attack is one attack with the weapon in hand (or the unarmed or primary natural attack), at full
-                // BAB (ResolveReadiedAttack), not a step of the attacker's ladder.
-                kind = readied || featPrepaid ? AttackStepKind.MainHand
-                    : offHandStep ? AttackStepKind.OffHand : ranged ? AttackStepKind.MainHand : attacker.GetMeleeAttackStepKind();
-                // Once the weapon's attacks are spent, a natural attack the weapon leaves free (MM p.311; combat basics step 6,
-                // CMB-077): no weapon in the step's intent, the natural attack's own reach (stage 3).
-                if (kind == AttackStepKind.MainHand && !ranged && !readied && !featPrepaid && UsesNaturalAttackBesideWeaponNext(req, attacker))
-                {
-                    kind = AttackStepKind.NaturalBesideWeapon;
-                    intent.Weapon = null;
-                    intent.Mode = AttackMode.Melee;
-                }
-            }
+            // The step's intent, with the weapon in hand now (NextStepIntent).
+            AttackIntent intent = NextStepIntent(req, attacker, out AttackStepKind kind, out bool ranged);
             if (state.ThrownSequence && kind != AttackStepKind.OffHand && !intent.IsThrowOf(intent.Weapon))
             {
                 CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{attacker.Stats.CharacterName} has no weapon in hand to throw again."));
                 o.StopReason = "no weapon left to throw";
                 break;
             }
-            intent.Hand = kind;
-
             // 2. One more step of this kind (an AoO is not a step of the attack sequence: ThreatSystem spent the AoO).
             Stage(req, o, AttackSequenceStage.CanCommitAttack);
             if (!aoo && !charge && !readied && !featPrepaid && !attacker.CanCommitAttack(kind, out string cannotCommitReason))
@@ -263,13 +226,24 @@ public partial class GameManager
             Stage(req, o, AttackSequenceStage.CanDirectlyAttack);
             // A held-charge touch: the sphere, the hold bar and the touch's reach (the unarmed reach, PHB p.141); the ward is
             // the delivery's (its cast's own ward commit). Any other step: its weapon's reach or range below.
-            Legality legality = heldTouch
-                ? AttackLegality.Check(attacker, target, DirectAttackKind.Touch, intent,
-                    AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Reach | AttackLegalityChecks.LineOfEffect)
-                : AttackLegality.Check(attacker, target, aoo ? DirectAttackKind.AoO : DirectAttackKind.Weapon, intent,
-                    AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm | AttackLegalityChecks.LineOfEffect);
-            if (legality.Ok && !aoo && !heldTouch && !IsTargetInStepRange(attacker, target, intent))
-                legality = Legality.Refused($"{target.Stats.CharacterName} is out of {attacker.Stats.CharacterName}'s reach or range");
+            // A foe the attacker does not see is attacked at a square (AttackAim); not by an attack of opportunity or a charge,
+            // which need a foe that is seen or at least there.
+            DirectAttackKind attackKind = heldTouch ? DirectAttackKind.Touch : aoo ? DirectAttackKind.AoO : DirectAttackKind.Weapon;
+            AttackLegalityChecks checks = heldTouch
+                ? AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Reach | AttackLegalityChecks.LineOfEffect
+                : AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm | AttackLegalityChecks.LineOfEffect;
+            AttackAim aim = null;
+            Legality legality;
+            if (aoo || charge)
+            {
+                legality = AttackLegality.Check(attacker, target, attackKind, intent, checks);
+                if (legality.Ok && charge && !IsTargetInStepRange(attacker, target, intent))
+                    legality = Legality.Refused($"{target.Stats.CharacterName} is out of {attacker.Stats.CharacterName}'s reach or range");
+            }
+            else
+            {
+                legality = SquareAttackRules.Check(attacker, target, attackKind, intent, checks, goesByBelief, stepRange: !heldTouch, out aim);
+            }
             if (!legality.Ok)
             {
                 // A Whirlwind Attack's opponent it can no longer attack is skipped; the others are still attacked.
@@ -282,7 +256,8 @@ public partial class GameManager
                 o.StoppedByLegality = true;
                 break;
             }
-            LightBearers.TurnsTo(attacker, target);
+            if (aim == null)
+                LightBearers.TurnsTo(attacker, target);
 
             // 4. A ranged or thrown step: a weapon to throw, a usable weapon (a loaded crossbow), ammunition; Rapid Shot.
             if (ranged)
@@ -357,11 +332,22 @@ public partial class GameManager
                 break;
             }
 
+            // Who is in the square now, after what the readied actions did (batch 17 step 8): the creature struck takes the
+            // target's place for this step, the decider's current target stays; nobody there, and the step is spent on air.
+            bool atNobody = false;
+            if (aim != null)
+            {
+                SquareAttackRules.FindStruck(aim, attacker, target, attackKind, intent, ranged);
+                atNobody = aim.Struck == null;
+                if (!atNobody)
+                    target = aim.Struck;
+            }
+
             // 5. The ward's save (D6): a failure loses the step (it is still spent). A held-charge touch's ward is its cast's;
             // a charge's is the charge's own commit, made once for its attack or pounce (ChargeCore).
             if (!heldTouch && !charge)
                 Stage(req, o, AttackSequenceStage.WardCommit);
-            if (!heldTouch && !charge && AttackLegality.CommitWard(attacker, target, aoo ? DirectAttackKind.AoO : DirectAttackKind.Weapon, intent) == WardVerdict.Failed)
+            if (!heldTouch && !charge && !atNobody && AttackLegality.CommitWard(attacker, target, aoo ? DirectAttackKind.AoO : DirectAttackKind.Weapon, intent) == WardVerdict.Failed)
             {
                 int lostBeside = kind == AttackStepKind.NaturalBesideWeapon ? attacker.NextNaturalAttackBesideWeaponIndex() : -1;
                 if (!aoo && !readied && !featPrepaid && attacker.TryCommitAttack(kind, out _, out _))
@@ -442,6 +428,18 @@ public partial class GameManager
             {
                 Stage(req, o, AttackSequenceStage.ResolveStep);
                 int stepBab = stepIndex > 0 ? attacker.GetMainHandAttackStepBAB(stepIndex) : attacker.Stats.BaseAttackBonus;
+                if (atNobody)
+                {
+                    // The touch found nobody: rolled like any other, and the charge is still held (PHB p.141). It is an attack all the
+                    // same: heard (DMG p.295), and the end of the toucher's invisibility, as a weapon's blow at an empty square is.
+                    SpellData held = attacker.Spellcasting != null ? attacker.Spellcasting.HeldTouchSpell : null;
+                    BreakInvisibilityOnHostileSpellCast(attacker, held, target);
+                    TouchAttackRules.RollAtEmptySquare();
+                    CombatUI?.ShowCombatLog(TouchAttackRules.MissedHeldTouchText(attacker, aim.Where, held));
+                    o.AttacksMade++;
+                    o.TouchedNobody = true;
+                    break;
+                }
                 bool delivered = req.DeliverHeldCharge != null && req.DeliverHeldCharge(attacker, target, stepBab);
                 if (delivered)
                     o.AttacksMade++;
@@ -452,8 +450,9 @@ public partial class GameManager
                 break;
             }
 
-            RangeInfo rangeInfo = aoo ? null : CalculateRangeInfo(attacker, target, intent);
-            bool isFlanking = CombatUtils.IsAttackerFlanking(attacker, target, GetAllCharacters(), out CharacterController flankPartner);
+            RangeInfo rangeInfo = aoo ? null : CalculateRangeInfo(attacker, target, intent, atNobody ? aim : null);
+            CharacterController flankPartner = null;
+            bool isFlanking = !atNobody && CombatUtils.IsAttackerFlanking(attacker, target, GetAllCharacters(), out flankPartner);
             int flankBonus = isFlanking ? CombatUtils.FlankingAttackBonus : 0;
             string partnerName = flankPartner != null && flankPartner.Stats != null ? flankPartner.Stats.CharacterName : null;
 
@@ -495,7 +494,7 @@ public partial class GameManager
             // 7 (an unarmed step). An unarmed attack provokes from the armed creature it attacks, before the attack (PHB p.139;
             // combat basics step 8, CMB-135): every step with no weapon (an unarmed strike, a charge's included), PC or NPC; a
             // natural weapon or Improved Unarmed Strike arms the attacker (CharacterController.DoesUnarmedAttackProvoke).
-            else if (!aoo && intent.Weapon == null && kind != AttackStepKind.NaturalBesideWeapon
+            else if (!aoo && !atNobody && intent.Weapon == null && kind != AttackStepKind.NaturalBesideWeapon
                 && ThreatSystem.GetUnarmedAttackAoOProvoker(attacker, target) != null)
             {
                 Stage(req, o, AttackSequenceStage.UnarmedAoO);
@@ -515,14 +514,15 @@ public partial class GameManager
             // 7 (a ranged step into a grapple). The shot strikes a random grappling combatant (PHB p.151, Table 8-6 note 3;
             // combat basics step 21, CMB-297): the step's target becomes the one struck for this roll; the decider's
             // current target stays the declared one for the next step.
-            if (ranged && !aoo)
+            if (ranged && !aoo && !atNobody)
             {
                 CharacterController struck = PickGrapplerStruckByRangedAttack(attacker, target, out string intoGrappleLog, weaponAttack: true);
-                if (!string.IsNullOrEmpty(intoGrappleLog))
+                if (!string.IsNullOrEmpty(intoGrappleLog) && aim == null)
                     CombatUI?.ShowCombatLog(CombatLogHelper.Info("🎯", intoGrappleLog));
                 if (struck != null && struck != target)
                 {
                     target = struck;
+                    aim?.Strike(struck);
                     rangeInfo = CalculateRangeInfo(attacker, target, intent);
                     isFlanking = false;
                     flankBonus = 0;
@@ -549,6 +549,34 @@ public partial class GameManager
             CombatResult result;
             string label;
             List<CombatResult> manyshotArrows = null;
+            int picked = -1;
+            if (kind == AttackStepKind.NaturalSequence && hasteNaturalStep && !aoo && !readied && !featPrepaid && !charge)
+            {
+                // Haste's extra natural attack: the attacker picks the natural weapon (PHB p.239; CMB-106, CMB-124),
+                // already picked by a natural-attack button (CMB-200).
+                if (chosenNatural)
+                {
+                    picked = req.ChosenNaturalAttackIndex;
+                }
+                else
+                {
+                    Coroutine hastePrompt = req.Decider.ChooseHasteNaturalAttack(this, attacker, target, req.Profile, 0, c => picked = c);
+                    if (hastePrompt != null)
+                        yield return hastePrompt;
+                }
+                if (picked < 0)
+                    picked = attacker.GetDefaultHasteNaturalAttackIndex();
+                step.NaturalAttackIndex = picked;
+                if (target.Stats == null || target.Stats.IsDead || CombatEndRules.IsOutOfFight(attacker))
+                {
+                    o.StopReason = "the Haste attack's target or attacker is gone";
+                    break;
+                }
+            }
+            // Nothing waits from here to the end of the roll, so the square goes with this step alone.
+            attacker.StepAim = aim;
+            try
+            {
             if (aoo)
             {
                 // Never the ranged weapon in hand: a creature holding only one attacks with its natural weapon or unarmed strike
@@ -596,25 +624,7 @@ public partial class GameManager
                 if (kind == AttackStepKind.NaturalSequence)
                 {
                     resolveIndex = hasteNaturalStep ? attacker.GetHasteExtraNaturalStepIndex() : naturalIndex;
-                    if (hasteNaturalStep)
-                    {
-                        // Haste's extra natural attack: the attacker picks the natural weapon (PHB p.239; CMB-106, CMB-124),
-                        // already picked by a natural-attack button (CMB-200).
-                        int picked = chosenNatural ? req.ChosenNaturalAttackIndex : -1;
-                        if (!chosenNatural)
-                        {
-                            Coroutine hastePrompt = req.Decider.ChooseHasteNaturalAttack(this, attacker, target, req.Profile, 0, c => picked = c);
-                            if (hastePrompt != null)
-                                yield return hastePrompt;
-                        }
-                        hasteChoice = picked >= 0 ? picked : attacker.GetDefaultHasteNaturalAttackIndex();
-                        step.NaturalAttackIndex = hasteChoice;
-                        if (target.Stats == null || target.Stats.IsDead || CombatEndRules.IsOutOfFight(attacker))
-                        {
-                            o.StopReason = "the Haste attack's target or attacker is gone";
-                            break;
-                        }
-                    }
+                    hasteChoice = picked;
                 }
                 result = kind == AttackStepKind.NaturalBesideWeapon
                     ? attacker.ResolveNaturalAttackBesideWeaponStep(target, naturalIndex, isFlanking, flankBonus, partnerName, rangeInfo, out label)
@@ -625,6 +635,11 @@ public partial class GameManager
                         intent.Weapon, kind == AttackStepKind.MainHand ? req.MainHandBabAdjustment : 0, out label, hasteChoice,
                         // A main-hand step of a two-weapon attack: the main weapon is in one hand (PHB p.160; CMB-312).
                         twoWeaponSequence: kind == AttackStepKind.MainHand && (req.InterleaveOffHand || req.MainHandBabAdjustment != 0));
+            }
+            }
+            finally
+            {
+                attacker.StepAim = null;
             }
 
             if (result == null)
@@ -648,6 +663,11 @@ public partial class GameManager
                     o.Aggregate.Attacks.Add(manyshotArrows[a]);
                     o.Aggregate.AttackLabels.Add($"{label}, arrow {manyshotArrows[a].ManyshotArrowIndex}");
                 }
+            if (aim != null && aim.Meant != null)
+            {
+                o.AttackedUnseen.TryGetValue(aim.Meant, out bool hitThere);
+                o.AttackedUnseen[aim.Meant] = hitThere || result.Hit || (manyshotArrows != null && manyshotArrows.Exists(a => a != null && a.Hit));
+            }
             if (aoo)
                 req.OnAoOResolved?.Invoke(result);
 
@@ -663,6 +683,7 @@ public partial class GameManager
                 resolution.With(manyshotArrows);
             // Whirlwind Attack forfeits Cleave and Great Cleave (PHB p.102).
             resolution.NoCleave = whirlwind;
+            resolution.Aim = aim;
             resolution.Decider = req.Decider;
             resolution.RangeInfo = rangeInfo;
             resolution.CombatEndContext = req.CombatEndContext;
@@ -853,6 +874,70 @@ public partial class GameManager
         o.Stages.Add(stage);
         req.StageObserver?.Invoke(stage);
     }
+
+    /// <summary>
+    /// The intent of the next step of <paramref name="req"/>: the request's, with the weapon in hand now (a thrown weapon is dropped
+    /// after each throw and the next one drawn by the post-attack hook) and the step's hand (<paramref name="kind"/>): an off-hand
+    /// step (an Off-Hand button, or the hand the two-weapon request picks, PHB p.160) uses the off-hand weapon; a held-charge touch
+    /// is a melee touch made in place of a regular attack (SPL-156), a main-hand step. The executor's, and the player's click
+    /// (<see cref="ClickLegality"/>), which so judges the step that would be made. Changes nothing.
+    /// </summary>
+    private AttackIntent NextStepIntent(AttackSequenceRequest req, CharacterController attacker, out AttackStepKind kind, out bool ranged)
+    {
+        AttackIntent intent = req.Intent != null ? req.Intent.CloneForStep() : AttackIntent.ForMode(AttackMode.Melee);
+        bool aoo = req.Kind == AttackSequenceKind.AoO;
+        if (aoo || req.Kind == AttackSequenceKind.HeldChargeTouch)
+        {
+            intent.Weapon = aoo ? req.AoOWeapon : null;
+            ranged = false;
+            kind = AttackStepKind.MainHand;
+        }
+        else
+        {
+            bool prepaid = req.Kind == AttackSequenceKind.Readied || req.Kind == AttackSequenceKind.Whirlwind || req.Kind == AttackSequenceKind.Manyshot;
+            bool forcedOffHand = !prepaid && req.Kind != AttackSequenceKind.Charge && req.Intent != null && req.Intent.Hand == AttackStepKind.OffHand;
+            ItemData mainWeapon = StepWeapon(req, attacker);
+            intent.Weapon = mainWeapon;
+            bool offHandStep = forcedOffHand
+                || (req.InterleaveOffHand && !IsAttackModeRanged(attacker, mainWeapon, intent)
+                    && TwoWeaponStepKind(attacker) == AttackStepKind.OffHand);
+            if (offHandStep)
+            {
+                intent.Weapon = forcedOffHand && req.Intent.Weapon != null ? req.Intent.Weapon : attacker.GetOffHandAttackWeapon();
+                if (!forcedOffHand)
+                    intent.Mode = AttackMode.Melee;
+            }
+            ranged = IsAttackModeRanged(attacker, intent.Weapon, intent);
+            // A readied attack is one attack with the weapon in hand (or the unarmed or primary natural attack), at full
+            // BAB (ResolveReadiedAttack), not a step of the attacker's ladder.
+            kind = prepaid ? AttackStepKind.MainHand
+                : offHandStep ? AttackStepKind.OffHand : ranged ? AttackStepKind.MainHand : attacker.GetMeleeAttackStepKind();
+            // Once the weapon's attacks are spent, a natural attack the weapon leaves free (MM p.311; combat basics step 6,
+            // CMB-077): no weapon in the step's intent, the natural attack's own reach (stage 3).
+            if (kind == AttackStepKind.MainHand && !ranged && !prepaid && UsesNaturalAttackBesideWeaponNext(req, attacker))
+            {
+                kind = AttackStepKind.NaturalBesideWeapon;
+                intent.Weapon = null;
+                intent.Mode = AttackMode.Melee;
+            }
+        }
+        intent.Hand = kind;
+        return intent;
+    }
+
+    /// <summary>
+    /// Whether the player's attack <paramref name="req"/> may go at its target: the gate the executor asks (stage 3) of the same
+    /// step at the same square, asked at the click, before a ward ends or an action is paid (batch 17 step 8). Its reach test is
+    /// only of a square the character believes in; a creature's own reach is the highlight's.
+    /// </summary>
+    internal Legality ClickLegality(AttackSequenceRequest req)
+        => ClickLegality(req.Attacker, req.InitialTarget, NextStepIntent(req, req.Attacker, out _, out _));
+
+    /// <summary>The same for a step whose <paramref name="intent"/> is already known.</summary>
+    internal static Legality ClickLegality(CharacterController attacker, CharacterController target, AttackIntent intent)
+        => SquareAttackRules.Check(attacker, target, DirectAttackKind.Weapon, intent,
+            AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm | AttackLegalityChecks.LineOfEffect,
+            believes: false, stepRange: false, out _);
 
     /// <summary>
     /// The weapon a step uses: the main weapon in hand now; for a PC throw, the weapon the UI holds ready to throw

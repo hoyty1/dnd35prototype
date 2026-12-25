@@ -5559,7 +5559,7 @@ namespace Tests.Scenarios
         // ── rules/metamagic-cast-paths, rules/npc-cast-prepared-metamagic (batch 11 step 21) ──
 
         /// <summary>A Human sorcerer (CHA 16) knowing Magic Missile at 1st level, with <paramref name="feats"/>.</summary>
-        private static CharacterStats Sorcerer(string name, int level, params string[] feats)
+        internal static CharacterStats Sorcerer(string name, int level, params string[] feats)
         {
             CharacterStats s = Caster(name, "Sorcerer", level, wis: 10, intelligence: 10, feats);
             s.CHA = 16;
@@ -5567,7 +5567,7 @@ namespace Tests.Scenarios
         }
 
         /// <summary>Makes Magic Missile one of the sorcerer's known 1st-level spells (PHB p.54).</summary>
-        private static void KnowsMagicMissile(CharacterController c)
+        internal static void KnowsMagicMissile(CharacterController c)
         {
             SpontaneousCastingData known = c.Spellcasting != null ? c.Spellcasting.SpontaneousData : null;
             if (known == null || !c.Spellcasting.IsSpontaneousCaster)

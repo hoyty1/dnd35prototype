@@ -67,6 +67,11 @@ public class SpellResult
     public int ProtectionSaveBonus;
     public string ProtectionSourceName;
     public string NoEffectReason;
+    /// <summary>
+    /// The square a melee touch went to when the caster does not see its target (AttackAim.Where), else null: a miss is then told as
+    /// a miss alone (DMG p.295; batch 17 step 8, DR11).
+    /// </summary>
+    public string AimedAt;
     /// <summary>A melee touch landed on a creature inside a globe of invulnerability that excludes the spell (PHB p.236; SPL-141).</summary>
     public bool BlockedByGlobe;
     /// <summary>
@@ -171,6 +176,13 @@ public class SpellResult
             sb.AppendLine($"  Target: {TargetName}");
 
         sb.AppendLine();
+
+        if (AimedAt != null && RequiredAttackRoll && !AttackHit)
+        {
+            sb.AppendLine($"  Melee touch attack on {AimedAt}: miss.");
+            sb.Append($"═══════════════════════════════════");
+            return sb.ToString();
+        }
 
         // ========== MIND-AFFECTING IMMUNITY ==========
         if (MindAffectingImmunityBlocked)

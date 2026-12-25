@@ -136,9 +136,9 @@ namespace DND35.Magic
     }
 
     /// <summary>
-    /// The readied counterspell's range test (combat basics step 17 review), the one rule DispelMagicService.TryResolveCounterspell,
-    /// the readied-action prompt (GameManager.ReadiedTakeableNow) and the AI's choice (AiReadyChoice.ChooseCounterspell)
-    /// share: the anchor-to-anchor 3D distance (VerticalGeometry.AnchorDistanceSquares; 0 vertical term on the ground) within
+    /// Whom a readied counterspell can reach (combat basics step 17 review; <see cref="CanCounter"/> since batch 17 step 8), the one
+    /// rule DispelMagicService.TryResolveCounterspell, the readied-action prompt (GameManager.ReadiedTakeableNow) and the AI's
+    /// choice (AiReadyChoice.ChooseCounterspell) share. The range is the anchor-to-anchor 3D distance (VerticalGeometry.AnchorDistanceSquares; 0 vertical term on the ground) within
     /// dispel magic's medium range (100 ft. + 10 ft. per caster level, PHB p.223) or 24 squares (120 ft.), whichever is
     /// longer. The 24-square floor and the use of dispel magic's range for every counter are an older rough check, not the
     /// countering spell's own range (PHB p.170): SPL-367.
@@ -156,6 +156,13 @@ namespace DND35.Magic
         public static bool InRange(CharacterController counterspeller, CharacterController caster)
             => counterspeller != null && caster != null
                && VerticalGeometry.AnchorDistanceSquares(counterspeller, caster) <= MaxSquares(counterspeller);
+
+        /// <summary>
+        /// Whether <paramref name="counterspeller"/> can counter what <paramref name="caster"/> casts now. The caster is the target of
+        /// the counterspell (PHB p.170), so it must be in range, seen, and in line of effect (PHB p.175-176; SPL-171).
+        /// </summary>
+        public static bool CanCounter(CharacterController counterspeller, CharacterController caster)
+            => InRange(counterspeller, caster) && SightRules.Sees(counterspeller, caster) && AttackLegality.HasLineOfEffect(counterspeller, caster);
     }
 
     /// <summary>

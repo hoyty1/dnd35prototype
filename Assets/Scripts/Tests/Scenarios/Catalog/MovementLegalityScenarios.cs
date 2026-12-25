@@ -363,7 +363,8 @@ namespace Tests.Scenarios
                 .Tweak("hob", EmptyBackpack)
                 .Tweak("hero", c => { RulesScenarios.StripOffHand(c); Sturdy(c); })
                 .Initiative("hero", "hob")
-                .Turn("hero", 1, Step.Pass())
+                // Blinded from the start, it has never noticed the hero; a creature attacks only a square it believes in (batch 17 step 8).
+                .Turn("hero", 1, Step.Assert("the hobgoblin knows the hero's square", ctx => { LastKnownPositionTracker.Ensure(ctx.Get("hob")).Pinpoint(ctx.Get("hero")); return true; }), Step.Pass())
                 .Expect("The hobgoblin's turn is an AI turn", Expect.Controller("hob", "ai"))
                 .Expect("At its turn start it is blinded and below 30% of its hit points", v =>
                 {

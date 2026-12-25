@@ -53,8 +53,9 @@ public static class WhirlwindAttackRules
     }
 
     /// <summary>
-    /// The opponents <paramref name="actor"/> attacks, in the order of <paramref name="all"/>: each living enemy within its
-    /// melee reach (3D) that the shared direct-attack gate lets it attack.
+    /// The opponents <paramref name="actor"/> attacks, in the order of <paramref name="all"/>: each living enemy that it sees or has
+    /// pinpointed (DR32; batch 17 step 8), within its melee reach (3D), that the shared direct-attack gate lets it attack. One it
+    /// does not see is attacked at the square where it pinpointed it (SquareAttackRules).
     /// </summary>
     public static List<CharacterController> Targets(CharacterController actor, IList<CharacterController> all)
     {
@@ -69,10 +70,11 @@ public static class WhirlwindAttackRules
                 continue;
             if (!TeamUtility.IsEnemy(actor, c))
                 continue;
-            if (!GameManager.IsTargetInStepRange(actor, c, intent))
+            if (!SightRules.Sees(actor, c) && !actor.HasPinpointed(c))
                 continue;
-            Legality gate = AttackLegality.Check(actor, c, DirectAttackKind.Weapon, intent,
-                AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm | AttackLegalityChecks.LineOfEffect);
+            Legality gate = SquareAttackRules.Check(actor, c, DirectAttackKind.Weapon, intent,
+                AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm | AttackLegalityChecks.LineOfEffect,
+                believes: true, stepRange: true, out _);
             if (!gate.Ok)
                 continue;
             result.Add(c);
@@ -188,8 +190,13 @@ public static class ManyshotRules
         AttackIntent intent = RangedIntent(actor);
         if (!GameManager.IsTargetInStepRange(actor, target, intent))
             return "the target is out of range";
-        Legality gate = AttackLegality.Check(actor, target, DirectAttackKind.Weapon, intent,
-            AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm | AttackLegalityChecks.LineOfEffect);
+        // The gate the volley's step will ask, at the square where the shooter believes an unseen target to be (batch 17 step 8), so
+        // a volley that would be refused there is refused before its action is paid.
+        Legality gate = SquareAttackRules.Check(actor, target, DirectAttackKind.Weapon, intent,
+            AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm | AttackLegalityChecks.LineOfEffect,
+            believes: false, stepRange: false, out AttackAim aim);
+        if (gate.Ok && aim != null && actor.GetMinimumDistanceToCell(aim.Square, aim.Feet, chebyshev: false) * 5 > MaxRangeFeet)
+            return "the target's square is farther than 30 ft. (PHB p.97)";
         return gate.Ok ? null : (string.IsNullOrEmpty(gate.Reason) ? "the target cannot be attacked" : gate.Reason);
     }
 

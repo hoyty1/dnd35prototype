@@ -214,7 +214,7 @@ public sealed class ConfusedBehaviorController
                     }
 
                     bool approachRefused = false;
-                    if (!actor.IsTargetInCurrentWeaponRange(target) && HasAnyMoveAction(actor))
+                    if (!SquareAttackRules.InWeaponRange(actor, target) && HasAnyMoveAction(actor))
                     {
                         // Toward where it noticed it (batch 17 step 6b): the attack then finds it there or not.
                         SquareCell approach = FindBestMovementCell(gameManager, actor,

@@ -87,7 +87,7 @@ public partial class GameManager
             ResumeAttackedReactions(flush: false);
         }
 
-        // 5. Target-side triggers: the target was attacked (an attack roll was made against it; D1).
+        // 5. Target-side triggers: the target was attacked (an attack roll was made against it; D1), not a square it had left.
         if (AnyResultMade(res))
         {
             NotifyAttackedOrDisturbed(target, attacker);
@@ -168,7 +168,7 @@ public partial class GameManager
             for (int i = 0; i < res.Results.Count; i++)
             {
                 CombatResult r = res.Results[i];
-                if (r == null || r.NotMade)
+                if (r == null || r.NotMade || r.StruckEmptySquare)
                     continue;
                 events.Publish(new AttackResolvedEvent
                 {
@@ -231,8 +231,19 @@ public partial class GameManager
         // An attacker a reaction dropped (Fire Shield: dead, dying or unconscious) makes no free trip.
         if (CombatEndRules.IsOutOfFight(res.Attacker))
             return;
+        if (AiStruckOwnSideByMistake(res))
+            return;
         TryResolveFreeTripFromAttackResults(res.Attacker, res.Target, res.Results, res.RangeInfo);
     }
+
+    /// <summary>
+    /// An AI's blow at an unseen foe's square landed on a creature that is no foe of its own (batch 17 step 8). The free trip and
+    /// the grab after a hit are the attacker's to take or leave (MM p.283, p.310), and the AI leaves them. A creature that meant to
+    /// strike its friend (confused, charmed) goes on.
+    /// </summary>
+    private static bool AiStruckOwnSideByMistake(AttackResolution res)
+        => res.Aim != null && res.Target != res.Aim.Meant && !TeamUtility.IsEnemy(res.Attacker, res.Target)
+           && (res.Decider ?? AttackDeciders.For(res.Attacker)).IsSynchronous;
 
     /// <summary>
     /// The thrown weapon's drop (every thrown weapon, by the intent: ResolveThrownWeaponAfterAttack; PHB p.113) and one
@@ -257,7 +268,9 @@ public partial class GameManager
         if (!anyMade)
             return;
 
-        if (ResolveThrownWeaponAfterAttack(res.Attacker, res.Target, weapon, res.Intent) && IsPcAttackOrigin(res.Origin))
+        // A shot loosed in a random direction that hits somebody lies by the one it hit, not in the first square that way.
+        AttackAim landsAt = res.Aim != null && res.Aim.Direction && res.Results.Exists(r => r != null && r.Hit) ? null : res.Aim;
+        if (ResolveThrownWeaponAfterAttack(res.Attacker, res.Target, weapon, res.Intent, landsAt) && IsPcAttackOrigin(res.Origin))
             RefreshUiEquippedWeapon(res.Attacker);
 
         // One piece per ranged shot made (a melee result, a charge or a natural AoO, spends none).
@@ -348,7 +361,7 @@ public partial class GameManager
 
             ImprovedGrabChoice choice = ImprovedGrabChoice.Skip;
             IAttackDecider decider = res.Decider ?? AttackDeciders.For(attacker);
-            Coroutine wait = decider.ChooseImprovedGrab(this, attacker, target, hit, c => choice = c);
+            Coroutine wait = AiStruckOwnSideByMistake(res) ? null : decider.ChooseImprovedGrab(this, attacker, target, hit, c => choice = c);
             if (wait != null)
                 yield return wait;
 
@@ -450,11 +463,11 @@ public partial class GameManager
             set.Remove(c);
     }
 
-    /// <summary>True when at least one of the step's results was an attack actually made (not refused before the roll).</summary>
+    /// <summary>True when at least one of the step's results was an attack actually made on the target (not refused before the roll, nor spent on an empty square).</summary>
     private static bool AnyResultMade(AttackResolution res)
     {
         for (int i = 0; i < res.Results.Count; i++)
-            if (res.Results[i] != null && !res.Results[i].NotMade)
+            if (res.Results[i] != null && !res.Results[i].NotMade && !res.Results[i].StruckEmptySquare)
                 return true;
         return false;
     }
@@ -539,18 +552,33 @@ public partial class GameManager
         // The dropped foe counts as defeated now, even if the cleave ends the combat before stage 10 runs.
         RegisterDefeatedEnemyForXP(target, res.CombatEndContext ?? ("OnAttackResolved." + res.Origin));
 
+        // At a foe it has pinpointed and does not see, the blow goes to that square, and whoever is there is struck, or nobody
+        // (batch 17 step 8), as in the attack sequence.
+        DirectAttackKind cleaveKind = natural != null ? DirectAttackKind.Natural : DirectAttackKind.Weapon;
+        AttackAim aim = null;
+        if (!SightRules.Sees(attacker, chosen))
+        {
+            CleaveRules.AimAt(attacker, chosen, cleaveKind, cleaveIntent, out aim);
+            if (aim == null)
+                yield break;
+            SquareAttackRules.FindStruck(aim, attacker, chosen, cleaveKind, cleaveIntent, ranged: false);
+            if (aim.Struck != null)
+                chosen = aim.Struck;
+        }
+        bool atNobody = aim != null && aim.Struck == null;
+
         attacker.SetCleaveUsedThisRound(true);
         string feat = great ? "Great Cleave" : "Cleave";
-        CombatUI?.ShowCombatLog(CombatLogHelper.Buff("⚔", $" {feat}! {attacker.Stats.CharacterName} drops {target.Stats.CharacterName} and strikes {chosen.Stats.CharacterName}."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Buff("⚔", $" {feat}! {attacker.Stats.CharacterName} drops {target.Stats.CharacterName} and strikes {(aim != null ? "at " + aim.Where : chosen.Stats.CharacterName)}."));
 
         // The cleave attack is a direct attack: a failed ward save loses it (D6).
-        if (AttackLegality.CommitWard(attacker, chosen, natural != null ? DirectAttackKind.Natural : DirectAttackKind.Weapon, cleaveIntent) == WardVerdict.Failed)
+        if (!atNobody && AttackLegality.CommitWard(attacker, chosen, cleaveKind, cleaveIntent) == WardVerdict.Failed)
             yield break;
 
         // An unarmed cleave attack provokes from the armed creature it attacks, before the attack and after the ward's commit,
         // as in the attack sequence (stage 5, then UnarmedAoO; PHB p.139; combat basics step 8, CMB-135): the attack is lost
         // if the attacker drops, is grabbed or can no longer attack.
-        if (weapon == null && !ResolveUnarmedAttackAoO(attacker, chosen, out _))
+        if (weapon == null && !atNobody && !ResolveUnarmedAttackAoO(attacker, chosen, out _))
         {
             if (CurrentPhase == TurnPhase.CombatOver)
                 outcome.CombatEnded = true;
@@ -558,16 +586,28 @@ public partial class GameManager
         }
 
         // It is a melee attack, so flanking the new target counts (PHB p.153, CMB-001).
-        bool flanking = CombatUtils.IsAttackerFlanking(attacker, chosen, GetAllCharacters(), out CharacterController partner);
+        CharacterController partner = null;
+        bool flanking = !atNobody && CombatUtils.IsAttackerFlanking(attacker, chosen, GetAllCharacters(), out partner);
         int flankBonus = flanking ? CombatUtils.FlankingAttackBonus : 0;
         string partnerName = partner != null && partner.Stats != null ? partner.Stats.CharacterName : null;
-        CombatResult cleaveResult = attacker.ResolveCleaveAttack(chosen, dropping, weapon, natural, flanking, flankBonus, partnerName, out string label,
-            besideWeaponIndex);
+        CombatResult cleaveResult;
+        string label;
+        attacker.StepAim = aim;
+        try
+        {
+            cleaveResult = attacker.ResolveCleaveAttack(chosen, dropping, weapon, natural, flanking, flankBonus, partnerName, out label,
+                besideWeaponIndex);
+        }
+        finally
+        {
+            attacker.StepAim = null;
+        }
         if (cleaveResult == null)
             yield break;
 
         AttackResolution next = AttackResolution.Create(res.Origin, attacker, chosen, cleaveIntent).With(cleaveResult);
         next.Decider = decider;
+        next.Aim = aim;
         next.IsCleave = true;
         next.CallerCanWait = res.CallerCanWait;
         next.CombatEndContext = "Cleave";

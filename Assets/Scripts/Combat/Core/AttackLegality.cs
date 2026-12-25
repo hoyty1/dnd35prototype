@@ -308,6 +308,72 @@ public static class AttackLegality
     }
 
     /// <summary>
+    /// Whether <paramref name="attacker"/> can attack into one square at one height, whoever is there (batch 17 step 8, R11; PHB
+    /// p.152): what lies between, and reach or range, as <see cref="Check"/> tests them for a creature, so naming a square gets
+    /// round neither. Pure; it does not tell whether somebody is there.
+    /// </summary>
+    public static Legality CheckSquare(CharacterController attacker, Vector2Int square, int feet, DirectAttackKind kind, AttackIntent intent)
+    {
+        if (attacker == null || attacker.Stats == null)
+            return Legality.Refused("no attacker");
+        ResilientSphereAreaEffect around = ResilientSphereAreaEffect.GetSphereContainingCharacter(attacker);
+        if (around != ResilientSphereAreaEffect.GetSphereContainingCell(square))
+            return Legality.Refused("nothing passes the boundary of a Resilient Sphere (PHB p.258)");
+
+        CreatureLineOfEffect.Space from = CreatureLineOfEffect.Space.Of(attacker), to = SquareSpace(square, feet);
+        string name = attacker.Stats.CharacterName;
+        bool ranged = IsRangedAtSquare(attacker, square, feet, kind, intent);
+        if (!IsSquareInReachOrRange(attacker, square, feet, kind, intent))
+            return Legality.Refused(ranged ? LegalityBar.Range : LegalityBar.Reach, $"{NoticeRules.PlaceText(square, feet)} is out of {name}'s reach or range");
+        if (!CreatureLineOfEffect.HasLineOfEffect(from, to, sphereBoundaries: false))
+            return Legality.Refused(LegalityBar.Terrain, $"{name} has no line of effect to {NoticeRules.PlaceText(square, feet)} (PHB p.151)");
+        if (ranged && MovementTerrain.AnyFog() && SolidFogAreaEffect.StopsRangedWeapons(from, to))
+            return Legality.Refused(LegalityBar.Terrain, $"solid fog stops {name}'s ranged weapon attack at {NoticeRules.PlaceText(square, feet)} (PHB p.281)");
+        return Legality.Allowed();
+    }
+
+    /// <summary>A square at a height as a space: a 5-ft cube.</summary>
+    private static CreatureLineOfEffect.Space SquareSpace(Vector2Int square, int feet)
+        => new CreatureLineOfEffect.Space(square, 1, feet, VerticalGeometry.FeetPerSquare);
+
+    /// <summary>Whether the attempt at a square shoots or throws (<see cref="IsRangedWeaponAttempt"/> for a creature).</summary>
+    private static bool IsRangedAtSquare(CharacterController attacker, Vector2Int square, int feet, DirectAttackKind kind, AttackIntent intent)
+    {
+        if (kind != DirectAttackKind.Weapon || (intent != null && intent.Hand == AttackStepKind.NaturalBesideWeapon))
+            return false;
+        ItemData weapon = intent != null && intent.Weapon != null ? intent.Weapon : attacker.GetEquippedMainWeapon();
+        if (weapon != null && weapon.WeaponCat == WeaponCategory.Ranged)
+            return true;
+        return GameManager.IsUsingThrownAttackMode(attacker, weapon, intent);
+    }
+
+    /// <summary><see cref="IsInReachOrRange"/> for a weapon, natural or touch attack at a square.</summary>
+    internal static bool IsSquareInReachOrRange(CharacterController attacker, Vector2Int square, int feet, DirectAttackKind kind, AttackIntent intent)
+    {
+        int distance = attacker.GetMinimumDistanceToCell(square, feet);
+        switch (kind)
+        {
+            case DirectAttackKind.Natural:
+            case DirectAttackKind.Touch:
+                return distance <= UnarmedReachSquares(attacker);
+            case DirectAttackKind.AoO:
+            case DirectAttackKind.Charge:
+                return attacker.CanMeleeAttackDistance(distance, MeleeWeaponOrNull(attacker));
+        }
+        if (attacker.Stats.IsSwarm)
+            return distance == 0;
+        if (intent != null && intent.Hand == AttackStepKind.NaturalBesideWeapon)
+            return distance <= UnarmedReachSquares(attacker);
+        ItemData weapon = intent != null && intent.Weapon != null ? intent.Weapon : attacker.GetEquippedMainWeapon();
+        if (!IsRangedAtSquare(attacker, square, feet, kind, intent))
+            return attacker.CanMeleeAttackDistance(distance, weapon);
+        int squares = attacker.GetMinimumDistanceToCell(square, feet, chebyshev: false);
+        return weapon.RangeIncrement > 0
+            ? RangeCalculator.IsWithinMaxRange(RangeCalculator.SquaresToFeet(squares), weapon.RangeIncrement, weapon.IsThrown)
+            : squares <= Mathf.Max(1, attacker.Stats.AttackRange);
+    }
+
+    /// <summary>
     /// The commit of a direct attack's wards (<see cref="WardSaveLedger.Commit"/>) when the attempt is one they apply to
     /// (<see cref="IsWardedAttempt"/>); <see cref="WardVerdict.NoWard"/> otherwise. A <see cref="WardVerdict.Failed"/>
     /// caller spends the attempted step or action and stops (logged here).

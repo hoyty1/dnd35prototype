@@ -165,8 +165,8 @@ public static class AiOutOfReach
                     if (alternative == OutOfReachAlternative.Approach && ai.ApproachCannotReach(npc, focus))
                         break;
                     SquareCell cell = alternative == OutOfReachAlternative.PreferredRange
-                        ? ai.EvaluateMovementOptions(npc, focus.GridPosition, retreat: false, profile: profile)
-                        : ai.EvaluateMovementOptions(npc, focus.GridPosition, retreat: false, focus, profile, ApproachRangeSquares(npc, allowThrow));
+                        ? ai.EvaluateMovementOptions(npc, AIService.PlaceToGo(npc, focus), retreat: false, profile: profile)
+                        : ai.EvaluateMovementOptions(npc, AIService.PlaceToGo(npc, focus), retreat: false, focus, profile, ApproachRangeSquares(npc, allowThrow));
                     if (ai.IsNoMove(npc, cell))
                         break;
 

@@ -144,6 +144,23 @@ public class CombatResult
     /// <summary>The missed d% that Blind-Fight rerolled into <see cref="ConcealmentRoll"/>, 0 without a reroll (PHB p.89; MissChanceRoll).</summary>
     public int ConcealmentRerolledFrom;
     public bool MissedDueToConcealment;
+    /// <summary>
+    /// The attacker did not see whom it attacked (PHB p.152): <see cref="AimedAt"/> names the square, both dice were rolled whatever
+    /// the first one showed, and a miss is told as a miss and no more (DMG p.295; <see cref="IsPlainMiss"/>; batch 17 step 8).
+    /// </summary>
+    public bool AtUnseenSquare;
+    /// <summary>Nobody was in the square. <see cref="Defender"/> is the foe the attacker believed to be there.</summary>
+    public bool StruckEmptySquare;
+    /// <summary>The square as the log names it (AttackAim.Where).</summary>
+    public string AimedAt;
+    /// <summary>Snatch Arrows sent the missile back (PHB p.101): the shooter learns what became of it.</summary>
+    public bool ThrownBack;
+
+    /// <summary>A miss at a foe the attacker does not see: the log says that it missed, never why, nor whether anybody was there (DR11).</summary>
+    public bool IsPlainMiss => AtUnseenSquare && !Hit && !ThrownBack;
+
+    private string PlainMissText()
+        => $"{(Attacker != null && Attacker.Stats != null ? Attacker.Stats.CharacterName : "The attacker")} attacks {AimedAt}{(string.IsNullOrEmpty(WeaponName) ? string.Empty : $" with {WeaponName}")}: miss.";
     private string ConcealmentRollText => ConcealmentRerolledFrom > 0 ? $"{ConcealmentRerolledFrom}, Blind-Fight reroll {ConcealmentRoll}" : ConcealmentRoll.ToString();
     public string ConcealmentDescription = "";
 
@@ -506,6 +523,8 @@ public class CombatResult
 
     public string GetDetailedSummary()
     {
+        if (IsPlainMiss)
+            return PlainMissText();
         var sb = new StringBuilder();
         string attackerName = Attacker.Stats.CharacterName;
         string defenderName = Defender.Stats.CharacterName;
@@ -686,6 +705,8 @@ public class CombatResult
 
     public string GetAttackBreakdown(string label)
     {
+        if (IsPlainMiss)
+            return $"  {label}: {PlainMissText()}";
         var sb = new StringBuilder();
         sb.AppendLine($"  {label}:");
         sb.AppendLine($"    <color=#8FD3FF>{BuildCompactAttackRollFormula()}</color>");

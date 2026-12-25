@@ -665,9 +665,10 @@ public class DispelMagicService : MonoBehaviour
     /// <param name="skipReadiedActionHolders">Skip every counterspeller whose counterspell is a ReadiedAction (combat
     /// basics step 17): GameManager.FireReadiedOnCast already considered each of those at its place in the initiative order
     /// (a player-run one may have declined it), so its fallback for counterspells readied without one passes true.</param>
+    /// <param name="cast">The casting, for its metamagic and its source; null for a plain cast of <paramref name="spell"/>.</param>
     /// <returns>CounterspellResult if a counterspell was attempted, null otherwise.</returns>
     public CounterspellResult TryResolveCounterspell(CharacterController caster, SpellData spell, bool isSpellLikeAbility = false,
-        CharacterController onlyCounterspeller = null, bool skipReadiedActionHolders = false)
+        CharacterController onlyCounterspeller = null, bool skipReadiedActionHolders = false, SpellCastRequest cast = null)
     {
         if (caster == null || spell == null) return null;
 
@@ -696,11 +697,10 @@ public class DispelMagicService : MonoBehaviour
             if (!ReadyRules.CanTakeReadiedKind(c, ReadiedActionKind.Counterspell)) continue;
             if (!c.ReadiedCounterspell.ShouldTriggerFor(caster)) continue;
 
-            // The range (CounterspellRange: anchor to anchor, with DR10's vertical term across heights; dispel magic's medium
-            // range or 24 squares, the shared rough check, SPL-367). Line of sight is not checked (SPL-171).
-            if (!CounterspellRange.InRange(c, caster))
+            // The shared test: range (the rough check of SPL-367), sight and line of effect.
+            if (!CounterspellRange.CanCounter(c, caster))
             {
-                Debug.Log($"[Counterspell] {c.Stats.CharacterName}: Out of range to counterspell {caster.Stats.CharacterName} (distance {VerticalGeometry.AnchorDistanceSquares(c, caster) * 5}ft).");
+                Debug.Log($"[Counterspell] {c.Stats.CharacterName}: out of range, sight or line of effect to counterspell {caster.Stats.CharacterName} (distance {VerticalGeometry.AnchorDistanceSquares(c, caster) * 5}ft).");
                 continue;
             }
 
@@ -721,9 +721,10 @@ public class DispelMagicService : MonoBehaviour
         CombatUI?.ShowCombatLog(CombatLogHelper.Special("⚡", $"{counterName}'s readied counterspell triggers against {casterName}!"));
         Debug.Log($"[Counterspell] {counterName}'s readied counterspell triggers! {casterName} is casting {spell.Name}.");
 
-        // Step 1: Try to identify the spell via Spellcraft (free action)
-        bool spellIdentified = counterspeller.RollSpellcraftIdentification(
-            spell.SpellLevel, out int scRoll, out int scTotal, out int scDC);
+        // Step 1: Try to identify the spell via Spellcraft (free action), if its words are heard or its gestures seen (PHB p.82)
+        int scTotal = 0, scDC = 15 + spell.SpellLevel;
+        bool perceived = CastComponentRules.CanBeIdentifiedBy(counterspeller, caster, spell, cast?.Metamagic, cast?.Source);
+        bool spellIdentified = perceived && counterspeller.RollSpellcraftIdentification(spell.SpellLevel, out _, out scTotal, out scDC);
 
         CounterspellResult result = new CounterspellResult
         {
@@ -738,6 +739,10 @@ public class DispelMagicService : MonoBehaviour
         if (spellIdentified)
         {
             CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("", $"🔍 {counterName} identifies {spell.Name}! (Spellcraft {scTotal} vs DC {scDC})"));
+        }
+        else if (!perceived)
+        {
+            CombatUI?.ShowCombatLog(CombatLogHelper.Failure("❌", $"{counterName} hears no words and sees no gestures, so it cannot identify the spell."));
         }
         else
         {

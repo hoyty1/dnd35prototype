@@ -6,14 +6,14 @@ using UnityEngine;
 /// of them it has pinpointed since its last turn began, and the sounds and blows that told it less than a square. It is the only
 /// store of the kind (batch 13 step 7, AI-021), and since batch 17 it has three writers, SightRecorder (what is seen),
 /// NoticeRules (what is heard, spotted or felt) and CallRules (what an ally calls out); the AI's choices and the attack read it. The one exception is the AI's own rule
-/// of giving up after three misses (GameManager.HandleConsecutiveLastKnownAutoMiss, AI tuning).
+/// of giving up after three misses (GameManager.CountMissAtSquare, AI tuning).
 /// Every combatant gets one when its slot is initialised (<see cref="CharacterController.Init"/>, batch 12 step 8, CMB-094); a
 /// reused slot keeps the component and clears it (<see cref="CharacterController.ResetForNewCreature"/>), and a continuing party
 /// member's is cleared between encounters (GameManager.ResetCombatStateForNextEncounter).
 /// <para>
 /// A remembered square stays until the creature learns better, and a pinpoint until its next turn begins (DR8, F8 of the plan):
 /// neither lapses because the foe has left, for nothing told the creature so. An attack at a foe that is not where it is believed
-/// to be misses (CharacterController.TryResolveLastKnownPositionAutoMiss, <see cref="StandsWhereBelieved"/>).
+/// to be goes to the square (AttackAim) and misses as any other does.
 /// </para>
 /// </summary>
 public class LastKnownPositionTracker : MonoBehaviour
@@ -194,7 +194,7 @@ public class LastKnownPositionTracker : MonoBehaviour
 
     /// <summary>
     /// Whether <paramref name="character"/> really stands in the square, and at the height, this creature remembers (DMG p.295: a
-    /// flier that climbs in its own column has left it). The truth, for resolving an attack; never tell it to the creature.
+    /// flier that climbs in its own column has left it). The truth; never tell it to the creature.
     /// </summary>
     internal bool StandsWhereBelieved(CharacterController character)
         => character != null
@@ -293,7 +293,7 @@ public class LastKnownPositionTracker : MonoBehaviour
     }
 
     /// <summary>
-    /// The owner gives <paramref name="character"/> up after its misses (GameManager.HandleConsecutiveLastKnownAutoMiss). It
+    /// The owner gives <paramref name="character"/> up after its misses (GameManager.CountMissAtSquare). It
     /// forgets everything but the place and when it gave up: an ally that remembers the same old square does not send it back.
     /// </summary>
     internal void LoseTrackOf(CharacterController character)

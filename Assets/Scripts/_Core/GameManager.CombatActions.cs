@@ -270,8 +270,8 @@ public partial class GameManager
             if (!TeamUtility.IsEnemy(attacker, candidate))
                 continue;
 
-            // No visibility filter: a pinpointed creature is a target, and so (until the believed-square UI, CMB-094) is an
-            // unseen one the PC has not pinpointed; the attack's last-known-square auto-miss and miss chance apply.
+            // No visibility filter: a pinpointed creature is a target, and so (until the believed-square UI of step 8b,
+            // CMB-094) is an unseen one the PC has not pinpointed. The attack goes to the square where the PC believes it to be.
             if (attacker.IsTargetInCurrentWeaponRange(candidate) && IsDirectlyAttackableNoReach(attacker, candidate, intent))
                 valid.Add(candidate);
         }
@@ -304,10 +304,12 @@ public partial class GameManager
     /// <summary>
     /// The direct-attack gate without its reach test (the caller runs its own for the attack mode): the hold bar, the
     /// Resilient Sphere, a known failed ward save, line of effect and Solid Fog (AttackLegality.Check; batch 12 step 12), for
-    /// the attack <paramref name="intent"/> names, as the executor judges it. Never rolls.
+    /// the attack <paramref name="intent"/> names, as the executor judges it (<see cref="ClickLegality(CharacterController,
+    /// CharacterController, AttackIntent)"/>: at the square where the attacker believes an unseen creature to be, its reach
+    /// too). Never rolls.
     /// </summary>
     private static bool IsDirectlyAttackableNoReach(CharacterController attacker, CharacterController target, AttackIntent intent)
-        => AttackLegality.Check(attacker, target, DirectAttackKind.Weapon, intent, AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm | AttackLegalityChecks.LineOfEffect).Ok;
+        => ClickLegality(attacker, target, intent).Ok;
 
     /// <summary>The targets of the attack mode of <paramref name="intent"/> (null: the PC UI's, AttackIntent.ForUi).</summary>
     private List<CharacterController> GetValidTargetsForCurrentWeapon(CharacterController attacker, AttackIntent intent = null)
@@ -1820,7 +1822,7 @@ public partial class GameManager
             // As highlighted (CMB-131); a natural step beside the weapon, its own natural-reach targets (combat basics step 6).
             CharacterController retarget = _retargetStepTargets != null ? GetRetargetStepTargetInCell(cell) : GetAttackTargetInCell(pc, cell);
             Legality retargetLegality = retarget != null
-                ? AttackLegality.Check(pc, retarget, DirectAttackKind.Weapon, _retargetStepTargets != null ? AttackIntent.ForNaturalBesideWeapon() : AttackIntent.ForUi(this, pc), AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm | AttackLegalityChecks.LineOfEffect)
+                ? ClickLegality(pc, retarget, _retargetStepTargets != null ? AttackIntent.ForNaturalBesideWeapon() : AttackIntent.ForUi(this, pc))
                 : Legality.Allowed();
             if (!retargetLegality.Ok)
             {
@@ -1898,7 +1900,7 @@ public partial class GameManager
         {
             // A creature holding with one body part attacks only other opponents (MM p.310, CMB-149), nothing passes a
             // Resilient Sphere (CMB-092), and a known failed ward save bars the target (D6): the shared gate.
-            Legality clickLegality = AttackLegality.Check(pc, clicked, DirectAttackKind.Weapon, AttackIntent.ForUi(this, pc), AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm | AttackLegalityChecks.LineOfEffect);
+            Legality clickLegality = ClickLegality(PendingAttackRequest(pc, clicked));
             if (!clickLegality.Ok)
             {
                 CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", clickLegality.Reason));
@@ -1908,6 +1910,20 @@ public partial class GameManager
             // Allow attacking any highlighted target (enemies, friendlies, neutrals).
             // This supports attacking mind-controlled allies, neutral creatures, etc.
             PerformPlayerAttack(pc, clicked);
+        }
+    }
+
+    /// <summary>
+    /// The attack a click on <paramref name="target"/> would begin in the pending attack mode (CombatFlowService.PerformPlayerAttack):
+    /// what its gate judges (<see cref="ClickLegality(AttackSequenceRequest)"/>). Changes nothing.
+    /// </summary>
+    internal AttackSequenceRequest PendingAttackRequest(CharacterController attacker, CharacterController target)
+    {
+        switch (_pendingAttackMode)
+        {
+            case PendingAttackMode.FullAttack: return AttackSequenceRequest.ForUiFullAttack(this, attacker, target);
+            case PendingAttackMode.DualWield: return AttackSequenceRequest.ForUiTwoWeaponFullAttack(this, attacker, target);
+            default: return AttackSequenceRequest.ForUiAttack(this, attacker, target);
         }
     }
 
@@ -1944,7 +1960,7 @@ public partial class GameManager
         bool useThrownRange = _isSelectingOffHandThrownTarget
             || (_currentOffHandWeapon != null && _currentOffHandWeapon.IsThrown && AttackIntent.ForUi(this, attacker).ThrownSelected);
         AttackIntent offHandIntent = AttackIntent.ForMode(useThrownRange ? AttackMode.Thrown : AttackMode.Melee, _currentOffHandWeapon);
-        Legality offHandLegality = AttackLegality.Check(attacker, clicked, DirectAttackKind.Weapon, offHandIntent, AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm | AttackLegalityChecks.LineOfEffect);
+        Legality offHandLegality = ClickLegality(attacker, clicked, offHandIntent);
         if (!offHandLegality.Ok)
         {
             CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", offHandLegality.Reason));
@@ -2622,10 +2638,10 @@ public partial class GameManager
     }
 
     /// <summary>The attack's range for the mode of <paramref name="intent"/> (AttackIntent.ForUi for a PC flow, ForAI for an NPC).</summary>
-    private RangeInfo CalculateRangeInfo(CharacterController attacker, CharacterController target, AttackIntent intent)
+    private RangeInfo CalculateRangeInfo(CharacterController attacker, CharacterController target, AttackIntent intent, AttackAim square = null)
     {
         if (_combatFlowService != null)
-            return _combatFlowService.CalculateRangeInfo(attacker, target, intent);
+            return _combatFlowService.CalculateRangeInfo(attacker, target, intent, square);
 
         return RangeCalculator.GetRangeInfo(0, 0, false);
     }
@@ -2854,8 +2870,7 @@ public partial class GameManager
         {
             if (currentTarget != null && currentTarget.Stats != null && !currentTarget.Stats.IsDead)
             {
-                Legality sequenceLegality = AttackLegality.Check(attacker, currentTarget, DirectAttackKind.Weapon, stepIntent,
-                    AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm | AttackLegalityChecks.LineOfEffect);
+                Legality sequenceLegality = ClickLegality(attacker, currentTarget, stepIntent);
                 CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", !sequenceLegality.Ok
                     ? sequenceLegality.Reason
                     : $"{currentTarget.Stats.CharacterName} is no longer in {modeLabel} reach."));

@@ -86,8 +86,8 @@ namespace Tests.Scenarios
             };
 
         /// <summary>
-        /// The first attack by <paramref name="by"/> on <paramref name="target"/> was rolled (a d20 of 19, not the
-        /// empty-square auto-miss, which rolls nothing) and missed on the 50% miss chance (d% 40).
+        /// The first attack by <paramref name="by"/> on <paramref name="target"/> was rolled (a d20 of 19) at the
+        /// creature itself, not at an empty square, and missed on the 50% miss chance (d% 40).
         /// </summary>
         private static Func<TraceView, ExpectResult> RolledIntoConcealment(string by, string target, bool ranged, int? round = null)
             => v =>
@@ -172,7 +172,7 @@ namespace Tests.Scenarios
                     Expect.All(Fact("invisible", "True"), Fact("seen.r2", "False"), Fact("moved", "True")))
                 .Expect("Round 2: the fighter's turn-start Listen check pinpoints the goblin (DMG p.295)", Fact("pinpointed.r2", "True"))
                 .Expect("The PC ranged click accepts the pinpointed goblin", Expect.StepStatus("fighter", 2, "Attack", 0, "done"))
-                .Expect("The arrow is rolled against the goblin's square and lost to the 50% miss chance, not an empty-square auto-miss (PHB p.152)",
+                .Expect("The arrow is rolled against the goblin's square and lost to the 50% miss chance, not at an empty square (PHB p.152)",
                     RolledIntoConcealment("fighter", "goblin", ranged: true))
                 .Expect("The goblin leaves the pinpointed square, and the fighter, untold, still believes it there (batch 17 step 6, DR8)",
                     Expect.All(Fact("believed.after-move", "True"), Fact("right.after-move", "False")))
@@ -186,7 +186,7 @@ namespace Tests.Scenarios
         /// in every enemy's tracker, which the goblin has from slot init) and takes a 5-foot step. At the goblin's turn start
         /// the shared perception check pinpoints the wizard by Listen (DMG p.295), and the goblin attacks the wizard's
         /// current square with the 50% miss chance (PHB p.152). In round 2 the wizard does nothing, so there is nothing to
-        /// hear and no roll (batch 17 step 6), and the goblin attacks the square it remembers: rolled, not an auto-miss. The
+        /// hear and no roll (batch 17 step 6), and the goblin attacks the square it remembers, where the wizard still is. The
         /// goblin makes at most one Listen check per turn, the turn-start one. Before batch 12 step 8 the goblin had no tracker until its
         /// first turn, so the cast recorded nothing and the goblin could not find the wizard; its target choice rolled Listen
         /// again in the turn (AI-007); and a Listen pinpoint did not update the last-known square.
@@ -257,7 +257,7 @@ namespace Tests.Scenarios
                             ? ExpectResult.Pass("one Listen check, before the attack", listens[0].Seq)
                             : ExpectResult.Fail("the Listen check came after the attack", listens[0].Seq);
                     })
-                .Expect("Round 2: the wizard made no sound, so the goblin rolls no Listen check, and its attack on the wizard, still in the square it remembers, is rolled into the 50% miss chance, not an empty-square auto-miss (PHB p.152)",
+                .Expect("Round 2: the wizard made no sound, so the goblin rolls no Listen check, and its attack on the wizard, still in the square it remembers, is rolled into the 50% miss chance, not at an empty square (PHB p.152)",
                     v =>
                     {
                         int listens = Listens(v, 2).Count;
@@ -268,7 +268,7 @@ namespace Tests.Scenarios
                             ? RolledIntoConcealment("goblin", "wizard", attacks[0].Bool("ranged"), 2)(v)
                             : ExpectResult.Fail("the goblin made no attack on the wizard in round 2");
                     })
-                .Expect("The goblin's attack is rolled against the wizard's square and lost to the 50% miss chance, not an empty-square auto-miss (PHB p.152)",
+                .Expect("The goblin's attack is rolled against the wizard's square and lost to the 50% miss chance, not at an empty square (PHB p.152)",
                     v =>
                     {
                         List<TraceEvent> attacks = v.Attacks("goblin", "wizard", false);

@@ -13,7 +13,7 @@ namespace Tests.Scenarios
     /// fs-fog-between on, what areas and walls between two creatures do; step 4b: from fs-fog-slows on, moving and shooting in
     /// fog; step 5: from fs-low-light-doubles on, light and darkness, each scenario with its own pinned light; step 5b: from fs-torch-radius on, who bears which light;
     /// step 6: from fs-hear-presence on, noticing the unseen; step 6b: from fs-phantom-fungus on, the monsters that are hard to see and who may be attacked;
-    /// step 7: from fs-blindsight on, the other senses, true seeing and daylight; step 7b: from fs-call-square on, calling out a square):
+    /// step 7: from fs-blindsight on, the other senses, true seeing and daylight; step 7b: from fs-call-square on, calling out a square; step 8: from fs-attack-square-ai on, attacks at a square, readied actions and Whirlwind Attack at the unseen):
     /// <list type="bullet">
     /// <item>rules/fs-incorporeal-seen-ui and -ai: a wizard aims magic missile at an allip, incorporeal but in plain view
     /// (R2, DR16; CMB-078).</item>
@@ -262,6 +262,21 @@ namespace Tests.Scenarios
             yield return S("fs-call-in-surprise-round", CallInSurpriseRound);
             yield return S("fs-call-silenced", CallSilenced);
             yield return S("fs-call-no-language", CallNoLanguage);
+            yield return S("fs-attack-square-ai", AttackSquareAi);
+            yield return S("fs-attack-empty-same-text", AttackEmptySameText);
+            yield return S("fs-dark-random-square", DarkRandomSquare);
+            yield return S("fs-ai-gives-up-square", GivesUpSquare);
+            yield return S("fs-ready-ignores-unseen-mover-ui", () => ReadyIgnoresUnseen(ui: true));
+            yield return S("fs-ready-ignores-unseen-mover-ai", () => ReadyIgnoresUnseen(ui: false));
+            yield return S("fs-counterspell-needs-sight-ui", CounterspellNeedsSightUi);
+            yield return S("fs-counterspell-needs-sight-ai", CounterspellNeedsSightAi);
+            yield return S("fs-counterspell-needs-components", CounterspellNeedsComponents);
+            yield return S("fs-whirlwind-skips-unnoticed", WhirlwindSkipsUnnoticed);
+            yield return S("fs-cleave-at-square", CleaveAtSquare);
+            yield return S("fs-click-refused-at-far-square-ui", ClickRefusedAtFarSquare);
+            yield return S("fs-held-touch-same-text-ui", () => HeldTouchSameText(ui: true));
+            yield return S("fs-held-touch-same-text-ai", () => HeldTouchSameText(ui: false));
+            yield return S("fs-no-grab-of-friend-ai", NoGrabOfFriend);
         }
 
         private static ScenarioDef S(string name, Func<ScenarioDef> build) => ScenarioCatalog.Safe("FairSightScenarios rules/" + name, build);
@@ -1066,7 +1081,7 @@ namespace Tests.Scenarios
                     "A blinded rogue's hit on a stunned goblin is no sneak attack; seeing again, it is (PHB p.50)", true, "CMB-302")
                 .StartCondition("rogue", CombatConditionType.Blinded, 10)
                 .Initiative("goblin", "rogue")
-                .Turn("rogue", 1, Step.Attack("goblin"))
+                .Turn("rogue", 1, Notes("knows its square", ctx => LastKnownPositionTracker.Ensure(ctx.Get("rogue")).Pinpoint(ctx.Get("goblin"))), Step.Attack("goblin"))
                 .Turn("rogue", 2, Notes("sight back", ctx => ctx.Get("rogue").RemoveCondition(CombatConditionType.Blinded)), Step.Attack("goblin"))
                 .Expect("Blinded: no sneak dice", Sneak(1, false))
                 .Expect("Seeing: a sneak attack", Sneak(2, true))
@@ -1336,21 +1351,21 @@ namespace Tests.Scenarios
         }
 
         /// <summary>
-        /// A fighter sees a goblin 15 ft. off; then sleet falls and the goblin walks up to it. Round 2: its Listen check fails, so
+        /// A fighter sees a goblin beside it; then sleet falls and the goblin steps to another square beside it. Round 2: its Listen check fails, so
         /// it does not know the goblin's square (no book says that a neighbour's square is known; DMG p.295 has it listen or grope),
-        /// and its blow goes to the square where it last saw it: a miss, with no roll. Round 3: the goblin has
-        /// struck at it, it hears where from (DC 0) and strikes at 50%, a d% of 60. Step 8 of the batch lets it pick a square.
+        /// and its blow goes to the square where it last saw it: both dice are rolled, and nobody is there. Round 3: the goblin has
+        /// struck at it, it hears where from (DC 0) and strikes at 50%, a d% of 60.
         /// </summary>
         private static ScenarioDef SleetMovedNeighbour(bool ui)
         {
             void Ears(ScenarioContext ctx, int bonus)
                 => ctx.Get("hero").Stats.Bonuses.Set("scenario_listen", BonusTarget.Skill, BonusType.Circumstance, bonus, "Scenario fixture", "Listen");
             return WithReserve(Lines(ui ? "rules/fs-sleet-moved-neighbour-ui" : "rules/fs-sleet-moved-neighbour-ai",
-                    (ui ? "A Ui" : "An NPC-path") + " fighter strikes a foe that walked up unseen in sleet only once it has located it (PHB p.152, DMG p.295)", "CMB-281", "R6", "PHB p.280", "PHB p.152", "DMG p.295"))
+                    (ui ? "A Ui" : "An NPC-path") + " fighter strikes a foe that stepped aside unseen in sleet only once it has located it (PHB p.152, DMG p.295)", "CMB-281", "R6", "PHB p.280", "PHB p.152", "DMG p.295"))
                 .MaxRounds(3)
                 .Pc("hero", Fighter("Hero", 5), 10, 10, ui ? Control.Ui : Control.Scripted)
-                .Tweak("hero", c => { RulesScenarios.StripOffHand(c); Sturdy(c); })
-                .Npc("goblin", "goblin_warrior", 13, 10, Control.Scripted)
+                .Tweak("hero", c => { RulesScenarios.StripOffHand(c); Sturdy(c); c.Stats.BaseSpeed = 0; }) // or the NPC turn path steps into the empty square to look
+                .Npc("goblin", "goblin_warrior", 11, 11, Control.Scripted)
                 .Tweak("goblin", Sturdy)
                 .Initiative("reserve", "goblin", "hero")
                 .Force(20, 18, null, -1)
@@ -1373,12 +1388,7 @@ namespace Tests.Scenarios
                 .Expect("The hero's turn is " + (ui ? "a Ui" : "a scripted") + " turn", Expect.Controller("hero", ui ? "ui" : "scripted"))
                 .Expect("Seen before the sleet, unseen beside the hero in it", Expect.All(Fact("before", "seen 0/0"), Fact("beside", "unseen 50/50")))
                 .Expect("The failed Listen check locates nobody, the next one the goblin", Expect.All(Fact("located.r2", false), Fact("located.r3", true)))
-                .Expect("Not located: the blow goes to the old square, without a roll", v =>
-                {
-                    TraceEvent a = v.Attacks("hero", "goblin", false, 2).FirstOrDefault();
-                    return a != null && !a.Bool("hit") && a.Int("die") == 0 ? ExpectResult.Pass("no roll", a.Seq)
-                        : ExpectResult.Fail(a == null ? "no attack" : "die " + a.Int("die") + ", hit " + a.Bool("hit"));
-                })
+                .Expect("Not located: the blow goes to the old square, where nobody is", AtSquare("hero", 2, "11, 11", empty: true, hit: false))
                 .Expect("Located: a blow at the goblin's square, past the 50% on a 60", v =>
                 {
                     TraceEvent a = v.Attacks("hero", "goblin", false, 3).FirstOrDefault();
@@ -2553,7 +2563,7 @@ namespace Tests.Scenarios
 
         /// <summary>
         /// A Ui fighter with poor ears beside a goblin that it sees on the ground; the goblin vanishes and climbs 5 ft. in its own
-        /// square. The fighter's blow goes to the ground there: a miss without a roll.
+        /// square. The fighter's blow goes to the ground there and finds nobody, both dice rolled (batch 17 step 8).
         /// </summary>
         private static ScenarioDef UnseenFlierClimbsAway()
         {
@@ -2565,6 +2575,7 @@ namespace Tests.Scenarios
                 .Tweak("flier", c => { Sturdy(c); c.Stats.FlySpeedFeet = 60; c.Stats.FlyManeuverability = FlyManeuverability.Perfect; })
                 .Initiative("hero", "flier")
                 .Force(20, 18, null, -1)
+                .Force(100, 60, "Concealment miss chance", -1)
                 .Turn("flier", 1, Notes("vanishes", ctx =>
                 {
                     CharacterController f = ctx.Get("flier");
@@ -2579,11 +2590,7 @@ namespace Tests.Scenarios
                     Note(ctx, "right", LastKnownPositionTracker.Ensure(ctx.Get("hero")).StandsWhereBelieved(ctx.Get("flier")));
                 }), Step.Attack("flier"))
                 .Expect("The hero remembers the square and does not know of the climb", Expect.All(Fact("height", 5), Fact("known", "remembered"), Fact("right", false)))
-                .Expect("Its blow finds nobody, without a roll", v =>
-                {
-                    TraceEvent a = v.Attacks("hero", "flier", false, 2).FirstOrDefault();
-                    return a != null && !a.Bool("hit") && a.Int("die") == 0 ? ExpectResult.Pass("no roll", a.Seq) : ExpectResult.Fail(a == null ? "no attack" : "die " + a.Int("die") + ", hit " + a.Bool("hit"));
-                })
+                .Expect("Its blow is rolled at the ground there and finds nobody", AtSquare("hero", 2, "11, 10", empty: true, hit: false))
                 .Build();
         }
 
@@ -3238,14 +3245,14 @@ namespace Tests.Scenarios
 
         /// <summary>
         /// The only foe stands 50 ft. from an AI-run grimlock and 65 ft. from an ochre jelly, beyond the blindsight of both. They come
-        /// on in round 1 without attacking and strike once they reach him. That they know where to go is the stopgap of step 3
-        /// (SightRules.SeesOrStrikesBlind), which steps 8 and 8b replace.
+        /// on without attacking and strike once they reach him. Since step 8 they do not know where he is: they search, and go for
+        /// him once their blindsight finds him.
         /// </summary>
         private static ScenarioDef EyelessApproach()
         {
             void Far(ScenarioContext ctx, string key)
                 => Note(ctx, key, ctx.Get("grim").GetMinimumDistanceToTarget(ctx.Get("hero")) + " " + ctx.Get("jelly").GetMinimumDistanceToTarget(ctx.Get("hero")));
-            return Sensing("rules/fs-eyeless-approach-ai", "AI-run creatures without eyes come on when every foe is beyond their blindsight, and attack in reach (MM p.140, p.202)", "CRE-292", "R17", "MM p.140", "MM p.202")
+            return Sensing("rules/fs-eyeless-approach-ai", "AI-run creatures without eyes search when every foe is beyond their blindsight, and attack the one they find (MM p.140, p.202)", "CRE-292", "R17", "MM p.140", "MM p.202")
                 .MaxRounds(6)
                 .Pc("hero", Fighter("Hero", 5), 14, 9, Control.Scripted)
                 .Tweak("hero", Sturdy)
@@ -3260,16 +3267,18 @@ namespace Tests.Scenarios
                     NoteView(ctx, "grim", "grim", "hero");
                     NoteView(ctx, "jelly", "jelly", "hero");
                 }), Step.Pass())
-                .Turn("hero", 2, Notes("r1", ctx => Note(ctx, "closer",
-                    (ctx.Get("grim").GetMinimumDistanceToTarget(ctx.Get("hero")) <= 4) + " " + (ctx.Get("jelly").GetMinimumDistanceToTarget(ctx.Get("hero")) <= 11))), Step.Pass())
                 .Expect("Both turns are AI turns", Expect.All(Expect.Controller("grim", "ai"), Expect.Controller("jelly", "ai")))
                 .Expect("At first neither perceives him", Expect.All(Fact("start", "10 13"), Fact("grim", "unseen 50/50"), Fact("jelly", "unseen 50/50")))
-                .Expect("In round 1 both come nearer and attack nobody", Expect.All(Fact("closer", "True True"), NoAttack("grim", "hero", 1), NoAttack("jelly", "hero", 1)))
-                .Expect("The grimlock strikes from round 2 on, the jelly from round 5 at the latest", v =>
+                .Expect("In round 1 both search and attack nobody", Expect.All(NoAttack("grim", "hero", 1), NoAttack("jelly", "hero", 1), v =>
+                {
+                    int n = v.Log("(Grimlock|Ochre Jelly) has no valid targets and starts searching").Count(e => e.Round == 1);
+                    return n == 2 ? ExpectResult.Pass("both search") : ExpectResult.Fail(n + " search(es)");
+                }))
+                .Expect("The grimlock finds and strikes him by round 3, the jelly by round 6", v =>
                 {
                     int First(string by) => v.Of("attack").Where(e => e.Str("attacker") == by).Select(e => e.Round).DefaultIfEmpty(99).Min();
                     int g = First("grim"), j = First("jelly");
-                    return g == 2 && j <= 5 ? ExpectResult.Pass("rounds " + g + " and " + j) : ExpectResult.Fail("first attacks in rounds " + g + " and " + j);
+                    return g <= 3 && j <= 6 ? ExpectResult.Pass("rounds " + g + " and " + j) : ExpectResult.Fail("first attacks in rounds " + g + " and " + j);
                 })
                 .Build();
         }
@@ -3585,6 +3594,460 @@ namespace Tests.Scenarios
                 .Expect("The eagle sees the fighter and tells nobody", Expect.All(Fact("eagle sees", "seen 0/0"), Fact("after eagle", "nothing")))
                 .Expect("The goblin does", Expect.All(Fact("after goblin", "remembered"), LogCount("calls out", 1)))
                 .Expect("The other eagle understands nothing", Fact("eagle knows", "nothing"))
+                .Build();
+        }
+
+        // ── Step 8: attacking a square ──────────────────────────────────
+
+        private static ScenarioBuilder Squares(string id, string title, params string[] covers)
+            => Rules(id, title, covers).Covers("batch 17 step 8", "R11", "DMG p.295", "PHB p.152");
+
+        /// <summary>The first attack of <paramref name="by"/> in <paramref name="round"/> goes to that square, with both dice rolled.</summary>
+        private static Func<TraceView, ExpectResult> AtSquare(string by, int round, string square, bool empty, bool hit) => v =>
+        {
+            TraceEvent a = v.Of("attack").FirstOrDefault(e => e.Str("attacker") == by && e.Round == round);
+            if (a == null)
+                return ExpectResult.Fail("no attack in round " + round);
+            int percent = v.Of("dice").Count(e => e.Round == round && (e.Str("ctx") ?? "").Contains("Concealment miss chance"));
+            bool ok = a.Str("square") == "the square (" + square + ")" && a.Bool("empty") == empty && a.Bool("hit") == hit && a.Int("die") > 0 && percent >= 1;
+            string text = a.Str("square") + ", empty " + a.Bool("empty") + ", hit " + a.Bool("hit") + ", die " + a.Int("die") + ", d% " + percent;
+            return ok ? ExpectResult.Pass(text, a.Seq) : ExpectResult.Fail(text, a.Seq);
+        };
+
+        private static Step[] Vanishes(string who) => new[]
+        {
+            Notes("vanishes", ctx =>
+            {
+                CharacterController c = ctx.Get(who);
+                SightRecorder.BeforeHiding(c);
+                AddSpell(c, SpellNames.INVISIBILITY);
+                c.ApplyInvisibilityEffect(10, c, isMoving: false);
+            })
+        };
+
+        /// <summary>
+        /// A fighter vanishes beside a dull AI-run orc and stays in round 1, where the orc's blow finds it past the 50% on a d% of
+        /// 60; that blow pinpoints it. In round 2 it slips away, and the orc strikes the same square, where nobody is.
+        /// </summary>
+        private static ScenarioDef AttackSquareAi()
+        {
+            return Squares("rules/fs-attack-square-ai", "An AI creature attacks the square where it believes an unseen foe to be, whoever is or is not there (DMG p.295)", "DR10", "CMB-429", "CMB-376")
+                .MaxRounds(2)
+                .Pc("sneak", Fighter("Sneak", 5), 11, 10, Control.Scripted)
+                .Tweak("sneak", Sturdy)
+                .Npc("orc", "orc_warrior", 10, 10, Control.Ai)
+                .Tweak("orc", Dull)
+                .Initiative("sneak", "orc")
+                .Force(20, 18, null, -1)
+                .Force(100, 60, "Concealment miss chance", -1)
+                .Turn("sneak", 1, Vanishes("sneak"))
+                .Turn("sneak", 2, Notes("struck", ctx => NoteKnown(ctx, "r2", "orc", "sneak")), Step.Move(13, 12))
+                .Expect("The orc's turn is an AI turn", Expect.Controller("orc", "ai"))
+                .Expect("Round 1: its blow finds the fighter in its square", AtSquare("orc", 1, "11, 10", empty: false, hit: true))
+                .Expect("It remembers the square", v => Fact("r2", "remembered")(v).Status == "pass" ? ExpectResult.Pass("remembered") : Fact("r2", "square")(v))
+                .Expect("Round 2: the same square, where nobody is", AtSquare("orc", 2, "11, 10", empty: true, hit: false))
+                .Expect("The log names the square and tells no more", Expect.All(LogCount("Orc[^:]*attacks the square \\(11, 10\\) with [^:]+: miss\\.", 1), LogCount("EMPTY SQUARE|Current:", 0)))
+                .Build();
+        }
+
+        /// <summary>
+        /// A dull fighter strikes twice at the square where a goblin vanished: in round 1 the goblin is there and the d% of 40 saves
+        /// it, in round 2 it has stepped to the next square. The log line and the dice are the same.
+        /// </summary>
+        private static ScenarioDef AttackEmptySameText()
+        {
+            return Squares("rules/fs-attack-empty-same-text", "A miss at an unseen foe and a blow at an empty square read the same and roll the same dice (DMG p.295)", "DR11")
+                .MaxRounds(2)
+                .Pc("hero", Fighter("Hero", 5), 10, 10, Control.Ui)
+                .Tweak("hero", c => { RulesScenarios.StripOffHand(c); Dull(c); })
+                .Npc("goblin", "goblin_warrior", 11, 10, Control.Scripted)
+                .Tweak("goblin", Sturdy)
+                .Initiative("goblin", "hero")
+                .Force(20, 18, null, -1)
+                .Force(100, 40, "Concealment miss chance", -1)
+                .Turn("goblin", 1, Vanishes("goblin"))
+                .Turn("hero", 1, Step.Attack("goblin"))
+                .Turn("goblin", 2, Step.Move(11, 11))
+                .Turn("hero", 2, Step.Attack("goblin"))
+                .Expect("The hero's turn is a Ui turn", Expect.Controller("hero", "ui"))
+                .Expect("Round 1: the goblin is there", AtSquare("hero", 1, "11, 10", empty: false, hit: false))
+                .Expect("Round 2: it is not", AtSquare("hero", 2, "11, 10", empty: true, hit: false))
+                .Expect("Both miss with one text", v =>
+                {
+                    List<string> lines = v.Log("Hero attacks the square \\(11, 10\\)").Select(e => (e.Str("text") ?? e.Str("line") ?? "").Trim()).ToList();
+                    return lines.Count == 2 && lines[0] == lines[1] ? ExpectResult.Pass(lines[0]) : ExpectResult.Fail(lines.Count + " line(s): " + string.Join(" / ", lines));
+                })
+                .Expect("and nothing else tells them apart", LogCount("miss chance|concealment|nobody|empty", 0))
+                .Expect("One d% each", Expect.All(Percentiles(1, 1), Percentiles(2, 1)))
+                .Build();
+        }
+
+        private static Func<TraceView, ExpectResult> Percentiles(int round, int count) => v =>
+        {
+            int n = v.Of("dice").Count(e => e.Round == round && (e.Str("ctx") ?? "").Contains("Concealment miss chance"));
+            return n == count ? ExpectResult.Pass(n + " d% in round " + round) : ExpectResult.Fail(n + " d% in round " + round + ", expected " + count);
+        };
+
+        /// <summary>
+        /// A dull AI-run human in the dark, and a goblin beside it that it never noticed. It strikes one of the eight squares around it at
+        /// random: the first in round 1, where nobody is, the fifth in round 2, where the goblin stands.
+        /// </summary>
+        private static ScenarioDef DarkRandomSquare()
+        {
+            return Lit(LightLevel.Dark, "rules/fs-dark-random-square", "An AI creature that the dark blinds strikes a random square when it has no idea where its foe is (DMG p.302)", "R4", "DR10", "CMB-429")
+                .Covers("batch 17 step 8")
+                .MaxRounds(2)
+                .Pc("hero", Fighter("Hero", 5), 10, 10, Control.Ai)
+                .Tweak("hero", c => { RulesScenarios.StripOffHand(c); Dull(c); })
+                .Npc("goblin", "goblin_warrior", 11, 10, Control.Scripted)
+                .Tweak("goblin", c => { Sturdy(c); c.Stats.CanMakeAttacksOfOpportunity = false; })
+                .Initiative("goblin", "hero")
+                .Force(20, 18, null, -1)
+                .Force(100, 60, "Concealment miss chance", -1)
+                .Force(8, 1, "Random square in the dark", 1)
+                .Force(8, 5, "Random square in the dark", -1)
+                .Turn("goblin", 1, Notes("at first", ctx =>
+                {
+                    LastKnownPositionTracker.Ensure(ctx.Get("hero")).ForgetTarget(ctx.Get("goblin"));
+                    NoteKnown(ctx, "r1", "hero", "goblin");
+                }), Step.Pass())
+                .Turn("goblin", 2, Notes("later", ctx => NoteKnown(ctx, "r2", "hero", "goblin")), Step.Pass())
+                .Expect("The hero's turns are AI turns", Expect.Controller("hero", "ai"))
+                .Expect("It has no idea of the goblin", Expect.All(Fact("r1", "nothing"), Fact("r2", "nothing")))
+                .Expect("Round 1: the first square, and nobody there", AtSquare("hero", 1, "9, 9", empty: true, hit: false))
+                .Expect("Round 2: the fifth, where the goblin is", AtSquare("hero", 2, "11, 10", empty: false, hit: true))
+                .Build();
+        }
+
+        /// <summary>
+        /// A dull AI-run orc strikes at the square where a fighter vanished, and which it has left, once in each of three rounds.
+        /// Then it gives the foe up and strikes there no more. It cannot walk (a speed of 0), or it would step into the square and look.
+        /// </summary>
+        private static ScenarioDef GivesUpSquare()
+        {
+            return Squares("rules/fs-ai-gives-up-square", "An AI creature gives an unseen foe up after three misses at one square, counting its own attacks", "DR10")
+                .MaxRounds(4)
+                .Pc("sneak", Fighter("Sneak", 5), 11, 10, Control.Scripted)
+                .Tweak("sneak", Sturdy)
+                .Npc("orc", "orc_warrior", 10, 10, Control.Ai)
+                .Tweak("orc", c => { Dull(c); c.Stats.BaseSpeed = 0; })
+                .Initiative("sneak", "orc")
+                .Force(20, 18, null, -1)
+                .Force(100, 60, "Concealment miss chance", -1)
+                .Turn("sneak", 1, Vanishes("sneak").Concat(new[] { Step.Move(16, 12) }).ToArray())
+                .Turn("sneak", 2, Step.Pass()).Turn("sneak", 3, Step.Pass())
+                .Turn("sneak", 4, Notes("given up", ctx => NoteKnown(ctx, "r4", "orc", "sneak")), Step.Pass())
+                .Expect("The orc's turns are AI turns", Expect.Controller("orc", "ai"))
+                .Expect("One blow at that square in each of three rounds", Expect.All(AtSquare("orc", 1, "11, 10", true, false), AtSquare("orc", 2, "11, 10", true, false), AtSquare("orc", 3, "11, 10", true, false)))
+                .Expect("Then it gives up", Expect.All(Fact("r4", "nothing"), LogCount("loses track of", 1), Expect.None("attack", e => e.Str("attacker") == "orc" && e.Round == 4)))
+                .Build();
+        }
+
+        /// <summary>
+        /// A dull creature readies a blow for an enemy that comes within reach. An invisible one steps up to it and sets nothing off, one
+        /// in plain view then does.
+        /// </summary>
+        private static ScenarioDef ReadyIgnoresUnseen(bool ui)
+        {
+            ScenarioBuilder b = Squares(ui ? "rules/fs-ready-ignores-unseen-mover-ui" : "rules/fs-ready-ignores-unseen-mover-ai",
+                    (ui ? "A Ui creature's" : "An NPC's") + " readied blow answers no foe it does not notice (PHB p.160)", "DR31", "CMB-347").MaxRounds(1);
+            var ready = new[] { Step.Ready(global::ReadyTrigger.EnemyEntersThreatenedSquare, global::ReadiedActionKind.Attack), Step.EndTurn() };
+            if (ui)
+                b.Pc("guard", Fighter("Guard", 5), 10, 10, Control.Ui).Npc("sneak", "goblin_warrior", 13, 10, Control.Scripted).Npc("second", "goblin_warrior", 10, 14, Control.Scripted);
+            else
+                b.Npc("guard", "orc_warrior", 10, 10, Control.Scripted).Pc("sneak", Fighter("Sneak", 5), 13, 10, Control.Scripted).Pc("second", Fighter("Second", 5), 10, 14, Control.Scripted);
+            return b.Tweak("guard", c => { Dull(c); if (ui) RulesScenarios.StripOffHand(c); }).Tweak("sneak", Invisible).Tweak("second", Sturdy)
+                .Initiative("guard", "sneak", "second")
+                .Force(20, 18, null, -1)
+                .Turn("guard", 1, ready)
+                .Turn("sneak", 1, Step.Move(11, 10), Notes("beside it", ctx =>
+                {
+                    NoteKnown(ctx, "known", "guard", "sneak");
+                    Note(ctx, "readied", ctx.Get("guard").ReadiedAction != null);
+                }))
+                .Turn("second", 1, Step.Move(10, 11), Notes("then", ctx => Note(ctx, "after", ctx.Get("guard").ReadiedAction != null)))
+                .Expect("The unnoticed foe sets nothing off", Expect.All(Fact("known", "nothing"), Fact("readied", true), Expect.None("attack", e => e.Str("attacker") == "guard" && e.Str("target") == "sneak")))
+                .Expect("The second does", Expect.All(Fact("after", false), LogCount("readied action triggers", 1), Expect.Count("attack", e => e.Str("attacker") == "guard" && e.Str("target") == "second" && !e.Bool("aoo"), 1, 1)))
+                .Build();
+        }
+
+        /// <summary>
+        /// A Ui wizard readies a counterspell against an invisible mage, which casts magic missile at it. The player is asked nothing, the
+        /// missiles land, and the counterspell stays readied.
+        /// </summary>
+        private static ScenarioDef CounterspellNeedsSightUi()
+        {
+            return Rules("rules/fs-counterspell-needs-sight-ui", "A readied counterspell needs a caster its counterspeller sees (PHB p.170, p.175)", "batch 17 step 8", "DR31", "SPL-171", "PHB p.175")
+                .MaxRounds(1)
+                .Pc("hero", Wizard("Hero"), 5, 10, Control.Ui)
+                .Tweak("hero", c => { Sturdy(c); Only(c, 1, SpellNames.MAGIC_MISSILE); CombatBasicsScenarios.GiveSpellcraft(c, 6); })
+                .Npc("hidden", "neutral_mage_test", 12, 10, Control.Scripted)
+                .Tweak("hidden", c => { Sturdy(c); AddSpell(c, SpellNames.INVISIBILITY); CastPipelineScenarios.AddWizardSlot(c, 1, SpellNames.MAGIC_MISSILE); CastPipelineScenarios.AddWizardSlot(c, 1, SpellNames.MAGIC_MISSILE); c.ApplyInvisibilityEffect(10, c, isMoving: false); })
+                .Initiative("hero", "hidden")
+                .Force(20, 20, "Counterspell Spellcraft check", -1)
+                .Turn("hero", 1, Step.Ready(global::ReadyTrigger.CreatureCasts, global::ReadiedActionKind.Counterspell, "hidden"), Step.EndTurn())
+                .Turn("hidden", 1, Notes("before", ctx => { NoteView(ctx, "view", "hero", "hidden"); Note(ctx, "readied", ctx.Get("hero").ReadiedAction != null); }),
+                    Step.Cast(SpellNames.MAGIC_MISSILE, "hero"),
+                    Notes("after", ctx => { NoteView(ctx, "then", "hero", "hidden"); Note(ctx, "still", ctx.Get("hero").ReadiedAction != null); }))
+                .Expect("The hero's turn is a Ui turn", Expect.Controller("hero", "ui"))
+                .Expect("The mage is unseen as it casts, and seen once it has attacked", Expect.All(Fact("view", "unseen 50/50"), Fact("readied", true), Fact("then", "seen 0/0")))
+                .Expect("Nobody is asked, nothing is countered, the counterspell stays readied", Expect.All(LogCount("readied action can trigger|readied counterspell triggers", 0), Fact("still", true),
+                    Casts("hidden", SpellNames.MAGIC_MISSILE, "hero", 1)))
+                .Build();
+        }
+
+        /// <summary>
+        /// The mage of rules/cb-ready-counterspell-ai, which readies a counterspell against a wizard in view, faces an invisible one: it
+        /// readies none.
+        /// </summary>
+        private static ScenarioDef CounterspellNeedsSightAi()
+        {
+            return Rules("rules/fs-counterspell-needs-sight-ai", "An AI mage readies no counterspell against a caster it does not see (PHB p.170, p.175)", "batch 17 step 8", "DR31", "SPL-171", "SPL-047")
+                .MaxRounds(2)
+                .Pc("hero", ActorSource.Stats(() => CastPipelineScenarios.Wizard("Hero", 9)), 5, 10, Control.Scripted)
+                .Tweak("hero", c => { Only(c, 1, SpellNames.MAGIC_MISSILE); Invisible(c); })
+                .Npc("mage", "neutral_mage_test", 12, 10, Control.Ai)
+                .Tweak("mage", c =>
+                {
+                    Sturdy(c);
+                    foreach (SpellSlot slot in c.Spellcasting.SpellSlots)
+                        if (slot != null)
+                            slot.PreparedSpell = null;
+                    CastPipelineScenarios.AddWizardSlot(c, 1, SpellNames.MAGIC_MISSILE);
+                    CombatBasicsScenarios.GiveSpellcraft(c, 10);
+                })
+                .Initiative("mage", "hero")
+                .Turn("hero", 1, Notes("unseen", ctx => { NoteView(ctx, "r1", "mage", "hero"); Note(ctx, "readied r1", ctx.Get("mage").ReadiedAction != null); ctx.Get("hero").ForceEndInvisibility("fixture"); }), Step.Pass())
+                .Turn("hero", 2, Notes("in view", ctx => { NoteView(ctx, "r2", "mage", "hero"); Note(ctx, "readied r2", ctx.Get("mage").ReadiedAction?.Kind.ToString()); }), Step.Pass())
+                .Expect("The mage's turns are AI turns", Expect.Controller("mage", "ai"))
+                .Expect("Unseen caster: it readies nothing", Expect.All(Fact("r1", "unseen 50/50"), Fact("readied r1", false)))
+                .Expect("In view it does", Expect.All(Fact("r2", "seen 0/0"), Fact("readied r2", "Counterspell")))
+                .Build();
+        }
+
+        /// <summary>
+        /// A mage in plain view casts a silent and stilled magic missile. Its counterspeller has magic missile too, but no words and no
+        /// gestures tell it which spell it is: it rolls no Spellcraft check and counters with dispel magic.
+        /// </summary>
+        private static ScenarioDef CounterspellNeedsComponents()
+        {
+            var quiet = new MetamagicData();
+            quiet.Toggle(MetamagicFeatId.SilentSpell);
+            quiet.Toggle(MetamagicFeatId.StillSpell);
+            return Rules("rules/fs-counterspell-needs-components", "A silent, stilled spell cannot be identified; only dispel magic counters it (PHB p.82, p.171)", "batch 17 step 8", "DR31", "PHB p.82", "PHB p.171")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => CastPipelineScenarios.Sorcerer("Hero", 6, "Silent Spell", "Still Spell")), 5, 10, Control.Scripted)
+                .Tweak("hero", c => { Sturdy(c); CastPipelineScenarios.KnowsMagicMissile(c); })
+                .Npc("mage", "neutral_mage_test", 12, 10, Control.Scripted)
+                .Tweak("mage", c =>
+                {
+                    Sturdy(c);
+                    CastPipelineScenarios.AddWizardSlot(c, 1, SpellNames.MAGIC_MISSILE);
+                    CastPipelineScenarios.AddWizardSlot(c, 3, SpellNames.DISPEL_MAGIC);
+                    CombatBasicsScenarios.GiveSpellcraft(c, 20);
+                })
+                .Initiative("mage", "hero")
+                .Force(20, 20, null, -1)
+                .Turn("mage", 1, Step.Ready(global::ReadyTrigger.CreatureCasts, global::ReadiedActionKind.Counterspell, "hero"), Step.EndTurn())
+                .Turn("hero", 1, Step.Cast(SpellNames.MAGIC_MISSILE, "mage", quiet), Notes("after", ctx => NoteView(ctx, "view", "mage", "hero")))
+                .Expect("The mage sees the caster", Fact("view", "seen 0/0"))
+                .Expect("It cannot identify the spell and rolls nothing for it", Expect.All(LogCount("hears no words and sees no gestures", 1), LogCount("identifies Magic Missile", 0), Rolls("Counterspell Spellcraft check", 1, 0)))
+                .Expect("Dispel magic counters it", Expect.All(LogCount("readied counterspell triggers", 1), LogCount("with Dispel Magic", 1)))
+                .Build();
+        }
+
+        /// <summary>
+        /// A dull fighter with three orcs beside it: one in view, one invisible whose square it knows, one invisible that it has not noticed. Its
+        /// Whirlwind Attack strikes the first two, the second past its 50% on a d% of 60.
+        /// </summary>
+        private static ScenarioDef WhirlwindSkipsUnnoticed()
+        {
+            return Squares("rules/fs-whirlwind-skips-unnoticed", "A Whirlwind Attack strikes the foes its attacker sees or has pinpointed (PHB p.102)", "DR32", "PHB p.102")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => CombatBasicsScenarios.WhirlwindFighter("Hero")), 10, 10, Control.Ui)
+                .Tweak("hero", c => { RulesScenarios.StripOffHand(c); RulesScenarios.StripArmor(c); Dull(c); })
+                .Npc("plain", "orc_warrior", 11, 10, Control.Scripted)
+                .Tweak("plain", Sturdy)
+                .Npc("known", "orc_warrior", 9, 10, Control.Scripted)
+                .Tweak("known", Invisible)
+                .Npc("unknown", "orc_warrior", 10, 11, Control.Scripted)
+                .Tweak("unknown", Invisible)
+                .Initiative("plain", "known", "unknown", "hero")
+                .Force(20, 18, null, -1)
+                .Force(100, 60, "Concealment miss chance", -1)
+                .Turn("plain", 1, Step.Pass()).Turn("known", 1, Step.Pass()).Turn("unknown", 1, Step.Pass())
+                .Turn("hero", 1, Notes("knows one", ctx =>
+                {
+                    LastKnownPositionTracker.Ensure(ctx.Get("hero")).Pinpoint(ctx.Get("known"));
+                    NoteKnown(ctx, "one", "hero", "known");
+                    NoteKnown(ctx, "other", "hero", "unknown");
+                }), Step.WhirlwindAttack())
+                .Expect("The hero's turn is a Ui turn", Expect.Controller("hero", "ui"))
+                .Expect("One is pinpointed, one unnoticed", Expect.All(Fact("one", "square"), Fact("other", "nothing")))
+                .Expect("It attacks the foe in view and the pinpointed one, once each", Expect.All(HitsPlainly("hero", "plain"),
+                    Expect.Count("attack", e => e.Str("attacker") == "hero" && e.Str("target") == "known" && e.Bool("hit") && e.Str("square") == "the square (9, 10)", 1, 1),
+                    Expect.Count("attack", e => e.Str("attacker") == "hero", 2, 2)))
+                .Build();
+        }
+
+        /// <summary>
+        /// A dull fighter has pinpointed an unseen goblin at (11, 11), which slips along to (10, 11), still in his reach. His attack of
+        /// opportunity drops another goblin, and his Cleave goes to (11, 11), where nobody is.
+        /// </summary>
+        private static ScenarioDef CleaveAtSquare()
+        {
+            return Squares("rules/fs-cleave-at-square", "A Cleave at a pinpointed foe goes to the square it was in, whoever is there now (PHB p.92, DMG p.295)", "DR10", "DR11", "PHB p.92")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 6, "Cleave")), 10, 10, Control.Ui)
+                .Tweak("hero", c => { RulesScenarios.StripOffHand(c); Dull(c); })
+                .Npc("sneak", "goblin_warrior", 11, 11, Control.Scripted)
+                .Tweak("sneak", c => { Invisible(c); c.Stats.CharacterName = "Sneaking Goblin"; })
+                .Npc("runner", "goblin_warrior", 11, 10, Control.Scripted)
+                .Tweak("runner", c => { c.Stats.CurrentHP = 1; c.Stats.CanMakeAttacksOfOpportunity = false; })
+                .Initiative("hero", "sneak", "runner")
+                .Force(20, 18, null, -1)
+                .Force(8, 8, null, -1)
+                .Force(100, 60, "Concealment miss chance", -1)
+                .Turn("hero", 1, Notes("feels it", ctx =>
+                {
+                    LastKnownPositionTracker.Ensure(ctx.Get("hero")).Pinpoint(ctx.Get("sneak"));
+                    NoteKnown(ctx, "at first", "hero", "sneak");
+                }), Step.Pass())
+                .Turn("sneak", 1, Step.Move(10, 11), Notes("slipped", ctx => { NoteKnown(ctx, "later", "hero", "sneak"); NoteView(ctx, "view", "hero", "sneak"); }))
+                .Turn("runner", 1, Step.Move(15, 10))
+                .Expect("The goblin is pinpointed, and still is once it has slipped along", Expect.All(Fact("at first", "square"), Fact("later", "square"), Fact("view", "unseen 50/50")))
+                .Expect("The attack of opportunity drops the runner", Expect.Count("attack", e => e.Str("attacker") == "hero" && e.Str("target") == "runner" && e.Bool("hit"), 1, 1))
+                .Expect("The Cleave goes to the square, and finds nobody", Expect.All(
+                    Expect.Count("attack", e => e.Str("attacker") == "hero" && e.Str("square") == "the square (11, 11)" && e.Bool("empty") && !e.Bool("hit"), 1, 1),
+                    Expect.Count("attack", e => e.Str("attacker") == "hero", 2, 2)))
+                .Expect("The log names the square and no foe", Expect.All(LogCount("Cleave! .*strikes at the square \\(11, 11\\)", 1),
+                    LogCount("attacks the square \\(11, 11\\) with [^:]+: miss\\.", 1), LogCount("(strikes|attacks|hits) Sneaking Goblin", 0)))
+                .Build();
+        }
+
+        /// <summary>
+        /// A dull fighter under Sanctuary remembers a goblin at (13, 10), out of his reach; it has come beside him unseen. A click at it with
+        /// the Full Attack button and with the Attack button is refused before his ward ends, and the first spends nothing.
+        /// </summary>
+        private static ScenarioDef ClickRefusedAtFarSquare()
+        {
+            void Press(ScenarioContext ctx, string key, Action<GameManager> button)
+            {
+                CharacterController hero = ctx.Get("hero");
+                button(ctx.Gm);
+                Note(ctx, key + " choosing", ctx.Gm.CurrentSubPhase);
+                ctx.Gm.OnCellClicked(ctx.Gm.Grid.GetCell(ctx.Get("goblin").GridPosition));
+                Note(ctx, key + " after", ctx.Gm.CurrentSubPhase);
+                Note(ctx, key + " ward", hero.Stats.SanctuaryActive);
+                Note(ctx, key + " actions", hero.Actions.HasStandardAction + "/" + hero.Actions.HasMoveAction);
+                ctx.Gm.Harness_CancelToActionChoices();
+            }
+            return Squares("rules/fs-click-refused-at-far-square-ui", "The player's attack at a remembered square out of reach is refused at the click, before a ward ends or an action is spent", "CMB-206", "PHB p.274")
+                .MaxRounds(1)
+                .Pc("hero", Fighter("Hero", 5), 10, 10, Control.Ui)
+                .Tweak("hero", c => { RulesScenarios.StripOffHand(c); Dull(c); })
+                .Npc("goblin", "goblin_warrior", 13, 10, Control.Scripted)
+                .Tweak("goblin", c => { Sturdy(c); c.Stats.CanMakeAttacksOfOpportunity = false; })
+                .Initiative("goblin", "hero")
+                .Force(20, 18, null, -1)
+                .Turn("goblin", 1, Vanishes("goblin").Concat(new[] { Step.Move(11, 10) }).ToArray())
+                .Turn("hero", 1, Notes("clicks", ctx =>
+                {
+                    AttackLegalityScenarios.Ward(ctx.Get("hero"), SpellNames.SANCTUARY, 15);
+                    NoteKnown(ctx, "known", "hero", "goblin");
+                    Press(ctx, "full", gm => gm.OnFullAttackButtonPressed());
+                    Press(ctx, "single", gm => gm.OnAttackButtonPressed());
+                }))
+                .Expect("The hero remembers where the goblin was", Fact("known", "remembered"))
+                .Expect("The Full Attack click is refused and the choice stays open", Expect.All(
+                    Fact("full choosing", GameManager.PlayerSubPhase.SelectingAttackTarget), Fact("full after", GameManager.PlayerSubPhase.SelectingAttackTarget)))
+                .Expect("Nothing is spent and the ward holds", Expect.All(Fact("full actions", "True/True"), Fact("full ward", "True")))
+                .Expect("So is the Attack click", Expect.All(Fact("single after", GameManager.PlayerSubPhase.SelectingAttackTarget), Fact("single ward", "True")))
+                .Expect("The refusal names the square", LogCount("\\(13, 10\\) is out of Hero's reach", 2))
+                .Expect("No attack is made", Expect.None("attack", e => e.Str("attacker") == "hero"))
+                .Build();
+        }
+
+        /// <summary>
+        /// A dull wizard holds a shocking grasp and pinpoints a goblin that has vanished beside it. In round 1 it touches that square, and the
+        /// d% of 40 saves the goblin; in round 2 the goblin slips off first, and the touch finds nobody. Both read the same, the charge is
+        /// kept, and the player's turn goes on.
+        /// </summary>
+        private static ScenarioDef HeldTouchSameText(bool ui)
+        {
+            ScenarioBuilder b = Squares(ui ? "rules/fs-held-touch-same-text-ui" : "rules/fs-held-touch-same-text-ai",
+                    (ui ? "A player's" : "An AI creature's") + " held charge reaches for a square: a miss and nobody there read the same (PHB p.141, DMG p.295)", "DR11", "SPL-156", "PHB p.141").MaxRounds(2);
+            if (ui)
+                b.Pc("mage", Wizard("Mage"), 10, 10, Control.Ui).Npc("sneak", "goblin_warrior", 11, 10, Control.Scripted);
+            else
+                b.Pc("mage", Wizard("Mage"), 10, 10, Control.Scripted).Npc("sneak", "goblin_warrior", 11, 10, Control.Scripted);
+            b.Tweak("mage", c =>
+                {
+                    Dull(c);
+                    foreach (SpellSlot slot in c.Spellcasting.SpellSlots)
+                        slot.IsUsed = true;
+                    c.Spellcasting.SyncPreparedSpellsFromSlots();
+                    c.Spellcasting.SetHeldTouchCharge(SpellDatabase.GetSpell(SpellNames.SHOCKING_GRASP).Clone(), null);
+                })
+                .Tweak("sneak", c => { Sturdy(c); c.Stats.CanMakeAttacksOfOpportunity = false; })
+                .Initiative("sneak", "mage")
+                .Force(20, 18, null, -1)
+                .Force(100, 40, "Concealment miss chance", -1)
+                .Turn("sneak", 1, Vanishes("sneak"))
+                .Turn("sneak", 2, Notes("round 2", ctx => Note(ctx, "held after 1", ctx.Get("mage").Spellcasting.HasHeldTouchCharge)), Step.Pass());
+            Step finds = Notes("finds it", ctx => LastKnownPositionTracker.Ensure(ctx.Get("mage")).Pinpoint(ctx.Get("sneak")));
+            Step slips = Notes("it slips off", ctx => ctx.Get("sneak").MoveToCell(ctx.Gm.Grid.GetCell(11, 11), markAsMoved: false, forced: true));
+            Step reaches = Notes("the touch", ctx => ctx.Gm.TryNPCDeliverHeldChargeForAI(ctx.Get("mage"), ctx.Get("sneak")));
+            if (!ui)
+                b.Turn("mage", 1, finds, reaches).Turn("mage", 2, finds, slips, reaches, Notes("after", ctx => Note(ctx, "held after 2", ctx.Get("mage").Spellcasting.HasHeldTouchCharge)))
+                    .Expect("The charge is still held", Fact("held after 2", "True"));
+            else
+                b.Turn("mage", 1, finds, Step.DeliverHeld("sneak"))
+                    .Turn("mage", 2, finds, slips, Step.DeliverHeld("sneak"), Notes("the menu is back", ctx =>
+                    {
+                        Note(ctx, "menu", ctx.Gm.CurrentSubPhase);
+                        Note(ctx, "held after 2", ctx.Get("mage").Spellcasting.HasHeldTouchCharge);
+                        Note(ctx, "standard left", ctx.Get("mage").Actions.HasStandardAction);
+                    }), Step.Move(8, 10), Notes("moved", ctx => Note(ctx, "moved to", ctx.Get("mage").GridPosition)))
+                    .Expect("The turn goes on after the touch at nobody", Expect.All(Fact("menu", GameManager.PlayerSubPhase.ChoosingAction), Fact("standard left", "False"), Fact("moved to", "(8, 10)")))
+                    .Expect("and the charge is still held", Fact("held after 2", "True"));
+            return b
+                .Expect("The mage's turn is " + (ui ? "a Ui" : "a scripted") + " turn", Expect.Controller("mage", ui ? "ui" : "scripted"))
+                .Expect("The charge survives the first miss", Fact("held after 1", "True"))
+                .Expect("Two touches at the square, one text", v =>
+                {
+                    List<string> lines = v.Log("Mage reaches for the square \\(11, 10\\)").Select(e => (e.Str("text") ?? "").Trim()).ToList();
+                    return lines.Count == 2 && lines[0] == lines[1] ? ExpectResult.Pass(lines[0]) : ExpectResult.Fail(lines.Count + " line(s): " + string.Join(" / ", lines));
+                })
+                .Expect("and nothing else tells them apart", LogCount("miss chance|concealment|nobody|Target: |retains", 0))
+                .Expect("The same dice", Expect.All(Percentiles(1, 1), Percentiles(2, 1), Rolls("ouch attack", 1, 1), Rolls("ouch attack", 2, 1)))
+                .Build();
+        }
+
+        /// <summary>
+        /// A dull AI-run choker remembers the square of a fighter that vanished and left it. An invisible goblin of the choker's own side now
+        /// stands there. The tentacle finds the goblin; the choker does not go on to grab it.
+        /// </summary>
+        private static ScenarioDef NoGrabOfFriend()
+        {
+            return Squares("rules/fs-no-grab-of-friend-ai", "A blow at an unseen foe's square can hit a friend; the AI does not go on to grab it (MM p.34, p.310, DMG p.295)", "DR10", "MM p.310")
+                .MaxRounds(1)
+                .Pc("sneak", Fighter("Sneak", 5), 11, 10, Control.Scripted)
+                .Tweak("sneak", c => { RulesScenarios.StripArmor(c); Sturdy(c); })
+                .Npc("friend", "goblin_warrior", 11, 11, Control.Scripted)
+                .Tweak("friend", Invisible)
+                .Npc("choker", "choker", 10, 10, Control.Ai)
+                .Tweak("choker", c => { Dull(c); c.Stats.BaseSpeed = 0; })
+                .Initiative("sneak", "friend", "choker")
+                .Force(20, 18, null, -1)
+                .Force(100, 60, "Concealment miss chance", -1)
+                .Turn("sneak", 1, Vanishes("sneak").Concat(new[] { Step.Move(17, 10) }).ToArray())
+                .Turn("friend", 1, Step.Move(11, 10))
+                .Expect("The choker's turn is an AI turn", Expect.Controller("choker", "ai"))
+                .Expect("Its blow at the square finds the goblin", v => v.Of("attack").Any(e => e.Str("attacker") == "choker" && e.Str("target") == "friend" && e.Bool("hit") && e.Str("square") == "the square (11, 10)")
+                    ? ExpectResult.Pass("it hit its friend") : ExpectResult.Fail("no such hit"))
+                .Expect("It does not grab it", v => v.Log("declines to start a grapple").Count > 0 && v.Log("Improved Grab \\(").Count == 0
+                    ? ExpectResult.Pass("declined") : ExpectResult.Fail(v.Log("declines to start a grapple").Count + " declined, " + v.Log("Improved Grab \\(").Count + " tried"))
                 .Build();
         }
     }

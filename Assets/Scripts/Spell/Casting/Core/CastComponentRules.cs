@@ -74,6 +74,24 @@ public static class CastComponentRules
         => !IsDelivery(source) && !IsSpellLike(source) && (IsWand(source) || HasVerbalComponent(spell, metamagic));
 
     /// <summary>
+    /// Whether <paramref name="listener"/> hears <paramref name="caster"/> speak the cast. A spell's words are spoken in a strong voice
+    /// (PHB p.174), so no Listen check is asked: whoever can hear hears them, unless the speaker is in a silence (delegated RAW
+    /// reading, RULES_COVERAGE 4.1; batch 17 step 8).
+    /// </summary>
+    public static bool IsHeardBy(CharacterController listener, CharacterController caster, SpellData spell, MetamagicData metamagic, CastSource source)
+        => listener != null && caster != null && IsSpoken(spell, metamagic, source)
+           && !EncounterAwareness.CannotHear(listener).HasValue && !AuraEffectRules.IsSilenced(caster);
+
+    /// <summary>
+    /// Whether <paramref name="observer"/> may identify the spell as it is cast (PHB p.82): it hears the verbal component or sees the
+    /// somatic one. A wand's use has neither (DMG p.213), and a spell-like ability has none (PHB p.180).
+    /// </summary>
+    public static bool CanBeIdentifiedBy(CharacterController observer, CharacterController caster, SpellData spell, MetamagicData metamagic, CastSource source)
+        => !IsWand(source) && !IsSpellLike(source) && !IsDelivery(source)
+           && (IsHeardBy(observer, caster, spell, metamagic, source)
+               || (HasSomaticComponent(spell, metamagic) && SightRules.Sees(observer, caster)));
+
+    /// <summary>
     /// True when <paramref name="caster"/> stands in a Silence (PHB p.279), so a spell trigger item (a wand or a staff),
     /// whose single word must be spoken (DMG p.213), cannot be used: delegated RAW reading 2026-10-14.
     /// </summary>

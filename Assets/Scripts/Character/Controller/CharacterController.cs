@@ -7609,7 +7609,8 @@ public class CharacterController : MonoBehaviour
             ? IsTargetInUnarmedReach(target)
             : IsTargetInWeaponRange(target, equippedWeapon, useThrownRange);
 
-        if (!targetInRange)
+        // A square was tested before the step was paid (AttackLegality.CheckSquare), and the foe is not in it.
+        if (!targetInRange && !StrikesEmptySquare)
         {
             string rangeMode = useThrownRange ? "thrown" : "default";
             Debug.LogWarning($"[Combat] {Stats.CharacterName} cannot attack {target?.Stats?.CharacterName}: target out of {rangeMode} weapon range.");
@@ -7630,10 +7631,6 @@ public class CharacterController : MonoBehaviour
         }
 
         bool isRanged = IsRangedWeaponAttack(equippedWeapon, rangeInfo);
-
-        // Last-known-position empty-square checks are resolved in PerformSingleAttackWithCrit()
-        // so all attack entry points (single, full-attack, flurry, grapple strike, etc.) follow
-        // the same rules and never roll against an empty square.
 
         // Shared per-attack modifier (CMB-043): the same terms FullAttack and FlurryOfBlows add (the off-hand step is an Attack too). A declared
         // Rapid Shot puts its -2 on every ranged attack of the round, each step of the shared sequence included (PHB p.99, D9).
@@ -8765,9 +8762,8 @@ public class CharacterController : MonoBehaviour
     /// True when this creature has located <paramref name="target"/> without seeing it since its last turn began, PC or NPC
     /// (DMG p.295; CMB-094): in its own turn, by that turn's start checks (<see cref="PerceptionRules.ProcessTurnStart"/>). A
     /// blow it took since its last turn (<see cref="NoticeRules.OnStruck"/>) counts until its next turn begins and leaves a
-    /// remembered square then (DR8; attacks at one are batch 17 steps 8 and 8b). The target keeps its concealment, and may
-    /// have moved on, which this creature does not know:
-    /// an attack then misses (<see cref="TryResolveLastKnownPositionAutoMiss"/>).
+    /// remembered square then (DR8). The target keeps its concealment, and may have moved on, which this creature does not
+    /// know: its attack at that square then strikes nobody (<see cref="AttackAim"/>).
     /// </summary>
     public bool HasPinpointed(CharacterController target)
     {
@@ -8786,69 +8782,14 @@ public class CharacterController : MonoBehaviour
 
     // ========== INTERNAL: Single attack with critical hit support ==========
 
-    private static string PlaceText(Vector2Int square, int feet)
-        => $"({square.x}, {square.y})" + (feet > 0 ? $" {feet} ft. up" : string.Empty);
-
     /// <summary>
-    /// A blow at a foe this creature does not see and that is not where it believes it to be: a miss without a roll.
+    /// The square the attack sequence's current step goes to (batch 17 step 8), set around that step's roll alone
+    /// (GameManager.RunAttackSequence); null at a creature this one sees, and for the attacks made outside a sequence.
     /// </summary>
-    private bool TryResolveLastKnownPositionAutoMiss(CharacterController target, bool isRangedAttack, ItemData weapon, out CombatResult autoMiss)
-    {
-        autoMiss = null;
+    internal AttackAim StepAim;
 
-        if (target == null || target.Stats == null || target.Stats.IsDead)
-            return false;
-
-        // A creature it sees (an incorporeal or displaced one too) stands where it is seen; a blinded attacker strikes at the
-        // target itself until steps 8 and 8b.
-        if (SightRules.SeesOrStrikesBlind(this, target))
-            return false;
-
-        // Remembered or pinpointed alike, the blow goes to the square and height the attacker believes in (DR8; CMB-430).
-        LastKnownPositionTracker tracker = GetComponent<LastKnownPositionTracker>();
-        Vector2Int? resolvedLastKnown = tracker != null ? tracker.GetLastKnownPosition(target) : null;
-        if (!resolvedLastKnown.HasValue || tracker.StandsWhereBelieved(target))
-            return false;
-
-        string attackerName = Stats != null ? Stats.CharacterName : name;
-        string targetName = target.Stats != null ? target.Stats.CharacterName : target.name;
-        string lastKnownText = PlaceText(resolvedLastKnown.Value, tracker.GetLastKnownElevation(target) ?? 0);
-        string currentText = PlaceText(target.GridPosition, target.ElevationFeet);
-
-        Debug.Log($"[Concealment] {attackerName} attacks {targetName}'s last known position.");
-        Debug.Log($"[Concealment]   Last known: {lastKnownText}");
-        Debug.Log($"[Concealment]   Current: {currentText}");
-        Debug.Log("[Concealment]   ATTACKING EMPTY SQUARE - automatic miss (no attack roll).");
-
-        GameManager gm = GameManager.Instance;
-        if (gm != null && gm.CombatUI != null)
-        {
-            gm.CombatUI.ShowCombatLog(CombatLogHelper.Info("", $"{attackerName} attacks {targetName}'s last known position."));
-            gm.CombatUI.ShowCombatLog(CombatLogHelper.Info("", $"  Last known: {lastKnownText}"));
-            gm.CombatUI.ShowCombatLog(CombatLogHelper.Info("", $"  Current: {currentText}"));
-            gm.CombatUI.ShowCombatLog(CombatLogHelper.Info("", "  ATTACKING EMPTY SQUARE: automatic miss (no attack roll)"));
-        }
-
-        autoMiss = new CombatResult
-        {
-            Attacker = this,
-            Defender = target,
-            WeaponName = weapon != null ? weapon.Name : "Unarmed strike",
-            Hit = false,
-            DieRoll = 0,
-            TotalRoll = 0,
-            TargetAC = 0,
-            MissedDueToConcealment = true,
-            ConcealmentMissChance = 100,
-            ConcealmentRoll = 100,
-            ConcealmentDescription = $"Last known position miss: last seen at {lastKnownText}, current position {currentText}, target moved",
-            DefenderHPBefore = target.Stats.CurrentHP,
-            DefenderHPAfter = target.Stats.CurrentHP,
-            IsRangedAttack = isRangedAttack
-        };
-
-        return true;
-    }
+    /// <summary>The step goes into a square where nobody is.</summary>
+    private bool StrikesEmptySquare => StepAim != null && StepAim.Struck == null;
 
     /// <summary>
     /// Perform a single attack with full D&D 3.5 critical hit mechanics (see
@@ -8867,7 +8808,8 @@ public class CharacterController : MonoBehaviour
         bool dealNonlethalDamage = false, int damageModeAttackPenalty = 0, string damageModePenaltySource = "")
     {
         // The turned-undead fear break comes before the roll (PHB p.159; GameManager.BreakTurningBeforeSwing).
-        if (GameManager.Instance != null && target != null)
+        bool emptySquare = StrikesEmptySquare;
+        if (GameManager.Instance != null && target != null && !emptySquare)
             GameManager.Instance.BreakTurningBeforeSwing(this, target, weapon);
         // Whether the defender was already down before this roll (Cleave's "drop", PHB p.92, D7).
         bool defenderDownBefore = target != null && (target.IsDead || target.IsUnconscious || (target.Stats != null && target.Stats.IsDead));
@@ -8882,8 +8824,13 @@ public class CharacterController : MonoBehaviour
             result.DefenderDownBefore = defenderDownBefore;
             result.DefenderDownAfter = target != null && (target.IsDead || target.IsUnconscious || (target.Stats != null && target.Stats.IsDead));
         }
-        if (GameManager.Instance != null && target != null)
+        if (emptySquare)
+            NoticeRules.FoughtOrSpoke(this); // a blow at nobody is heard like any other (DMG p.295)
+        else if (GameManager.Instance != null && target != null)
             GameManager.Instance.NotifyWeaponAttackAgainst(this, target, weapon);
+        // A blow that lands tells the attacker where its unseen foe is.
+        if (result != null && result.AtUnseenSquare && result.Hit && TeamUtility.IsEnemy(this, target))
+            LastKnownPositionTracker.Ensure(this).Pinpoint(target);
         // A hit on the real figure of a Mirror Image caster shows who is real to everyone watching (decision D7 (6)).
         if (result != null && result.Hit && !result.MirrorImageFigure && MirrorImageRules.HasImages(target))
             MirrorImageRules.RevealRealFigure(target, this);
@@ -9190,6 +9137,17 @@ public class CharacterController : MonoBehaviour
         result.BaseDamageDiceStr = $"{damageCount}d{damageDice}";
         result.WeaponName = weapon != null ? weapon.Name : "Unarmed strike";
 
+        // A foe this creature does not see, or nobody at all (PHB p.152, DMG p.295; batch 17 step 8, R11): the attack die and the
+        // d% are both rolled, in that order, whatever the first one shows, and a miss is told as a miss alone.
+        bool emptySquare = StrikesEmptySquare;
+        bool unseenTarget = emptySquare || (target != null && !SightRules.Sees(this, target));
+        if (unseenTarget)
+        {
+            result.AtUnseenSquare = true;
+            result.StruckEmptySquare = emptySquare;
+            result.AimedAt = (StepAim ?? AttackAim.AtNearest(this, CreatureLineOfEffect.Space.Of(target))).Where;
+        }
+
         bool suppressStrengthToDamage = damageBonus.StrengthSuppressed;
         if (suppressStrengthToDamage)
             result.SpecialAttackNote = "Weapon rule: Strength modifier is not added to damage.";
@@ -9267,7 +9225,7 @@ public class CharacterController : MonoBehaviour
 
         // D&D 3.5 DMG: Brilliant Energy weapons cannot harm undead, constructs, or objects.
         // The weapon passes harmlessly through them. Return an automatic miss.
-        if (weapon != null && weapon.IsEnchanted && target != null && target.Stats != null)
+        if (!emptySquare && weapon != null && weapon.IsEnchanted && target != null && target.Stats != null)
         {
             string targetCT = target.Stats.CreatureType ?? "";
             if (AdvancedEnchantmentEffects.BrilliantEnergyCannotHarm(weapon, targetCT))
@@ -9281,7 +9239,9 @@ public class CharacterController : MonoBehaviour
                 string attackerName = Stats != null ? Stats.CharacterName : name;
                 string targetName = target.Stats != null ? target.Stats.CharacterName : target.name;
                 result.SpecialAttackNote = $"Brilliant Energy weapon passes harmlessly through {targetName} ({targetCT}) — cannot harm undead or constructs.";
-                if (GameManager.Instance?.CombatUI != null)
+                if (unseenTarget)
+                    RollForNothing(totalAtkMod);
+                else if (GameManager.Instance?.CombatUI != null)
                     GameManager.Instance.CombatUI.ShowCombatLog(CombatLogHelper.Color($"✦ {attackerName}'s Brilliant Energy weapon passes harmlessly through {targetName} ({targetCT})!", CombatLogHelper.ColorSoftYellow));
                 return result;
             }
@@ -9289,7 +9249,7 @@ public class CharacterController : MonoBehaviour
 
         // --- Specific Item Behavior: OnPreAttackRoll ---
         int specificItemAttackBonus = 0;
-        if (weapon != null && weapon.SpecificItemBehavior != null && target != null)
+        if (weapon != null && weapon.SpecificItemBehavior != null && target != null && !emptySquare)
         {
             var behaviorNotes = new System.Collections.Generic.List<string>();
             weapon.SpecificItemBehavior.OnPreAttackRoll(target, ref specificItemAttackBonus, behaviorNotes);
@@ -9305,11 +9265,29 @@ public class CharacterController : MonoBehaviour
         // Greater Invisibility does NOT break on attack (BreaksOnAttack=false).
         BreakInvisibility("attack roll", target);
 
-        // A Manyshot arrow after the first shares the first arrow's attack roll (PHB p.97; combat basics step 19): it was
-        // made at the target itself, so no empty-square or Mirror Image pick is made again.
-        if (manyshotFollowUp == null && TryResolveLastKnownPositionAutoMiss(target, isRangedAttack, weapon, out CombatResult emptySquareMiss))
-            return emptySquareMiss;
+        if (emptySquare)
+        {
+            result.IsRangedAttack = isRangedAttack;
+            RollForNothing(totalAtkModWithTrueStrike);
+            FinishAttackRollBookkeeping();
+            Debug.Log($"[Attack] {Stats.CharacterName} attacks {result.AimedAt}, meant for {target.Stats.CharacterName}: nobody is there.");
+            return result;
+        }
 
+        // The rolls of an attack that cannot hit, made so that nobody can tell why it missed (DMG p.295).
+        void RollForNothing(int attackModifier)
+        {
+            var (_, die, sum) = Stats.RollToHitWithMod(attackModifier, 0);
+            result.Hit = false;
+            result.DieRoll = die;
+            result.TotalRoll = sum;
+            result.NaturalTwenty = die == 20;
+            result.NaturalOne = die == 1;
+            DiceService.Percentile("Concealment miss chance");
+        }
+
+        // A Manyshot arrow after the first shares the first arrow's attack roll (PHB p.97; combat basics step 19): it was
+        // made at the target itself, so no Mirror Image pick is made again.
         // Mirror Image (PHB p.254; decision D7, batch 11 step 26): an attack on a caster with images picks a figure at
         // random; an image is rolled against 10 + size + Dex, and a hit destroys it with no damage and no on-hit effect.
         // The same for every attacker and caster (MirrorImageRules).
@@ -9413,6 +9391,8 @@ public class CharacterController : MonoBehaviour
             result.DefenderHPAfter = result.DefenderHPBefore;
             result.ProtectionSummonedBarrierBlocked = true;
             result.ProtectionBarrierNote = "Protection from alignment barrier blocks bodily contact from summoned creatures.";
+            if (unseenTarget)
+                RollForNothing(totalAtkModWithTrueStrike);
             return result;
         }
 
@@ -9549,6 +9529,10 @@ public class CharacterController : MonoBehaviour
         bool critConfirmed = false;
         int confirmRoll = 0;
         int confirmTotal = 0;
+        bool percentileOwed = unseenTarget && manyshotFollowUp == null;
+
+        if (!hit && percentileOwed)
+            DiceService.Percentile("Concealment miss chance");
 
         if (hit)
         {
@@ -9584,6 +9568,8 @@ public class CharacterController : MonoBehaviour
                 concealmentMissChance = 0;
             }
             int missChance = Mathf.Max(concealmentMissChance, otherMissChance);
+            if (percentileOwed && (missChance <= 0 || (ignoreConcealmentForThisAttack && concealmentMissChance > 0 && otherMissChance <= 0)))
+                DiceService.Percentile("Concealment miss chance"); // rolled all the same; nothing hangs on it
 
             // The miss chance is rolled once for a Manyshot attack, with its first arrow (delegated RAW reading 2026-12-20).
             if (missChance > 0 && manyshotFollowUp == null)
@@ -9611,7 +9597,7 @@ public class CharacterController : MonoBehaviour
                     }
 
                     // One d%, and Blind-Fight's second in melee (PHB p.152, p.89; MissChanceRoll, batch 17 step 3b).
-                    MissChanceRoll missRoll = MissChanceRoll.Resolve(this, target, isRangedAttack, concealmentMissChance, otherMissChance);
+                    MissChanceRoll missRoll = MissChanceRoll.Resolve(this, target, isRangedAttack, concealmentMissChance, otherMissChance, untold: unseenTarget);
                     result.ConcealmentMissChance = missRoll.Chance;
                     result.ConcealmentRoll = missRoll.Roll;
                     result.ConcealmentRerolledFrom = missRoll.RerolledFrom;
@@ -9679,6 +9665,7 @@ public class CharacterController : MonoBehaviour
                 bool snatched = FeatManager.ShouldSnatchAfterDeflect(target);
                 if (snatched)
                 {
+                    result.ThrownBack = true;
                     string snatchNote = "Snatch Arrows: caught deflected projectile and throws it back!";
                     result.SpecialAttackNote = string.IsNullOrEmpty(result.SpecialAttackNote)
                         ? snatchNote : $"{result.SpecialAttackNote} {snatchNote}";

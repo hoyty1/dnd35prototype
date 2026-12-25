@@ -521,6 +521,13 @@ namespace Tests.Scenarios
                 Violation(AttackMath, key + " hit on a natural 1 (PHB p.134)", attacker);
             // Concealment, a protection barrier and Deflect Arrows (PHB p.93) all turn a hit into a miss.
             bool excused = ev.Bool("conceal") || ev.Bool("barrier") || ev.Bool("deflected");
+            // Nobody was in the square (DMG p.295): there is no Armor Class to compare with, and no hit.
+            if (ev.Bool("empty"))
+            {
+                if (hit)
+                    Violation(AttackMath, key + " hit in a square where nobody is", attacker);
+                return;
+            }
             // An attack on a Mirror Image image (PHB p.254) never hits the target: its roll decides only the image.
             if (ev.Bool("mirrorImage"))
             {

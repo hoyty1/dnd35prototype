@@ -90,7 +90,7 @@ public static class AiReadyChoice
     /// D3 (c), SPL-047: the readied counterspell worth most to <paramref name="npc"/>, if it is worth more than
     /// <paramref name="ownBestValue"/> (its best alternative this turn in expected hit points, never below doing nothing;
     /// asked only once a counterspell has any worth, since it scores the cast walk). Its worth against an enemy caster
-    /// within counter range (CounterspellRange.InRange, the rule DispelMagicService.TryResolveCounterspell uses) is the
+    /// it could counter now (CounterspellRange.CanCounter, the rule DispelMagicService.TryResolveCounterspell uses) is the
     /// chance to counter (identify with Spellcraft, trained only, DC 15 + the spell's level, then its designated counter
     /// or the same spell, as TryResolveCounterspell tries them; else dispel magic, d20 + caster level (max +10) against
     /// 11 + the enemy's caster level; PHB p.170, p.223) times the best spell that caster could cast (SpellValue.Effect, in
@@ -120,7 +120,7 @@ public static class AiReadyChoice
             SpellcastingComponent theirs = e.Spellcasting;
             if (e.Stats == null || !e.Stats.IsSpellcaster || theirs == null || !theirs.CanCastSpells)
                 continue;
-            if (!DND35.Magic.CounterspellRange.InRange(npc, e))
+            if (!DND35.Magic.CounterspellRange.CanCounter(npc, e))
                 continue;
             List<SpellData> castable = theirs.GetCastablePreparedSpells();
             if (castable == null || castable.Count == 0)
@@ -137,7 +137,7 @@ public static class AiReadyChoice
                 float value = SpellValue.Effect(spell, e, null, all, null, out string _);
                 if (value <= top)
                     continue;
-                float pId = ranks > 0 ? ChanceAtLeast(15 + spell.SpellLevel - spellcraft) : 0f;
+                float pId = ranks > 0 && CastComponentRules.CanBeIdentifiedBy(npc, e, spell, null, null) ? ChanceAtLeast(15 + spell.SpellLevel - spellcraft) : 0f;
                 string designated = DND35.Magic.DesignatedCounterPairs.GetDesignatedCounter(spell.SpellId);
                 bool canCounterIdentified = (designated != null && npc.HasSpellAvailableForCounter(designated))
                                             || npc.HasSpellAvailableForCounter(spell.SpellId);

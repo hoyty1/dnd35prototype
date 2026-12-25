@@ -204,8 +204,16 @@ public static class SpellCaster
 
             result.AttackHit = CombatCalculationService.IsHit(roll, total, touchAC);
 
+            // A foe the caster does not see is touched at a square (batch 17 step 8, R11): both dice are rolled whatever the first
+            // one shows, and a miss is told as no more than that. A ray at a square is step 9's.
+            bool atUnseen = !isRanged && casterController != null && targetController != null && !SightRules.Sees(casterController, targetController);
+            if (atUnseen)
+                result.AimedAt = AttackAim.AtNearest(casterController, CreatureLineOfEffect.Space.Of(targetController)).Where;
+
             if (!result.AttackHit)
             {
+                if (atUnseen)
+                    DiceService.Percentile("Concealment miss chance");
                 result.Success = false;
                 return result;
             }

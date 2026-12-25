@@ -17,7 +17,7 @@ using UnityEngine;
 /// - Special attack evaluation for AI
 /// - Improved Grab and free trip resolution
 /// - Bombardier beetle acid spray
-/// - Last-known-position auto-miss handling
+/// - Giving an unseen foe up after misses at the square where it was last known to be
 /// - Attack logging and mode reset utilities
 /// 
 /// Extracted from main GameManager.cs to reduce file size.
@@ -166,9 +166,9 @@ public partial class GameManager
                 yield break;
         }
 
-        if (!summon.IsTargetInCurrentWeaponRange(target) && AiLegal.CanMoveNow(summon, this) && _aiService != null)
+        if (!SquareAttackRules.InWeaponRange(summon, target) && AiLegal.CanMoveNow(summon, this) && _aiService != null)
         {
-            SquareCell bestCell = _aiService.EvaluateMovementOptions(summon, target.GridPosition, retreat: false, target);
+            SquareCell bestCell = _aiService.EvaluateMovementOptions(summon, AIService.PlaceToGo(summon, target), retreat: false, target);
             if (bestCell != null)
             {
                 var advanceMove = new MoveAttempt();
@@ -608,7 +608,9 @@ public partial class GameManager
     private static Legality StepTargetLegality(CharacterController npc, CharacterController target, AttackIntent probe)
     {
         Legality legality = AiAttackGuard.CheckTarget(npc, target, probe);
-        if (legality.Ok && !IsTargetInStepRange(npc, target, probe))
+        // The guard has tested the reach to the square of a foe it does not see (batch 17 step 8).
+        bool atOwnPlace = SightRules.Sees(npc, target) || SquareAttackRules.StrikesAtRandom(npc, target);
+        if (legality.Ok && atOwnPlace && !IsTargetInStepRange(npc, target, probe))
             return Legality.Refused(LegalityBar.Reach, "target is out of reach");
         return legality;
     }
@@ -739,7 +741,7 @@ public partial class GameManager
     {
         if (npc == null || npc.Stats == null || !npc.Stats.IsMonk || target == null || npc.IsUsingFlurryOfBlows)
             return false;
-        if (!npc.IsTargetInCurrentWeaponRange(target) || !npc.CanUseFlurryOfBlows(out _))
+        if (!SquareAttackRules.InWeaponRange(npc, target) || !npc.CanUseFlurryOfBlows(out _))
             return false;
 
         bool choose = npc.aiProfile != null
@@ -770,7 +772,7 @@ public partial class GameManager
     /// The NPC turn's attack or full attack (origins F, G and H, batch 12 step 17): <paramref name="request"/> (an AI
     /// request) run through the one attack-sequence executor as a coroutine, so a prompt it waits on (a controllable
     /// defender's counter-trip choice, CMB-079; a controlled reactor's acid spray choice) is waited on. Then the summary
-    /// log, the last-known-position search after an auto-miss, and the grapple handoff after a grapple started in the
+    /// log, the count of misses at an unseen foe's square, and the grapple handoff after a grapple started in the
     /// sequence (a substitute grapple, or an Improved Grab that took hold, CMB-149).
     /// </summary>
     private IEnumerator NPCAttackSequence(CharacterController npc, CharacterController target, AttackSequenceRequest request)
@@ -807,8 +809,11 @@ public partial class GameManager
         if (CurrentPhase == TurnPhase.CombatOver)
             yield break;
 
-        if (FullAttackHadLastKnownPositionMiss(aggregate) && HandleConsecutiveLastKnownAutoMiss(npc, target))
-            yield return StartCoroutine(TryImmediateSearchAfterLastKnownMiss(npc, target));
+        // An attack action spent on a square without a hit counts towards giving the foe up, whoever was or was not there (AI tuning;
+        // batch 17 step 8). A square it only remembers it then goes to search; one it pinpointed this round it keeps to.
+        foreach (KeyValuePair<CharacterController, bool> unseen in outcome.AttackedUnseen)
+            if (!unseen.Value && CountMissAtSquare(npc, unseen.Key) && unseen.Key == target && !npc.HasPinpointed(target))
+                yield return StartCoroutine(TryImmediateSearchAfterLastKnownMiss(npc, target));
 
         // The remaining steps of a turn whose grapple was started in the sequence become grapple actions (PHB p.156);
         // AI_GrappleRestrictedTurn draws them through the same attack sequence: grapple checks and grapple natural attacks,
@@ -1017,10 +1022,15 @@ public partial class GameManager
         if (HeldChargeDeliveryRules.CostFor(npc, target) == HeldChargeDeliveryCost.AttackStep)
         {
             bool cast = false;
+            bool counts = !SightRules.Sees(npc, target) && !SquareAttackRules.StrikesAtRandom(npc, target);
+            CastOutcome touch = null;
             DeliverHeldChargeThroughAttackStep(npc, target, AttackDeciders.For(npc, ActorSource.AI), request,
-                () => cast = RunCastSync(request, out _), out _);
-            // The step could not be made (no attack left, the touch's reach): nothing was spent and cast stays false.
-            return cast;
+                () => cast = RunCastSync(request, out touch), out _);
+            if (counts && (cast || request.DeliveryTouchedNobody) && (touch == null || touch.Result == null || !touch.Result.AttackHit))
+                CountMissAtSquare(npc, target);
+            // The step could not be made (no attack left, the touch's reach): nothing was spent and cast stays false. A touch that
+            // found nobody was made all the same.
+            return cast || request.DeliveryTouchedNobody;
         }
         return RunCastSync(request, out _);
     }
@@ -1042,7 +1052,9 @@ public partial class GameManager
         SpellCastRequest delivery, Func<bool> runDelivery, out string refusal)
     {
         refusal = null;
-        if (delivery != null)
+        // A touch at an unseen foe reaches for the square where the caster believes it to be (batch 17 step 8), so what stands in the
+        // way of the foe's true place refuses nothing here: the step tests the square, and the delivery whoever it finds there.
+        if (delivery != null && !SquareAttackRules.GoesByBelief(caster, target, decider != null && decider.IsSynchronous))
         {
             bool committedBefore = delivery.DeliveryStepCommitted;
             delivery.DeliveryStepCommitted = true;
@@ -1061,11 +1073,15 @@ public partial class GameManager
             {
                 delivery.DeliveryStepCommitted = true;
                 delivery.DeliveryStepBab = stepBab;
+                if (t != null)
+                    delivery.Aim.Target = t; // whoever the touch found in the square
             }
             return runDelivery == null || runDelivery();
         });
         var outcome = new AttackSequenceOutcome();
         RunAttackSequenceSync(step, outcome);
+        if (delivery != null)
+            delivery.DeliveryTouchedNobody = outcome.TouchedNobody;
         if (outcome.AttacksMade > 0)
             return true;
         // The step was paid but the delivery's Legality refused it after all: the cast core logged it.
@@ -1196,8 +1212,11 @@ public partial class GameManager
 
         // Nothing passes a Resilient Sphere's boundary (PHB p.258, CMB-092), and a target whose ward this NPC failed to
         // overcome cannot be attacked (D6): the shared gate, read only, before anything that assumes an attack happens.
-        Legality attackLegality = AttackLegality.Check(npc, target, DirectAttackKind.Weapon, null,
-            AttackLegalityChecks.Sphere | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm | AttackLegalityChecks.LineOfEffect);
+        // A foe it does not see is attacked at a square (batch 17 step 8): what lies between is tested for that square below, with its
+        // reach, and an attacker with no square in mind attacks nobody.
+        bool atSquare = !SightRules.Sees(npc, target) && !SquareAttackRules.StrikesAtRandom(npc, target);
+        AttackLegalityChecks between = atSquare ? AttackLegalityChecks.None : AttackLegalityChecks.Sphere | AttackLegalityChecks.LineOfEffect;
+        Legality attackLegality = AttackLegality.Check(npc, target, DirectAttackKind.Weapon, null, AttackLegalityChecks.Ward | AttackLegalityChecks.Charm | between);
         if (!attackLegality.Ok)
         {
             CombatUI?.ShowCombatLog(CombatLogHelper.Info("🛡", attackLegality.Reason));
@@ -1216,7 +1235,11 @@ public partial class GameManager
         // attack would use.
         DND35.AI.AIProfile.EnsureWeapon(npc);
         AttackIntent guardIntent = AttackIntent.ForAI(this, npc, target);
-        Legality inReach = AttackLegality.IsInReachOrRange(npc, target, DirectAttackKind.Weapon, guardIntent, out _)
+        Legality toSquare = atSquare
+            ? SquareAttackRules.Check(npc, target, DirectAttackKind.Weapon, guardIntent, AttackLegalityChecks.None, believes: true, stepRange: false, out _)
+            : Legality.Allowed();
+        Legality inReach = !toSquare.Ok ? toSquare
+            : atSquare || AttackLegality.IsInReachOrRange(npc, target, DirectAttackKind.Weapon, guardIntent, out _)
             ? AiAttackGuard.CheckWeapon(npc, guardIntent, anyReload: true)
             : Legality.Refused(LegalityBar.Reach, "target is out of reach");
         // A prone attacker shoots or throws only a crossbow or shuriken (PHB p.151; R1, CMB-196): the guard's prone bar, so a
@@ -1297,7 +1320,7 @@ public partial class GameManager
         if (melee)
         {
             // A smite rides on the sequence's first melee attack (SmiteRules, CHR-020); declared only with the target in reach.
-            if (npc.IsTargetInCurrentWeaponRange(target))
+            if (SquareAttackRules.InWeaponRange(npc, target))
             {
                 TryNPCDeclareSmite(npc, target);
                 // The Destruction domain's smite (PHB p.186, D7, C14), declared before the first swing as a paladin's is, and
@@ -1335,7 +1358,12 @@ public partial class GameManager
         yield return StartCoroutine(NPCAttackSequence(npc, target, request));
     }
 
-    private bool HandleConsecutiveLastKnownAutoMiss(CharacterController npc, CharacterController target)
+    /// <summary>
+    /// Counts one attack action of <paramref name="npc"/> that missed at the square where it believes the unseen <paramref name="target"/>
+    /// to be; after the third in a row it gives the foe up. AI tuning, not a rule; true while it goes on. A hit, or a new sight or
+    /// sound of the foe, starts the count again (LastKnownPositionTracker).
+    /// </summary>
+    private bool CountMissAtSquare(CharacterController npc, CharacterController target)
     {
         if (npc == null || target == null)
             return false;
@@ -1353,34 +1381,7 @@ public partial class GameManager
         string npcName = npc.Stats != null ? npc.Stats.CharacterName : npc.name;
         string targetName = target.Stats != null ? target.Stats.CharacterName : target.name;
         CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{npcName} loses track of {targetName} after {missCount} failed attacks on the last known square and stops blind-firing."));
-        Debug.Log($"[AI][Concealment] {npcName} forgetting stale last-known position for {targetName} after {missCount} consecutive auto-misses.");
-
-        return false;
-    }
-
-    private static bool IsLastKnownPositionAutoMiss(CombatResult result)
-    {
-        if (result == null)
-            return false;
-
-        if (!result.MissedDueToConcealment || result.ConcealmentMissChance < 100)
-            return false;
-
-        string description = result.ConcealmentDescription ?? string.Empty;
-        return description.IndexOf("last known", StringComparison.OrdinalIgnoreCase) >= 0
-            || description.IndexOf("target moved", StringComparison.OrdinalIgnoreCase) >= 0;
-    }
-
-    private static bool FullAttackHadLastKnownPositionMiss(FullAttackResult fullResult)
-    {
-        if (fullResult == null || fullResult.Attacks == null || fullResult.Attacks.Count == 0)
-            return false;
-
-        for (int i = 0; i < fullResult.Attacks.Count; i++)
-        {
-            if (IsLastKnownPositionAutoMiss(fullResult.Attacks[i]))
-                return true;
-        }
+        Debug.Log($"[AI][Concealment] {npcName} forgetting stale last-known position for {targetName} after {missCount} misses at its last known square.");
 
         return false;
     }

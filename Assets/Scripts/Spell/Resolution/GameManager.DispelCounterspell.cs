@@ -72,8 +72,8 @@ public partial class GameManager
 
     /// <summary>Delegates to <see cref="DispelMagicService.TryResolveCounterspell"/>.</summary>
     public CounterspellResult TryResolveCounterspell(CharacterController caster, SpellData spell, bool isSpellLikeAbility = false,
-        CharacterController onlyCounterspeller = null, bool skipReadiedActionHolders = false)
-        => _dispelMagicService?.TryResolveCounterspell(caster, spell, isSpellLikeAbility, onlyCounterspeller, skipReadiedActionHolders);
+        CharacterController onlyCounterspeller = null, bool skipReadiedActionHolders = false, SpellCastRequest cast = null)
+        => _dispelMagicService?.TryResolveCounterspell(caster, spell, isSpellLikeAbility, onlyCounterspeller, skipReadiedActionHolders, cast);
 
     /// <summary>Delegates to <see cref="DispelMagicService.ExpireReadiedCounterspell"/>.</summary>
     public void ExpireReadiedCounterspell(CharacterController character)

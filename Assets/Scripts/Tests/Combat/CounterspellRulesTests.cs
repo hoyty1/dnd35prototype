@@ -437,6 +437,16 @@ public static class CounterspellRulesTests
             counterspeller.ReadyCounterspell(far, 1);
             Assert(service.TryResolveCounterspell(far, SpellDatabase.GetSpell(SpellNames.MAGIC_MISSILE)) == null && counterspeller.HasReadiedCounterspell,
                 "A caster out of range is not countered; the counterspell stays readied");
+
+            // The target of a counterspell must be seen (PHB p.170, p.175; SPL-171, batch 17 step 8).
+            all.Add(near);
+            counterspeller.StartNewTurn(); // a new turn's standard action; the old counterspell expires
+            counterspeller.ReadyCounterspell(near, 1);
+            Assert(CounterspellRange.CanCounter(counterspeller, near), "A caster in range and in view can be countered");
+            near.ApplyInvisibilityEffect(10, near, isMoving: false);
+            LastKnownPositionTracker.Ensure(counterspeller).Pinpoint(near);
+            Assert(!CounterspellRange.CanCounter(counterspeller, near) && service.TryResolveCounterspell(near, SpellDatabase.GetSpell(SpellNames.MAGIC_MISSILE)) == null
+                   && counterspeller.HasReadiedCounterspell, "An invisible one cannot, not even a pinpointed one; the counterspell stays readied");
         }
         finally
         {

@@ -54,6 +54,9 @@ public sealed class AttackResolution
     public AttackIntent Intent;
     public AttackOrigin Origin;
 
+    /// <summary>The square the step went to (batch 17 step 8); null at a creature the attacker saw.</summary>
+    internal AttackAim Aim;
+
     /// <summary>The step is a Cleave or Great Cleave attack the hook made after another step dropped a foe (PHB p.92, D7).</summary>
     public bool IsCleave;
 

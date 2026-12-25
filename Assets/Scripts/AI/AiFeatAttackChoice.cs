@@ -79,7 +79,7 @@ public static class AiFeatAttackChoice
     /// 30 ft., or not worth the margin over a full attack or one shot). With <paramref name="attackTarget"/> (the target the
     /// routine's normal attack picker chose: visibility, priority target, frightened source and Sanctuary already applied)
     /// only that target is weighed, so Manyshot never shoots a foe the ordinary attack would not (step 19 review); a foe out
-    /// of the fight is never weighed. Pure: no dice, nothing changed.
+    /// of the fight is never weighed, nor one it does not see, whose distance it does not know. Pure: no dice, nothing changed.
     /// </summary>
     public static Choice ChooseManyshot(GameManager gm, CharacterController npc, CharacterController attackTarget = null)
     {
@@ -90,7 +90,7 @@ public static class AiFeatAttackChoice
         using AiDecisionTimer.Scope timing = AiDecisionTimer.Open(AiTimeBucket.Action, npc);
         List<CharacterController> all = gm.GetAllCharactersForAI();
         List<CharacterController> targets = ManyshotRules.Targets(npc, all);
-        targets.RemoveAll(t => CombatEndRules.IsOutOfFight(t) || (attackTarget != null && t != attackTarget));
+        targets.RemoveAll(t => CombatEndRules.IsOutOfFight(t) || (attackTarget != null && t != attackTarget) || !SightRules.Sees(npc, t));
         if (targets.Count == 0)
             return null;
         int most = ManyshotRules.ArrowsToFire(npc, 0);
@@ -148,7 +148,7 @@ public static class AiFeatAttackChoice
         ItemData weapon = npc.GetEquippedMainWeapon();
         if (!StunningFistRules.IsUnarmedAttack(weapon, weapon == null && !npc.Stats.IsMonk && npc.Stats.HasNaturalAttacks, false))
             return false;
-        if (!npc.IsTargetInCurrentWeaponRange(target) || StunningFistRules.IsImmune(target, out _))
+        if (!SquareAttackRules.InWeaponRange(npc, target) || StunningFistRules.IsImmune(target, out _))
             return false;
         float value, margin;
         using (AiDecisionTimer.Open(AiTimeBucket.Action, npc))

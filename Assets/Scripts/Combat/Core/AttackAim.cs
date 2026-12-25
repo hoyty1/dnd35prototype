@@ -1,0 +1,276 @@
+// ============================================================================
+// AttackAim.cs: the square an attack goes to when the attacker does not see its foe.
+//
+// Batch 17 step 8 (docs/designs/fair_sight_batch17.md, readings R4, R11, DR10 and DR11; CMB-365, CMB-376, CMB-429). A creature
+// that cannot see its foe attacks a square (PHB p.152), and whoever is there is struck, or nobody (DMG p.295). The attack
+// sequence (GameManager.RunAttackSequence), the AI's guard (AiAttackGuard), an NPC's attack (NPCPerformAttack) and a readied
+// attack ask SquareAttackRules.Check, so none of them declares an attack that another refuses.
+// ============================================================================
+using System.Collections.Generic;
+using DND35.AI.Valuation;
+using UnityEngine;
+
+/// <summary>The square one attack step goes to (null: at a creature the attacker sees). Heights in feet: a square is a 5-ft cube.</summary>
+internal sealed class AttackAim
+{
+    public Vector2Int Square { get; private set; }
+    public int Feet { get; private set; }
+
+    /// <summary>Struck at random in the dark (DMG p.302): the square, or for a shot the adjacent square it is loosed towards, is drawn when the step is made.</summary>
+    public bool Random { get; private set; }
+
+    /// <summary>A shot at whatever is nearest that way, not at one square (DMG p.302).</summary>
+    public bool Direction { get; private set; }
+
+    /// <summary>The foe the attack is meant for; null for a strike at random, which is meant for nobody.</summary>
+    public CharacterController Meant { get; internal set; }
+
+    /// <summary>Who is there, friend or foe; null when nobody is (<see cref="SquareAttackRules.FindStruck"/>).</summary>
+    public CharacterController Struck { get; private set; }
+
+    /// <summary>The square as the log names it. It never tells whether somebody is there.</summary>
+    public string Where => Direction ? $"blindly towards {NoticeRules.PlaceText(Square, Feet)}" : $"the square {NoticeRules.PlaceText(Square, Feet)}";
+
+    internal static AttackAim At(Vector2Int square, int feet) => new AttackAim { Square = square, Feet = feet };
+    internal static AttackAim AtRandom() => new AttackAim { Random = true };
+
+    /// <summary>At the square of the space nearest to <paramref name="attacker"/>.</summary>
+    internal static AttackAim AtNearest(CharacterController attacker, CreatureLineOfEffect.Space space)
+    {
+        CreatureLineOfEffect.Space from = CreatureLineOfEffect.Space.Of(attacker);
+        int top = space.BottomFeet + VerticalGeometry.FeetPerSquare * (Mathf.Max(1, Mathf.CeilToInt(space.HeightFeet / VerticalGeometry.FeetPerSquare - 1e-4f)) - 1);
+        return At(new Vector2Int(Mathf.Clamp(from.Base.x, space.Base.x, space.Base.x + space.Size - 1), Mathf.Clamp(from.Base.y, space.Base.y, space.Base.y + space.Size - 1)),
+            Mathf.Clamp(from.BottomFeet, space.BottomFeet, top));
+    }
+
+    internal void Draw(Vector2Int square, int feet, bool direction)
+    {
+        Square = square;
+        Feet = feet;
+        Direction = direction;
+    }
+
+    internal void Strike(CharacterController creature) => Struck = creature;
+}
+
+/// <summary>
+/// Attacks at a square (batch 17 step 8). <see cref="Check"/> is pure; only <see cref="FindStruck"/> rolls, and only for a random
+/// strike. Neither reads IsControllable: whether an attacker goes by what it believes is the caller's word (the player keeps
+/// its old target list until step 8b).
+/// </summary>
+internal static class SquareAttackRules
+{
+    /// <summary>
+    /// Whether <paramref name="attacker"/> may make this step at <paramref name="target"/>, and at which square
+    /// (<paramref name="aim"/>; null when it sees the target, which is then tested as before).
+    /// <para>One that <paramref name="believes"/> attacks where it believes the foe to be, pinpointed or remembered (DR10). With no
+    /// square in mind it strikes at random when darkness blinds it (R4), and otherwise does not attack. Whether the foe is really
+    /// there plays no part. The player's attack goes by belief only where the character has a square in mind; until step 8b it
+    /// otherwise strikes the creature it clicked.</para>
+    /// <para>The square answers for what lies between (sphere, line of effect, fog) and for reach or range
+    /// (<see cref="AttackLegality.CheckSquare"/>); the rest of <paramref name="checks"/> stays with the creature the attacker means.
+    /// A random strike keeps the test of the foe's true place, as the AI's moves do until step 18.</para>
+    /// </summary>
+    /// <param name="stepRange">Also the reach or range of the step's mode (GameManager.IsTargetInStepRange) for a target it sees.</param>
+    internal static Legality Check(CharacterController attacker, CharacterController target, DirectAttackKind kind, AttackIntent intent,
+        AttackLegalityChecks checks, bool believes, bool stepRange, out AttackAim aim)
+    {
+        aim = null;
+        bool atItsPlace = true;
+        if (attacker == null || attacker.Stats == null || target == null || target.Stats == null)
+            return Legality.Refused(LegalityBar.Target, "no attacker or no target");
+
+        if (attacker != target && !SightRules.Sees(attacker, target))
+        {
+            if (GoesByBelief(attacker, target, believes))
+            {
+                atItsPlace = false;
+                aim = Believed(attacker, target, out string reason);
+                if (aim == null)
+                    return Legality.Refused(LegalityBar.Target, reason);
+                aim.Meant = aim.Random ? null : target;
+            }
+            else
+            {
+                aim = AttackAim.AtNearest(attacker, CreatureLineOfEffect.Space.Of(target));
+                aim.Meant = target;
+            }
+        }
+
+        if (atItsPlace || aim.Random)
+        {
+            Legality legality = AttackLegality.Check(attacker, target, kind, intent, checks);
+            if (legality.Ok && stepRange && !GameManager.IsTargetInStepRange(attacker, target, intent))
+                legality = Legality.Refused(LegalityBar.Reach, $"{target.Stats.CharacterName} is out of {attacker.Stats.CharacterName}'s reach or range");
+            return legality;
+        }
+
+        Legality ofTheFoe = AttackLegality.Check(attacker, target, kind, intent,
+            checks & (AttackLegalityChecks.HoldBar | AttackLegalityChecks.Charm | AttackLegalityChecks.Ward));
+        if (!ofTheFoe.Ok)
+            return ofTheFoe;
+        Legality ofTheSquare = AttackLegality.CheckSquare(attacker, aim.Square, aim.Feet, kind, intent);
+        return ofTheSquare.Ok ? ofTheFoe : ofTheSquare;
+    }
+
+    /// <summary>
+    /// Whether an attack at <paramref name="target"/> goes where <paramref name="attacker"/> believes it to be, not at the creature
+    /// itself: an unseen one, for an attacker that <paramref name="believes"/> (<see cref="Check"/>) or, the player's, that has a square in mind.
+    /// </summary>
+    internal static bool GoesByBelief(CharacterController attacker, CharacterController target, bool believes)
+        => attacker != null && target != null && attacker != target && !SightRules.Sees(attacker, target)
+           && (believes || (!SightRules.SeesOrStrikesBlind(attacker, target) && KnowsAPlaceOf(attacker, target)));
+
+    /// <summary>
+    /// Whether <paramref name="attacker"/> would strike at <paramref name="target"/> at random (DMG p.302): darkness blinds it, the foe
+    /// is in the dark too, and it has no idea of the foe's square.
+    /// </summary>
+    internal static bool StrikesAtRandom(CharacterController attacker, CharacterController target)
+        => attacker != null && target != null && target.Stats != null && !target.Stats.IsDead && !SightRules.HasNoEyes(attacker)
+           && SightRules.IsBlindedByDarkness(attacker) && SightRules.IsHiddenByDarkness(attacker, target)
+           && !WardSaveLedger.IsHiddenFromUndead(attacker, target) && !KnowsAPlaceOf(attacker, target);
+
+    private static bool KnowsAPlaceOf(CharacterController attacker, CharacterController target)
+    {
+        LastKnownPositionTracker tracker = attacker.GetComponent<LastKnownPositionTracker>();
+        return tracker != null && tracker.HasLastKnownPosition(target);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="target"/> is in reach or range of the weapon in hand (CharacterController.IsTargetInCurrentWeaponRange) as
+    /// far as <paramref name="attacker"/> knows: an unseen one where it believes it to be, if it has a square in mind.
+    /// </summary>
+    internal static bool InWeaponRange(CharacterController attacker, CharacterController target)
+        => InRange(attacker, target, null) ?? (attacker != null && attacker.IsTargetInCurrentWeaponRange(target));
+
+    /// <summary>The same for a throw of <paramref name="weapon"/> (CharacterController.IsTargetInThrownWeaponRange).</summary>
+    internal static bool InThrownRange(CharacterController attacker, CharacterController target, ItemData weapon)
+        => InRange(attacker, target, new AttackIntent { Mode = AttackMode.Thrown, Weapon = weapon }) ?? (attacker != null && attacker.IsTargetInThrownWeaponRange(target, weapon));
+
+    private static bool? InRange(CharacterController attacker, CharacterController target, AttackIntent intent)
+    {
+        if (attacker == null || attacker.Stats == null || target == null || target.Stats == null || target.Stats.IsDead || SightRules.Sees(attacker, target)
+            || !(TargetNumbers.BelievedSpaceOf(attacker, target) is CreatureLineOfEffect.Space there))
+            return null;
+        AttackAim aim = AttackAim.AtNearest(attacker, there);
+        return AttackLegality.IsSquareInReachOrRange(attacker, aim.Square, aim.Feet, DirectAttackKind.Weapon, intent);
+    }
+
+    private static AttackAim Believed(CharacterController attacker, CharacterController target, out string reason)
+    {
+        reason = null;
+        CreatureLineOfEffect.Space? there = TargetNumbers.BelievedSpaceOf(attacker, target);
+        if (!there.HasValue)
+        {
+            if (StrikesAtRandom(attacker, target))
+                return AttackAim.AtRandom();
+            reason = $"{attacker.Stats.CharacterName} does not know where {target.Stats.CharacterName} is";
+            return null;
+        }
+        AttackAim aim = AttackAim.AtNearest(attacker, there.Value);
+        // It sees that somebody else stands there, and has no quarrel with that one.
+        CharacterController other = OccupantOf(aim.Square, aim.Feet, attacker, target);
+        if (other != null && other != target && !TeamUtility.IsEnemy(attacker, other) && SightRules.Sees(attacker, other))
+        {
+            reason = $"{attacker.Stats.CharacterName} sees {other.Stats.CharacterName} where it believed {target.Stats.CharacterName} to be";
+            return null;
+        }
+        return aim;
+    }
+
+    /// <summary>
+    /// Finds who is struck, just before the attack is paid for: a random strike first draws its square (DMG p.302). In melee, one of
+    /// the squares in reach at the attacker's own height that the attack can go into, whoever is or is not there; a shot goes in one of
+    /// the eight directions at the nearest creature that way in range.
+    /// </summary>
+    internal static void FindStruck(AttackAim aim, CharacterController attacker, CharacterController target, DirectAttackKind kind, AttackIntent intent, bool ranged)
+    {
+        if (!aim.Random)
+        {
+            aim.Strike(OccupantOf(aim.Square, aim.Feet, attacker, target));
+            return;
+        }
+        CreatureLineOfEffect.Space self = CreatureLineOfEffect.Space.Of(attacker);
+        if (ranged)
+        {
+            Vector2Int way = Directions[DiceService.Roll(1, Directions.Length, "Random direction in the dark") - 1];
+            aim.Draw(new Vector2Int(way.x > 0 ? self.Base.x + self.Size : self.Base.x + way.x, way.y > 0 ? self.Base.y + self.Size : self.Base.y + way.y),
+                self.BottomFeet, direction: true);
+            aim.Strike(NearestThatWay(attacker, way, intent));
+            return;
+        }
+        List<Vector2Int> squares = SquaresInReach(attacker, kind, intent);
+        // The foe is in reach, so there is a square; if every one is barred, the blow goes nowhere.
+        aim.Draw(squares.Count > 0 ? squares[DiceService.Roll(1, squares.Count, "Random square in the dark") - 1] : self.Base, self.BottomFeet, direction: false);
+        if (squares.Count > 0)
+            aim.Strike(OccupantOf(aim.Square, aim.Feet, attacker, target));
+    }
+
+    private static readonly Vector2Int[] Directions =
+    {
+        new Vector2Int(0, 1), new Vector2Int(1, 1), new Vector2Int(1, 0), new Vector2Int(1, -1),
+        new Vector2Int(0, -1), new Vector2Int(-1, -1), new Vector2Int(-1, 0), new Vector2Int(-1, 1)
+    };
+
+    /// <summary>The squares on the grid, at the attacker's height, that a melee attack of this step can go into; its own space is left out.</summary>
+    internal static List<Vector2Int> SquaresInReach(CharacterController attacker, DirectAttackKind kind, AttackIntent intent)
+    {
+        var squares = new List<Vector2Int>();
+        SquareGrid grid = GameManager.Instance != null ? GameManager.Instance.Grid : SquareGrid.Instance;
+        CreatureLineOfEffect.Space self = CreatureLineOfEffect.Space.Of(attacker);
+        int reach = Mathf.Max(AttackLegality.UnarmedReachSquares(attacker), attacker.GetMeleeMaxAttackDistance(intent != null ? intent.Weapon : null));
+        for (int y = self.Base.y - reach; y < self.Base.y + self.Size + reach; y++)
+            for (int x = self.Base.x - reach; x < self.Base.x + self.Size + reach; x++)
+            {
+                var square = new Vector2Int(x, y);
+                if (!self.Contains(square) && (grid == null || grid.GetCell(square) != null)
+                    && AttackLegality.CheckSquare(attacker, square, self.BottomFeet, kind, intent).Ok)
+                    squares.Add(square);
+            }
+        return squares;
+    }
+
+    private static CharacterController NearestThatWay(CharacterController attacker, Vector2Int way, AttackIntent intent)
+    {
+        CharacterController nearest = null;
+        int best = int.MaxValue;
+        foreach (CharacterController c in Combatants())
+        {
+            if (c == null || c == attacker || c.Stats == null || c.Stats.IsDead || NoticeRules.DirectionTo(attacker, c) != way)
+                continue;
+            int distance = attacker.GetMinimumDistanceToTarget(c, chebyshev: false);
+            if (distance < best && AttackLegality.Check(attacker, c, DirectAttackKind.Weapon, intent,
+                    AttackLegalityChecks.Sphere | AttackLegalityChecks.LineOfEffect | AttackLegalityChecks.Reach).Ok)
+            {
+                nearest = c;
+                best = distance;
+            }
+        }
+        return nearest;
+    }
+
+    /// <summary>
+    /// Who fills that 5-ft cube: <paramref name="meant"/> when it does, else the first other living creature that does; null when nobody
+    /// does. A foe that has climbed or dived out of it is not there (DMG p.295). The truth, never told to the attacker.
+    /// </summary>
+    internal static CharacterController OccupantOf(Vector2Int square, int feet, CharacterController attacker, CharacterController meant)
+    {
+        if (Fills(meant, square, feet))
+            return meant;
+        foreach (CharacterController c in Combatants())
+            if (c != attacker && c != meant && Fills(c, square, feet))
+                return c;
+        return null;
+    }
+
+    private static bool Fills(CharacterController c, Vector2Int square, int feet)
+    {
+        if (c == null || c.Stats == null || c.Stats.IsDead || c.IsRemovedFromPlay)
+            return false;
+        CreatureLineOfEffect.Space space = CreatureLineOfEffect.Space.Of(c);
+        return space.Contains(square) && feet >= space.BottomFeet && feet < space.BottomFeet + Mathf.Max(VerticalGeometry.FeetPerSquare, space.HeightFeet);
+    }
+
+    private static IList<CharacterController> Combatants()
+        => GameManager.Instance != null ? GameManager.Instance.GetAllCharactersForAI() : (IList<CharacterController>)System.Array.Empty<CharacterController>();
+}

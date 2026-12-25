@@ -201,7 +201,7 @@ public sealed class AttackIntent
         if (weapon != null && weapon.WeaponCat == WeaponCategory.Ranged)
             return AttackMode.Ranged;
         if (actor != null && target != null && GameManager.IsThrowableWeapon(weapon, meleeOnly: true)
-            && !actor.IsTargetInCurrentWeaponRange(target) && actor.IsTargetInThrownWeaponRange(target, weapon)
+            && !SquareAttackRules.InWeaponRange(actor, target) && SquareAttackRules.InThrownRange(actor, target, weapon)
             && KeepsAWeaponAfterThrowing(actor, weapon))
             return AttackMode.Thrown;
         return AttackMode.Melee;

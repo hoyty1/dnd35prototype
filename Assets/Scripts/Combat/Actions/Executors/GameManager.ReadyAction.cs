@@ -226,7 +226,7 @@ public partial class GameManager
                 if (CurrentPhase == TurnPhase.CombatOver || ReadyRules.CasterStoppedByReadied(caster))
                     break;
                 ReadiedAction ra = readier.ReadiedAction;
-                if (ra == null || !ReadyRules.CanFire(readier, _turnService) || !ReadyRules.MatchesCast(readier, ra, caster, spellLike))
+                if (ra == null || !ReadyRules.CanFire(readier, _turnService) || !ReadyRules.MatchesCast(readier, ra, caster, spellLike, HearsCast(readier, caster, req)))
                     continue;
                 if (PlayerDeclinedReadied(ra, now))
                     continue;
@@ -266,9 +266,9 @@ public partial class GameManager
     /// </summary>
     private void ResolveReadiedCounterspell(CharacterController caster, SpellCastRequest req, ReadyFireResult r, CharacterController counterspeller)
     {
-        CounterspellResult counter = TryResolveCounterspell(caster, req.Spell, false, counterspeller, skipReadiedActionHolders: counterspeller == null);
+        CounterspellResult counter = TryResolveCounterspell(caster, req.Spell, false, counterspeller, skipReadiedActionHolders: counterspeller == null, cast: req);
         if (counterspeller != null && counter == null)
-            return; // that counterspeller's did not trigger (out of range): a later one may
+            return; // that counterspeller's did not trigger (out of range or sight): a later one may
         req.ReadiedCounterspellChecked = true;
         req.ReadiedCounterspellResult = counter;
         if (counter != null && counter.Counterspeller != null)
@@ -454,8 +454,8 @@ public partial class GameManager
     /// <summary>
     /// Whether <paramref name="readier"/>'s readied action could be taken at <paramref name="triggerCreature"/> now (the
     /// prompt asks only then; combat basics step 17): FireReadiedAction's own tests for an attack and a spell; a
-    /// counterspell when its counterspeller can take it (ReadyRules.CanTakeReadiedKind) and the caster is within its range
-    /// (CounterspellRange.InRange, the test DispelMagicService.TryResolveCounterspell makes).
+    /// counterspell when its counterspeller can take it (ReadyRules.CanTakeReadiedKind) and the caster is one it can counter
+    /// (CounterspellRange.CanCounter, the test DispelMagicService.TryResolveCounterspell makes).
     /// </summary>
     private bool ReadiedTakeableNow(CharacterController readier, ReadiedAction ra, CharacterController triggerCreature)
     {
@@ -472,7 +472,7 @@ public partial class GameManager
             }
             default:
                 return ReadyRules.CanTakeReadiedKind(readier, ReadiedActionKind.Counterspell) && readier.HasReadiedCounterspell
-                       && CounterspellRange.InRange(readier, triggerCreature);
+                       && CounterspellRange.CanCounter(readier, triggerCreature);
         }
     }
 
@@ -602,7 +602,8 @@ public partial class GameManager
             return false;
         if (AttackDeciders.For(readier).IsSynchronous)
             return false;
-        if (!ReadyRules.CanFire(readier, _turnService) || !ReadyRules.Matches(readier, ra, point, trigger, entered, spellLike))
+        if (!ReadyRules.CanFire(readier, _turnService) || !ReadyRules.Matches(readier, ra, point, trigger, entered, spellLike,
+                HearsCast(readier, trigger, now.Action as SpellCastRequest)))
             return false;
         if (ra.DeclinedDuring(now))
             return false;
@@ -783,15 +784,20 @@ public partial class GameManager
     /// <summary>
     /// Whether <paramref name="readier"/>'s readied attack can be made at <paramref name="target"/> now: the shared direct
     /// attack gate (Sphere, hold bar, a known ward failure, charm, line of effect) and the weapon in hand's reach or range
-    /// (the readied attack's step, AttackSequenceRequest.ForReadied, checks the same at its stage 3).
+    /// (the readied attack's step, AttackSequenceRequest.ForReadied, checks the same at its stage 3). At a creature it does not see
+    /// it is made at the square where it believes it to be (batch 17 step 8).
     /// </summary>
     private bool CanTakeReadiedAttack(CharacterController readier, CharacterController target)
     {
         AttackIntent intent = ReadyRules.AttackIntentFor(readier);
-        Legality legal = AttackLegality.Check(readier, target, DirectAttackKind.Weapon, intent,
-            AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm | AttackLegalityChecks.LineOfEffect);
-        return legal.Ok && IsTargetInStepRange(readier, target, intent);
+        return SquareAttackRules.Check(readier, target, DirectAttackKind.Weapon, intent,
+            AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm | AttackLegalityChecks.LineOfEffect,
+            believes: true, stepRange: true, out _).Ok;
     }
+
+    /// <summary>Whether <paramref name="readier"/> hears the words of <paramref name="caster"/>'s casting <paramref name="req"/> (DR31); false for no casting.</summary>
+    private static bool HearsCast(CharacterController readier, CharacterController caster, SpellCastRequest req)
+        => req != null && CastComponentRules.IsHeardBy(readier, caster, req.Spell, req.Metamagic, req.Source);
 
     /// <summary>
     /// The readier's new place in the order (PHB p.160): just before the creature whose turn is running (the trigger's

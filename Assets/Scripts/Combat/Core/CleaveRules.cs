@@ -11,8 +11,9 @@ using System.Collections.Generic;
 /// - <see cref="Candidates"/>: the other creatures within the attacker's reach with that weapon (reach weapons and
 ///   creatures of every size, AttackLegality's reach), that it perceives (sees, or has pinpointed: PHB p.152, DMG p.295)
 ///   and may attack (AttackLegality.CanDirectlyAttack: the Resilient Sphere, the Improved Grab hold bar, a failed ward
-///   save). RAW says "another creature", so allies are candidates too; preferring foes is the decider's choice
-///   (IAttackDecider.ChooseCleaveTarget).
+///   save). One it has pinpointed and does not see counts by the square where it believes that one to be, and is struck at
+///   there (SquareAttackRules; batch 17 step 8). RAW says "another creature", so allies are candidates too; preferring foes is
+///   the decider's choice (IAttackDecider.ChooseCleaveTarget).
 /// </summary>
 public static class CleaveRules
 {
@@ -66,7 +67,7 @@ public static class CleaveRules
     /// pinpointed: HasPinpointed; an unseen creature whose square it does not know is not offered, PHB p.152), within its
     /// reach for the attack's weapon (<paramref name="intent"/>: its melee mode and weapon; a natural attack's natural
     /// reach) and passing AttackLegality.CanDirectlyAttack (read only: an unrolled ward save is allowed and rolled when the
-    /// attack is made).
+    /// attack is made). For an unseen creature all of it is asked of the square it was pinpointed in (<see cref="AimAt"/>).
     /// </summary>
     public static List<CharacterController> Candidates(CharacterController attacker, CharacterController dropped,
         IEnumerable<CharacterController> everyone, AttackIntent intent, bool natural)
@@ -79,14 +80,24 @@ public static class CleaveRules
         {
             if (c == null || c == attacker || c == dropped || c.Stats == null || c.IsDead || c.Stats.IsDead)
                 continue;
-            if (!attacker.CanVisuallyPerceive(c) && !attacker.HasPinpointed(c))
+            bool sees = attacker.CanVisuallyPerceive(c);
+            if (!sees && !attacker.HasPinpointed(c))
                 continue;
             if (list.Contains(c))
                 continue;
-            if (!AttackLegality.CanDirectlyAttack(attacker, c, kind, intent).Ok)
+            if (!(sees ? AttackLegality.CanDirectlyAttack(attacker, c, kind, intent) : AimAt(attacker, c, kind, intent, out _)).Ok)
                 continue;
             list.Add(c);
         }
         return list;
     }
+
+    /// <summary>
+    /// The square a Cleave attack at <paramref name="target"/> goes to (<paramref name="aim"/>; null when the attacker sees it), and
+    /// whether that square can be attacked: where the foe really is plays no part (PHB p.152, DMG p.295).
+    /// </summary>
+    internal static Legality AimAt(CharacterController attacker, CharacterController target, DirectAttackKind kind, AttackIntent intent, out AttackAim aim)
+        => SquareAttackRules.Check(attacker, target, kind, intent,
+            AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm | AttackLegalityChecks.LineOfEffect,
+            believes: true, stepRange: false, out aim);
 }

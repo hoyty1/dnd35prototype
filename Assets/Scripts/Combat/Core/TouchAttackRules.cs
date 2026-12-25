@@ -390,11 +390,25 @@ public static class TouchAttackRules
         int other = target.GetNonConcealmentMissChance(attacker, isRanged, blinkAlreadyRolled);
         if (isRanged && FeatManager.ShouldIgnoreConcealment(attacker.Stats, concealment))
             concealment = 0;
-        MissChanceRoll r = MissChanceRoll.Resolve(attacker, target, isRanged, concealment, other);
+        MissChanceRoll r = MissChanceRoll.Resolve(attacker, target, isRanged, concealment, other, untold: !SightRules.Sees(attacker, target));
         roll = r.Roll;
         missChance = r.Chance;
         return r.Misses;
     }
+
+    /// <summary>The dice of a melee touch into a square where nobody is (batch 17 step 8): the same two as at somebody, for nothing.</summary>
+    public static void RollAtEmptySquare()
+    {
+        DiceService.D20("Touch attack");
+        DiceService.Percentile("Concealment miss chance");
+    }
+
+    /// <summary>
+    /// The log of a held charge's touch that missed at an unseen foe's square (<paramref name="where"/>, AttackAim.Where): the same
+    /// words whether the foe dodged it, was lost to its concealment or was not there at all (batch 17 step 8, DR11).
+    /// </summary>
+    internal static string MissedHeldTouchText(CharacterController caster, string where, SpellData spell)
+        => CombatLogHelper.Info("✋", $"{caster.Stats.CharacterName} reaches for {where} with the held {spell?.Name ?? "charge"}: miss. The charge is still held.");
 
     /// <summary>The words a touch log line appends for a hit lost to concealment (<see cref="MissesByConcealment"/>).</summary>
     public static string ConcealmentNote(int roll, int missChance)

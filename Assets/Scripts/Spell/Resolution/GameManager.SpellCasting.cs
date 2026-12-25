@@ -1538,7 +1538,7 @@ public partial class GameManager
                 continue;
             if (wornArmor ? !SpellTargetingService.CanSeeOrTouch(caster, o, spell) : !IsValidTargetForSpell(caster, o, spell))
                 continue;
-            if (TeamUtility.IsEnemy(caster, o) && !AISpellcastingStrategist.CanFindSpellTarget(caster, o, spell))
+            if (TeamUtility.IsEnemy(caster, o) && !AISpellcastingStrategist.CanFindSpellTarget(caster, o, spell, strikesBlind: true))
                 continue;
             if (AttackLegality.HasLineOfEffect(caster, o))
                 result.Add(o);
@@ -1684,6 +1684,15 @@ public partial class GameManager
             {
                 CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{caster.Stats.CharacterName} cannot touch {target?.Stats?.CharacterName ?? "the target"} with the held {req.Spell.Name}: {refusal}."));
                 CancelSpellTargeting();
+            }
+            else if (req.DeliveryTouchedNobody)
+            {
+                // The touch was made and paid for, and found nobody in the square: no cast ran to end it, so the delivery ends here
+                // with the charge still held, and the turn goes on as after any touch (batch 17 step 8).
+                EndPendingCast();
+                UpdateAllStatsUI();
+                Grid.ClearAllHighlights();
+                StartCoroutine(AfterAttackDelay(caster, 1.0f));
             }
             return;
         }

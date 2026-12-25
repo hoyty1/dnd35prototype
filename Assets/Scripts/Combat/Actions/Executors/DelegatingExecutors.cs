@@ -102,8 +102,7 @@ public sealed class AttackSequenceActionExecutor : IActionExecutor
         var callerRequest = ctx.CoreRequest as AttackSequenceRequest;
         if (callerRequest == null && ctx.Source == ActorSource.Ui)
         {
-            Legality gate = AttackLegality.Check(actor, ctx.Target, DirectAttackKind.Weapon, AttackIntent.ForUi(gm, actor),
-                AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm | AttackLegalityChecks.LineOfEffect);
+            Legality gate = gm.ClickLegality(Build(gm, ctx));
             if (!gate.Ok)
             {
                 o.Refuse(gate);

@@ -672,6 +672,8 @@ namespace Tests.Scenarios
                     .Tweak("hero", Ready)
                     .Initiative("blind", "flanker", "sighted", "hero", "watcher")
                     .Turn("blind", 1,
+                        // Blinded from the start, it has never noticed the hero; a creature attacks only a square it believes in (batch 17 step 8).
+                        Step.Assert("the blinded orc knows the hero's square", ctx => { LastKnownPositionTracker.Ensure(ctx.Get("blind")).Pinpoint(ctx.Get("hero")); return true; }),
                         Step.Assert("the blinded orc threatens the hero and can make no attack of opportunity", ctx =>
                         {
                             CharacterController blind = ctx.Get("blind"), hero = ctx.Get("hero");
@@ -5697,7 +5699,7 @@ namespace Tests.Scenarios
         private static string Pos(CharacterController c) => c.GridPosition.x + "," + c.GridPosition.y;
 
         /// <summary>Gives <paramref name="c"/> <paramref name="ranks"/> ranks in Spellcraft (trained only, PHB p.82; the counterspell's identification needs it).</summary>
-        private static void GiveSpellcraft(CharacterController c, int ranks)
+        internal static void GiveSpellcraft(CharacterController c, int ranks)
         {
             if (c.Stats.Skills.TryGetValue("Spellcraft", out Skill sc) && sc != null)
                 sc.Ranks = ranks;
@@ -7220,7 +7222,7 @@ namespace Tests.Scenarios
         /// A fighter 4 with Dex 13, Int 13, Power Attack, Cleave, Combat Expertise, Dodge, Mobility, Spring Attack and
         /// Whirlwind Attack (BAB +4), unarmored, with its longsword.
         /// </summary>
-        private static CharacterStats WhirlwindFighter(string name)
+        internal static CharacterStats WhirlwindFighter(string name)
         {
             CharacterStats s = RulesScenarios.Fighter(name, 4, "Power Attack", "Cleave", "Combat Expertise", "Dodge", "Mobility", "Spring Attack", "Whirlwind Attack");
             s.DEX = 13;

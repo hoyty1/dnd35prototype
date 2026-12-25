@@ -21,18 +21,18 @@ public static class AiTargetFilter
         => npc != null && npc != candidate && IsInPlay(candidate) && MayAttack(npc, candidate) && Notices(npc, candidate);
 
     /// <summary>
-    /// Whether <paramref name="npc"/> knows that <paramref name="candidate"/> is there: it sees it (SightRules.SeesOrStrikesBlind),
-    /// or it has a square to go by. Its own side is not tracked, so a friend it does not see goes unnoticed. That it stands
+    /// Whether <paramref name="npc"/> knows that <paramref name="candidate"/> is there: it sees it, or it has a square to go by; or
+    /// darkness blinds it and it flails at whoever is near (SquareAttackRules.StrikesAtRandom, DMG p.302). Its own side is not tracked, so a friend it does not see goes unnoticed. That it stands
     /// where it is remembered is not promised (TargetNumbers.BelievedSquareOf has the square).
     /// </summary>
     public static bool Notices(CharacterController npc, CharacterController candidate)
     {
         if (npc == null || !IsInPlay(candidate))
             return false;
-        if (npc == candidate || SightRules.SeesOrStrikesBlind(npc, candidate))
+        if (npc == candidate || SightRules.Sees(npc, candidate))
             return true;
         LastKnownPositionTracker tracker = npc.GetComponent<LastKnownPositionTracker>();
-        return tracker != null && tracker.HasLastKnownPosition(candidate);
+        return (tracker != null && tracker.HasLastKnownPosition(candidate)) || SquareAttackRules.StrikesAtRandom(npc, candidate);
     }
 
     /// <summary>Whether nothing keeps <paramref name="npc"/> from attacking <paramref name="candidate"/>, noticed or not. A prediction: no save is rolled.</summary>
