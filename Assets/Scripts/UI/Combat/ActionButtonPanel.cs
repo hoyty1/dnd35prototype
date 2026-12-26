@@ -277,7 +277,7 @@ public class ActionButtonPanel : MonoBehaviour
         context.HasBullRushAttackAvailable = context.Gm != null && context.Gm.CanUseBullRushAttackOption(pc);
         context.HasTripAttackAvailable = context.Gm != null && context.Gm.CanUseTripAttackOption(pc);
         context.HasDisarmAttackAvailable = context.Gm != null && context.Gm.CanUseDisarmAttackOption(pc);
-        context.HasCoupDeGraceAttackAvailable = context.Gm != null && context.Gm.CanUseCoupDeGraceAttackOption(pc);
+        context.HasCoupDeGraceAttackAvailable = context.Gm != null && context.Gm.OffersCoupDeGrace(pc);
 
         context.HasThrowableMeleeWeapon = context.Gm != null && context.Gm.HasThrowableMeleeWeaponEquipped(pc);
         context.IterativeThrownSequenceActive = context.Gm != null && context.Gm.IsIterativeThrownAttackSequenceActiveFor(pc);
@@ -889,13 +889,15 @@ public class ActionButtonPanel : MonoBehaviour
             ? firstAid.Executor.CanStart(pc)
             : Legality.Refused(LegalityBar.Other, "no executor");
         GameManager firstAidGm = GameManager.Instance;
-        List<CharacterController> patients = firstAidGm != null ? firstAidGm.GetFirstAidPatients(pc) : new List<CharacterController>();
+        // The patients the character knows of (PartyView.Picks, batch 17 step 22): one it does not see is not offered.
+        List<CharacterController> patients = firstAidGm != null ? PartyView.Picks(pc, firstAidGm.GetFirstAidPatients(pc)) : new List<CharacterController>();
+        bool firstAidOffered = firstAidStart.Ok && (!PartyView.InForce || patients.Count > 0);
         int firstAidDc = patients.Exists(p => p.CurrentHPState == HPState.Dying) ? GameManager.FirstAidDc : BleedingRules.HealCheckDc;
         string firstAidLabel;
-        if (firstAidStart.Ok) firstAidLabel = $"First Aid (Std, Heal DC {firstAidDc})";
+        if (firstAidOffered) firstAidLabel = $"First Aid (Std, Heal DC {firstAidDc})";
         else if (firstAidStart.Bar == LegalityBar.Action && !context.Actions.HasStandardAction) firstAidLabel = "First Aid (Std) [Used]";
         else firstAidLabel = "First Aid (Std) [Unavailable]";
-        states.Set(FirstAidButton, new ActionButtonState(firstAidStart.Ok || patients.Count > 0, firstAidStart.Ok, firstAidLabel));
+        states.Set(FirstAidButton, new ActionButtonState(firstAidOffered || patients.Count > 0, firstAidOffered, firstAidLabel));
 
         // Groping (DMG p.295) and looking or listening again (PHB p.79, p.83; batch 17 step 9): always shown, whether or not there is
         // anything to find, since a button that comes only beside an unseen foe would tell of it.
@@ -928,9 +930,10 @@ public class ActionButtonPanel : MonoBehaviour
         Legality startFullStart = startFull != null && startFull.Executor != null
             ? startFull.Executor.CanStart(pc)
             : Legality.Refused(LegalityBar.Other, "no executor");
-        states.Set(StartFullRoundButton, new ActionButtonState(startFullStart.Ok || pc.StartedFullRound != null, startFullStart.Ok,
-            startFullStart.Ok ? "Start Full-Round (Std)"
-                : pc.StartedFullRound != null ? "Started: " + pc.StartedFullRound.Describe() : "Start Full-Round [Unavailable]"));
+        bool startFullOffered = startFullStart.Ok && (!PartyView.InForce || GameManager.StartFullRoundChoices(pc).Count > 0);
+        states.Set(StartFullRoundButton, new ActionButtonState(startFullOffered || pc.StartedFullRound != null, startFullOffered,
+            startFullOffered ? "Start Full-Round (Std)"
+                : pc.StartedFullRound != null ? "Started: " + PartyView.Told(pc.StartedFullRound.Describe(), pc.StartedFullRound.Target) : "Start Full-Round [Unavailable]"));
 
         // Spring Attack and Shot on the Run (combat basics step 18, CMB-023; PHB p.100): shown only to a creature with the
         // feat (the catalog entries' availability), enabled by the executors' CanStart (MoveAttackMoveRules.StartRefusal),

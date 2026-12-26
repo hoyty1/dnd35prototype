@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using DND35.AI.Knowledge;
 using DND35.Magic;
 using DND35.AI.Profiles;
 using DND35e.Identifiers;
@@ -1511,7 +1512,8 @@ public partial class GameManager
     /// valid target (<see cref="IsValidTargetForSpell"/>), within the cast core's own range (CasterLevelRules.DistanceToTarget:
     /// its nearest square, with DR10's vertical term) and in line of effect (PHB p.176; AttackLegality, the core's gate).
     /// Grease on worn armor takes any living wearer it sees. An enemy the caster does not see is never listed where it stands: a
-    /// ray or a touch goes to a square (<see cref="PickSpellSquareAt"/>, batch 17 step 9). The highlight (<see cref="ShowSpellTargets"/>,
+    /// ray or a touch goes to a square (<see cref="PickSpellSquareAt"/>, batch 17 step 9). Nor is, under fair information, any other
+    /// stranger it does not see (<see cref="PartyView.CanPick"/>, step 22). The highlight (<see cref="ShowSpellTargets"/>,
     /// EnterGreaseArmorTargetingMode) and the click (HandleAttackTargetClick) both read it, for spells, wands, scrolls and
     /// held charges. The AI names a creature, not a square.
     /// </summary>
@@ -1541,7 +1543,7 @@ public partial class GameManager
                 continue;
             if (wornArmor ? !SpellTargetingService.CanSeeOrTouch(caster, o, spell) : !IsValidTargetForSpell(caster, o, spell))
                 continue;
-            if (TeamUtility.IsEnemy(caster, o) && !SightRules.Sees(caster, o))
+            if ((TeamUtility.IsEnemy(caster, o) && !SightRules.Sees(caster, o)) || !PartyView.CanPick(caster, o))
                 continue;
             if (AttackLegality.HasLineOfEffect(caster, o))
                 result.Add(o);
@@ -1596,12 +1598,15 @@ public partial class GameManager
     /// <summary>
     /// The preview colour of an area's square: red when an enemy of <paramref name="caster"/> in it is affected, green when
     /// only others are, the plain area colour when nobody is. It reads every living creature in the square that
-    /// <paramref name="filter"/> takes in, as the cast does (AoESystem.GetTargetsInArea; GRID-032).
+    /// <paramref name="filter"/> takes in, as the cast does (AoESystem.GetTargetsInArea; GRID-032). <paramref name="known"/>
+    /// (<see cref="KnownOccupantsFor"/>): whom it reads there instead under fair information.
     /// </summary>
-    private static HighlightType AreaPreviewHighlight(CharacterController caster, SquareCell cell, AoETargetFilter filter)
+    internal static HighlightType AreaPreviewHighlight(CharacterController caster, SquareCell cell, AoETargetFilter filter, Dictionary<Vector2Int, List<CharacterController>> known)
     {
         HighlightType type = HighlightType.AoEPreview;
         IReadOnlyList<CharacterController> occupants = cell.Occupants;
+        if (known != null)
+            occupants = known.TryGetValue(cell.Coords, out List<CharacterController> there) ? there : (IReadOnlyList<CharacterController>)Array.Empty<CharacterController>();
         for (int i = 0; i < occupants.Count; i++)
         {
             CharacterController o = occupants[i];
@@ -1612,6 +1617,27 @@ public partial class GameManager
             type = HighlightType.AoEAlly;
         }
         return type;
+    }
+
+    /// <summary>
+    /// Whom <paramref name="caster"/> has in which square, for an area's preview under fair information (batch 17 step 22): those it sees where
+    /// they are and its own side where the map draws it, an unseen stranger where it believes it to be, and nobody else. The area takes in whoever is there. Null under open
+    /// information: the squares' true occupants.
+    /// </summary>
+    internal static Dictionary<Vector2Int, List<CharacterController>> KnownOccupantsFor(CharacterController caster)
+    {
+        if (!PartyView.InForce || caster == null)
+            return null;
+        var known = new Dictionary<Vector2Int, List<CharacterController>>();
+        var spaces = new KnownSpaces(caster);
+        foreach (CharacterController c in KnowledgeService.KnownTo(caster))
+            foreach (Vector2Int square in PartyView.IsOwn(c) ? c.GetOccupiedSquares() : spaces.SquaresOf(c))
+            {
+                if (!known.TryGetValue(square, out List<CharacterController> there))
+                    known[square] = there = new List<CharacterController>();
+                there.Add(c);
+            }
+        return known;
     }
 
     /// <summary>
@@ -1939,12 +1965,13 @@ public partial class GameManager
         AoESystem.FilterCellsByLineOfEffect(aoeCells, origin);
 
         Grid.ClearAllHighlights();
+        Dictionary<Vector2Int, List<CharacterController>> known = KnownOccupantsFor(caster);
         foreach (Vector2Int cellPos in aoeCells)
         {
             SquareCell cell = Grid.GetCell(cellPos);
             if (cell == null) continue;
 
-            cell.SetHighlight(AreaPreviewHighlight(caster, cell, spell.AoEFilter));
+            cell.SetHighlight(AreaPreviewHighlight(caster, cell, spell.AoEFilter, known));
         }
 
         _pendingSelfAoEOrigin = origin;
@@ -2596,12 +2623,13 @@ public partial class GameManager
 
 
         // Highlight the AoE cells with color-coded feedback
+        Dictionary<Vector2Int, List<CharacterController>> known = KnownOccupantsFor(pc);
         foreach (Vector2Int cellPos in aoeCells)
         {
             SquareCell cell = Grid.GetCell(cellPos);
             if (cell == null) continue;
 
-            cell.SetHighlight(AreaPreviewHighlight(pc, cell, _pendingSpell.AoEFilter));
+            cell.SetHighlight(AreaPreviewHighlight(pc, cell, _pendingSpell.AoEFilter, known));
         }
     }
 

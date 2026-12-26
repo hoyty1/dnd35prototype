@@ -396,7 +396,7 @@ public partial class GameManager
 
         bool resolved = false;
         bool use = false;
-        string triggerName = trigger != null && trigger.Stats != null ? trigger.Stats.CharacterName : "the attacker";
+        string triggerName = trigger != null && trigger.Stats != null ? PartyView.NameOf(trigger) : "the attacker";
         var labels = new List<string>
         {
             $"{reaction}: spray at {triggerName} (no action, once per round)",

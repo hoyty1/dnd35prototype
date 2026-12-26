@@ -1167,6 +1167,7 @@ public partial class GameManager
     private void CollectGrappleMoveDestinations(CharacterController actor)
     {
         _grappleMovePathsByDestination.Clear();
+        InvalidatePreviewThreats(); // as ShowMovementRange
 
         if (actor == null || actor.Stats == null || Grid == null)
             return;

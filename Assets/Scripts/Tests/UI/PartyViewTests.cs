@@ -15,7 +15,8 @@ namespace Tests.UI
 /// The party's map (batch 17 step 16, docs/designs/fair_sight_batch17.md "The player's screen"; DC5, DC9, DC10, R16, DR23): PartyView's
 /// answer for each row of the screen table, the union of the party's knowledge, the dead, the initiative strip and its Surprised
 /// list, the panels, tooltip and icons of a stranger, and the token itself, live and while a group is recorded (captured when the
-/// rules run). Under open information everything is as before. Play mode only (FairBoard, TokenView). How it looks is the owner's check.
+/// rules run); and what the acting character may be offered (step 22): target lists, highlights, area previews, warnings and the Ready
+/// and Delay lists. Under open information everything is as before. Play mode only (FairBoard, TokenView). How it looks is the owner's check.
 /// </summary>
 public static class PartyViewTests
 {
@@ -56,6 +57,15 @@ public static class PartyViewTests
             Run(TestHeldToken);
             Run(TestToggle);
             Run(TestToggleDuringATurn);
+            Run(TestPicks);
+            Run(TestWarningNamesKnownThreats);
+            Run(TestSpellSquare);
+            Run(TestAreaPreview);
+            Run(TestReadyAndDelayLists);
+            Run(TestCoupDeGraceButton);
+            Run(TestCleaveList);
+            Run(TestChargeInSharedSquare);
+            Run(TestSpringAttackRoute);
         }
         CombatPresentation.Clear();
         CombatPresentation.ResetGroupLog();
@@ -699,6 +709,278 @@ public static class PartyViewTests
             return;
         Rect Bar(Button b) { RectTransform r = (RectTransform)b.transform; return new Rect(r.anchoredPosition.x - r.sizeDelta.x, r.anchoredPosition.y, r.sizeDelta.x, r.sizeDelta.y); }
         Assert(!Bar(ui.InformationButton).Overlaps(Bar(ui.GroupAiTurnsButton)) && !Bar(ui.GroupAiTurnsButton).Overlaps(Bar(ui.AiSpeedButton)), "The three buttons do not overlap");
+    }
+
+    // ── What may be picked (step 22) ──
+
+    /// <summary>What <paramref name="ask"/> answers under open information.</summary>
+    private static T Openly<T>(Func<T> ask)
+    {
+        IKnowledgeProvider fair = KnowledgeService.Provider;
+        KnowledgeService.Provider = OmniscientKnowledgeProvider.Instance;
+        try { return ask(); }
+        finally { KnowledgeService.Provider = fair; }
+    }
+
+    private static string Names(IEnumerable<CharacterController> list) => string.Join(",", list.Select(c => c.Stats.CharacterName));
+
+    private static void TestPicks()
+    {
+        using var field = new Field();
+        CharacterController hero = field.Hero, friend = field.Friend, foe = field.Foe;
+        var all = new List<CharacterController>(field.Board.Creatures);
+        Assert(PartyView.CanPick(hero, foe) && Names(PartyView.Picks(hero, all)) == Names(all) && PartyView.NameOf(foe) == "Foe", "A foe in view is offered by its name");
+        Blind(hero);
+        Assert(!PartyView.CanPick(hero, foe) && PartyView.CanPick(friend, foe) && PartyView.NameOf(foe) == "Foe", "One that only another character sees is not the acting one's to pick, and keeps the name the map gives it");
+        Assert(PartyView.CanPick(hero, friend) && PartyView.CanPick(hero, hero), "The party's own are always offered (DC5)");
+        LastKnownPositionTracker.Ensure(hero).Pinpoint(foe);
+        FairBoard.Vanish(foe);
+        Assert(PartyView.Of(foe).HasSquare && !PartyView.CanPick(hero, foe) && Names(PartyView.Picks(hero, all)) == "Watcher,Friend", "One it has a square for is offered as a square, not as a creature", Names(PartyView.Picks(hero, all)));
+        Assert(PartyView.NameOf(foe) == PartyView.UnseenName && PartyView.Told("Foe attacks", foe) == PartyView.UnseenName + " attacks", "And a prompt does not name it");
+        Assert(Openly(() => PartyView.CanPick(hero, foe) && ReferenceEquals(PartyView.Picks(hero, all), all) && PartyView.NameOf(foe) == "Foe" && PartyView.Told("Foe attacks", foe) == "Foe attacks"),
+            "Under open information everybody is offered by name, and a list is the very list");
+        foe.Stats.CurrentHP = -30;
+        Assert(!PartyView.CanPick(friend, foe), "A foe that died unseen is not offered");
+        foe.ForceEndInvisibility("test");
+        Assert(PartyView.CanPick(friend, foe), "A body in view is");
+    }
+
+    private static void TestWarningNamesKnownThreats()
+    {
+        GameManager gm = GameManager.Instance;
+        if (gm == null || gm.CombatUI == null)
+        {
+            Assert(false, "The scene's warning is there to look at");
+            return;
+        }
+        using var field = new Field();
+        CharacterController lurker = field.Board.Add("Lurker", CharacterTeam.Enemy, 61);
+        TestHelpers.SetGridPosition(field.Foe, 60, 61);
+        FairBoard.Wear(field.Foe, ItemID.WeaponLongsword, EquipSlot.RightHand); // armed, so both threaten
+        FairBoard.Wear(lurker, ItemID.WeaponLongsword, EquipSlot.RightHand);
+        FairBoard.Vanish(lurker);
+        bool went = false;
+        // Shows the warning, takes it back, and tells whom it named; null when nobody was asked.
+        string Warned(List<CharacterController> threats)
+        {
+            went = false;
+            var info = new AoOProvokingActionInfo { ActionType = AoOProvokingAction.Movement, ActionName = "MOVE", ActionDescription = "Test", Actor = field.Hero, ThreateningEnemies = threats, OnProceed = () => went = true, OnCancel = () => { } };
+            gm.ShowAoOActionConfirmation(info);
+            if (went)
+                return null;
+            string named = Names(info.ThreateningEnemies);
+            gm.CombatUI.HideAoOConfirmationPrompt();
+            info.OnCancel();
+            return named;
+        }
+        var both = new List<CharacterController> { field.Foe, lurker };
+        string fair = Warned(both);
+        Assert(fair == "Foe" && !went, "The warning names the threat it sees", fair);
+        Assert(both.Count == 2, "And leaves the action's own list alone: the other one strikes too");
+        Assert(Warned(new List<CharacterController> { lurker }) == null && went, "With none it knows nobody is asked, and the action goes on");
+        LastKnownPositionTracker.Ensure(field.Hero).Pinpoint(lurker);
+        Assert(Warned(new List<CharacterController> { lurker }) == null && went, "Nor for one it has only heard: that would tell that it is still there");
+        string open = Openly(() => Warned(both));
+        Assert(open == "Foe,Lurker" && !went, "Under open information it names both", open);
+    }
+
+    private static SquareCell Cell(int x, int y, params CharacterController[] there)
+    {
+        var cell = new GameObject("PartyViewTest_Cell").AddComponent<SquareCell>();
+        cell.X = x;
+        cell.Y = y;
+        foreach (CharacterController c in there)
+            cell.AddOccupant(c);
+        return cell;
+    }
+
+    private static void TestSpellSquare()
+    {
+        GameManager gm = GameManager.Instance;
+        using var field = new Field();
+        CharacterController stranger = field.Board.Add("Stranger", CharacterTeam.Neutral, 61);
+        TestHelpers.SetGridPosition(field.Foe, 61, 60);
+        FairBoard.Vanish(stranger);
+        SquareCell cell = Cell(61, 60, field.Foe, stranger);
+        try
+        {
+            SpellData touch = SpellDatabase.GetSpell(SpellNames.CURE_LIGHT_WOUNDS);
+            string Listed() => Names(gm.GetSpellTargetsInCell(field.Hero, cell, touch));
+            string fair = Listed(), open = Openly(Listed);
+            Assert(fair == "Foe", "In a shared square the list for a touch has the creature in view and not the unseen one", fair);
+            Assert(open == "Foe,Stranger", "Under open information both, as before", open);
+            stranger.ForceEndInvisibility("test");
+            Assert(Listed() == "Foe,Stranger", "And both when both are seen", Listed());
+        }
+        finally { Object.DestroyImmediate(cell.gameObject); }
+    }
+
+    private static void TestAreaPreview()
+    {
+        using var field = new Field();
+        CharacterController hero = field.Hero, lurker = field.Board.Add("Lurker", CharacterTeam.Enemy, 61);
+        FairBoard.Vanish(lurker);
+        SquareCell foes = Cell(63, 60, field.Foe), lurks = Cell(61, 60, lurker), friends = Cell(60, 62, field.Friend), bare = Cell(66, 60);
+        try
+        {
+            HighlightType Colour(SquareCell cell) => GameManager.AreaPreviewHighlight(hero, cell, AoETargetFilter.All, GameManager.KnownOccupantsFor(hero));
+            Assert(Colour(foes) == HighlightType.AoETarget && Colour(friends) == HighlightType.AoEAlly && Colour(bare) == HighlightType.AoEPreview, "An area's preview colours the squares of whom the caster sees");
+            Assert(Colour(lurks) == HighlightType.AoEPreview, "The square of an unseen foe looks bare", Colour(lurks).ToString());
+            Assert(Openly(() => GameManager.KnownOccupantsFor(hero) == null && Colour(lurks) == HighlightType.AoETarget), "Under open information it is coloured, by its true occupants");
+            LastKnownPositionTracker.Ensure(hero).Pinpoint(lurker);
+            lurks.RemoveOccupant(lurker);
+            bare.AddOccupant(lurker);
+            TestHelpers.SetGridPosition(lurker, 66, 60);
+            Assert(Colour(lurks) == HighlightType.AoETarget && Colour(bare) == HighlightType.AoEPreview, "One the caster has a square for is coloured there, wherever it has gone", Colour(lurks) + ", " + Colour(bare));
+            FairBoard.Vanish(field.Friend);
+            Assert(Colour(friends) == HighlightType.AoEAlly, "A friend out of sight is coloured where the map draws it");
+        }
+        finally
+        {
+            foreach (SquareCell cell in new[] { foes, lurks, friends, bare })
+                Object.DestroyImmediate(cell.gameObject);
+        }
+    }
+
+    /// <summary>The Ready and Delay lists have the entries of the initiative strip, and the rules take whatever they offer.</summary>
+    private static void TestReadyAndDelayLists()
+    {
+        GameManager gm = GameManager.Instance;
+        FieldInfo turnField = typeof(GameManager).GetField("_turnService", BindingFlags.NonPublic | BindingFlags.Instance);
+        if (gm == null || turnField == null)
+        {
+            Assert(false, "The scene's Ready and Delay lists are there to look at");
+            return;
+        }
+        using var field = new Field();
+        CharacterController hero = field.Hero, heard = field.Board.Add("Heard", CharacterTeam.Enemy, 66), lurker = field.Board.Add("Lurker", CharacterTeam.Enemy, 68), ghost = field.Board.Add("Ghost", CharacterTeam.Enemy, 65);
+        foreach (CharacterController c in new[] { heard, lurker, ghost })
+            FairBoard.Vanish(c);
+        LastKnownPositionTracker.Ensure(hero).NotePresence(heard, null);
+        LastKnownPositionTracker.Ensure(field.Friend).Pinpoint(ghost);
+        object before = turnField.GetValue(gm);
+        WithTurns(turns =>
+        {
+            turnField.SetValue(gm, turns);
+            try
+            {
+                turns.StartCombat(new List<CharacterController>(field.Board.Creatures), null, _ => true, new List<CharacterController>(field.Board.Creatures));
+                string Delays() => string.Join("|", gm.DelayChoices(hero).Select(c => gm.DelayLabel(hero, c)));
+                List<CharacterController> Watch() => gm.ReadyWatchChoices(hero);
+                string alive = Delays();
+                ghost.Stats.CurrentHP = -30;
+                PartyView.OnDeath(ghost);
+                string dead = Delays();
+                Assert(Count(alive, PartyView.UnseenName) == 2 && alive.Contains("Act after Foe (initiative ") && alive.Contains("Act after Friend (initiative ") && !alive.Contains("Heard") && !alive.Contains("Lurker") && !alive.Contains("Ghost"),
+                    "The Delay list names whom the party sees, has two unseen creatures and says nothing of the one nobody knows of", alive);
+                Assert(alive.Contains("Act after " + PartyView.UnseenName + " (this round)") || alive.Contains("Act after " + PartyView.UnseenName + " (next round)"), "Of an unseen one it tells no count, as the strip does not", alive);
+                Assert(dead == alive, "A foe that dies unseen stays on it", dead);
+                Assert(Watch().Contains(field.Foe) && Watch().Contains(heard) && Watch().Contains(ghost) && !Watch().Contains(lurker), "The Ready list has the same foes", Names(Watch()));
+                string strip = turns.GetInitiativeDisplayString();
+                Assert(Count(strip, PartyView.UnseenName) == 2 && Watch().All(c => strip.Contains(PartyView.StripName(c))), "They are those of the initiative strip", strip);
+                Assert(DelayRules.TargetRefusal(hero, ghost, turns).Ok && ReadyRules.TemplateRefusal(hero, new ReadiedAction { Kind = ReadiedActionKind.Attack, Trigger = ReadyTrigger.CreatureMoves, Watched = ghost }).Ok,
+                    "And no refusal tells that the dead one is dead");
+                Assert(!DelayRules.Choices(hero, turns).Contains(ghost), "The rule's own list has the living alone");
+                string open = Openly(Delays);
+                Assert(open.Contains("Heard") && open.Contains("Lurker") && !open.Contains("Ghost") && !open.Contains(PartyView.UnseenName) && Openly(() => Names(Watch()).Contains("Lurker") && !Watch().Contains(ghost)),
+                    "Under open information both lists name every living creature and no dead one", open);
+            }
+            finally { turnField.SetValue(gm, before); }
+        });
+    }
+
+    private static void TestCoupDeGraceButton()
+    {
+        GameManager gm = GameManager.Instance;
+        using var field = new Field();
+        CharacterController hero = field.Hero, foe = field.Foe;
+        if (gm == null)
+        {
+            Assert(false, "The scene's buttons are there to look at");
+            return;
+        }
+        gm.NPCs.Add(foe);
+        try
+        {
+            FairBoard.Wear(hero, ItemID.WeaponLongsword, EquipSlot.RightHand);
+            TestHelpers.SetGridPosition(foe, 61, 60);
+            foe.Stats.CurrentHP = -3;
+            hero.Actions.Reset();
+            Assert(gm.CanUseCoupDeGraceAttackOption(hero) && gm.OffersCoupDeGrace(hero), "A helpless foe in view may be given a coup de grace, and the button says so");
+            FairBoard.Vanish(foe);
+            Assert(gm.CanUseCoupDeGraceAttackOption(hero) && !gm.OffersCoupDeGrace(hero), "One that nobody sees leaves the rule as it is and the button dark");
+            Assert(Openly(() => gm.OffersCoupDeGrace(hero)), "Under open information the button offers it");
+
+            // One begun on it last turn, with a standard action left: another helpless foe in view is no target for that.
+            CharacterController other = field.Board.Add("Other", CharacterTeam.Enemy, 59);
+            gm.NPCs.Add(other);
+            try
+            {
+                other.Stats.CurrentHP = -3;
+                hero.StartedFullRound = new StartedFullRoundAction { Kind = StartedFullRoundKind.CoupDeGrace, Target = foe, CompletionTurnReached = true };
+                Assert(gm.OffersCoupDeGrace(hero) && Names(gm.CoupDeGracePicks(hero)) == "Other", "With a full-round action the one in view is offered", Names(gm.CoupDeGracePicks(hero)));
+                hero.Actions.UseMoveAction();
+                Assert(gm.CanUseCoupDeGraceAttackOption(hero) && !gm.OffersCoupDeGrace(hero) && gm.CoupDeGracePicks(hero).Count == 0, "With a standard action left only the one it began on, which it no longer sees");
+                Assert(Openly(() => gm.OffersCoupDeGrace(hero) && Names(gm.CoupDeGracePicks(hero)) == "Foe"), "Under open information that one alone is counted");
+                foe.ForceEndInvisibility("test");
+                Assert(gm.OffersCoupDeGrace(hero) && Names(gm.CoupDeGracePicks(hero)) == "Foe", "And offered again once it is seen");
+            }
+            finally
+            {
+                gm.NPCs.Remove(other);
+                hero.StartedFullRound = null;
+            }
+        }
+        finally { gm.NPCs.Remove(foe); }
+    }
+
+    private static void TestCleaveList()
+    {
+        using var field = new Field();
+        CharacterController hero = field.Hero, foe = field.Foe, lurker = field.Board.Add("Lurker", CharacterTeam.Enemy, 61);
+        FairBoard.Vanish(lurker);
+        LastKnownPositionTracker.Ensure(hero).Pinpoint(lurker);
+        string seen = GameManager.CleaveTargetLabel(hero, foe), unseen = GameManager.CleaveTargetLabel(hero, lurker);
+        Assert(seen == "Cleave: Foe (Unhurt)", "The Cleave list names a foe in view without its hit points (Q4)", seen);
+        foe.Stats.CurrentHP -= 2;
+        Assert(GameManager.CleaveTargetLabel(hero, foe) == "Cleave: Foe (Wounded)", "It tells that it is hurt", GameManager.CleaveTargetLabel(hero, foe));
+        Assert(unseen == "Cleave: " + PartyView.UnseenName + " at the square (61, 60)", "One that is only pinpointed is its square", unseen);
+        string friend = GameManager.CleaveTargetLabel(hero, field.Friend);
+        Assert(friend == $"Cleave: Friend ({field.Friend.Stats.CurrentHP} hp, not a foe)", "A friend keeps its hit points", friend);
+        string open = Openly(() => GameManager.CleaveTargetLabel(hero, foe) + "|" + GameManager.CleaveTargetLabel(hero, lurker));
+        Assert(open == $"Cleave: Foe ({foe.Stats.CurrentHP} hp)|Cleave: Lurker ({lurker.Stats.CurrentHP} hp)", "Under open information the names and the hit points", open);
+    }
+
+    private static void TestChargeInSharedSquare()
+    {
+        GameManager gm = GameManager.Instance;
+        using var field = new Field();
+        CharacterController lurker = field.Board.Add("Lurker", CharacterTeam.Enemy, 63);
+        FairBoard.Vanish(lurker);
+        SquareCell shared = Cell(63, 60, lurker, field.Foe), alone = Cell(63, 60, lurker);
+        try
+        {
+            Assert(gm.ChargeTargetAt(field.Hero, shared) == field.Foe, "A click for a charge means the foe in view, though an unseen one came to the square first");
+            Assert(gm.ChargeTargetAt(field.Hero, alone) == null, "The square of an unseen one alone is an empty square");
+            Assert(Openly(() => gm.ChargeTargetAt(field.Hero, alone) == lurker), "Under open information it is that one, and refused by name");
+        }
+        finally
+        {
+            Object.DestroyImmediate(shared.gameObject);
+            Object.DestroyImmediate(alone.gameObject);
+        }
+    }
+
+    private static void TestSpringAttackRoute()
+    {
+        GameManager gm = GameManager.Instance;
+        using var field = new Field();
+        CharacterController lurker = field.Board.Add("Lurker", CharacterTeam.Enemy, 61);
+        FairBoard.Vanish(lurker);
+        List<CharacterController> Round() => gm.UiMoveAttackMoveRequest(field.Hero, MoveAttackMoveKind.SpringAttack, field.Foe, new Vector2Int(62, 60), new Vector2Int(62, 61)).Attackers;
+        List<CharacterController> fair = Round();
+        Assert(fair != null && fair.Contains(field.Foe) && !fair.Contains(lurker), "The legs of a player's Spring Attack go round the threats in view alone", fair == null ? "everybody" : Names(fair));
+        Assert(Openly(() => Round() == null), "Under open information round everybody's");
     }
 }
 }

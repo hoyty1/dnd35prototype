@@ -188,7 +188,7 @@ public partial class GameManager
         }
     }
 
-    /// <summary>The PC's split move as a request: level legs at its height, the PC's walker and timing.</summary>
+    /// <summary>The PC's split move as a request: level legs at its height, round the threats it knows (<see cref="KnownAttackersOf"/>, batch 17 step 22), the PC's walker and timing.</summary>
     internal MoveAttackMoveRequest UiMoveAttackMoveRequest(CharacterController pc, MoveAttackMoveKind kind, CharacterController target, Vector2Int attackSquare, Vector2Int endSquare,
         Vector2Int? targetSquare = null)
     {
@@ -201,6 +201,7 @@ public partial class GameManager
             AttackSquare = attackSquare,
             EndSquare = endSquare,
             Source = ActorSource.Ui,
+            Attackers = KnownAttackersOf(pc),
             SecondsPerStep = PlayerMoveSecondsPerStep,
         };
     }

@@ -685,6 +685,18 @@ public partial class GameManager
     public const string CleaveTargetMenuName = "CleaveTargetMenu";
 
     /// <summary>
+    /// The Cleave prompt's option for <paramref name="c"/>: its name and hit points. Under fair information (batch 17 step 22) a stranger's
+    /// hit points give way to how it looks (PartyView.StateText), and one that <paramref name="attacker"/> does not see is a square.
+    /// </summary>
+    internal static string CleaveTargetLabel(CharacterController attacker, CharacterController c)
+    {
+        if (!PartyView.CanPick(attacker, c))
+            return $"Cleave: {PartyView.UnseenName} at {KnownTargetText(attacker, c)}";
+        string state = (CombatEndRules.IsOutOfFight(c) ? ", down" : "") + (TeamUtility.IsEnemy(attacker, c) ? "" : ", not a foe");
+        return $"Cleave: {c.Stats.CharacterName} ({(PartyView.IsOwn(c) ? c.Stats.CurrentHP + " hp" : PartyView.StateText(c))}{state})";
+    }
+
+    /// <summary>
     /// The PC's Cleave target prompt (D7), shown unless the only candidate is a foe still in the fight
     /// (UiAttackDecider.ChooseCleaveTarget): one option per candidate ("Cleave: Name", marked when it is down or not a
     /// foe), and "No Cleave attack". A menu closed without an answer makes no Cleave attack.
@@ -701,8 +713,7 @@ public partial class GameManager
         for (int i = 0; i < candidates.Count; i++)
         {
             CharacterController c = candidates[i];
-            string state = (CombatEndRules.IsOutOfFight(c) ? ", down" : "") + (TeamUtility.IsEnemy(attacker, c) ? "" : ", not a foe");
-            labels.Add($"Cleave: {c.Stats.CharacterName} ({c.Stats.CurrentHP} hp{state})");
+            labels.Add(CleaveTargetLabel(attacker, c));
         }
         labels.Add("No Cleave attack");
 

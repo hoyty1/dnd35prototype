@@ -460,8 +460,9 @@ public class MovementService : MonoBehaviour
         int? maxRangeOverride = null,
         bool allowThroughAllies = true,
         bool allowThroughEnemies = false,
-        bool suppressFirstSquareAoO = false)
-        => OpenMoveSearch(mover, avoidThreats, maxRangeOverride, allowThroughAllies, allowThroughEnemies, suppressFirstSquareAoO)
+        bool suppressFirstSquareAoO = false,
+        List<CharacterController> attackers = null)
+        => OpenMoveSearch(mover, avoidThreats, maxRangeOverride, allowThroughAllies, allowThroughEnemies, suppressFirstSquareAoO, attackers)
             .FindPath(destination);
 
     /// <summary>
@@ -517,14 +518,14 @@ public class MovementService : MonoBehaviour
     /// <paramref name="maxRange"/> squares: the ordinary path when it reaches the destination, else one that passes through
     /// enemies' spaces (never ending in one), which the move's checks through them then decide
     /// (GameManager.ResolveMovementAoOsBeforeStep, TumbleRules). The PC's click and preview and a scripted Tumble step use
-    /// it; the AI's tumble keeps its ordinary path (D3).
+    /// it; the AI's tumble keeps its ordinary path (D3). <paramref name="attackers"/> as for <see cref="OpenMoveSearch"/>.
     /// </summary>
-    public AoOPathResult FindTumblePath(CharacterController mover, Vector2Int destination, bool avoidThreats, int maxRange)
+    public AoOPathResult FindTumblePath(CharacterController mover, Vector2Int destination, bool avoidThreats, int maxRange, List<CharacterController> attackers = null)
     {
-        AoOPathResult plain = FindPath(mover, destination, avoidThreats, maxRange);
+        AoOPathResult plain = FindPath(mover, destination, avoidThreats, maxRange, attackers: attackers);
         if (EndsAt(plain, destination))
             return plain;
-        AoOPathResult through = FindPath(mover, destination, avoidThreats, maxRange, allowThroughAllies: true, allowThroughEnemies: true);
+        AoOPathResult through = FindPath(mover, destination, avoidThreats, maxRange, allowThroughAllies: true, allowThroughEnemies: true, attackers: attackers);
         // A creature that fills its space cannot be tumbled past (PHB p.148, the gelatinous cube): no route through one.
         if (EndsAt(through, destination) && TumbleRules.PathEntersUnpassableSpace(mover, through.Path))
             return plain;

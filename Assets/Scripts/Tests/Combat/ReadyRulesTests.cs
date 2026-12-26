@@ -130,8 +130,10 @@ public static class ReadyRulesTests
             Assert(!anyCounter.Ok && anyCounter.Reason.Contains("names the opponent"),
                 "A counterspell names the opponent it targets (PHB p.170): no counterspell against any enemy", anyCounter.Reason);
             orc.Stats.CurrentHP = -20;
-            Assert(!ReadyRules.TemplateRefusal(fighter, new ReadiedAction { Trigger = ReadyTrigger.CreatureMoves, Kind = ReadiedActionKind.Attack, Watched = orc }).Ok,
-                "The watched creature must be alive");
+            Assert(ReadyRules.TemplateRefusal(fighter, new ReadiedAction { Trigger = ReadyTrigger.CreatureMoves, Kind = ReadiedActionKind.Attack, Watched = orc }).Ok,
+                "A watched creature that has died is no bar: the readier states the condition (PHB p.160; delegated RAW reading 2026-12-26), and a refusal would tell that an unseen foe is dead");
+            Assert(!ReadyRules.TemplateRefusal(fighter, new ReadiedAction { Trigger = ReadyTrigger.CreatureMoves, Kind = ReadiedActionKind.Attack, Watched = fighter }).Ok,
+                "The watched creature is another one than the readier");
             orc.Stats.CurrentHP = orc.Stats.MaxHP;
         }
         finally

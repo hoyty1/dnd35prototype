@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using DND35.AI.Knowledge;
 using DND35.Magic;
 using UnityEngine;
 using DND35e.Identifiers;
@@ -858,6 +859,44 @@ public partial class GameManager
             AdjustUiMoveElevation(-VerticalGeometry.FeetPerSquare);
     }
 
+    /// <summary>
+    /// Whose threat the player's route, preview and warning reckon with (batch 17 step 22): the foes <paramref name="pc"/> sees, as an AI
+    /// mover does (KnowledgeService.RulesRoster); null under open information: everybody's, as the rules have it. The way a click
+    /// finds is priced again with everybody (<see cref="PriceForEverybody"/>), so an unknown threat strikes all the same.
+    /// </summary>
+    private static List<CharacterController> KnownAttackersOf(CharacterController pc) => PartyView.InForce ? KnowledgeService.RulesRoster(pc) : null;
+
+    /// <summary>
+    /// The attacks of opportunity of a <paramref name="route"/> that was chosen by the threats <paramref name="pc"/> knows, now from everybody:
+    /// what the walk resolves. The warning names the known ones of them (<see cref="ShowAoOActionConfirmation"/>). Changes nothing
+    /// under open information.
+    /// </summary>
+    private void PriceForEverybody(CharacterController pc, AoOPathResult route, bool withdraw, FlightPlan flight = null)
+    {
+        if (!PartyView.InForce || route == null || route.Path == null)
+            return;
+        // A climb or dive in place has no steps: it leaves its square's old height (MovementService.FindFlightPath).
+        List<Vector2Int> path = route.Path.Count > 0 || flight == null ? route.Path : new List<Vector2Int> { pc.GridPosition };
+        List<int> heights = flight == null ? null : flight.ElevationsFeet.Count > 0 ? flight.ElevationsFeet : new List<int> { flight.EndFeet };
+        route.ProvokedAoOs = ThreatSystem.AnalyzePathForAoOs(pc, path, GetAllCharacters(), withdraw, null, heights);
+    }
+
+    /// <summary>
+    /// The way a click finds for an ordinary move, a tumble or a withdrawal of <paramref name="pc"/>: round the threats it knows
+    /// (<see cref="KnownAttackersOf"/>), then priced for everybody (<see cref="PriceForEverybody"/>). The harness's catalog move asks it too.
+    /// </summary>
+    internal AoOPathResult FindUiMovePath(CharacterController pc, Vector2Int destination, int budget, bool withdraw, TumbleMode tumble = TumbleMode.None)
+    {
+        if (_movementService == null)
+            return new AoOPathResult();
+        AoOPathResult route = tumble != TumbleMode.None
+            ? _movementService.FindTumblePath(pc, destination, avoidThreats: true, maxRange: budget, attackers: KnownAttackersOf(pc))
+            : _movementService.FindPath(pc, destination, avoidThreats: true, maxRangeOverride: budget, allowThroughAllies: true,
+                allowThroughEnemies: false, suppressFirstSquareAoO: withdraw, attackers: KnownAttackersOf(pc));
+        PriceForEverybody(pc, route, withdraw);
+        return route;
+    }
+
     private void HandleMovementClick(CharacterController pc, SquareCell cell)
     {
         if (_waitingForAoOConfirmation) return;
@@ -922,16 +961,7 @@ public partial class GameManager
             return;
         TumbleMode tumble = _isSelectingWithdraw ? TumbleMode.None : _uiTumbleMode;
 
-        var pathResult = tumble != TumbleMode.None
-            ? _movementService.FindTumblePath(pc, cell.Coords, avoidThreats: true, maxRange: movementRange)
-            : _movementService.FindPath(
-                pc,
-                cell.Coords,
-                avoidThreats: true,
-                maxRangeOverride: movementRange,
-                allowThroughAllies: true,
-                allowThroughEnemies: false,
-                suppressFirstSquareAoO: _isSelectingWithdraw);
+        AoOPathResult pathResult = FindUiMovePath(pc, cell.Coords, movementRange, _isSelectingWithdraw, tumble);
 
         if (pathResult == null || pathResult.Path == null || pathResult.Path.Count == 0)
         {
@@ -1082,7 +1112,8 @@ public partial class GameManager
         TumbleMode flightTumble = _isSelectingWithdraw ? TumbleMode.None : _uiTumbleMode;
         int destinationFeet = UiMoveElevationFeet(pc);
         AoOPathResult flight = _movementService.FindFlightPath(pc, cell.Coords, destinationFeet, movementRange, avoidThreats: true,
-            suppressFirstSquareAoO: _isSelectingWithdraw, out FlightPlan plan);
+            suppressFirstSquareAoO: _isSelectingWithdraw, out FlightPlan plan, KnownAttackersOf(pc));
+        PriceForEverybody(pc, flight, _isSelectingWithdraw, plan);
         if (flight == null || flight.Path == null || plan == null || !plan.Ok)
         {
             string why = plan != null && !string.IsNullOrEmpty(plan.Refusal) ? plan.Refusal : "no valid path";
@@ -2223,7 +2254,8 @@ public partial class GameManager
     {
         if (attacker == null || occupant == null || occupant.Stats == null || occupant.Stats.IsDead)
             return false;
-        if (!TeamUtility.IsEnemy(attacker, occupant) || (ManeuverAimRules.GoesAtSquares(type) && !SightRules.Sees(attacker, occupant)))
+        if (!TeamUtility.IsEnemy(attacker, occupant) || (ManeuverAimRules.GoesAtSquares(type) && !SightRules.Sees(attacker, occupant))
+            || !PartyView.CanPick(attacker, occupant))
             return false;
         int distance = attacker.GetMinimumDistanceToTarget(occupant, chebyshev: true);
         return type == SpecialAttackType.CoupDeGrace
@@ -2252,7 +2284,7 @@ public partial class GameManager
             ExecuteSpecialAttack(attacker, unseen.Target, pending, square: unseen.Square);
             return;
         }
-        CharacterController target = candidate ?? cell.GetOccupantOtherThan(attacker, o => !ManeuverAimRules.GoesAtSquares(pending) || SightRules.Sees(attacker, o));
+        CharacterController target = candidate ?? cell.GetOccupantOtherThan(attacker, o => PartyView.CanPick(attacker, o) && (!ManeuverAimRules.GoesAtSquares(pending) || SightRules.Sees(attacker, o)));
         if (!_highlightedCells.Contains(cell) || target == null)
         {
             ShowActionChoices();

@@ -3080,6 +3080,7 @@ public partial class GameManager : MonoBehaviour
     public void TogglePartyInformation()
     {
         PartyView.ToggleInformation(GetAllCharacters());
+        InvalidatePreviewThreats();
         if (CombatUI == null)
             return;
         CombatUI.RefreshInformationButton();
@@ -9489,7 +9490,7 @@ public partial class GameManager : MonoBehaviour
         bool hasTripAttackAvailable = CanUseTripAttackOption(actor);
         bool hasDisarmAttackAvailable = CanUseDisarmAttackOption(actor);
         bool hasSunderAttackAvailable = CanUseSunderAttackOption(actor);
-        bool hasCoupDeGraceAvailable = CanUseCoupDeGraceAttackOption(actor);
+        bool hasCoupDeGraceAvailable = OffersCoupDeGrace(actor);
         return actor.Actions.HasStandardAction
             || actor.Actions.HasFullRoundAction
             || CanUseImprovedFeintAsMove(actor)
@@ -9579,7 +9580,7 @@ public partial class GameManager : MonoBehaviour
         bool hasMainHandSunderAttackAvailable = CanUseMainHandSunderAttackOption(pc);
         bool hasOffHandSunderAttackAvailable = CanUseOffHandSunderAttackOption(pc);
         bool hasSunderAttackAvailable = useOffHandDisarm ? hasOffHandSunderAttackAvailable : hasMainHandSunderAttackAvailable;
-        bool hasCoupDeGraceAttackAvailable = CanUseCoupDeGraceAttackOption(pc);
+        bool hasCoupDeGraceAttackAvailable = OffersCoupDeGrace(pc);
 
         if (type == SpecialAttackType.Disarm && !useOffHandDisarm && !_dualWieldingChoiceMade && NeedsDualWieldingPrompt(pc))
         {
@@ -9783,7 +9784,7 @@ public partial class GameManager : MonoBehaviour
         CharacterController pc = ActivePC;
         if (pc == null || pc.Stats == null)
             return;
-        List<CharacterController> patients = GetFirstAidPatients(pc);
+        List<CharacterController> patients = PartyView.Picks(pc, GetFirstAidPatients(pc));
         if (patients.Count <= 1)
         {
             RunPlayerAction(ActionContext.For(ActionIds.FirstAid, pc, ActorSource.Ui, patients.Count == 1 ? patients[0] : null));
@@ -10220,7 +10221,7 @@ public partial class GameManager : MonoBehaviour
         var allies = new List<CharacterController>();
         foreach (CharacterController c in GetAllCharacters())
         {
-            if (c == null || c == pc || c.Stats == null || c.Stats.IsDead)
+            if (c == null || c == pc || c.Stats == null || c.Stats.IsDead || !PartyView.CanPick(pc, c))
                 continue;
             ActionContext probe = ActionContext.For(def.Id, pc, ActorSource.Ui, c);
             probe.BreathMode = breathMode;
@@ -11940,6 +11941,7 @@ public partial class GameManager : MonoBehaviour
 
     private void ShowMovementRange(CharacterController pc, int maxRangeOverride = -1)
     {
+        InvalidatePreviewThreats(); // whom it sees may have changed since the last move, without a move (batch 17 step 22)
         Grid.ClearAllHighlights();
         _highlightedCells.Clear();
 
@@ -12484,7 +12486,7 @@ public partial class GameManager : MonoBehaviour
         if (!_previewThreatsDirty && _previewThreatenedSquares != null && _previewThreatsMover == pc)
             return _previewThreatenedSquares;
 
-        _previewThreatenedSquares = ThreatSystem.GetSquaresThreatenedByEnemies(pc, GetAllCharacters());
+        _previewThreatenedSquares = ThreatSystem.GetSquaresThreatenedByEnemies(pc, KnownAttackersOf(pc) ?? GetAllCharacters());
         _previewThreatsMover = pc;
         _previewThreatsDirty = false;
         return _previewThreatenedSquares;
@@ -12627,7 +12629,7 @@ public partial class GameManager : MonoBehaviour
         // basics step 14): the preview shows the route the click will take.
         if (_movementService != null && IsOrdinaryMoveSelection && !_isSelectingWithdraw && _uiTumbleMode != TumbleMode.None
             && (pathResult.Path == null || pathResult.Path.Count == 0 || pathResult.Path[pathResult.Path.Count - 1] != gridCoord))
-            pathResult = _movementService.FindTumblePath(pc, gridCoord, avoidThreats: true, maxRange: previewMaxRange);
+            pathResult = _movementService.FindTumblePath(pc, gridCoord, avoidThreats: true, maxRange: previewMaxRange, attackers: KnownAttackersOf(pc));
 
         Debug.Log($"[PathPreview] mode={(previewAllowThroughEnemies ? "OverrunThroughEnemies" : "NormalMove")}, from=({pc.GridPosition.x},{pc.GridPosition.y}) to=({gridCoord.x},{gridCoord.y}), threatAware={(threatenedSquares != null)}");
 
@@ -12677,7 +12679,7 @@ public partial class GameManager : MonoBehaviour
         var threatenedStarts = new HashSet<Vector2Int>();
         if (line.ProvokedAoOs != null)
             foreach (AoOThreatInfo aoo in line.ProvokedAoOs)
-                if (aoo != null)
+                if (aoo != null && PartyView.CanPick(pc, aoo.Threatener))
                     threatenedStarts.Add(aoo.ProvokedAtSquare);
         var segmentThreatened = new List<bool>();
         Vector2Int prev = pc.GridPosition;
@@ -12701,7 +12703,7 @@ public partial class GameManager : MonoBehaviour
         FlightPlan plan = null;
         AoOPathResult flight = _movementService != null
             ? _movementService.FindFlightPath(pc, gridCoord, UiMoveElevationFeet(pc), budget, avoidThreats: true,
-                suppressFirstSquareAoO: _isSelectingWithdraw, out plan)
+                suppressFirstSquareAoO: _isSelectingWithdraw, out plan, KnownAttackersOf(pc))
             : null;
         if (flight == null || flight.Path == null || plan == null || !plan.Ok)
         {
@@ -12904,7 +12906,7 @@ public partial class GameManager : MonoBehaviour
     private static float CalculateDefensiveCastSuccessChancePercent(int concentrationBonus, int defensiveDC)
         => ConcentrationService.CalculateSuccessChancePercent(concentrationBonus, defensiveDC);
 
-    private void ShowAoOActionConfirmation(AoOProvokingActionInfo actionInfo)
+    internal void ShowAoOActionConfirmation(AoOProvokingActionInfo actionInfo)
     {
         if (actionInfo == null)
             return;
@@ -12913,6 +12915,10 @@ public partial class GameManager : MonoBehaviour
             actionInfo.ThreateningEnemies = new List<CharacterController>();
 
         actionInfo.ThreateningEnemies.RemoveAll(enemy => enemy == null || enemy.Stats == null || enemy.Stats.IsDead || !ThreatSystem.CanMakeAoOAgainst(enemy, actionInfo.Actor));
+
+        // The warning names the threats the actor knows (batch 17 step 22): with none it is not asked. The action keeps its own
+        // list, so an unknown threat still strikes; Picks leaves that list as it is.
+        actionInfo.ThreateningEnemies = PartyView.Picks(actionInfo.Actor, actionInfo.ThreateningEnemies);
 
         if (actionInfo.ThreateningEnemies.Count == 0)
         {

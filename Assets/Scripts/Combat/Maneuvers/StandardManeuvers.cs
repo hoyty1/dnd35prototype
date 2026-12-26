@@ -911,6 +911,24 @@ public partial class GameManager
         return startedOn != null ? helpless.Contains(startedOn) : helpless.Count > 0;
     }
 
+    /// <summary>
+    /// Whether the player's buttons offer <paramref name="pc"/> a coup de grace: the rule's answer, and under fair information only on a
+    /// helpless foe that it sees (<see cref="CoupDeGracePicks"/>, batch 17 step 22). The rule itself and the AI never ask this.
+    /// </summary>
+    public bool OffersCoupDeGrace(CharacterController pc)
+        => CanUseCoupDeGraceAttackOption(pc) && (!PartyView.InForce || CoupDeGracePicks(pc).Count > 0);
+
+    /// <summary>
+    /// The helpless foes the buttons offer <paramref name="pc"/> a coup de grace on: those it may be offered (PartyView.Picks); with a
+    /// standard action left, the one it began on last turn alone, as <see cref="CanUseCoupDeGraceAttackOption"/> has it (PHB p.142).
+    /// </summary>
+    internal List<CharacterController> CoupDeGracePicks(CharacterController pc)
+    {
+        List<CharacterController> picks = PartyView.Picks(pc, GetAdjacentHelplessEnemiesForCoupDeGrace(pc));
+        CharacterController startedOn = pc.Actions == null || pc.Actions.HasFullRoundAction ? null : StartedFullRoundRules.CompletableCoupDeGraceTarget(pc);
+        return startedOn == null ? picks : picks.FindAll(c => ReferenceEquals(c, startedOn));
+    }
+
     private bool TryConsumeDisarmAttackAction(CharacterController attacker, bool useOffHand, out int attackBonusUsed, out int attacksRemaining, out string reason, out bool usedOffHand, out ItemData disarmWeapon,
         AttackIntent intent = null)
     {
@@ -1778,13 +1796,13 @@ public partial class GameManager
         CombatUI.ShowCombatLog(CombatLogHelper.Warning("", $"Waiting for {defenderName}'s decision: trip {tripperName} back?"));
         CombatUI.ShowConfirmationDialog(
             title: "Trip Back?",
-            message: $"{tripperName} failed to trip {defenderName}.\n\n"
+            message: PartyView.Told($"{tripperName} failed to trip {defenderName}.\n\n"
                 + $"{defenderName} may react at once and try to trip {tripperName}: a Strength check {CharacterStats.FormatMod(checkModifier)} "
                 + $"against {tripperName}'s Strength or Dexterity check {CharacterStats.FormatMod(resistModifier)}. "
                 + $"No touch attack and no attack of opportunity (PHB p.158).\n\nChance to trip: about {chance}%."
                 + improvedTripNote
                 + allyNote
-                + wardNote,
+                + wardNote, tripper),
             confirmLabel: "Trip Back",
             cancelLabel: "Decline",
             onConfirm: () => AnswerCounterTripPrompt(true),

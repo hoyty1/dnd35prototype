@@ -89,7 +89,7 @@ public partial class GameManager
             {
                 foreach (CharacterController t in new List<CharacterController>(d.FascinatedTargets))
                 {
-                    if (BardicMusicRules.SuggestionTargetProblem(pc, t) != null)
+                    if (BardicMusicRules.SuggestionTargetProblem(pc, t) != null || !PartyView.CanPick(pc, t))
                         continue;
                     CharacterController target = t;
                     labels.Add($"Suggestion: {t.Stats.CharacterName} (standard action; leave the fight)");
@@ -116,7 +116,7 @@ public partial class GameManager
                     actions.Add(() => ContinuePCTurnAfterBardicMusic(pc, ExecuteBardicStart(pc, ability, null, null), freeAction: false));
                     break;
                 case BardicAbility.Fascinate:
-                    if (BardicMusicRules.FascinateCandidates(pc, all).Count == 0)
+                    if (PartyView.Picks(pc, BardicMusicRules.FascinateCandidates(pc, all)).Count == 0)
                         continue;
                     labels.Add($"Fascinate (up to {d.FascinateTargetCount}; standard action, concentration)");
                     actions.Add(() => ShowFascinateTargetList(pc, new List<CharacterController>()));
@@ -160,7 +160,7 @@ public partial class GameManager
         BardicMusicData d = BardicMusicRules.Data(pc.Stats);
         int cap = d != null ? d.FascinateTargetCount : 1;
         var options = new List<CharacterController>();
-        foreach (CharacterController c in BardicMusicRules.FascinateCandidates(pc, all))
+        foreach (CharacterController c in PartyView.Picks(pc, BardicMusicRules.FascinateCandidates(pc, all)))
             if (!chosen.Contains(c))
                 options.Add(c);
         if (chosen.Count >= cap || (options.Count == 0 && chosen.Count > 0))
@@ -171,7 +171,7 @@ public partial class GameManager
 
         var labels = new List<string>();
         foreach (CharacterController c in options)
-            labels.Add($"{c.Stats.CharacterName} ({TeamUtility.GetHitDice(c)} HD, {pc.GetMinimumDistanceToTarget(c, chebyshev: false) * 5} ft)");
+            labels.Add($"{c.Stats.CharacterName} ({(PartyView.IsOwn(c) ? TeamUtility.GetHitDice(c) + " HD, " : string.Empty)}{pc.GetMinimumDistanceToTarget(c, chebyshev: false) * 5} ft)");
         if (chosen.Count > 0)
             labels.Add($"Begin Fascinate ({chosen.Count} chosen)");
         CombatUI?.ShowPickUpItemSelection(

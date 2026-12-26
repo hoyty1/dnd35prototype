@@ -1286,8 +1286,8 @@ public class CombatUI : MonoBehaviour
             case "Coup de Grace":
                 if (pc != null && GameManager.Instance != null)
                 {
-                    int helplessCount = GameManager.Instance.GetAdjacentHelplessEnemiesForCoupDeGrace(pc).Count;
-                    bool canUseCdg = GameManager.Instance.CanUseCoupDeGraceAttackOption(pc);
+                    int helplessCount = GameManager.Instance.CoupDeGracePicks(pc).Count;
+                    bool canUseCdg = GameManager.Instance.OffersCoupDeGrace(pc);
                     label.text = canUseCdg
                         ? $"Coup de Grace ({helplessCount} target{(helplessCount == 1 ? string.Empty : "s")})"
                         : "Coup de Grace (Needs full-round + helpless adjacent target)";
@@ -2104,7 +2104,7 @@ public class CombatUI : MonoBehaviour
                 Vector2Int actorPos = actionInfo.Actor != null ? actionInfo.Actor.GridPosition : Vector2Int.zero;
                 Vector2Int enemyPos = enemy.GridPosition;
                 string direction = GetDirectionString(actorPos, enemyPos);
-                threatsText.AppendLine($"• {enemy.Stats.CharacterName} ({direction})");
+                threatsText.AppendLine($"• {PartyView.NameOf(enemy)} ({direction})");
             }
         }
 
@@ -5213,7 +5213,7 @@ public class CombatUI : MonoBehaviour
         for (int i = 0; i < characters.Count; i++)
         {
             CharacterController c = characters[i];
-            string label = c != null && c.Stats != null ? c.Stats.CharacterName : "Unknown";
+            string label = c != null && c.Stats != null ? PartyView.NameOf(c) : "Unknown";
             labels.Add(label);
             Debug.Log($"[AidUI] Character option [{i}] -> '{label}'");
         }

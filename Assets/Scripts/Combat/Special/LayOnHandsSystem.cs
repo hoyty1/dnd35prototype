@@ -32,11 +32,15 @@ public partial class GameManager
         List<CharacterController> all = GetAllCharacters();
         for (int i = 0; i < all.Count; i++)
         {
-            if (LayOnHandsRules.IsValidTarget(actor, all[i], out _, out _))
+            if (IsLayOnHandsPick(actor, all[i], out _))
                 return true;
         }
         return false;
     }
+
+    /// <summary>Whom the button may touch: the rule's targets, of those the paladin sees under fair information (PartyView.CanPick, batch 17 step 22).</summary>
+    private static bool IsLayOnHandsPick(CharacterController actor, CharacterController target, out bool harms)
+        => LayOnHandsRules.IsValidTarget(actor, target, out harms, out _) && PartyView.CanPick(actor, target);
 
     /// <summary>The PC Lay on Hands button: highlights the creatures within touch the paladin may heal or harm.</summary>
     public void OnLayOnHandsButtonPressed()
@@ -80,7 +84,7 @@ public partial class GameManager
         for (int i = 0; i < all.Count; i++)
         {
             CharacterController target = all[i];
-            if (!LayOnHandsRules.IsValidTarget(actor, target, out bool harms, out _))
+            if (!IsLayOnHandsPick(actor, target, out bool harms))
                 continue;
             HighlightCharacterFootprint(target, harms ? HighlightType.Attack : HighlightType.Selected, addToSelectableCells: true);
         }
@@ -119,7 +123,7 @@ public partial class GameManager
         bool onSelf = cell.Coords == pc.GridPosition || pc.GetOccupiedSquares().Contains(cell.Coords);
         CharacterController target = onSelf && LayOnHandsRules.IsValidTarget(pc, pc, out _, out _)
             ? pc
-            : cell.GetOccupantOtherThan(pc, c => LayOnHandsRules.IsValidTarget(pc, c, out _, out _));
+            : cell.GetOccupantOtherThan(pc, c => IsLayOnHandsPick(pc, c, out _));
         if (target == null)
         {
             CombatUI?.ShowCombatLog(CombatLogHelper.Info("", "Select a highlighted creature within touch."));

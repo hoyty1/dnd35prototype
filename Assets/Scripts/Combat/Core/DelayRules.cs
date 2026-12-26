@@ -64,8 +64,10 @@ public static class DelayRules
     }
 
     /// <summary>
-    /// Whether <paramref name="actor"/> may delay to act after <paramref name="actAfter"/>: a living combatant (one of
-    /// <see cref="Choices"/>), or the actor itself (wait for its own next count, where the delayed action is lost).
+    /// Whether <paramref name="actor"/> may delay to act after <paramref name="actAfter"/>: a combatant (one of
+    /// <see cref="Choices"/>), or the actor itself (wait for its own next count, where the delayed action is lost). A dead one
+    /// too: a delayer names a point in the order, and a dead creature's count still comes and passes (PHB p.160; delegated RAW
+    /// reading 2026-12-26, RULES_COVERAGE 4.1; batch 17 step 22). Nobody is told by a refusal that an unseen foe has died.
     /// </summary>
     public static Legality TargetRefusal(CharacterController actor, CharacterController actAfter, TurnService turns)
     {
@@ -73,8 +75,8 @@ public static class DelayRules
             return Legality.Refused(LegalityBar.Target, "no creature named to act after");
         if (ReferenceEquals(actAfter, actor))
             return Legality.Allowed();
-        if (!Choices(actor, turns).Contains(actAfter))
-            return Legality.Refused(LegalityBar.Target, (actAfter.Stats != null ? actAfter.Stats.CharacterName : "that creature") + " is not a living creature in the fight");
+        if (!Choices(actor, turns, evenDead: true).Contains(actAfter))
+            return Legality.Refused(LegalityBar.Target, (actAfter.Stats != null ? actAfter.Stats.CharacterName : "that creature") + " is not in the fight");
         return Legality.Allowed();
     }
 
@@ -82,10 +84,10 @@ public static class DelayRules
     /// The creatures <paramref name="actor"/> may delay to act after, in the order its delayed turn would come: those after
     /// it this round, then those before it (next round, before its own count). In the surprise round the unaware come last:
     /// they have not rolled initiative yet, but a delayer may wait into the next round without knowing the count (PHB
-    /// p.160), and acts after the creature's turn in round 1 unless its own count comes up first. Living creatures only;
-    /// the actor itself is not listed (the "until my next turn" choice is the actor).
+    /// p.160), and acts after the creature's turn in round 1 unless its own count comes up first. Living creatures only,
+    /// unless <paramref name="evenDead"/>; the actor itself is not listed (the "until my next turn" choice is the actor).
     /// </summary>
-    public static List<CharacterController> Choices(CharacterController actor, TurnService turns)
+    public static List<CharacterController> Choices(CharacterController actor, TurnService turns, bool evenDead = false)
     {
         var list = new List<CharacterController>();
         if (actor == null || turns == null)
@@ -100,11 +102,11 @@ public static class DelayRules
         for (int k = 1; k < order.Count; k++)
         {
             CharacterController c = order[(own + k) % order.Count].Character;
-            if (c != null && c.Stats != null && !c.Stats.IsDead && !ReferenceEquals(c, actor))
+            if (c != null && c.Stats != null && (evenDead || !c.Stats.IsDead) && !ReferenceEquals(c, actor))
                 list.Add(c);
         }
         foreach (CharacterController c in turns.Surprised)
-            if (c != null && c.Stats != null && !c.Stats.IsDead && !list.Contains(c))
+            if (c != null && c.Stats != null && (evenDead || !c.Stats.IsDead) && !list.Contains(c))
                 list.Add(c);
         return list;
     }

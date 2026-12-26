@@ -566,7 +566,7 @@ public partial class GameManager
             case ActionCostType.Move:
                 return CanUseImprovedFeintAsMove(pc) || pc.Actions.HasStandardAction;
             case ActionCostType.FullRound:
-                return type == SpecialAttackType.CoupDeGrace ? CanUseCoupDeGraceAttackOption(pc) : pc.Actions.HasFullRoundAction;
+                return type == SpecialAttackType.CoupDeGrace ? OffersCoupDeGrace(pc) : pc.Actions.HasFullRoundAction;
             default:
                 return type == SpecialAttackType.BullRushAttack ? CanUseBullRushAttackOption(pc) : pc.Actions.HasStandardAction;
         }

@@ -549,7 +549,8 @@ public sealed class MoveActionExecutor : IActionExecutor
     /// <summary>
     /// The request a PC's catalog move with no MoveRequest runs (a Ui context: the harness's Step.Action), the PC's own
     /// rule as its click builds it (GameManager.HandleMovementClick): the path the click would find (the move or withdraw
-    /// budget, threats avoided, through allies, a withdraw's start square exempt, PHB p.143), MoveRequest.ForUi on it. No
+    /// budget, the threats it knows avoided and the way priced for everybody (GameManager.FindUiMovePath), through allies, a
+    /// withdraw's start square exempt, PHB p.143), MoveRequest.ForUi on it. No
     /// path (none, or no budget): an empty path, so the executor's legality still logs its refusal and nothing is spent.
     /// </summary>
     internal static MoveRequest UiRequestFor(GameManager gm, bool withdraw, CharacterController actor, Vector2Int destination)
@@ -561,8 +562,7 @@ public sealed class MoveActionExecutor : IActionExecutor
             int budget = withdraw ? gm.GetWithdrawMoveRangeSquares(actor) : gm.GetCurrentMoveRangeSquares(actor);
             if (budget > 0)
             {
-                AoOPathResult found = gm.FindPath(actor, destination, avoidThreats: true, maxRangeOverride: budget,
-                    allowThroughAllies: true, allowThroughEnemies: false, suppressFirstSquareAoO: withdraw);
+                AoOPathResult found = gm.FindUiMovePath(actor, destination, budget, withdraw);
                 if (found != null && found.Path != null && found.Path.Count > 0)
                 {
                     path = new List<Vector2Int>(found.Path);

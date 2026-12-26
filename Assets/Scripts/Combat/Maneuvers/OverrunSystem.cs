@@ -180,7 +180,7 @@ public partial class GameManager
                 continue;
 
             AoOPathResult candidate = FindOverrunPath(attacker, cell.Coords, out _);
-            if (candidate == null || !OverrunPathMeetsOpponent(attacker, candidate.Path))
+            if (candidate == null || !OverrunPathMeetsOpponent(attacker, candidate.Path, offered: true))
                 continue;
 
             cell.SetHighlight(HighlightType.Move);
@@ -522,13 +522,16 @@ public partial class GameManager
         return false;
     }
 
-    /// <summary>True when <paramref name="path"/> enters the space of an opponent it would have to overrun (the PC's destinations and a scripted destination; the AI plan checks its target's space).</summary>
-    private bool OverrunPathMeetsOpponent(CharacterController attacker, List<Vector2Int> path)
+    /// <summary>
+    /// True when <paramref name="path"/> enters the space of an opponent it would have to overrun (the PC's destinations and a scripted destination; the AI plan checks its target's space).
+    /// <paramref name="offered"/>: for the PC's highlight, of one the attacker may be offered (PartyView.CanPick, batch 17 step 22); the overrun itself meets whoever is there.
+    /// </summary>
+    private bool OverrunPathMeetsOpponent(CharacterController attacker, List<Vector2Int> path, bool offered = false)
     {
         if (attacker == null || path == null)
             return false;
         foreach (Vector2Int step in path)
-            if (GetOverrunOpponentsAt(attacker, step, null).Count > 0)
+            if (GetOverrunOpponentsAt(attacker, step, null) is List<CharacterController> met && (offered ? PartyView.Picks(attacker, met) : met).Count > 0)
                 return true;
         return false;
     }
@@ -882,8 +885,8 @@ public partial class GameManager
         _overrunResponsePromptAnswer = answer;
         CombatUI.ShowConfirmationDialog(
             title: $"OVERRUN - {defenderName}",
-            message: $"{attackerName} tries to overrun {defenderName}. Avoid (let {attackerName} pass, no ill effect) or block "
-                + $"(an opposed Strength check: the loser is knocked prone if it is {defenderName}, or stopped if it is {attackerName})?",
+            message: PartyView.Told($"{attackerName} tries to overrun {defenderName}. Avoid (let {attackerName} pass, no ill effect) or block "
+                + $"(an opposed Strength check: the loser is knocked prone if it is {defenderName}, or stopped if it is {attackerName})?", attacker),
             confirmLabel: "Block",
             cancelLabel: "Avoid",
             onConfirm: () => AnswerOverrunResponsePrompt(true),

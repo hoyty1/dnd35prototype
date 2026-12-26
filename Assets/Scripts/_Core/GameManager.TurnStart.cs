@@ -452,14 +452,10 @@ public partial class GameManager
             return;
         }
 
-        List<CharacterController> choices = DelayRules.Choices(pc, _turnService);
+        List<CharacterController> choices = DelayChoices(pc);
         var labels = new List<string>();
         foreach (CharacterController c in choices)
-        {
-            TurnService.InitiativeEntry entry = _turnService.GetInitiative(c);
-            string count = entry != null ? "initiative " + entry.Total : "surprised, no initiative yet"; // it rolls after the surprise round
-            labels.Add($"Act after {c.Stats.CharacterName} ({count}, {(DelayRules.ActsNextRound(pc, c, _turnService) ? "next round" : "this round")})");
-        }
+            labels.Add(DelayLabel(pc, c));
         choices.Add(pc);
         labels.Add(DelayUntilNextTurnLabel);
 
@@ -481,6 +477,24 @@ public partial class GameManager
             onCancel: () => ShowActionChoices(),
             titleOverride: "Delay",
             bodyOverride: $"{pc.Stats.CharacterName} takes no action now and acts right after the creature you pick (PHB p.160):");
+    }
+
+    /// <summary>
+    /// The creatures the Delay list offers: DelayRules.Choices, under fair information as the initiative strip has them
+    /// (PartyView.StripName, batch 17 step 22): one the party does not know of is left out, one that died unseen is not, since its
+    /// entry going would tell.
+    /// </summary>
+    internal List<CharacterController> DelayChoices(CharacterController pc)
+        => DelayRules.Choices(pc, _turnService, evenDead: PartyView.InForce).FindAll(c => PartyView.StripName(c) != null);
+
+    /// <summary>The Delay list's label of <paramref name="c"/>: its name on the strip, its count unless it is unseen (the strip shows where in the order it is, no number), and the round.</summary>
+    internal string DelayLabel(CharacterController pc, CharacterController c)
+    {
+        string name = PartyView.StripName(c);
+        TurnService.InitiativeEntry entry = _turnService.GetInitiative(c);
+        string count = entry == null ? "surprised, no initiative yet, " // it rolls after the surprise round
+            : name == PartyView.UnseenName ? string.Empty : "initiative " + entry.Total + ", ";
+        return $"Act after {name} ({count}{(DelayRules.ActsNextRound(pc, c, _turnService) ? "next round" : "this round")})";
     }
 
     /// <summary>The Delay list's last option: wait until its own next count (the delayed action is then lost).</summary>
@@ -506,7 +520,7 @@ public partial class GameManager
             return;
         }
 
-        List<StartedFullRoundAction> choices = StartedFullRoundRules.Candidates(pc);
+        List<StartedFullRoundAction> choices = StartFullRoundChoices(pc);
         var labels = new List<string>();
         foreach (StartedFullRoundAction c in choices)
             labels.Add(StartFullRoundLabel(c));
@@ -533,6 +547,10 @@ public partial class GameManager
             titleOverride: "Start Full-Round Action",
             bodyOverride: $"{pc.Stats.CharacterName} spends a standard action to start a full-round action and completes it next round with another standard action (PHB p.142):");
     }
+
+    /// <summary>What the Start Full-Round list offers: StartedFullRoundRules.Candidates, with no coup de grace on a foe the character does not see (PartyView.CanPick, batch 17 step 22).</summary>
+    internal static List<StartedFullRoundAction> StartFullRoundChoices(CharacterController pc)
+        => StartedFullRoundRules.Candidates(pc).FindAll(c => c.Kind != StartedFullRoundKind.CoupDeGrace || PartyView.CanPick(pc, c.Target));
 
     /// <summary>The Start Full-Round list's label of <paramref name="c"/>: "Load ...", "Coup de grace: ..." or "Cast ...".</summary>
     public static string StartFullRoundLabel(StartedFullRoundAction c)

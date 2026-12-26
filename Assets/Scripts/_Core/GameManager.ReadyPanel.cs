@@ -121,7 +121,7 @@ public partial class GameManager
         return list;
     }
 
-    /// <summary>The first living enemy of <paramref name="pc"/> in the fight (the counterspell option's probe).</summary>
+    /// <summary>The first enemy that <paramref name="pc"/> may be offered to watch (the counterspell option's probe).</summary>
     private CharacterController FirstLivingEnemyOf(CharacterController pc)
     {
         foreach (CharacterController c in ReadyWatchChoices(pc))
@@ -129,8 +129,12 @@ public partial class GameManager
         return null;
     }
 
-    /// <summary>The creatures a readied action can watch: <paramref name="pc"/>'s living enemies in the fight, in initiative order, followed in the surprise round by the unaware, which have not rolled yet.</summary>
-    private List<CharacterController> ReadyWatchChoices(CharacterController pc)
+    /// <summary>
+    /// The creatures a readied action can watch: <paramref name="pc"/>'s living enemies in the fight, in initiative order, followed in the surprise round by the
+    /// unaware, which have not rolled yet. Under fair information those the initiative strip lists (PartyView.StripName, batch 17 step
+    /// 22): one the party does not know of is left out, one that died unseen is not.
+    /// </summary>
+    internal List<CharacterController> ReadyWatchChoices(CharacterController pc)
     {
         var list = new List<CharacterController>();
         if (_turnService == null)
@@ -141,7 +145,7 @@ public partial class GameManager
         fighters.AddRange(_turnService.Surprised);
         foreach (CharacterController c in fighters)
         {
-            if (c == null || c.Stats == null || c.Stats.IsDead || c.IsRemovedFromPlay || ReferenceEquals(c, pc) || list.Contains(c))
+            if (PartyView.StripName(c) == null || c.IsRemovedFromPlay || ReferenceEquals(c, pc) || list.Contains(c))
                 continue;
             if (TeamUtility.IsEnemy(pc, c))
                 list.Add(c);
@@ -202,7 +206,7 @@ public partial class GameManager
         foreach (CharacterController c in ReadyWatchChoices(pc))
         {
             watched.Add(c);
-            labels.Add(c.Stats.CharacterName);
+            labels.Add(PartyView.StripName(c));
         }
         if (watched.Count == 0)
         {

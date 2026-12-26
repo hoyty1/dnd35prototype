@@ -171,6 +171,10 @@ namespace Tests.Scenarios
     /// <item>rules/fs-ray-at-square: a ray goes to the square where the caster believes the foe to be, a player's and the AI's (PHB p.175, SPL-329).</item>
     /// <item>rules/fs-trip-at-square-ui and -ai: a trip goes to that square too (CMB-447).</item>
     /// <item>rules/fs-call-silenced and rules/fs-call-no-language: who tells nothing, and who understands nothing.</item>
+    /// <item>rules/fs-warning-names-known-ui, rules/fs-walks-past-unseen-ui, rules/fs-spring-attack-past-unseen-ui and
+    /// rules/fs-area-takes-unlisted-ui, each with -open-ui (step 22; pinned): the player's warning, routes and previews tell nothing of a foe
+    /// the character has not noticed, which strikes, and burns, all the same.</item>
+    /// <item>rules/fs-delay-after-unseen-dead-ui (step 22; pinned to fair): the Delay list does not tell that an unseen foe has died.</item>
     /// <item>rules/fs-start-hidden-goblins: in dim light two goblins win Hide against a human's Spot and are not seen when the fight begins; the
     /// one that moves is found, the other stays hidden (R19, DR7, PHB p.76).</item>
     /// <item>rules/fs-start-bright-no-roll: in a lit room nobody hides, and no Hide or Spot is rolled.</item>
@@ -348,6 +352,15 @@ namespace Tests.Scenarios
             yield return S("fs-held-touch-same-text-ai", () => HeldTouchSameText(ui: false));
             yield return S("fs-no-grab-of-friend-ai", NoGrabOfFriend);
             yield return S("fs-attack-square-ui", AttackSquareUi);
+            yield return S("fs-warning-names-known-ui", () => WarningNamesKnownUi(fair: true));
+            yield return S("fs-warning-names-known-open-ui", () => WarningNamesKnownUi(fair: false));
+            yield return S("fs-walks-past-unseen-ui", () => WalksPastUnseenUi(fair: true));
+            yield return S("fs-walks-past-unseen-open-ui", () => WalksPastUnseenUi(fair: false));
+            yield return S("fs-spring-attack-past-unseen-ui", () => SpringsPastUnseenUi(fair: true));
+            yield return S("fs-spring-attack-past-unseen-open-ui", () => SpringsPastUnseenUi(fair: false));
+            yield return S("fs-area-takes-unlisted-ui", () => AreaTakesUnlistedUi(fair: true));
+            yield return S("fs-area-takes-unlisted-open-ui", () => AreaTakesUnlistedUi(fair: false));
+            yield return S("fs-delay-after-unseen-dead-ui", DelayAfterUnseenDeadUi);
             yield return S("fs-dark-random-square-ui", DarkRandomSquareUi);
             yield return S("fs-spring-attack-at-square-ui", SpringAttackAtSquareUi);
             yield return S("fs-attack-big-foe-square-ui", AttackBigFoeSquareUi);
@@ -4286,6 +4299,7 @@ namespace Tests.Scenarios
         private static ScenarioDef CounterspellNeedsSightUi()
         {
             return Rules("rules/fs-counterspell-needs-sight-ui", "A readied counterspell needs a caster its counterspeller sees (PHB p.170, p.175)", "batch 17 step 8", "DR31", "SPL-171", "PHB p.175")
+                .Information(InformationMode.Open) // under fair information the Ready list does not offer a mage nobody has noticed (step 22, PartyViewTests)
                 .MaxRounds(1)
                 .Pc("hero", Wizard("Hero"), 5, 10, Control.Ui)
                 .Tweak("hero", c => { Sturdy(c); Only(c, 1, SpellNames.MAGIC_MISSILE); CombatBasicsScenarios.GiveSpellcraft(c, 6); })
@@ -4448,6 +4462,173 @@ namespace Tests.Scenarios
             HighlightType mark = HighlightType.None;
             Peek(ctx, gm => gm.OnAttackButtonPressed(), (gm, text) => mark = gm.Grid.GetCell(ctx.Get(key).GridPosition).Highlight);
             return mark;
+        }
+
+        // ── Step 22: what the player is offered ─────────────────────────
+
+        /// <summary>
+        /// A dull fighter between two goblins, one of which nobody has noticed, walks off. The warning names the goblin he sees (under open
+        /// information both), and both strike.
+        /// </summary>
+        private static ScenarioDef WarningNamesKnownUi(bool fair)
+        {
+            return Squares("rules/fs-warning-names-known" + (fair ? "" : "-open") + "-ui",
+                    fair ? "Under fair information the warning before a move names the threat the character sees, and an unknown one strikes too" : "Under open information the warning names both threats", "batch 17 step 22", "CMB-094", "PHB p.137")
+                .Information(fair ? InformationMode.Fair : InformationMode.Open)
+                .MaxRounds(1)
+                .Npc("guard", "goblin_warrior", 4, 10, Control.Idle)
+                .Tweak("guard", c => { Sturdy(c); c.Stats.CharacterName = "Guard Goblin"; })
+                .Npc("sneak", "goblin_warrior", 5, 11, Control.Idle)
+                .Tweak("sneak", c => { Invisible(c); c.Stats.CharacterName = "Sneak Goblin"; })
+                .Pc("hero", Fighter("Hero", 5), 5, 10, Control.Ui)
+                .Tweak("hero", Dull)
+                .Initiative("guard", "sneak", "hero") // no longer flat-footed when he walks
+                .Force(20, 5, null, -1)
+                .Turn("hero", 1, Notes("warned of", ctx => Peek(ctx, gm => { gm.OnMoveButtonPressed(); gm.OnCellClicked(gm.Grid.GetCell(7, 8)); }, (gm, text) =>
+                {
+                    AoOProvokingActionInfo asked = gm.Harness_PendingAoO;
+                    Note(ctx, "named", asked == null ? "nobody asked" : string.Join(", ", asked.ThreateningEnemies.Select(c => c.Stats.CharacterName)));
+                    gm.Harness_AnswerAoO((int)AoOAnswer.Cancel);
+                })), Step.Move(7, 8), Step.EndTurn())
+                .Expect("The hero's turn is a Ui turn", Expect.Controller("hero", "ui"))
+                .Expect("The warning names " + (fair ? "one" : "both"), Fact("named", fair ? "Guard Goblin" : "Guard Goblin, Sneak Goblin"))
+                .Expect("Both strike", v => v.AoOs("guard", "hero").Count == 1 && v.AoOs("sneak", "hero").Count == 1
+                    ? ExpectResult.Pass("one attack of opportunity each") : ExpectResult.Fail(v.AoOs("guard", "hero").Count + " by the guard, " + v.AoOs("sneak", "hero").Count + " by the sneak"))
+                .Build();
+        }
+
+        /// <summary>
+        /// The player's twin of rules/fs-ai-walks-past-unseen: a click on a square past a goblin nobody has noticed. Under open information the
+        /// route goes round it; under fair information it goes past, nobody is asked, and the goblin strikes.
+        /// </summary>
+        private static ScenarioDef WalksPastUnseenUi(bool fair)
+        {
+            return Squares("rules/fs-walks-past-unseen" + (fair ? "" : "-open") + "-ui",
+                    fair ? "Under fair information a player's route goes past an unnoticed foe with no warning, and it strikes" : "Under open information the player's route goes round it", "batch 17 step 22", "CMB-094", "GRID-001", "PHB p.137")
+                .Information(fair ? InformationMode.Fair : InformationMode.Open)
+                .MaxRounds(1)
+                .Npc("sneak", "goblin_warrior", 5, 11, Control.Idle)
+                .Tweak("sneak", Invisible)
+                .Npc("far", "goblin_warrior", 18, 18, Control.Idle)
+                .Tweak("far", Sturdy)
+                .Pc("hero", Fighter("Hero", 5), 3, 10, Control.Ui)
+                .Tweak("hero", c => { Dull(c); RulesScenarios.StripArmor(c); })
+                .Initiative("sneak", "far", "hero")
+                .Force(20, 5, null, -1)
+                .Turn("hero", 1, Step.Move(8, 10), Step.EndTurn())
+                .Expect("The hero's turn is a Ui turn", Expect.Controller("hero", "ui"))
+                .Expect("He gets there and nobody was asked", v => v.Of("step").FirstOrDefault(e => e.Str("actor") == "hero" && e.Str("kind") == "Move") is TraceEvent s
+                    && s.Str("status") == "done" && !(s.Str("note") ?? "").Contains("AoO confirmation") ? ExpectResult.Pass("done", s.Seq) : ExpectResult.Fail("not done, or warned"))
+                .Expect("He stands at (8, 10)", EndsMoveAt("hero", 1, "(8, 10)", q => q == new Vector2Int(8, 10)))
+                .Expect(fair ? "The unnoticed goblin strikes at him" : "Nobody strikes at him", v => (v.AoOs("sneak", "hero").Count > 0) == fair
+                    ? ExpectResult.Pass(v.AoOs("sneak", "hero").Count + " attack(s)") : ExpectResult.Fail(v.AoOs("sneak", "hero").Count + " attack(s) of opportunity"))
+                .Build();
+        }
+
+        /// <summary>The same for the legs of the player's Spring Attack, the twin of rules/fs-ai-spring-attack-past-unseen.</summary>
+        private static ScenarioDef SpringsPastUnseenUi(bool fair)
+        {
+            return Squares("rules/fs-spring-attack-past-unseen" + (fair ? "" : "-open") + "-ui",
+                    fair ? "Under fair information a player's Spring Attack goes past an unnoticed foe with no warning, and it strikes" : "Under open information the player's Spring Attack goes round it", "batch 17 step 22", "CMB-094", "CMB-023", "PHB p.100")
+                .Information(fair ? InformationMode.Fair : InformationMode.Open)
+                .MaxRounds(1)
+                .Npc("sneak", "goblin_warrior", 5, 11, Control.Idle)
+                .Tweak("sneak", Invisible)
+                .Npc("orc", "orc_warrior", 8, 10, Control.Idle)
+                .Tweak("orc", Sturdy)
+                .Pc("hero", ActorSource.Stats(() => CombatBasicsScenarios.SpringFighter("Hero")), 3, 10, Control.Ui)
+                .Tweak("hero", c => { Dull(c); RulesScenarios.StripArmor(c); })
+                .Initiative("sneak", "orc", "hero")
+                .Force(20, 5, null, -1)
+                .Turn("hero", 1, Step.SpringAttack("orc", 7, 10, 7, 9), Step.EndTurn())
+                .Expect("The hero's turn is a Ui turn", Expect.Controller("hero", "ui"))
+                .Expect("He strikes and moves on, and nobody was asked", v => v.Of("step").FirstOrDefault(e => e.Str("actor") == "hero") is TraceEvent s
+                    && s.Str("status") == "done" && !(s.Str("note") ?? "").Contains("AoO confirmation") && v.Attacks("hero", "orc", false, 1).Count == 1
+                    ? ExpectResult.Pass("done", s.Seq) : ExpectResult.Fail("not done, or warned"))
+                .Expect("He stands at (7, 9)", EndsMoveAt("hero", 1, "(7, 9)", q => q == new Vector2Int(7, 9)))
+                .Expect(fair ? "The unnoticed goblin strikes at him" : "Nobody strikes at him", v => (v.AoOs("sneak", "hero").Count > 0) == fair && v.AoOs("orc", "hero").Count == 0
+                    ? ExpectResult.Pass(v.AoOs("sneak", "hero").Count + " attack(s)") : ExpectResult.Fail(v.AoOs("sneak", "hero").Count + " by the goblin, " + v.AoOs("orc", "hero").Count + " by the orc"))
+                .Build();
+        }
+
+        /// <summary>
+        /// A Ui wizard's Fireball on an orc in view with an unnoticed one beside it. The unseen one is neither offered as a target nor
+        /// coloured in the preview, and burns all the same (PHB p.176).
+        /// </summary>
+        private static ScenarioDef AreaTakesUnlistedUi(bool fair)
+        {
+            return Squares("rules/fs-area-takes-unlisted" + (fair ? "" : "-open") + "-ui",
+                    fair ? "Under fair information a preview leaves an unseen creature out, and the area takes it in" : "Under open information the preview colours it", "batch 17 step 22", "CMB-094", "GRID-032", "PHB p.176")
+                .Information(fair ? InformationMode.Fair : InformationMode.Open)
+                .MaxRounds(1)
+                .Pc("wizard", ActorSource.Stats(() => NpcCasterScenarios.SwarmWizard("Fire Wizard", 5)), 3, 10, Control.Ui)
+                .Tweak("wizard", c =>
+                {
+                    CastPipelineScenarios.AddWizardSlot(c, 3, SpellNames.FIREBALL);
+                    CastPipelineScenarios.SpendAllBut(c, SpellNames.FIREBALL);
+                    Dull(c);
+                })
+                .Npc("orc", "orc_warrior", 14, 10, Control.Idle)
+                .Tweak("orc", Sturdy)
+                .Npc("hidden", "orc_warrior", 15, 10, Control.Idle)
+                .Tweak("hidden", Invisible)
+                .Initiative("wizard", "orc", "hidden")
+                .Force(20, 5, null, -1)
+                .Turn("wizard", 1, Notes("offered", ctx =>
+                {
+                    CharacterController w = ctx.Get("wizard");
+                    HighlightType Colour(string who) => GameManager.AreaPreviewHighlight(w, ctx.Gm.Grid.GetCell(ctx.Get(who).GridPosition), AoETargetFilter.All, GameManager.KnownOccupantsFor(w));
+                    Note(ctx, "orc", Colour("orc"));
+                    Note(ctx, "hidden", Colour("hidden"));
+                }), Step.Cast(SpellNames.FIREBALL, "orc"), Step.EndTurn())
+                .Expect("The wizard's turn is a Ui turn", Expect.Controller("wizard", "ui"))
+                .Expect("The orc's square is red, the hidden one's " + (fair ? "is not" : "too"), Expect.All(Fact("orc", HighlightType.AoETarget), Fact("hidden", fair ? HighlightType.AoEPreview : HighlightType.AoETarget)))
+                .Expect("Both burn", Expect.All(Expect.Count("hp", e => e.Str("actor") == "orc", 1, 1), Expect.Count("hp", e => e.Str("actor") == "hidden", 1, 1)))
+                .Build();
+        }
+
+        /// <summary>
+        /// A Ui fighter delays after an unseen goblin that he has heard and that has died unseen since. The list still has the two unseen
+        /// creatures, nothing refuses the pick, and he acts when the dead one's count has passed.
+        /// </summary>
+        private static ScenarioDef DelayAfterUnseenDeadUi()
+        {
+            return Squares("rules/fs-delay-after-unseen-dead-ui", "The Delay list does not tell that an unseen foe has died, and the delayer acts at its count (PHB p.160)", "batch 17 step 22", "CMB-347", "PHB p.160")
+                .Information(InformationMode.Fair)
+                .MaxRounds(1)
+                .Pc("hero", Fighter("Hero", 5), 5, 10, Control.Ui)
+                .Tweak("hero", Dull)
+                .Npc("orc", "orc_warrior", 8, 10, Control.Scripted)
+                .Tweak("orc", c => { Sturdy(c); c.Stats.CharacterName = "Orc"; })
+                .Npc("ghost", "goblin_warrior", 14, 10, Control.Idle)
+                .Tweak("ghost", c => { Invisible(c); c.Stats.CharacterName = "Ghost"; })
+                .Npc("lurker", "goblin_warrior", 14, 16, Control.Idle)
+                .Tweak("lurker", c => { Invisible(c); c.Stats.CharacterName = "Lurker"; })
+                .Initiative("hero", "orc", "ghost", "lurker")
+                .Force(20, 5, null, -1)
+                .Turn("hero", 1, Notes("the list", ctx =>
+                {
+                    CharacterController hero = ctx.Get("hero"), ghost = ctx.Get("ghost");
+                    LastKnownPositionTracker.Ensure(hero).Pinpoint(ghost);
+                    string List() => System.Text.RegularExpressions.Regex.Replace(string.Join("; ", ctx.Gm.DelayChoices(hero).Select(c => ctx.Gm.DelayLabel(hero, c))), "initiative \\d+", "initiative N");
+                    Note(ctx, "alive", List());
+                    ctx.Gm.DealDamage(ghost, 5000, DamagePackets.Spell("Scenario blast", DamageType.Untyped));
+                    Note(ctx, "dead", ghost.Stats.IsDead);
+                    Note(ctx, "then", List());
+                }), Step.Delay("ghost"), Notes("acts", ctx => Note(ctx, "delayed", ctx.Gm.CurrentRound)), Step.Pass(), Step.EndTurn())
+                .Turn("orc", 1, Step.Pass())
+                .Expect("The hero's turn is a Ui turn", Expect.Controller("hero", "ui"))
+                .Expect("The list has the orc and one unseen creature, and stays as it is when that one dies", Expect.All(Fact("dead", true),
+                    Fact("alive", "Act after Orc (initiative N, this round); Act after Unseen creature (this round)"), Fact("then", "Act after Orc (initiative N, this round); Act after Unseen creature (this round)")))
+                .Expect("The delay is taken", Expect.StepStatus("hero", 1, "Delay", 0, "done"))
+                .Expect("He acts in round 1, after the orc", Expect.All(Fact("delayed", 1), v =>
+                {
+                    List<TraceEvent> turns = v.Of("turn_start").Where(e => e.Round == 1).ToList();
+                    int orc = turns.FindIndex(e => e.Str("actor") == "orc"), last = turns.FindLastIndex(e => e.Str("actor") == "hero"), lurker = turns.FindIndex(e => e.Str("actor") == "lurker");
+                    string order = string.Join(" ", turns.Select(e => e.Str("actor")));
+                    return orc >= 0 && last > orc && (lurker < 0 || last < lurker) ? ExpectResult.Pass(order) : ExpectResult.Fail(order);
+                }))
+                .Build();
         }
 
         /// <summary>

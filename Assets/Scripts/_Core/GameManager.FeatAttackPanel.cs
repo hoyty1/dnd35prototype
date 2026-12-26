@@ -48,7 +48,7 @@ public partial class GameManager
         var labels = new List<string>();
         foreach (CharacterController t in targets)
             labels.Add(SightRules.Sees(pc, t) ? $"{t.Stats.CharacterName} ({pc.GetMinimumDistanceToTarget(t, chebyshev: false) * 5} ft.)"
-                : $"{t.Stats.CharacterName}, unseen, at {KnownTargetText(pc, t)}");
+                : $"{(PartyView.InForce ? PartyView.UnseenName : t.Stats.CharacterName + ", unseen,")} at {KnownTargetText(pc, t)}");
         CombatUI?.ShowPickUpItemSelection(
             actorName: pc.Stats.CharacterName,
             itemOptions: labels,

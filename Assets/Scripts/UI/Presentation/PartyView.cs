@@ -66,7 +66,8 @@ public readonly struct PartyMark : IEquatable<PartyMark>
 /// <summary>
 /// What the player's screen shows of the creatures (batch 17 step 16, docs/designs/fair_sight_batch17.md "The player's screen"):
 /// under fair information the union of what the party's characters know, under open information everything. The map
-/// (<see cref="TokenView"/>), the status icons, the hover tooltip, the stat panels, the initiative strip and the turn indicator ask it.
+/// (<see cref="TokenView"/>), the status icons, the hover tooltip, the stat panels, the initiative strip and the turn indicator ask it,
+/// and so do the highlights, target lists, previews and warnings of the acting character (step 22, "What may be picked").
 /// <list type="bullet">
 /// <item>It is in force while the knowledge provider in force is a <see cref="PerceivedKnowledgeProvider"/>, and asks that provider
 /// for each character, so the player and the AI are told by the same rule. It keeps nothing of the AI's open decision.</item>
@@ -77,8 +78,8 @@ public readonly struct PartyMark : IEquatable<PartyMark>
 /// <item>The dead are drawn here, since no knowledge answer has a square for them (DR23): a body somebody can see, or has seen. A foe
 /// that dies unseen keeps its "?" and its place on the strip: nothing told the party.</item>
 /// </list>
-/// Presentation only: no rule and no AI choice reads it, it rolls nothing and writes no rules state. Not covered here: the
-/// highlights and target lists (step 22) and the log (steps 22b to 22d).
+/// Presentation only: no rule and no AI choice reads it, it rolls nothing and writes no rules state. Not covered here: the log
+/// (steps 22b to 22d).
 /// </summary>
 public static class PartyView
 {
@@ -291,6 +292,33 @@ public static class PartyView
                 return true;
         }
         return false;
+    }
+
+    // ── What may be picked ──
+
+    /// <summary>
+    /// Whether <paramref name="chooser"/>, the acting character, may be offered <paramref name="c"/>: in a target list or a highlight, or
+    /// named in a warning. Everybody under open information. Under fair information its own side, a creature it sees itself, and a
+    /// body that is drawn; not one it only heard or remembers, since asking the rule about that one would tell whether it is still
+    /// there. The squares it has such a creature on are offered as squares (SquareAttackRules, SpellAimRules).
+    /// For lists alone: what an area, a turning or an attack of opportunity then does to a creature is a rule and never asks this.
+    /// </summary>
+    public static bool CanPick(CharacterController chooser, CharacterController c)
+        => !InForce || c == null || IsOwn(c) || (c.Stats != null && c.Stats.IsDead ? Of(c).Draws : KnownPlace.IsSeen(chooser, c));
+
+    /// <summary>Of <paramref name="list"/> those <paramref name="chooser"/> may be offered (<see cref="CanPick"/>). Under open information that very list, so do not change it.</summary>
+    public static List<CharacterController> Picks(CharacterController chooser, List<CharacterController> list)
+        => !InForce || list == null ? list : list.FindAll(c => CanPick(chooser, c));
+
+    /// <summary>The name of <paramref name="c"/> in a list, a prompt or an indicator: its own while the map draws it, else <see cref="UnseenName"/>.</summary>
+    public static string NameOf(CharacterController c)
+        => c == null || c.Stats == null || (InForce && !Of(c).Draws) ? UnseenName : c.Stats.CharacterName;
+
+    /// <summary>A prompt's <paramref name="text"/> that names <paramref name="c"/>, with <see cref="NameOf"/> in the place of its name.</summary>
+    internal static string Told(string text, CharacterController c)
+    {
+        string own = c != null && c.Stats != null ? c.Stats.CharacterName : null;
+        return !InForce || string.IsNullOrEmpty(text) || string.IsNullOrEmpty(own) ? text : text.Replace(own, NameOf(c));
     }
 
     // ── The dead ──

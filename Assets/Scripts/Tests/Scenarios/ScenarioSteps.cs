@@ -1677,6 +1677,12 @@ namespace Tests.Scenarios
     /// </summary>
     internal sealed class UiTurnDriver
     {
+        /// <summary>
+        /// How the Ready and Delay lists call <paramref name="c"/> (batch 17 step 22): its name, or "Unseen creature" under fair information
+        /// for one the party does not see (of several unseen ones the first is picked).
+        /// </summary>
+        private static string ListedName(CharacterController c) => PartyView.StripName(c) ?? c.Stats.CharacterName;
+
         private const string PathName = "ui";
         private readonly ScenarioJob _job;
         private readonly CharacterController _actor;
@@ -2225,7 +2231,7 @@ namespace Tests.Scenarios
                         if (s.ReadyTrigger == global::ReadyTrigger.EnemyEntersThreatenedSquare)
                             break;
                     }
-                    string watchOption = target != null ? target.Stats.CharacterName : GameManager.ReadyAnyEnemyLabel;
+                    string watchOption = target != null ? ListedName(target) : GameManager.ReadyAnyEnemyLabel;
                     if (!gm.Harness_ChooseSelectionOption(watchOption)) { _awaitNote = "the creature list did not offer " + watchOption; gm.CombatUI?.HidePickUpItemSelection(); }
                     break;
                 }
@@ -2234,7 +2240,7 @@ namespace Tests.Scenarios
                     // The Delay button, then the creature's option ("Act after <name> (") or "Until my next turn" (combat
                     // basics step 15, D2). The turn then passes; TurnLeft keeps the rest of the steps for the delayed turn.
                     if (s.Target != null && target == null) { _awaitNote = "no actor " + s.Target; break; }
-                    string delayOption = target != null ? "Act after " + target.Stats.CharacterName + " (" : GameManager.DelayUntilNextTurnLabel;
+                    string delayOption = target != null ? "Act after " + ListedName(target) + " (" : GameManager.DelayUntilNextTurnLabel;
                     gm.OnDelayButtonPressed();
                     if (!gm.Harness_ChooseSelectionOption(delayOption)) { _awaitNote = "the Delay list did not offer " + delayOption; gm.CombatUI?.HidePickUpItemSelection(); }
                     break;
@@ -2708,14 +2714,14 @@ namespace Tests.Scenarios
 
         /// <summary>
         /// Answers the PC's Cleave target menu (PHB p.92; D7): with the next step an AnswerCleave, clicks the option of its
-        /// target actor ("Cleave: Name") or "No Cleave attack", and records that step; otherwise clicks "No Cleave attack"
+        /// target actor (GameManager.CleaveTargetLabel) or "No Cleave attack", and records that step; otherwise clicks "No Cleave attack"
         /// and notes it on the step in flight.
         /// </summary>
         private void AnswerCleaveMenu(GameManager gm)
         {
             Step answer = _index < _steps.Count && _steps[_index].Kind == StepKind.AnswerCleave ? _steps[_index] : null;
             CharacterController target = answer != null && answer.Target != null ? _job.Ctx.Get(answer.Target) : null;
-            string prefix = target != null && target.Stats != null ? "Cleave: " + target.Stats.CharacterName + " (" : "No Cleave attack";
+            string prefix = target != null && target.Stats != null ? GameManager.CleaveTargetLabel(_actor, target) : "No Cleave attack";
             UnityEngine.UI.Button option = gm.CombatUI.Harness_FindSpecialStyleOption(prefix);
             bool clicked = option != null && option.interactable;
             if (clicked)

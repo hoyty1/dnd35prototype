@@ -175,12 +175,13 @@ public partial class GameManager
 
         _currentAoECells = greaseCells;
 
+        Dictionary<Vector2Int, List<CharacterController>> known = KnownOccupantsFor(caster);
         foreach (Vector2Int cellPos in greaseCells)
         {
             SquareCell cell = Grid.GetCell(cellPos);
             if (cell == null) continue;
 
-            cell.SetHighlight(AreaPreviewHighlight(caster, cell, AoETargetFilter.All));
+            cell.SetHighlight(AreaPreviewHighlight(caster, cell, AoETargetFilter.All, known));
         }
 
         return true;

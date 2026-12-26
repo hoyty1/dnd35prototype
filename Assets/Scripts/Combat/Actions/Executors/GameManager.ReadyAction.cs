@@ -701,7 +701,7 @@ public partial class GameManager
             CombatUI.ShowCombatLog(CombatLogHelper.Info("⏳", $"{triggerText}: {name}'s readied action can trigger ({ra.Describe()})."));
             CombatUI.ShowConfirmationDialog(
                 title: "Readied Action",
-                message: $"{triggerText}.\n{name} readied: {ra.Describe()}.\nTake the readied action?",
+                message: $"{PartyView.Told(triggerText, trigger)}.\n{name} readied: {PartyView.Told(ra.Describe(), ra.Watched)}.\nTake the readied action?",
                 confirmLabel: "Take",
                 cancelLabel: "Decline",
                 onConfirm: () => AnswerReadiedPrompt(true),

@@ -219,7 +219,9 @@ public static class ReadyRules
     /// Whether <paramref name="readied"/> is a readied action <paramref name="actor"/> may hold: a trigger with its
     /// creature (T2-T4 name one; T1 and "any enemy" do not; T4 needs one), and an action it can take: an attack it can
     /// make (T1 needs a weapon that threatens), a single-target or personal spell it can cast with a standard action, or a
-    /// counterspell (T2 naming the opponent it targets, by a caster with a spell prepared or known, PHB p.170).
+    /// counterspell (T2 naming the opponent it targets, by a caster with a spell prepared or known, PHB p.170). The creature it
+    /// watches may have died, unseen by the readier (batch 17 step 22): the readier states the condition (PHB p.160), and one that
+    /// never comes about is no bar to stating it (delegated RAW reading 2026-12-26, RULES_COVERAGE 4.1).
     /// </summary>
     public static Legality TemplateRefusal(CharacterController actor, ReadiedAction readied)
     {
@@ -229,8 +231,8 @@ public static class ReadyRules
             return Legality.Refused(LegalityBar.Target, "a move trigger names the creature it watches");
         if (readied.Trigger == ReadyTrigger.EnemyEntersThreatenedSquare && readied.Watched != null)
             return Legality.Refused(LegalityBar.Target, "the threatened-square trigger watches every enemy");
-        if (readied.Watched != null && (readied.Watched.Stats == null || readied.Watched.Stats.IsDead || ReferenceEquals(readied.Watched, actor)))
-            return Legality.Refused(LegalityBar.Target, "the watched creature must be another living creature");
+        if (readied.Watched != null && (readied.Watched.Stats == null || ReferenceEquals(readied.Watched, actor)))
+            return Legality.Refused(LegalityBar.Target, "the watched creature must be another creature");
         switch (readied.Kind)
         {
             case ReadiedActionKind.Attack:

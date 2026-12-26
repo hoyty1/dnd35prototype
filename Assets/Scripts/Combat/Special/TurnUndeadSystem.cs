@@ -566,7 +566,7 @@ public partial class GameManager
 
         ShowTurnUndeadTargetingPreview(turner);
 
-        int inRangeUndead = GetTurnUndeadCandidates(turner, out _).Count;
+        int inRangeUndead = PartyView.Picks(turner, GetTurnUndeadCandidates(turner, out _)).Count;
         string what = greaterTurning ? "GREATER TURNING" : "TURN UNDEAD";
         CombatUI?.SetTurnIndicator($"{what}: {inRangeUndead} undead in 60 ft with line of effect, closest first. Left-click any cell to invoke, Right-click/Esc to cancel.");
     }
@@ -594,7 +594,8 @@ public partial class GameManager
             _highlightedCells.Add(cell);
         }
 
-        List<CharacterController> undeadInRange = GetTurnUndeadCandidates(turner, out _);
+        // The undead the turner sees; the turning takes the others too, in their order (batch 17 step 22).
+        List<CharacterController> undeadInRange = PartyView.Picks(turner, GetTurnUndeadCandidates(turner, out _));
         for (int i = 0; i < undeadInRange.Count; i++)
             HighlightCharacterFootprint(undeadInRange[i], HighlightType.Attack, addToSelectableCells: true);
 
@@ -636,7 +637,7 @@ public partial class GameManager
         CurrentSubPhase = PlayerSubPhase.Animating;
 
         var alreadyTurned = new List<CharacterController>();
-        foreach (CharacterController undead in GetTurnUndeadCandidates(turner, out _))
+        foreach (CharacterController undead in PartyView.Picks(turner, GetTurnUndeadCandidates(turner, out _)))
             if (IsTurnedUndead(undead))
                 alreadyTurned.Add(undead);
 

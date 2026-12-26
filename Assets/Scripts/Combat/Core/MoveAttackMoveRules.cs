@@ -39,7 +39,7 @@ public sealed class MoveAttackMoveRequest
     public ActorSource Source = ActorSource.AI;
     public float SecondsPerStep = 0.08f;
     /// <summary>
-    /// The creatures whose reach the legs go round: for an AI choice those the mover sees (batch 17 step 18); null: every enemy.
+    /// The creatures whose reach the legs go round: for an AI choice, and the player's under fair information, those the mover sees (batch 17 steps 18 and 22); null: every enemy.
     /// The attacks of opportunity that the legs provoke are everybody's either way.
     /// </summary>
     public List<CharacterController> Attackers;

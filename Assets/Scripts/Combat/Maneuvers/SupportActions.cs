@@ -145,7 +145,8 @@ public partial class GameManager
     }
 
     /// <summary>
-    /// Get all enemies threatened by the initiator with the currently equipped melee weapon (or unarmed).
+    /// Get all enemies threatened by the initiator with the currently equipped melee weapon (or unarmed), of those it sees under
+    /// fair information (PartyView.CanPick): the player's Aid Another menu and lists alone ask this.
     /// </summary>
     private List<CharacterController> GetThreatenedEnemies(CharacterController initiator)
     {
@@ -158,7 +159,7 @@ public partial class GameManager
         for (int i = 0; i < allEnemies.Count; i++)
         {
             CharacterController enemy = allEnemies[i];
-            if (initiator.ThreatensWith(enemy, weapon))
+            if (initiator.ThreatensWith(enemy, weapon) && PartyView.CanPick(initiator, enemy))
                 threatenedEnemies.Add(enemy);
         }
 
@@ -918,11 +919,8 @@ public partial class GameManager
         Vector2 worldPoint = _mainCam.ScreenToWorldPoint(mouseScreenPos);
         Vector2Int gridCoord = SquareGridUtils.WorldToGrid(worldPoint);
         SquareCell hovered = Grid.GetCell(gridCoord);
-        if (hovered == null || !hovered.IsOccupied || hovered.Occupant == null || hovered.Occupant == ActivePC)
-            return;
-
-        CharacterController target = hovered.Occupant;
-        if (!CanChargeTarget(ActivePC, target, logFailures: false, forBullRush: _pendingChargeBullRush))
+        CharacterController target = ChargeTargetAt(ActivePC, hovered);
+        if (target == null || !CanChargeTarget(ActivePC, target, logFailures: false, forBullRush: _pendingChargeBullRush))
             return;
 
         var previewPath = GetChargePath(ActivePC, target, _pendingChargeBullRush);
@@ -1423,14 +1421,25 @@ public partial class GameManager
     }
 
 
+    /// <summary>
+    /// Whom a click on <paramref name="cell"/> means for a charge: of the creatures in a shared square one it may charge, as highlighted,
+    /// else another, for the refusal. Never one it may not be offered (PartyView.CanPick): a click there is a click on an empty
+    /// square, since a refusal would tell who is there (batch 17 step 22). Null: nobody.
+    /// </summary>
+    internal CharacterController ChargeTargetAt(CharacterController charger, SquareCell cell)
+    {
+        if (charger == null || cell == null)
+            return null;
+        bool Offered(CharacterController o) => o.Stats != null && !o.Stats.IsDead && PartyView.CanPick(charger, o);
+        return cell.GetOccupantOtherThan(charger, o => Offered(o) && TeamUtility.IsEnemy(charger, o) && CanChargeTarget(charger, o, logFailures: false, forBullRush: _pendingChargeBullRush))
+            ?? cell.GetOccupantOtherThan(charger, Offered);
+    }
+
     private void HandleChargeTargetClick(CharacterController charger, SquareCell cell)
     {
-        if (charger == null || cell == null) return;
-
-        if (!cell.IsOccupied || cell.Occupant == charger || cell.Occupant.Stats.IsDead)
+        CharacterController target = ChargeTargetAt(charger, cell);
+        if (target == null)
             return;
-
-        CharacterController target = cell.Occupant;
         if (!CanChargeTarget(charger, target, logFailures: true, forBullRush: _pendingChargeBullRush))
             return;
 
@@ -1449,16 +1458,13 @@ public partial class GameManager
             return;
         }
 
-        bool clickedTarget = cell != null && cell.IsOccupied && cell.Occupant == _chargeTarget;
+        bool clickedTarget = cell != null && cell.ContainsOccupant(_chargeTarget);
         bool clickedFinal = cell != null && cell.Coords == _pendingChargePath[_pendingChargePath.Count - 1];
 
         if (!clickedTarget && !clickedFinal)
         {
             // Allow switching target during confirm step.
-            if (cell != null && cell.IsOccupied && cell.Occupant != charger)
-            {
-                HandleChargeTargetClick(charger, cell);
-            }
+            HandleChargeTargetClick(charger, cell);
             return;
         }
 
@@ -1518,11 +1524,11 @@ public partial class GameManager
         NaturalAttackDefinition bodyPart = attacker.GetNaturalAttackByWeaponName(attackName);
 
         var choices = new List<ImprovedGrabChoice> { ImprovedGrabChoice.GrappleNormally };
-        var labels = new List<string> { $"Improved Grab: grapple {target.Stats.CharacterName} normally (free action)" };
+        var labels = new List<string> { $"Improved Grab: grapple {PartyView.NameOf(target)} normally (free action)" };
         if (bodyPart != null)
         {
             choices.Add(ImprovedGrabChoice.HoldWithBodyPart);
-            labels.Add($"Improved Grab: hold {target.Stats.CharacterName} with the {attackLabel} only (-20 on grapple checks; you are not grappled)");
+            labels.Add($"Improved Grab: hold {PartyView.NameOf(target)} with the {attackLabel} only (-20 on grapple checks; you are not grappled)");
         }
         choices.Add(ImprovedGrabChoice.Skip);
         labels.Add("Skip the grapple");
