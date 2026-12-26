@@ -81,6 +81,7 @@ namespace DND35.AI.Knowledge
         private readonly Dictionary<DamageBypassTag, int> _damageReduction = new Dictionary<DamageBypassTag, int>();
         private readonly HashSet<DamageType> _immuneTo = new HashSet<DamageType>();
         private readonly Dictionary<string, int> _failedSpells = new Dictionary<string, int>(StringComparer.Ordinal);
+        private readonly HashSet<(string SpellId, string Reason)> _notUnderstood = new HashSet<(string SpellId, string Reason)>();
         private readonly List<SpellSeen> _spellsSeen = new List<SpellSeen>();
 
         /// <summary>
@@ -127,9 +128,15 @@ namespace DND35.AI.Knowledge
 
         /// <summary>
         /// How often the memory's owner knows that its own spell failed against it (R22): the creature saved against a spell
-        /// cast at it, or the spell visibly did nothing. Not told: why, or who saved in an area.
+        /// cast at it, or the spell visibly did nothing. Not told: why (but <see cref="OwnWordsFailed"/>), or who saved in an area.
         /// </summary>
         public int TimesOwnSpellFailed(string spellId) => spellId != null && _failedSpells.TryGetValue(spellId, out int times) ? times : 0;
+
+        /// <summary>
+        /// Whether the memory's owner saw its own spell fail against it because the words did not reach it, for this reason of
+        /// LanguageDependentRules. Any other failure, a save above all, says nothing about that (batch 17 step 17b).
+        /// </summary>
+        public bool OwnWordsFailed(string spellId, string reason) => _notUnderstood.Contains((spellId, reason));
 
         internal void NoteHit(int attackTotal)
         {
@@ -185,6 +192,12 @@ namespace DND35.AI.Knowledge
         {
             if (!string.IsNullOrEmpty(spellId))
                 _failedSpells[spellId] = TimesOwnSpellFailed(spellId) + 1;
+        }
+
+        internal void NoteOwnWordsFailed(string spellId, string reason)
+        {
+            if (!string.IsNullOrEmpty(spellId) && !string.IsNullOrEmpty(reason))
+                _notUnderstood.Add((spellId, reason));
         }
 
         /// <summary>A hit that some damage got through shows the amount; one that was stopped whole shows only that it is at least that.</summary>

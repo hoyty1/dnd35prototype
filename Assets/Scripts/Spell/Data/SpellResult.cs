@@ -86,6 +86,8 @@ public class SpellResult
     /// Silence on either; PHB p.174; LanguageDependentRules, batch 16 step 8c, SPL-334). No spell resistance or save is rolled.
     /// </summary>
     public bool LanguageNotUnderstood;
+    /// <summary>Which of the reasons of LanguageDependentRules it was; null when the words were understood.</summary>
+    public string LanguageProblem;
 
     // ========== DAMAGE ==========
     public int DamageDealt;             // Final damage applied after save and mitigation

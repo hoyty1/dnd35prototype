@@ -15,7 +15,7 @@ namespace Tests.AI
 /// <summary>
 /// Net 3 of batch 17 (docs/designs/fair_sight_batch17.md "Nets"; step 15b): two boards that differ only in something the observer cannot
 /// know must give it the same answers, facts, numbers, considerations and maneuver scores alike. Each twin has its control: under open
-/// information the same change must show, or the twin would prove nothing. Step 17 added the choices that take a list of creatures; steps 18 to 19b add the choices they convert as rows
+/// information the same change must show, or the twin would prove nothing. Step 17 added the choices that take a list of creatures, step 17b whom a spell may be aimed at; steps 18 to 19b add the choices they convert as rows
 /// of <see cref="ReadAll"/> and the hidden facts they concern as twins. Play mode only.
 /// </summary>
 public static class FairTwinTests
@@ -46,6 +46,8 @@ public static class FairTwinTests
         TestFoeOutOfSight();
         TestOwnSideAgainstTheFoe();
         TestChoicesOfTheGameManager();
+        TestSpellThatFails();
+        TestWordsKnownToFail();
         TestControls();
         Debug.Log($"====== Fair Twin Results: {_passed} passed, {_failed} failed ======");
     }
@@ -112,6 +114,13 @@ public static class FairTwinTests
         Add("A foe in reach", AIProfile.HasOtherEnemyInReach(watcher, null, known));
         Add("Nearest foe", AIService.FindClosestAliveEnemy(watcher, known) != null);
         Add("Escape square", AIProfile.DefaultChooseGrappleEscapeSquare(watcher, new List<Vector2Int> { new Vector2Int(61, 61), new Vector2Int(59, 59) }, null, known));
+
+        // Whom a spell may be aimed at (step 17b): the same answers as its score's, above.
+        foreach (string id in new[] { SpellNames.MAGIC_MISSILE, SpellNames.COMMAND, SpellNames.SUGGESTION })
+        {
+            SpellData spell = SpellDatabase.GetSpell(id);
+            Add("Wasted " + id, AISpellcastingStrategist.IsWastedOnSwarm(watcher, spell, foe) + " " + AISpellcastingStrategist.IsRefusedLanguageOrSuggestionTarget(spell, watcher, foe));
+        }
 
         // The observer's own numbers, where a question takes in the foe as well.
         SubjectNumbers own = KnowledgeService.Numbers(watcher, watcher);
@@ -196,6 +205,11 @@ public static class FairTwinTests
             f.StatusEffectManager.AddEffect(SpellDatabase.GetSpell(SpellNames.CATS_GRACE).Clone(), f.Stats.CharacterName, 5);
         });
         Twin("a mindless humanoid", f => f.Stats.IsMindless = true);
+        Twin("that it understands no language", f => f.Stats.INT = 2);
+        Twin("that a foe that withstood a suggestion has gone deaf since", f => f.ApplyCondition(CombatConditionType.Deafened, 5, "Test"),
+            (watcher, foe) => watcher.Memory.Open(foe).NoteOwnSpellFailed(SpellNames.SUGGESTION));
+        Twin("that it stands in a Silence since", f => Silence(f, f),
+            (watcher, foe) => watcher.Memory.Open(foe).NoteOwnSpellFailed(SpellNames.SUGGESTION));
         Twin("that a dying foe has become stable", f => f.Stats.CurrentHP = -4, (watcher, foe) => foe.Stats.CurrentHP = -5);
     }
 
@@ -320,6 +334,64 @@ public static class FairTwinTests
                 UnityEngine.Object.DestroyImmediate(gridObject);
             UnityEngine.Object.DestroyImmediate(gmObject);
         }
+    }
+
+    /// <summary>
+    /// The score of a spell and the choice of its target must agree (step 17b): a wizard that thought its spells worth casting at a
+    /// swarm and could aim none of them did nothing, round after round. It tries each once and has learned (R22).
+    /// </summary>
+    private static void TestSpellThatFails()
+    {
+        void Fails(string what, string spellId, Action<CharacterController> immune, string wordsFailed = null)
+        {
+            using var board = new FairBoard();
+            CharacterController watcher = board.Add("Watcher", CharacterTeam.Player, 60, cls: "Wizard", intelligence: 16), foe = board.Foe(62);
+            immune(foe);
+            SpellData spell = SpellDatabase.GetSpell(spellId);
+            CharacterController Aim() => AISpellcastingStrategist.SelectBestSpellTarget(watcher, spell, foe, KnowledgeService.KnownTo(watcher), null);
+            Assert(Aim() == foe && AISpellcastingStrategist.IsWorthwhileSpellTarget(watcher, spell, foe, null), "Not told before it tries: " + what);
+            watcher.Memory.Open(foe).NoteOwnSpellFailed(spellId);
+            if (wordsFailed != null)
+            {
+                Assert(Aim() == foe, "A failure for another reason, a save, does not tell " + what);
+                watcher.Memory.Open(foe).NoteOwnWordsFailed(spellId, wordsFailed);
+            }
+            Assert(Aim() == null && !AISpellcastingStrategist.IsWorthwhileSpellTarget(watcher, spell, foe, null), "Told once its spell has failed: " + what);
+            watcher.Memory.Clear();
+            KnowledgeService.Provider = new OmniscientKnowledgeProvider(() => new List<CharacterController>(board.Creatures));
+            Assert(Aim() == null, "And open information tells: " + what);
+            KnowledgeService.Provider = board.Provider;
+        }
+        Fails("that a swarm is immune to a magic missile", SpellNames.MAGIC_MISSILE, f => f.Stats.IsSwarm = true);
+        Fails("that a foe cannot understand a command", SpellNames.COMMAND, f => f.Stats.INT = 2, LanguageDependentRules.ReasonNoLanguage);
+    }
+
+    private static void Silence(CharacterController on, CharacterController by)
+        => EffectService.ApplySilence(on, SpellDatabase.GetSpell(SpellNames.SILENCE).Clone(), by.Stats.CharacterName, 5, 10);
+
+    /// <summary>
+    /// A caster knows without trying that its words do not carry when it is silenced itself, or when it made or saw the cause of the
+    /// foe's deafness or silence (DC10; step 17b). Of the same causes made behind its back it is told nothing.
+    /// </summary>
+    private static void TestWordsKnownToFail()
+    {
+        void Known(string what, Action<CharacterController, CharacterController> cause, bool told)
+        {
+            using var board = new FairBoard();
+            CharacterController watcher = board.Add("Watcher", CharacterTeam.Player, 60, cls: "Wizard", intelligence: 16), foe = board.Foe(62);
+            SpellData suggestion = SpellDatabase.GetSpell(SpellNames.SUGGESTION);
+            bool before = AISpellcastingStrategist.IsRefusedLanguageOrSuggestionTarget(suggestion, watcher, foe);
+            cause(watcher, foe);
+            Assert(LanguageDependentRules.SpellProblem(suggestion, watcher, foe) != null, "Control: no words reach the foe: " + what);
+            Assert(!before && AISpellcastingStrategist.IsRefusedLanguageOrSuggestionTarget(suggestion, watcher, foe) == told, (told ? "Told without a try: " : "Not told: ") + what);
+        }
+        void SawCast(CharacterController watcher, CharacterController at, string spellId)
+            => watcher.Memory.Open(at).NoteSpell(new SpellSeen(spellId, 2, CastSourceKind.PreparedSlot, false, false, 1, new[] { at.EncounterEntityId }));
+        Known("that the caster stands in a Silence itself", (w, f) => Silence(w, f), told: true);
+        Known("that the foe is under the caster's own Silence", (w, f) => Silence(f, w), told: true);
+        Known("that the foe is under a Silence the caster saw cast", (w, f) => { Silence(f, f); SawCast(w, f, SpellNames.SILENCE); }, told: true);
+        Known("that the foe is under a Silence nobody saw cast", (w, f) => Silence(f, f), told: false);
+        Known("that the foe is deaf", (w, f) => f.ApplyCondition(CombatConditionType.Deafened, 5, "Test"), told: false);
     }
 
     /// <summary>What does show must show, or the twins above would pass on a provider that says nothing.</summary>

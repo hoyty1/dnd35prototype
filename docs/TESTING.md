@@ -1498,6 +1498,56 @@ Decision time, no limit reached: against the launch the p95 is lower on the rule
 
 Probe runs, with `probe=on`: the random soak (batch 20261225-085543, 50 Pass), the caster soak (20261225-085825, 49 Pass), the specials soak (20261225-090347, 48 Pass) and `rules/*` seed 1 (batch 20261225-090807, run 20261225-090817: 1,334 Pass, 1 Known, 1 XFail, 1 Inconclusive), every hash equal to the runs above. They gave the first work list of steps 17 to 21, in the plan's step 13b. Not verified by hand in Play mode; nothing on the screen changed. The probe runs were made before the review and not repeated; one job with `probe=on` afterwards (run 20261225-095436) had the hash of the run without it, and the probe was off when it ended. **The five runs of the table are the hash baseline of step 14.**
 
+Run of 2026-12-25, batch 17 step 17b (`fs-first-fair`: the first fights in which the whole AI goes by what its creatures know; on f68bb923, not committed by its run; Unity 6000.4.0f1 through the MCP, every state-changing call guarded on `Application.dataPath`, every logged one F:/DNDPrototype/Assets, left in edit mode; compile check 0 errors, 467 warnings). One fault found and fixed: the choice of a spell's target read the truth where the spell's score asks the provider, so a wizard before a swarm did nothing for 22 rounds (`AISpellcastingStrategist.IsWastedOnSwarm` and `IsRefusedLanguageOrSuggestionTarget` ask `TargetNumbers` now). Filed: AI-126 and AI-127 (Low; both the same in open play). Static passes before the review: 20261226T020932Z-edit OK (13 suites, 417 passed, 3 known failures) and 20261226T021028Z-play OK (229 suites, 23,807 passed, 70 known or tolerated failures, 0 regressions, 0 stale; `FairTwinTests` 96, `OmniscienceLintTests` 31).
+
+**The full set, open information: no hash moved,** no verdict or outcome changed.
+
+| Run | Batch or run | Jobs | Moved against step 17 | Wall time | p50 | p95 | Maximum | Over 50 ms |
+|---|---|---|---|---|---|---|---|---|
+| `rules/*` 1-5 | batch 20261225-203102, run 20261225-203136 | 6,700: 6,683 Pass, 5 Known, 5 XFail, 7 Inconclusive, 0 Fail | 0 of 6,695 | 936.0 s | 0.91 | 4.56 | 102.5 (`rules/gorgon-breathes-ai` seed 4) | 8 |
+| `smoke/*` 1-5 | the same batch, run 20261225-204913 | 15 Pass | 0 | | 1.89 | 9.67 | 18.1 | 0 |
+| random soak 1-50 | 20261225-205148 | 50 Pass: 49 Victory, 1 Defeat | 0 | 65.5 s | 1.65 | 5.02 | 49.1 (seed 4 round 4) | 0 |
+| caster soak 1-49 | 20261225-205609 | 49 Pass: 31 Victory, 18 Defeat | 0 | 133.6 s | 1.99 | 13.90 | 79.2 (seed 46 round 1) | 1 |
+| specials soak 1-48 | 20261225-210148 | 48 Pass: 22 Victory, 25 Defeat, 1 Stalemate | 0 | 124.9 s | 1.55 | 5.45 | 56.6 (seed 43 round 1) | 1 |
+
+The five new jobs are `rules/fs-ai-swarm-costs-spell-once`. After the rules run `rules/suggestion-language-gate-ai` was pinned to open information; `rules/suggestion-*` 1-5 again: 25 Pass with equal hashes (run 20261225-210804), and 25 Pass with `info=fair` (run 20261225-210852). Decision time: every p95 is within 25% of the launch's; the random soak's maximum (49.1 ms against 23.1, limit 105) is more than 25% over it, a warning: a spike of that run, not a cost of the step. The same seed, with an equal hash, read maxima of 4.2 to 15.6 ms in five other runs of that evening (20261225-192822, -194859, -195435, -200512 and -202508). AI-080's legal set: no AI-run pick (`aiRun` 0).
+
+**The first fair baseline** (the fair third: soak seeds 1-17, 1-17 and 1-16, each its own batch with `perSession=10`, and `smoke/*` 1-5). Every job passes; no exception, no entry in `unknownTargets`, `aiRun` 0.
+
+| Soak | Setting | Batch | Victory / Defeat / Stalemate | Mean rounds | Longest | Seeds moved against open | p50 | p95 | Maximum |
+|---|---|---|---|---|---|---|---|---|---|
+| random 1-17 | open | 20261225-205148 | 16 / 1 / 0 | 3.47 | 26 | | | | |
+| | sight | 20261225-202435 | 16 / 1 / 0 | 3.47 | 26 | none | 1.84 | 4.49 | 24.8 |
+| | fair | 20261225-200343 | 16 / 1 / 0 | 3.65 | 29 | 3, 8 | 1.54 | 4.71 | 23.6 |
+| casters 1-17 | open | 20261225-205609 | 9 / 8 / 0 | 7.41 | 24 | | | | |
+| | sight | 20261225-202622 | 9 / 8 / 0 | 7.41 | 24 | none | 2.21 | 12.96 | 44.6 |
+| | fair | 20261225-201413 | 10 / 7 / 0 | 8.00 | 28 | 3, 4, 5, 9, 10, 12, 13, 15, 16, 17 | 1.89 | 13.96 | 38.7 |
+| specials 1-16 | open | 20261225-210148 | 7 / 8 / 1 | 9.88 | 31 | | | | |
+| | sight | 20261225-202840 | 7 / 8 / 1 | 9.88 | 31 | none | 1.69 | 5.12 | 46.1 |
+| | fair | 20261225-201629 | 10 / 6 / 0 | 7.50 | 22 | 1, 2, 3, 6, 7, 8, 9, 10, 11, 12, 14, 15 | 1.77 | 5.00 | 35.4 |
+
+Four fights end otherwise under fair information: the casters' seed 10 and the specials' seeds 3 and 10 (Defeat to Victory), and the specials' seed 14 (Stalemate after 31 rounds to Victory in 9). So few fights do not show who gains by it; steps 24 and 25 play every seed. `smoke/*` with `info=sight` (run 20261225-201316) and `info=fair` (run 20261225-201353): 15 Pass each, every hash equal to open.
+
+Before the fix (sight: batches 20261225-194824, -195006 and -195205; fair: 20261225-195409, -195544 and -195754) every hash was the same but for the random soak's seed 3 under fair information, the fight with the fault: 25 rounds then, 29 now, a Defeat both times. `rules/*` seed 1 with `info=fair` (batch 20261225-201840, run 20261225-201912): 1,318 Pass, 1 Known, 1 XFail, 1 Inconclusive and 19 Fail: the 18 of step 17 and `rules/suggestion-language-gate-ai`, pinned since. With `probe=on` too, seed 1 (runs 20261225-202310, -202344 and -202418): the swarm scenarios and `smoke/*` pass.
+
+**After its review** (what a caster knows of its words without a try, and that only words which failed teach it, `EstimatedNumbers.LanguageProblem` and `SubjectMemory.OwnWordsFailed`; the new scenario `rules/fs-ai-language-costs-spell-once`; compile check 0 errors, 467 warnings) everything but the sight third ran again on the final code, and **no hash moved**, open or fair. `info=sight` tells the true numbers, so the review's change does not reach it. Static passes: 20261226T022409Z-edit OK (13 suites, 417 passed, 3 known failures) and 20261226T022505Z-play OK (229 suites, 23,828 passed, 70 known or tolerated failures, 0 regressions, 0 stale; `FairTwinTests` 111, `CreatureMemoryTests` 117, `OmniscienceLintTests` 31).
+
+| Run on the final code | Batch or run | Jobs | p50 | p95 | Maximum | Over 50 ms |
+|---|---|---|---|---|---|---|
+| `rules/*` 1-5 | batch 20261225-212808, run 20261225-212850 | 6,705: 6,688 Pass, 5 Known, 5 XFail, 7 Inconclusive, 0 Fail | 0.88 | 4.12 | 136.6 (`rules/gorgon-breathes-ai` seed 4) | 8 |
+| `smoke/*` 1-5 | the same batch, run 20261225-214619 | 15 Pass | 1.91 | 9.48 | 18.2 | 0 |
+| random soak 1-50 | 20261225-214647 | 50 Pass | 1.66 | 4.81 | 35.8 (seed 8 round 1) | 0 |
+| caster soak 1-49 | 20261225-215152 | 49 Pass | 2.02 | 13.92 | 85.5 (seed 46 round 1) | 4 |
+| specials soak 1-48 | 20261225-215812 | 48 Pass | 1.56 | 5.11 | 56.5 (seed 43 round 1) | 1 |
+| random soak 1-17, fair | 20261225-220436 | 17 Pass | 1.47 | 4.85 | 30.8 | 0 |
+| caster soak 1-17, fair | 20261225-220702 | 17 Pass | 1.89 | 13.98 | 45.3 | 0 |
+| specials soak 1-16, fair | 20261225-221004 | 16 Pass | 1.79 | 5.32 | 37.6 | 0 |
+| `smoke/*` and `rules/suggestion-*` 1-5, fair | batch 20261225-221245, runs 20261225-221335 and -221434 | 15 and 25 Pass | | | 34.3 | 0 |
+
+`unknownTargets` is empty and `aiRun` 0 in all of them. Two maxima are more than 25% over the launch's, warnings below the limits of combat basics' close: the rules run's (136.6 against 95.8, limit 212), the same turn with an equal hash read 102.5 an hour before; and the random soak's (35.8 against 23.1, limit 105), now in another seed than before.
+
+**The hash baseline of step 18:** under open information the first five runs of this last table, under fair information its other four, under sight information the three batches above and the smoke run 20261225-201316. Not verified by hand in Play mode; nothing on the screen changed.
+
 Run of 2026-12-25, batch 17 step 17 (`fs-roster`: every AI choice starts from the creatures its own creature knows of, `KnowledgeService.KnownTo`, `RulesRoster` and the new `SeenOf`; `GetAllCharactersForAI` is gone, rules ask `GetCombatantsForRules`; on ed50196e, not committed by its run; Unity 6000.4.0f1 through the MCP, every state-changing call guarded on `Application.dataPath`, every logged one F:/DNDPrototype/Assets, left in edit mode; compile check 0 errors, 467 warnings). No issue; nothing filed. Class PURE under open information: **no hash moved**, no verdict or outcome changed, and the `foeSquares` blocks of the soaks are equal. Static passes before the review: 20261225T231628Z-edit OK (13 suites, 417 passed, 3 known failures) and 20261225T231704Z-play OK (229 suites, 23,794 passed, 70 known or tolerated failures, 0 regressions, 0 stale; `OmniscienceLintTests` 31, `FairTwinTests` 82). The first Play pass showed six new failures in `DirectSpellEffectTests`: the suite's creatures stand in a `GameManager` of its own, which the provider did not ask; the suite sets its own provider now.
 
 | Run | Batch or run | Jobs | Moved against step 16 | Wall time, step 16 -> now | p50 | p95 | Maximum | Over 50 ms |

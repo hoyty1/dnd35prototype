@@ -201,6 +201,7 @@ namespace Tests.Scenarios
         {
             return SuggestionRules("rules/suggestion-language-gate-ai", "AI wizards aim Suggestion only at a foe that can understand it and is not already suggested by their side (PHB p.174; SPL-334)")
                 .Covers("PHB p.174", "PHB p.285", "SPL-334", "CHR-026")
+                .Information(InformationMode.Open) // under fair information a wizard learns who cannot understand it by trying (batch 17 step 17b)
                 .MaxRounds(1)
                 .Npc("wiz1", "mist_wizard", 2, 10, Control.Ai)
                 .Npc("wiz2", "mist_wizard", 2, 12, Control.Ai)

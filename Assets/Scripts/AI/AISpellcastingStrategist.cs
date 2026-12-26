@@ -366,7 +366,7 @@ public static class AISpellcastingStrategist
 
         // Self-targeting spells (none when a globe around the caster would stop the spell, PHB p.236)
         if (spell.TargetType == SpellTargetType.Self)
-            return IsWastedOnGlobe(spell, caster) || IsWastedOnSwarm(spell, caster) || !IsLegalSpellTarget(gm, caster, spell, caster, int.MaxValue) ? null : caster;
+            return IsWastedOnGlobe(spell, caster) || IsWastedOnSwarm(caster, spell, caster) || !IsLegalSpellTarget(gm, caster, spell, caster, int.MaxValue) ? null : caster;
 
         // An inflict spell for a wounded undead ally the caller named, the healer's patient (PHB p.244: negative energy
         // cures an undead; batch 15 step 13, AI-062): the healer turn passes its patient as the fallback. The spell is for
@@ -402,7 +402,7 @@ public static class AISpellcastingStrategist
     {
         if (!IsUndeadPatient(caster, spell, patient))
             return false;
-        if (IsWastedOnGlobe(spell, patient) || IsWastedOnSwarm(spell, patient))
+        if (IsWastedOnGlobe(spell, patient) || IsWastedOnSwarm(caster, spell, patient))
             return false;
         int rangeSquares = Mathf.Max(1, AiMetamagicPlanner.RangeSquaresFor(caster, spell));
         return IsLegalSpellTarget(gm, caster, spell, patient, rangeSquares);
@@ -447,7 +447,7 @@ public static class AISpellcastingStrategist
             int distance = CasterLevelRules.DistanceToTarget(caster, candidate);
             if (distance > rangeSquares) continue;
             if (IsWastedOnGlobe(spell, candidate)) continue;
-            if (IsWastedOnSwarm(spell, candidate)) continue; // an allied swarm (MM p.316; AI-059)
+            if (IsWastedOnSwarm(caster, spell, candidate)) continue; // an allied swarm (MM p.316; AI-059)
             // Magic Weapon, Greater Magic Weapon and Keen Edge need a wielded weapon the spell can enchant (the AI's
             // weapon choice, AiCastDecider; SPL-113): an ally without one is no target.
             if (AiCastChoiceHeuristics.IsWeaponChoiceSpell(spell) && AiCastChoiceHeuristics.ChooseWeapon(candidate, spell, caster) == null) continue;
@@ -465,7 +465,7 @@ public static class AISpellcastingStrategist
         // wasted cure on the caster (SPL-005).
         if (bestTarget == null && spell.EffectType == SpellEffectType.Healing)
             return null;
-        if (bestTarget == null && (IsWastedOnGlobe(spell, caster) || IsWastedOnSwarm(spell, caster)))
+        if (bestTarget == null && (IsWastedOnGlobe(spell, caster) || IsWastedOnSwarm(caster, spell, caster)))
             return null;
         if (bestTarget == null && AiCastChoiceHeuristics.IsWeaponChoiceSpell(spell))
             return null;
@@ -584,7 +584,7 @@ public static class AISpellcastingStrategist
             if (IsWastedOnGlobe(spell, candidate))
                 continue;
             // A swarm is immune to a spell that targets creatures (MM p.316; batch 15 step 13, AI-059): an area takes it.
-            if (IsWastedOnSwarm(spell, candidate))
+            if (IsWastedOnSwarm(caster, spell, candidate))
                 continue;
             // The cast core's legality, read only: it refuses a target behind a Resilient Sphere or one this caster
             // already failed its Sanctuary or Hide from Undead save against (CheckCastDirectAttackLegality; CMB-092, AI-005).
@@ -617,7 +617,7 @@ public static class AISpellcastingStrategist
         if (bestTarget == null && fallbackTarget != null && spell.EffectType == SpellEffectType.Healing
             && !SpellDiceRules.Harms(spell, fallbackTarget.Stats))
             return null;
-        if (bestTarget == null && (IsWastedOnGlobe(spell, fallbackTarget) || IsWastedOnSwarm(spell, fallbackTarget)))
+        if (bestTarget == null && (IsWastedOnGlobe(spell, fallbackTarget) || IsWastedOnSwarm(caster, spell, fallbackTarget)))
             return null;
         // Nor a foe that cannot understand a language-dependent spell, or one already following a suggestion from this
         // caster's side (batch 16 step 8c review; ScoreEnemyTarget's refusals).
@@ -664,7 +664,7 @@ public static class AISpellcastingStrategist
     {
         if (caster == null || spell == null || target == null || target.Stats == null || target.Stats.IsDead)
             return false;
-        if (IsWastedOnGlobe(spell, target) || IsWastedOnSwarm(spell, target))
+        if (IsWastedOnGlobe(spell, target) || IsWastedOnSwarm(caster, spell, target))
             return false;
         if (TeamUtility.IsEnemy(caster, target))
             return !float.IsNegativeInfinity(ScoreEnemyTarget(caster, target, spell, gm));
@@ -692,29 +692,30 @@ public static class AISpellcastingStrategist
     }
 
     /// <summary>
-    /// True when <paramref name="target"/> is a swarm that <paramref name="spell"/> cannot affect (MM p.316: immune to a
-    /// spell that targets a specific number of creatures, unless a mind-affecting one meets a swarm with an Intelligence
-    /// score and a hive mind), so the cast would spend its slot and action for nothing at the cast core's SwarmImmunity
+    /// True when <paramref name="caster"/> knows <paramref name="target"/> for a swarm that <paramref name="spell"/> cannot affect (MM
+    /// p.316: immune to a spell that targets a specific number of creatures, unless a mind-affecting one meets a swarm with an
+    /// Intelligence score and a hive mind), so the cast would spend its slot and action for nothing at the cast core's SwarmImmunity
     /// stage (batch 15 step 13, AI-059). The AI picks no such target; with no other target the spell is no candidate and
-    /// an area spell, which a swarm does not resist, is left to choose. It reads the rule as an onlooker sees it
-    /// (SwarmRules.LooksImmuneToSpell: the hive mind from its visible tag, not the swarm's exact hit points).
+    /// an area spell, which a swarm does not resist, is left to choose. It asks the same as the spell's score
+    /// (TargetNumbers.SwarmImmuneTo; batch 17 step 17b): under fair information a spell that has not failed yet is tried once.
+    /// While this read the rule and the score a guess, a wizard found every spell worth casting and none castable, and did nothing.
     /// </summary>
-    public static bool IsWastedOnSwarm(SpellData spell, CharacterController target)
-        => spell != null && target != null && target.Stats != null && SwarmRules.LooksImmuneToSpell(target.Stats, spell);
+    public static bool IsWastedOnSwarm(CharacterController caster, SpellData spell, CharacterController target)
+        => spell != null && target != null && DND35.AI.Valuation.TargetNumbers.SwarmImmuneTo(caster, spell, target);
 
     /// <summary>
-    /// True when <paramref name="spell"/> would do nothing to <paramref name="target"/>: a language-dependent spell at a
-    /// creature that cannot understand <paramref name="caster"/> (LanguageDependentRules.SpellProblem; PHB p.174), or
-    /// Suggestion at one already following a suggestion from the caster or an ally (BardicMusicRules.IsSuggestedBySideOf;
-    /// a new one would only replace it). Batch 16 step 8c.
+    /// True when, for all <paramref name="caster"/> knows, <paramref name="spell"/> would do nothing to <paramref name="target"/>: a
+    /// language-dependent spell at a creature that cannot understand it (TargetNumbers.LanguageProblem; PHB p.174), or
+    /// Suggestion at one already following a suggestion from the caster or an ally (TargetNumbers.SuggestedBySide;
+    /// a new one would only replace it). Batch 16 step 8c; what it knows since batch 17 step 17b, as in <see cref="IsWastedOnSwarm"/>.
     /// </summary>
     public static bool IsRefusedLanguageOrSuggestionTarget(SpellData spell, CharacterController caster, CharacterController target)
     {
         if (spell == null || target == null)
             return false;
-        if (LanguageDependentRules.SpellProblem(spell, caster, target) != null)
+        if (DND35.AI.Valuation.TargetNumbers.LanguageProblem(caster, spell, caster, target) != null)
             return true;
-        return spell.SpellId == SpellNames.SUGGESTION && BardicMusicRules.IsSuggestedBySideOf(target, caster);
+        return spell.SpellId == SpellNames.SUGGESTION && DND35.AI.Valuation.TargetNumbers.SuggestedBySide(caster, target, caster);
     }
 
     /// <summary>Score an enemy as a target for offensive spells (incorporates save/resistance analysis).</summary>
@@ -730,7 +731,7 @@ public static class AISpellcastingStrategist
         if (spell.EffectType == SpellEffectType.Healing && !SpellDiceRules.Harms(spell, enemy.Stats))
             return float.NegativeInfinity;
         // A swarm is immune to a spell that targets creatures (MM p.316; AI-059).
-        if (IsWastedOnSwarm(spell, enemy))
+        if (IsWastedOnSwarm(caster, spell, enemy))
             return float.NegativeInfinity;
         // A language-dependent spell does nothing to a foe that cannot understand the caster (Int 2 or less, deafened, a
         // Silence; PHB p.174; LanguageDependentRules, batch 16 step 8c, SPL-334), and a second suggestion to a foe that already

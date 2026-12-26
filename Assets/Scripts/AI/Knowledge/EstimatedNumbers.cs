@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using DND35.AI.Valuation;
+using DND35e.Identifiers;
 using UnityEngine;
 
 namespace DND35.AI.Knowledge
@@ -198,7 +199,26 @@ namespace DND35.AI.Knowledge
 
         public override bool SwarmImmuneTo(SpellData spell) => LearnedByFailure(spell) && _truth.SwarmImmuneTo(spell);
 
-        public override string LanguageProblem(SpellData spell, CharacterController caster) => LearnedByFailure(spell) ? _truth.LanguageProblem(spell, caster) : null;
+        /// <summary>
+        /// The tests of LanguageDependentRules, each as far as the observer knows it: its own silence, a deafness or a Silence whose
+        /// cause it made or saw, and what its own words were seen to fail on. A save teaches nothing here: that foe understood.
+        /// That a cause has ended is not hidden (as in ConditionVisibility.KnowsSpellOn).
+        /// </summary>
+        public override string LanguageProblem(SpellData spell, CharacterController caster)
+        {
+            if (!LanguageDependentRules.IsLanguageDependent(spell) || Subject == null || Subject.Stats == null || caster == Subject)
+                return null;
+            bool Failed(string reason) => _memory != null && _memory.OwnWordsFailed(spell.SpellId, reason);
+            if (Failed(LanguageDependentRules.ReasonNoLanguage) && !LanguageDependentRules.HasLanguage(Subject.Stats))
+                return LanguageDependentRules.ReasonNoLanguage;
+            if (spell.SpellLikeTelepathic)
+                return null;
+            if (Shows(CombatConditionType.Deafened) || (Failed(LanguageDependentRules.ReasonDeafened) && Subject.HasConditionDirect(CombatConditionType.Deafened)))
+                return LanguageDependentRules.ReasonDeafened;
+            if (Subject.Stats.SilenceActive && (Failed(LanguageDependentRules.ReasonListenerSilenced) || (_seen && ConditionVisibility.KnowsSpellOn(Observer, Subject, SpellNames.SILENCE))))
+                return LanguageDependentRules.ReasonListenerSilenced;
+            return caster == Observer && Observer.Stats.SilenceActive ? LanguageDependentRules.ReasonSpeakerSilenced : null;
+        }
 
         /// <summary>Its own side's doing, which its side knows of (DC10).</summary>
         public override bool SuggestedBySide(CharacterController caster) => _seen && _truth.SuggestedBySide(caster);

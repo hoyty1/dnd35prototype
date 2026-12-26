@@ -321,6 +321,7 @@ public static class SpellCaster
         {
             result.Success = false;
             result.LanguageNotUnderstood = true;
+            result.LanguageProblem = languageProblem;
             result.TargetHPBefore = targetStats.CurrentHP;
             result.TargetHPAfter = targetStats.CurrentHP;
             result.NoEffectReason = $"{targetStats.CharacterName} {languageProblem}: {spell.Name} has no effect (PHB p.174).";

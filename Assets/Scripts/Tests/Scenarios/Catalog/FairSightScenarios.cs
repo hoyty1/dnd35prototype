@@ -140,6 +140,10 @@ namespace Tests.Scenarios
     /// new target after a foe fell; the squares it remembers are marked, the true one is not (DMG p.295, CMB-376, CMB-429).</item>
     /// <item>rules/fs-ai-loses-invisible-pc and -open (step 17; pinned to fair and to open information): whom an AI-run creature has lost
     /// is not among those it chooses by, until it sees it again.</item>
+    /// <item>rules/fs-ai-swarm-costs-spell-once (step 17b; pinned to fair information): an AI wizard learns a swarm's immunity from one lost
+    /// spell (R22, MM p.316).</item>
+    /// <item>rules/fs-ai-language-costs-spell-once (step 17b; pinned to fair information): the same for a wolf that understands no Suggestion
+    /// (PHB p.174).</item>
     /// <item>rules/fs-dark-random-square-ui: blinded by the dark, a click goes astray, but at a square where it believes a foe to be
     /// (DMG p.302, CMB-094).</item>
     /// <item>rules/fs-spring-attack-at-square-ui: a Spring Attack at an unseen foe goes to the square the character believes it to be in.</item>
@@ -294,6 +298,8 @@ namespace Tests.Scenarios
             yield return S("fs-ai-gives-up-square", GivesUpSquare);
             yield return S("fs-ai-loses-invisible-pc", () => LosesInvisiblePc(fair: true));
             yield return S("fs-ai-loses-invisible-pc-open", () => LosesInvisiblePc(fair: false));
+            yield return S("fs-ai-swarm-costs-spell-once", SwarmCostsSpellOnce);
+            yield return S("fs-ai-language-costs-spell-once", LanguageCostsSpellOnce);
             yield return S("fs-ready-ignores-unseen-mover-ui", () => ReadyIgnoresUnseen(ui: true));
             yield return S("fs-ready-ignores-unseen-mover-ai", () => ReadyIgnoresUnseen(ui: false));
             yield return S("fs-counterspell-needs-sight-ui", CounterspellNeedsSightUi);
@@ -3848,6 +3854,54 @@ namespace Tests.Scenarios
 
         private static void NoteRoster(ScenarioContext ctx, string key)
             => Note(ctx, key, DND35.AI.Knowledge.KnowledgeService.KnownTo(ctx.Get("barb")).Contains(ctx.Get("sneak")));
+
+        /// <summary>
+        /// An AI-run wizard with two magic missiles and nothing else meets a locust swarm, which no targeted spell can hurt (MM p.316).
+        /// Under fair information it does not know that: it casts the first one, sees it do nothing (R22) and keeps the second. Until step
+        /// 17b its choice of a target knew better than its score of the spell, so it cast neither and walked to and fro.
+        /// </summary>
+        private static ScenarioDef SwarmCostsSpellOnce()
+        {
+            const string immune = "a swarm is immune to spells that target specific creatures";
+            return Squares("rules/fs-ai-swarm-costs-spell-once", "Under fair information an AI wizard learns a swarm's immunity from one lost spell", "batch 17 step 17b", "R22", "MM p.316")
+                .Information(InformationMode.Fair)
+                .MaxRounds(3)
+                .Pc("wizard", ActorSource.Stats(() => NpcCasterScenarios.SwarmWizard("Swarm-struck Wizard", 3)), 6, 10, Control.Ai)
+                .Tweak("wizard", c => { NpcCasterScenarios.PrepareOnly(c, SpellNames.MAGIC_MISSILE, SpellNames.MAGIC_MISSILE); Sturdy(c); })
+                .Npc("swarm", "locust_swarm", 10, 10, Control.Scripted)
+                .Initiative("wizard", "swarm")
+                .Turn("swarm", 1, Step.Pass()).Turn("swarm", 2, Step.Pass()).Turn("swarm", 3, Step.Pass())
+                .Expect("The wizard's turns are AI turns", Expect.Controller("wizard", "ai"))
+                .Expect("One magic missile, in round 1", Expect.All(Expect.Count("cast", e => e.Str("by") == "wizard", 1, 1),
+                    Expect.Count("cast", e => e.Str("by") == "wizard" && e.Round == 1 && e.Str("spell") == SpellNames.MAGIC_MISSILE && e.Str("target") == "swarm", 1, 1)))
+                .Expect("It does nothing to the swarm", LogCount(immune, 1))
+                .Build();
+        }
+
+        /// <summary>An AI-run wizard with two Suggestions and nothing else meets a wolf, which has no language: it loses one and keeps the other.</summary>
+        private static ScenarioDef LanguageCostsSpellOnce()
+        {
+            return Squares("rules/fs-ai-language-costs-spell-once", "Under fair information an AI wizard learns from one lost Suggestion that a wolf has no language", "batch 17 step 17b", "R22", "PHB p.174")
+                .Information(InformationMode.Fair)
+                .MaxRounds(3)
+                .Pc("wizard", ActorSource.Stats(() => NpcCasterScenarios.SwarmWizard("Unheard Wizard", 5)), 6, 10, Control.Ai)
+                .Tweak("wizard", c =>
+                {
+                    CastPipelineScenarios.AddWizardSlot(c, 3, SpellNames.SUGGESTION);
+                    CastPipelineScenarios.AddWizardSlot(c, 3, SpellNames.SUGGESTION);
+                    CastPipelineScenarios.SpendAllBut(c, SpellNames.SUGGESTION, SpellNames.SUGGESTION);
+                    Sturdy(c);
+                })
+                .Npc("wolf", "wolf_pack_hunter", 10, 10, Control.Scripted)
+                .Tweak("wolf", Sturdy)
+                .Initiative("wizard", "wolf")
+                .Turn("wolf", 1, Step.Pass()).Turn("wolf", 2, Step.Pass()).Turn("wolf", 3, Step.Pass())
+                .Expect("The wizard's turns are AI turns", Expect.Controller("wizard", "ai"))
+                .Expect("One Suggestion, in round 1", Expect.All(Expect.Count("cast", e => e.Str("by") == "wizard", 1, 1),
+                    Expect.Count("cast", e => e.Str("by") == "wizard" && e.Round == 1 && e.Str("spell") == SpellNames.SUGGESTION && e.Str("target") == "wolf", 1, 1)))
+                .Expect("The wolf does not understand it", LogCount("cannot understand the words", 1))
+                .Build();
+        }
 
         /// <summary>
         /// A dull creature readies a blow for an enemy that comes within reach. An invisible one steps up to it and sets nothing off, one

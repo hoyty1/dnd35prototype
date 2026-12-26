@@ -223,13 +223,13 @@ public static class OmniscienceLintTests
 
     // The four tables start at the counts of batch 17 step 13 (2026-12-25) and may only fall: Census() prints them. Step 13b
     // added the weapon in hand, the reach and the move of this turn to the numbers (9 reads). Step 15b took
-    // out the four fallbacks to a target's true armor class.
+    // out the four fallbacks to a target's true armor class, step 17b the swarm a spell cannot affect.
 
     /// <summary>Another creature's hit points, armor class, saves, defenses and other hidden numbers, or its whole CharacterStats handed on: ask KnowledgeService.Numbers.</summary>
     private static readonly Dictionary<string, int> NumberReads = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
     {
         { "AI/AIProfile.cs", 20 },
-        { "AI/AISpellcastingStrategist.cs", 37 },
+        { "AI/AISpellcastingStrategist.cs", 36 },
         { "AI/AiAttackGuard.cs", 4 }, // its attacker is the chooser, and a foe where the AI asks whether that foe can shoot
         { "AI/AiHeightChoice.cs", 3 },
         { "AI/AiReadyChoice.cs", 2 },

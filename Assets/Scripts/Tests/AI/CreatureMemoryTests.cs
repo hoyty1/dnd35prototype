@@ -422,6 +422,24 @@ public static class CreatureMemoryTests
         Cast(gm, caster, foe, SpellNames.HOLD_PERSON);
         Expect("A failed save adds none", caster.Memory.About(foe)?.TimesOwnSpellFailed(SpellNames.HOLD_PERSON), 1);
 
+        // A language-dependent spell (PHB p.174; batch 17 step 17b): why the words failed is remembered, a save is no such reason.
+        ForceD20(20);
+        Cast(gm, caster, foe, SpellNames.COMMAND, out CastOutcome understood);
+        Assert(understood?.Result != null && understood.Result.SaveSucceeded && caster.Memory.About(foe).TimesOwnSpellFailed(SpellNames.COMMAND) == 1
+               && !caster.Memory.About(foe).OwnWordsFailed(SpellNames.COMMAND, LanguageDependentRules.ReasonNoLanguage), "A foe that saves against a Command understood it");
+        int wits = foe.Stats.INT;
+        foe.Stats.INT = 2;
+        Cast(gm, caster, foe, SpellNames.COMMAND, out CastOutcome lostOnIt);
+        Assert(lostOnIt?.Result != null && lostOnIt.Result.LanguageNotUnderstood && caster.Memory.About(foe).TimesOwnSpellFailed(SpellNames.COMMAND) == 2
+               && caster.Memory.About(foe).OwnWordsFailed(SpellNames.COMMAND, LanguageDependentRules.ReasonNoLanguage)
+               && !caster.Memory.About(foe).OwnWordsFailed(SpellNames.COMMAND, LanguageDependentRules.ReasonDeafened), "Its caster learns that a foe has no language", lostOnIt?.Result?.NoEffectReason);
+        foe.Stats.IsMindless = true;
+        Cast(gm, caster, foe, SpellNames.SUGGESTION, out CastOutcome onMindless);
+        Assert(onMindless?.Result != null && onMindless.Result.MindAffectingImmunityBlocked && caster.Memory.About(foe).OwnWordsFailed(SpellNames.SUGGESTION, LanguageDependentRules.ReasonNoLanguage),
+            "And that a mindless one has none, though its immunity stops the spell first", onMindless?.Result?.NoEffectReason);
+        foe.Stats.IsMindless = false;
+        foe.Stats.INT = wits;
+
         // An area: the caster does not learn who saved (PHB p.177), but it sees the damage.
         ForceD20(20);
         CastArea(gm, caster, foe, SpellNames.FIREBALL);

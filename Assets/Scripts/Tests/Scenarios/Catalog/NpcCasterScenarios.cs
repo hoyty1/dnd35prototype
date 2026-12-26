@@ -555,7 +555,7 @@ namespace Tests.Scenarios
 
         // ── Batch 15 step 13: swarms and undead patients (R10; AI-059, AI-062) ──
 
-        private static CharacterStats SwarmWizard(string name, int level)
+        internal static CharacterStats SwarmWizard(string name, int level)
         {
             var s = new CharacterStats(
                 name: name, level: level, characterClass: "Wizard",
@@ -572,7 +572,7 @@ namespace Tests.Scenarios
         /// Spends every slot of <paramref name="c"/>, then prepares <paramref name="spellIds"/> in its regular 1st-level slots,
         /// one each, unused (clones, never the templates).
         /// </summary>
-        private static void PrepareOnly(CharacterController c, params string[] spellIds)
+        internal static void PrepareOnly(CharacterController c, params string[] spellIds)
         {
             SpellcastingComponent sc = c.Spellcasting;
             if (sc == null || sc.SpellSlots == null)
@@ -675,6 +675,7 @@ namespace Tests.Scenarios
         {
             return Rules("rules/swarm-immune-single-target-ai", "The AI casts an area spell at a swarm, never a spell that targets creatures (AI-059, MM p.316)")
                 .Covers("AI-059", "R10", "MM p.316", "batch 15 step 13")
+                .Information(InformationMode.Open) // under fair information it learns this by trying: rules/fs-ai-swarm-costs-spell-once
                 .MaxRounds(1)
                 .Pc("wizard", ActorSource.Stats(() => SwarmWizard("Swarm-wise Wizard", 3)), 8, 10, Control.Ai)
                 .Npc("swarm", "locust_swarm", 10, 10, Control.Scripted)

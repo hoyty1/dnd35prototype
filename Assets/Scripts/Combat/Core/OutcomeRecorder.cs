@@ -197,6 +197,23 @@ internal static class OutcomeRecorder
         caster.Memory.Open(target).NoteOwnSpellFailed(spell.SpellId);
     }
 
+    /// <summary>
+    /// Why a language-dependent spell did nothing (LanguageDependentRules), for a caster that was told of the failure
+    /// (<see cref="NoteFailedSpell"/>). A mindless target shows that it has no language by shrugging off the spell as mindless
+    /// creatures do, before the words are looked at (SpellCaster.Cast).
+    /// </summary>
+    private static void NoteWordsNotUnderstood(CastContext cast, CharacterController target)
+    {
+        SpellResult r = cast.Result;
+        if (r == null || cast.KnownToHaveFailedAgainst == null || !cast.KnownToHaveFailedAgainst.Contains(target))
+            return;
+        SpellData spell = cast.Request.Spell;
+        string reason = r.LanguageProblem;
+        if (reason == null && r.MindAffectingImmunityBlocked && target.Stats != null && target.Stats.IsMindless && LanguageDependentRules.IsLanguageDependent(spell))
+            reason = LanguageDependentRules.ReasonNoLanguage;
+        cast.Request.Caster.Memory.Open(target).NoteOwnWordsFailed(spell.SpellId, reason);
+    }
+
     // ── Spells somebody casts ──
 
     /// <summary>
@@ -237,7 +254,10 @@ internal static class OutcomeRecorder
             return;
 
         if (cast.Request.Aim?.Target != null && HadNoEffect(cast, outcome))
+        {
             NoteFailedSpell(cast, cast.Request.Aim.Target);
+            NoteWordsNotUnderstood(cast, cast.Request.Aim.Target);
+        }
 
         if (cast.Watchers == null) // no casting: a held charge delivered, or a spell lost before it went off
             return;
