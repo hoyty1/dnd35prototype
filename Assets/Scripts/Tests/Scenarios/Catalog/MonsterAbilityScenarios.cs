@@ -149,7 +149,7 @@ namespace Tests.Scenarios
         /// since batch 15 step 9, CRE-016), so a breath scenario tests the breath, not the dragon's spell-breath-melee
         /// comparison (AI-037, batch 15 step 14).
         /// </summary>
-        private static void SpendSpellsAboveZero(CharacterController c)
+        internal static void SpendSpellsAboveZero(CharacterController c)
         {
             SpellcastingComponent sc = c != null ? c.Spellcasting : null;
             if (sc == null || !sc.IsSpontaneousCaster || sc.SpontaneousData == null)
@@ -506,6 +506,7 @@ namespace Tests.Scenarios
         private static ScenarioDef BreathSingleActionDragonChargesAi()
         {
             return Rules("rules/breath-single-action-dragon-charges-ai", "An AI dragon limited to a single action whose breath is worth nothing makes a partial charge, not a plain move (PHB p.154; MM p.69; AI-102)")
+                .Information(InformationMode.Open) // under fair information it learns this by breathing: rules/fs-ai-breath-learns-immunity
                 .Covers("AI-102", "PHB p.154", "MM p.69")
                 .MaxRounds(1)
                 .Npc("dragon", "dragon_red_young", 14, 4, Control.Ai)
@@ -536,6 +537,7 @@ namespace Tests.Scenarios
         private static ScenarioDef BreathSingleActionDragonAttacksAdjacentAi()
         {
             return Rules("rules/breath-single-action-dragon-attacks-adjacent-ai", "An AI dragon limited to a single action attacks the foe beside it rather than charge another (PHB p.154; MM p.69; AI-102)")
+                .Information(InformationMode.Open) // under fair information it learns this by breathing: rules/fs-ai-breath-learns-immunity
                 .Covers("AI-102", "PHB p.154", "MM p.69")
                 .MaxRounds(1)
                 .Npc("dragon", "dragon_red_young", 14, 4, Control.Ai)

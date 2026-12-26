@@ -963,7 +963,7 @@ namespace DND35.AI
 
             ItemData weapon = self.GetEquippedMainWeapon();
             // Every per-attack term except the BAB step (ability, size, feats, effects, conditions).
-            int otherTerms = self.BuildAttackBonus(target, weapon, false, null, false, 0, 0,
+            int otherTerms = self.BuildAttackBonus(Knowledge.KnownPlace.InView(self, target), weapon, false, null, false, 0, 0,
                 CharacterController.IsWeaponTwoHanded(weapon)).Total;
             int targetAC = Valuation.TargetNumbers.ArmorClassOf(self, target);
             int penalty = self.Stats.FlurryOfBlowsAttackPenalty;
@@ -999,7 +999,7 @@ namespace DND35.AI
             if (!self.CanDeclareRapidShot(weapon, true, out _))
                 return false;
 
-            int otherTerms = self.BuildAttackBonus(target, weapon, true, null, false, 0, 0,
+            int otherTerms = self.BuildAttackBonus(Knowledge.KnownPlace.InView(self, target), weapon, true, null, false, 0, 0,
                 CharacterController.IsWeaponTwoHanded(weapon)).Total;
             int targetAC = Valuation.TargetNumbers.ArmorClassOf(self, target);
             System.Collections.Generic.List<int> ladder = CharacterCombatStats.GetBaseAttackLadder(self.Stats.BaseAttackBonus);
@@ -1074,8 +1074,8 @@ namespace DND35.AI
                 return false;
 
             var (mainPenalty, offPenalty, _) = self.GetDualWieldPenalties();
-            int mainTerms = self.BuildAttackBonus(target, main, false, null, false, 0, 0, false).Total;
-            int offTerms = self.BuildAttackBonus(target, off, false, null, false, 0, 0, false).Total;
+            int mainTerms = self.BuildAttackBonus(Knowledge.KnownPlace.InView(self, target), main, false, null, false, 0, 0, false).Total;
+            int offTerms = self.BuildAttackBonus(Knowledge.KnownPlace.InView(self, target), off, false, null, false, 0, 0, false).Total;
             float mainDamage = AverageWeaponDamage(self, main, offHand: false);
             // In the two-weapon turn the main weapon is in one hand: no 1-1/2 times Strength for a one-handed weapon held
             // with the off hand empty (a spiked gauntlet in the off hand; PHB p.160, CMB-312).
@@ -1144,7 +1144,7 @@ namespace DND35.AI
             if (self == null || target == null || self.Stats == null || target.Stats == null || allCharacters == null)
                 return false;
 
-            if (self.GetGrappleModifier() + CharacterController.ImprovedGrabHoldGrappleCheckPenalty < target.GetGrappleModifier())
+            if (self.GetGrappleModifier() + CharacterController.ImprovedGrabHoldGrappleCheckPenalty < Valuation.TargetNumbers.GrappleModifierOf(self, target))
                 return false;
 
             return HasOtherEnemyInReach(self, target, allCharacters);
@@ -1184,7 +1184,7 @@ namespace DND35.AI
                 return false;
             }
 
-            if (target.HasCondition(CombatConditionType.Prone))
+            if (Valuation.TargetNumbers.Suffers(self, target, CombatConditionType.Prone))
             {
                 Debug.Log($"[AI Validation] Cannot trip {target.Stats?.CharacterName ?? "Unknown"} - target is already prone.");
                 return false;
@@ -1239,14 +1239,14 @@ namespace DND35.AI
 
             float chance = CharacterController.EstimateOpposedCheckWinChance(
                 self.GetTripAttackerCheckModifier(),
-                tripper.GetTripOrOverrunDefenderCheckModifier());
+                Valuation.TargetNumbers.TripResistModifier(self, tripper));
             return chance >= CounterTripMinimumWinChance;
         }
 
         /// <summary>
-        /// Validates whether target currently has a disarmable held item.
+        /// Validates whether target currently has a disarmable held item, as <paramref name="self"/> knows (null: the truth).
         /// </summary>
-        protected virtual bool IsValidDisarmTarget(CharacterController target)
+        protected virtual bool IsValidDisarmTarget(CharacterController target, CharacterController self = null)
         {
             if (target == null)
             {
@@ -1254,7 +1254,7 @@ namespace DND35.AI
                 return false;
             }
 
-            bool hasDisarmable = target.HasDisarmableWeaponEquipped();
+            bool hasDisarmable = Valuation.TargetNumbers.HoldsDisarmableItem(self, target);
             if (!hasDisarmable)
             {
                 Debug.Log($"[AI Validation] Cannot disarm {target.Stats?.CharacterName ?? "Unknown"} - no disarmable held weapon.");
@@ -1265,9 +1265,9 @@ namespace DND35.AI
         }
 
         /// <summary>
-        /// Validates whether target currently has a sunderable item equipped.
+        /// Validates whether target currently has a sunderable item equipped, as <paramref name="self"/> knows (null: the truth).
         /// </summary>
-        protected virtual bool IsValidSunderTarget(CharacterController target)
+        protected virtual bool IsValidSunderTarget(CharacterController target, CharacterController self = null)
         {
             if (target == null)
             {
@@ -1275,7 +1275,7 @@ namespace DND35.AI
                 return false;
             }
 
-            bool hasSunderable = target.HasSunderableItemEquipped();
+            bool hasSunderable = Valuation.TargetNumbers.WearsSunderableItem(self, target);
             if (!hasSunderable)
             {
                 Debug.Log($"[AI Validation] Cannot sunder {target.Stats?.CharacterName ?? "Unknown"} - no sunderable equipment.");
@@ -1320,7 +1320,7 @@ namespace DND35.AI
         /// The default item choice: the item whose loss costs the target most, by a fixed score (AI stopgap): a weapon first
         /// (100, plus 10 per enhancement point, plus its average damage die), then a shield (50 plus 10 per enhancement
         /// point), then armor (20 plus 10 per enhancement point); any other held item 10 plus 10 per enhancement point. The
-        /// first listed wins a tie.
+        /// first listed wins a tie. An enhancement counts when <paramref name="self"/> knows of it (TargetNumbers.EnhancementOf).
         /// </summary>
         public static EquipSlot? DefaultChooseManeuverItem(CharacterController self, CharacterController target, SpecialAttackType type)
         {
@@ -1334,7 +1334,7 @@ namespace DND35.AI
                 List<SunderableItemOption> options = target.GetSunderableItemOptions();
                 for (int i = 0; i < options.Count; i++)
                 {
-                    float score = ScoreManeuverItem(options[i].Item, options[i].Kind == SunderTargetKind.Shield, options[i].Kind == SunderTargetKind.Armor);
+                    float score = ScoreManeuverItem(options[i].Item, options[i].Kind == SunderTargetKind.Shield, options[i].Kind == SunderTargetKind.Armor, Valuation.TargetNumbers.EnhancementOf(self, target, options[i].Item));
                     if (score > bestScore) { bestScore = score; best = options[i].Slot; }
                 }
                 return best;
@@ -1344,17 +1344,17 @@ namespace DND35.AI
             for (int i = 0; i < held.Count; i++)
             {
                 ItemData item = held[i].HeldItem;
-                float score = ScoreManeuverItem(item, item != null && item.Type == ItemType.Shield, false);
+                float score = ScoreManeuverItem(item, item != null && item.Type == ItemType.Shield, false, Valuation.TargetNumbers.EnhancementOf(self, target, item));
                 if (score > bestScore) { bestScore = score; best = held[i].HandSlot; }
             }
             return best;
         }
 
-        private static float ScoreManeuverItem(ItemData item, bool shield, bool armor)
+        private static float ScoreManeuverItem(ItemData item, bool shield, bool armor, int enhancementBonus)
         {
             if (item == null)
                 return 0f;
-            float enhancement = 10f * item.EnhancementBonus;
+            float enhancement = 10f * enhancementBonus;
             if (item.IsWeapon)
                 return 100f + enhancement + item.DamageCount * (item.DamageDice + 1) * 0.5f;
             if (shield)
@@ -1533,7 +1533,7 @@ namespace DND35.AI
         {
             if (self == null || target == null || self.Stats == null || target.Stats == null)
                 return false;
-            return self.GetGrappleModifier() + 19 <= target.GetGrappleModifier();
+            return self.GetGrappleModifier() + 19 <= Valuation.TargetNumbers.GrappleModifierOf(self, target);
         }
 
         /// <summary>
@@ -1556,7 +1556,7 @@ namespace DND35.AI
                 return false;
             if (!self.Stats.HasFeat("Improved Feint") || self.Stats.GetClassLevel("Rogue") <= 0 || self.Stats.BaseAttackBonus >= 6)
                 return false;
-            if (!self.Actions.HasMoveAction || !self.Actions.HasStandardAction || target.IsFlatFootedCondition)
+            if (!self.Actions.HasMoveAction || !self.Actions.HasStandardAction || Valuation.TargetNumbers.Suffers(self, target, CombatConditionType.FlatFooted))
                 return false;
             if (!Knowledge.KnownPlace.InWeaponRange(self, target) || self.IsEquippedWeaponRanged())
                 return false;
@@ -1612,10 +1612,10 @@ namespace DND35.AI
                 if (Maneuvers.AttemptTrip && self.HasMeleeWeaponEquipped() && IsValidTripTarget(target, self))
                     return SpecialAttackType.Trip;
 
-                if (Maneuvers.AttemptDisarm && IsValidDisarmTarget(target))
+                if (Maneuvers.AttemptDisarm && IsValidDisarmTarget(target, self))
                     return SpecialAttackType.Disarm;
 
-                if (Maneuvers.AttemptSunder && IsValidSunderTarget(target))
+                if (Maneuvers.AttemptSunder && IsValidSunderTarget(target, self))
                     return SpecialAttackType.Sunder;
 
                 if (Maneuvers.AttemptBullRush && IsValidBullRushTarget(target, self))

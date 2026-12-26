@@ -280,14 +280,14 @@ namespace DND35.AI
             switch (type)
             {
                 case SpecialAttackType.Trip:
-                    return !target.HasCondition(CombatConditionType.Prone) && npc.HasMeleeWeaponEquipped() && npc.CanTrip(target, out _)
+                    return !TargetNumbers.Suffers(npc, target, CombatConditionType.Prone) && npc.HasMeleeWeaponEquipped() && npc.CanTrip(target, out _)
                         ? type : (SpecialAttackType?)null;
                 case SpecialAttackType.Disarm:
-                    return target.HasDisarmableWeaponEquipped() ? type : (SpecialAttackType?)null;
+                    return TargetNumbers.HoldsDisarmableItem(npc, target) ? type : (SpecialAttackType?)null;
                 case SpecialAttackType.Grapple:
                     return profile.ShouldInitiateGrapple(npc, target) ? type : (SpecialAttackType?)null;
                 case SpecialAttackType.Sunder:
-                    return target.HasSunderableItemEquipped() && npc.CanSunderWithAttack(-1, out _) && !npc.WouldSunderDealNonlethalDamage()
+                    return TargetNumbers.WearsSunderableItem(npc, target) && npc.CanSunderWithAttack(-1, out _) && !npc.WouldSunderDealNonlethalDamage()
                         ? type : (SpecialAttackType?)null;
                 default:
                     return type;
@@ -375,7 +375,7 @@ namespace DND35.AI
             }
             if (weapon != null && weapon.IsWeapon)
             {
-                modifier = stepBab + npc.BuildAttackBonus(target, weapon, false, null, false, 0, 0, CharacterController.IsWeaponTwoHanded(weapon)).Total;
+                modifier = stepBab + npc.BuildAttackBonus(KnownPlace.InView(npc, target), weapon, false, null, false, 0, 0, CharacterController.IsWeaponTwoHanded(weapon)).Total;
                 damage = AttackValue.AverageWeaponDamage(npc, weapon, offHand: false);
                 return;
             }

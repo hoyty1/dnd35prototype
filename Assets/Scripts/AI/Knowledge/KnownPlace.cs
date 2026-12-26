@@ -27,6 +27,13 @@ namespace DND35.AI.Knowledge
         public static bool IsSeen(CharacterController observer, CharacterController subject)
             => Of(observer, subject).Kind == LocationKind.Seen;
 
+        /// <summary>
+        /// <paramref name="subject"/> while <paramref name="observer"/> sees it, else null: for CharacterController.BuildAttackBonus, whose terms against a
+        /// creature read what it is and where it stands.
+        /// </summary>
+        public static CharacterController InView(CharacterController observer, CharacterController subject)
+            => subject != null && IsSeen(observer, subject) ? subject : null;
+
         /// <summary>The space <paramref name="observer"/> has <paramref name="subject"/> in, one it does not see with the size it saw; false without a square.</summary>
         public static bool TrySpace(CharacterController observer, CharacterController subject, out CreatureLineOfEffect.Space space)
         {

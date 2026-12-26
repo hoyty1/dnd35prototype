@@ -17,7 +17,7 @@ namespace Tests.AI
 /// Net 3 of batch 17 (docs/designs/fair_sight_batch17.md "Nets"; step 15b): two boards that differ only in something the observer cannot
 /// know must give it the same answers, facts, numbers, considerations and maneuver scores alike. Each twin has its control: under open
 /// information the same change must show, or the twin would prove nothing. Step 17 added the choices that take a list of creatures, step 17b whom a spell may be aimed at; step 18 where it is taken to be; step 19 whom to fight (<see cref="TestWhomToFight"/>);
-/// step 20 which spell; steps 20b and 21 add the choices they convert as rows
+/// step 20 which spell; step 20b maneuvers, breaths and gazes (<see cref="TestManeuversAndGazes"/>); step 21 adds the choices it converts as rows
 /// of <see cref="ReadAll"/> and the hidden facts they concern as twins. Play mode only.
 /// </summary>
 public static class FairTwinTests
@@ -55,6 +55,12 @@ public static class FairTwinTests
         TestGlobeAroundAFoeOutOfSight();
         TestWhomToFight();
         TestWhatShowsWhomToFight();
+        TestManeuversAndGazes();
+        TestKindsShowTheirImmunities();
+        TestEyesInTheDark();
+        TestGazerThatVanished();
+        TestImmunityForTheDay();
+        TestQuestionEndsNoHold();
         TestControls();
         Debug.Log($"====== Fair Twin Results: {_passed} passed, {_failed} failed ======");
     }
@@ -179,6 +185,16 @@ public static class FairTwinTests
         Add("Energy attacks", string.Join(",", n.EnergyAttacks()));
         Add("Energy to guard against", AiCastChoiceHeuristics.ChooseProtectionEnergy(watcher, watcher, known));
 
+        // Maneuvers, breaths and the reach of a foe (step 20b).
+        Add("Grab", AIProfile.DefaultShouldSkipImprovedGrab(watcher, foe, known) + " " + n.GrappleModifier);
+        Add("Item to take", AIProfile.DefaultChooseManeuverItem(watcher, foe, SpecialAttackType.Sunder) + " " + AIProfile.DefaultChooseManeuverItem(watcher, foe, SpecialAttackType.Disarm)
+            + " " + n.EnhancementOf(watcher.GetEquippedMainWeapon()));
+        foreach (BreathEffect effect in Breaths)
+            Add("Breath of " + effect.Name, n.ImmuneToBreathEffect(effect, WillBreath, watcher, energyHarmedIt: true));
+        var reach = new TurnOptionValue.FoeReach(watcher, foe);
+        Add("Its reach", reach.CanAttack + " " + reach.CanChargeNextRound + " " + reach.ReachOf(watcher) + " " + reach.DamageOn(watcher, 15) + " "
+            + reach.ThreatensSquare(new Vector2Int(62, 61)) + " " + reach.CouldThreatenNextTurn(new Vector2Int(68, 60)));
+
         Add("Riders", NaturalAttackChoice.CountRidersThatMatter(watcher, foe, PoisonousClaw));
 
         // The observer's own numbers, where a question takes in the foe as well.
@@ -206,6 +222,14 @@ public static class FairTwinTests
     {
         typeof(AIProfile), typeof(DragonAIProfile), typeof(SpellcasterAIProfile), typeof(LichAIProfile), typeof(VampireAIProfile), typeof(UndeadBruteAIProfile),
         typeof(UndeadIncorporealAIProfile), typeof(UndeadTacticalAIProfile), typeof(UndeadMindlessAIProfile), typeof(AnimalAIProfile), typeof(DND35.AI.Custom.CustomAIExample)
+    };
+
+    private static readonly BreathWeaponDefinition WillBreath = new BreathWeaponDefinition { SaveType = SavingThrowType.Will };
+
+    private static readonly BreathEffect[] Breaths =
+    {
+        BreathEffect.Petrification(), BreathEffect.ConditionFor(CombatConditionType.Asleep, "sleep", 1, 6, 0), BreathEffect.ConditionFor(CombatConditionType.Paralyzed, "paralysis", 1, 6, 0),
+        BreathEffect.Slow("slowness", 1, 6, 0), BreathEffect.Weakening("weakness", AbilityType.STR, 2), BreathEffect.Repulsion("repulsion", 1, 6, 0), BreathEffect.Torment("torment", false)
     };
 
     private static readonly NaturalAttackDefinition PoisonousClaw = new NaturalAttackDefinition { Name = "Claw", DamageDice = 4, Count = 1, PoisonOnHitId = "any", HasDiseaseOnHit = true };
@@ -303,6 +327,8 @@ public static class FairTwinTests
         }, (watcher, foe) => watcher.Memory.Open(foe).NoteSpell(new SpellSeen(SpellNames.FIREBALL, 3, CastSourceKind.PreparedSlot, false, false, 1, new[] { watcher.EncounterEntityId })));
         Twin("that its claws burn", f => f.Stats.SetNaturalAttacks(new[] { new NaturalAttackDefinition { Name = "Claw", DamageDice = 4, Count = 2, PhysicalDamageTypes = DamageBypassTag.Slashing,
             BonusElementalDamageCount = 1, BonusElementalDamageDice = 6, BonusElementalDamageType = DamageType.Cold } }), (watcher, foe) => foe.Stats.SetNaturalAttacks(new[] { Claw(4) }));
+        Twin("a ring of evasion", f => f.Stats.RingGrantsEvasion = true); // step 20b
+        Twin("a freedom of movement nobody saw cast", f => f.Stats.FreedomOfMovementActive = true);
         void Hidden(CharacterController watcher, CharacterController foe) => FairBoard.Vanish(watcher);
         void SeesTheUnseen(CharacterController f) => f.StatusEffectManager.AddEffect(SpellDatabase.GetSpell(SpellNames.SEE_INVISIBILITY).Clone(), f.Stats.CharacterName, 10);
         Twin("that a foe sees its invisible attacker", SeesTheUnseen, Hidden);
@@ -801,6 +827,217 @@ public static class FairTwinTests
         Choice("the immunity a foe was born with: a stunning blow", null, f => f.Stats.Immunities.immuneToCriticalHits = true, (w, f) => TargetNumbers.ImmuneToStunningFist(w, f), cls: "Monk");
     }
 
+    /// <summary>The choices of step 20b that need a creature of their own kind.</summary>
+    private static void TestManeuversAndGazes()
+    {
+        void Stronger(CharacterController f) => f.Stats.STR += 2;
+        Choice("a foe's grapple modifier: a hopeless grab", null, Stronger, (w, f) => AIProfile.DefaultShouldSkipImprovedGrab(w, f, null));
+        using (var board = new FairBoard())
+        {
+            // Hold with the jaws only while another foe is in reach, which Choice's board does not have.
+            CharacterController watcher = board.Watcher(), foe = board.Foe(61), other = board.Add("Other", CharacterTeam.Enemy, 60, 61);
+            watcher.Stats.STR = 60;
+            FairBoard.Wear(watcher, ItemID.WeaponLongsword, EquipSlot.RightHand);
+            bool Holds(IKnowledgeProvider provider)
+            {
+                KnowledgeService.Provider = provider;
+                bool holds = AIProfile.DefaultShouldHoldWithImprovedGrab(watcher, foe, board.Creatures);
+                KnowledgeService.Provider = board.Provider;
+                return holds;
+            }
+            var open = new OmniscientKnowledgeProvider(() => new List<CharacterController>(board.Creatures));
+            bool fairOne = Holds(board.Provider), openOne = Holds(open);
+            foe.Stats.STR += 80;
+            Assert(fairOne && Holds(board.Provider), "Its choice does not go by a foe's grapple modifier: a hold with one part of the body", fairOne.ToString());
+            Assert(openOne && !Holds(open), "And under open information it does: a hold with one part of the body", openOne.ToString());
+        }
+        Choice("the magic in a foe's weapon: which one to take", (w, f) => FairBoard.Wear(f, ItemID.WeaponShortsword, EquipSlot.LeftHand),
+            f => f.GetComponent<InventoryComponent>().CharacterInventory.LeftHandSlot.EnhancementBonus++, (w, f) => AIProfile.DefaultChooseManeuverItem(w, f, SpecialAttackType.Disarm));
+
+        void Gazes(CharacterController w, AuraEffectType effect)
+            => w.ConfigureAuraAbility(new AuraAbilityDefinition { Name = "Gaze", IsGaze = true, IsWillSave = true, SaveDC = 15, RangeFeet = 30, Effect = effect, OwnKindImmune = false, DurationRounds = 1 });
+        Choice("a foe's immunity to gazes", (w, f) => Gazes(w, AuraEffectType.Stunned), f => f.Stats.Immunities.immuneToGaze = true,
+            (w, f) => GazeValue.PassiveValue(w, f) + " " + GazeValue.ActiveValue(w, f));
+        Choice("a foe's death ward: a gaze that kills", (w, f) => Gazes(w, AuraEffectType.Death), f => f.Stats.DeathWardActive = true, (w, f) => GazeValue.PassiveValue(w, f));
+
+        // What it was seen to get, and what its kind is, count.
+        using (var board = new FairBoard())
+        {
+            CharacterController gazer = board.Watcher(), foe = board.Foe(61);
+            Gazes(gazer, AuraEffectType.Death);
+            float before = GazeValue.PassiveValue(gazer, foe);
+            foe.StatusEffectManager.AddEffect(SpellDatabase.GetSpell(SpellNames.DEATH_WARD).Clone(), foe.Stats.CharacterName, 10);
+            float unseen = GazeValue.PassiveValue(gazer, foe);
+            gazer.Memory.Open(foe).NoteSpell(new SpellSeen(SpellNames.DEATH_WARD, 4, CastSourceKind.PreparedSlot, false, false, 1, new[] { foe.EncounterEntityId }));
+            Assert(before > 0f && unseen == before && GazeValue.PassiveValue(gazer, foe) == 0f, "Told once it was seen: that a death ward keeps a deadly gaze off", before + " -> " + unseen);
+            CharacterController ghoul = board.Add("Ghoul", CharacterTeam.Enemy, 60, 61);
+            float living = GazeValue.PassiveValue(gazer, ghoul);
+            ghoul.Stats.CreatureType = "Undead";
+            Assert(living > 0f && GazeValue.PassiveValue(gazer, ghoul) == 0f, "Told: that an undead does not die of a gaze", living.ToString(CultureInfo.InvariantCulture));
+        }
+
+        // A foe that it does not see is reckoned with where it is believed.
+        using (var board = new FairBoard())
+        {
+            CharacterController watcher = board.Watcher(), foe = board.Foe(61);
+            FairBoard.Wear(foe, ItemID.WeaponLongsword, EquipSlot.RightHand);
+            TurnOptionValue.ReachKind Reach() => new TurnOptionValue.FoeReach(watcher, foe).ReachOf(watcher);
+            TurnOptionValue.ReachKind seen = Reach();
+            FairBoard.Saw(watcher, foe);
+            FairBoard.Vanish(foe);
+            TurnOptionValue.ReachKind remembered = Reach();
+            LastKnownPositionTracker.Ensure(watcher).ClearAllPositions();
+            Assert(seen == TurnOptionValue.ReachKind.Threatens && remembered == seen && Reach() == TurnOptionValue.ReachKind.None,
+                "A foe is a threat from where it was last seen, and none without a square", seen + " -> " + remembered + " -> " + Reach());
+        }
+    }
+
+    /// <summary>How well a stranger sees does not show (step 20b): where the light is poor, a gaze is worth the same against either twin.</summary>
+    private static void TestEyesInTheDark()
+    {
+        void Gazes(CharacterController c) => c.ConfigureAuraAbility(new AuraAbilityDefinition { Name = "Gaze", IsGaze = true, IsWillSave = true, SaveDC = 15, RangeFeet = 30,
+            Effect = AuraEffectType.Stunned, OwnKindImmune = false, DurationRounds = 1 });
+        void SeesInTheDark(CharacterController c) => c.Stats.Senses = new CreatureSenses { DarkvisionFeet = 60 };
+        LightLevel before = LightField.Ambient;
+        try
+        {
+            foreach (LightLevel light in new[] { LightLevel.Shadowy, LightLevel.Dark })
+            {
+                LightField.Ambient = light;
+                Choice("a foe's darkvision: its own gaze, light " + light, (w, f) => { SeesInTheDark(w); Gazes(w); }, SeesInTheDark,
+                    (w, f) => GazeValue.PassiveValue(w, f) + " " + GazeValue.ActiveValue(w, f));
+            }
+            Choice("a gazer's darkvision: what its gaze may cost", (w, f) => { SeesInTheDark(w); Gazes(f); }, SeesInTheDark, (w, f) => GazeValue.SelfLossPerSave(w, f));
+        }
+        finally
+        {
+            LightField.Ambient = before;
+        }
+    }
+
+    /// <summary>With its eyes shut a creature cannot tell that a gazer has turned invisible, and so has no gaze any more: its stance goes by the gazer it remembers.</summary>
+    private static void TestGazerThatVanished()
+    {
+        AIService ai = GameManager.Instance != null ? GameManager.Instance.GetComponent<AIService>() : null;
+        Choice("a gazer that has turned invisible: whether to open its eyes", (w, f) =>
+        {
+            f.ConfigureAuraAbility(new AuraAbilityDefinition { Name = "Gaze", IsGaze = true, IsWillSave = true, SaveDC = 15, RangeFeet = 30, Effect = AuraEffectType.Stunned, OwnKindImmune = false, DurationRounds = 1 });
+            FairBoard.Saw(w, f);
+            GazeRules.SetStance(w, GazeStance.Shut, GameManager.Instance);
+        }, FairBoard.Vanish, (w, f) =>
+        {
+            AiDecisionTrace.BeginTurn(w, "Watcher", 1, "", "");
+            ai?.TryChooseGazeStanceForAI(w);
+            string rows = "";
+            foreach (AiDecisionTrace.TurnRecord turn in AiDecisionTrace.OpenRecords)
+                foreach (AiDecisionTrace.Decision row in turn.Decisions)
+                    if (row.Site == "GazeStance")
+                        rows += row.Chosen + " " + row.Reason;
+            AiDecisionTrace.CancelTurn(w);
+            return rows;
+        });
+    }
+
+    /// <summary>That a gaze left a creature immune for the day is known to whoever saw it then, and to nobody else (R22; step 20b).</summary>
+    private static void TestImmunityForTheDay()
+    {
+        using var board = new FairBoard();
+        CharacterController gazer = board.Watcher(), friend = board.Add("Friend", CharacterTeam.Player, 60, 61), foe = board.Foe(61);
+        // Fear shows in whoever it takes hold of; the save against an attack penalty does not.
+        var fear = new AuraAbilityDefinition { Name = "Dread", IsGaze = true, IsWillSave = true, SaveDC = 15, RangeFeet = 30, Effect = AuraEffectType.Frightened, GrantsImmunityOnSave = true, OwnKindImmune = false };
+        var quiet = new AuraAbilityDefinition { Name = "Unease", IsGaze = true, IsWillSave = true, SaveDC = 15, RangeFeet = 30, Effect = AuraEffectType.AttackPenalty, GrantsImmunityOnSave = true, OwnKindImmune = false };
+        bool Told(CharacterController observer, AuraAbilityDefinition aura) => ((EstimatedNumbers)KnowledgeService.Numbers(observer, foe)).SeemsImmuneTo(gazer, aura);
+        try
+        {
+            friend.ApplyCondition(CombatConditionType.Blinded, 5, "Test");
+            AIService.GrantAuraSaveImmunity(foe, gazer, fear.FullName);
+            AIService.GrantAuraSaveImmunity(foe, gazer, quiet.FullName);
+            friend.RemoveCondition(CombatConditionType.Blinded);
+            Assert(Told(gazer, fear), "Told to whoever saw it: that a foe is immune to a gaze for the day");
+            Assert(!Told(friend, fear), "Not told to an ally that was blind then");
+            Assert(!Told(gazer, quiet), "Not told: a save against an effect without a sign");
+        }
+        finally
+        {
+            AIService.ForgetAuraSaveImmunities(foe);
+        }
+    }
+
+    /// <summary>A question about a grapple modifier changes nothing on the board (DC3): a hold whose victim is gone is left for a rule to end.</summary>
+    private static void TestQuestionEndsNoHold()
+    {
+        using var board = new FairBoard();
+        CharacterController watcher = board.Watcher(), holder = board.Foe(61), held = board.Add("Held", CharacterTeam.Player, 62);
+        holder.Stats.SetNaturalAttacks(new[] { new NaturalAttackDefinition { Name = "Bite", DamageDice = 6, Count = 1, IsPrimary = true } });
+        holder.Stats.HasImprovedGrab = true;
+        holder.Stats.ImprovedGrabTriggerAttackName = "Bite";
+        holder.Stats.CurrentSizeCategory = SizeCategory.Large;
+        Func<int, string, int, int> filter = ScenarioHooks.RollFilter;
+        int rolls = 0;
+        ScenarioHooks.RollFilter = (sides, context, natural) => context == "Grapple check" ? (rolls++ % 2 == 0 ? 20 : 1) : natural;
+        SpecialAttackResult grab;
+        try
+        {
+            grab = holder.ResolveImprovedGrabFreeAttempt(held, holder.GetNaturalAttackByWeaponName("Bite"), holdWithBodyPart: true);
+        }
+        finally
+        {
+            ScenarioHooks.RollFilter = filter;
+        }
+        int free = holder.Stats.BaseAttackBonus + holder.Stats.STRMod + holder.GetGrappleSizeModifier();
+        Assert(grab != null && grab.Success && holder.GetGrappleModifier() == free - 20, "A hold by the jaws alone is at -20", holder.GetGrappleModifier() + " of " + free);
+        CharacterStats kept = held.Stats;
+        held.Stats = null; // gone without the death that would release it
+        int fair = KnowledgeService.Numbers(watcher, holder).GrappleModifier;
+        KnowledgeService.Provider = new OmniscientKnowledgeProvider(() => new List<CharacterController>(board.Creatures));
+        int open = KnowledgeService.Numbers(watcher, holder).GrappleModifier;
+        KnowledgeService.Provider = board.Provider;
+        bool stands = holder.PeekGrappleOpponent() == held;
+        bool ruleEndsIt = !holder.IsHoldingWithImprovedGrab() && holder.PeekGrappleOpponent() == null;
+        held.Stats = kept;
+        Assert(open == free && stands, "Asking for a grapple modifier ends no hold", fair + " " + open + " of " + free);
+        Assert(ruleEndsIt, "A rule that asks for the hold does end it");
+    }
+
+    /// <summary>
+    /// What a kind alone tells of an immunity (BreathEffectRules.KindIsImmune, AuraEffectRules.KindIsImmune; step 20b) is what the rule says
+    /// of a plain creature of that kind, and the estimate of a foe in view says the same.
+    /// </summary>
+    private static void TestKindsShowTheirImmunities()
+    {
+        using var board = new FairBoard();
+        CharacterController watcher = board.Watcher(), foe = board.Foe(61);
+        int constitution = foe.Stats.CON;
+        foreach (string kind in new[] { "Humanoid", "Undead", "Construct", "Dragon", "Ooze", "Plant", "Elemental", "Vermin", "Outsider", "Magical Beast" })
+        {
+            foe.Stats.CreatureType = kind;
+            foe.Stats.CON = kind == "Undead" || kind == "Construct" ? CharacterStats.NO_SCORE : constitution;
+            SubjectNumbers told = KnowledgeService.Numbers(watcher, foe);
+            var wrong = new List<string>();
+            foreach (SavingThrowType save in new[] { SavingThrowType.Fortitude, SavingThrowType.Will })
+            {
+                var mode = new BreathWeaponDefinition { SaveType = save };
+                foreach (BreathEffect effect in Breaths)
+                {
+                    bool rule = BreathEffectRules.Immunity(effect, mode, watcher, foe, true) != null;
+                    bool mind = effect.Kind == BreathEffectKind.Repel; // the immunity of the mind is asked apart
+                    if ((!mind && BreathEffectRules.KindIsImmune(effect, mode, kind) != rule) || told.ImmuneToBreathEffect(effect, mode, watcher, true) != rule)
+                        wrong.Add(save + " " + effect.Name);
+                }
+                foreach (AuraEffectType effect in Enum.GetValues(typeof(AuraEffectType)))
+                    foreach (bool living in new[] { false, true })
+                    {
+                        var aura = new AuraAbilityDefinition { Name = "Sign", Effect = effect, IsWillSave = save == SavingThrowType.Will, LivingOnly = living, OwnKindImmune = false };
+                        bool rule = AuraEffectRules.Immunity(foe, watcher, aura) != null;
+                        if (AuraEffectRules.KindIsImmune(aura, kind) != rule || ((EstimatedNumbers)told).SeemsImmuneTo(watcher, aura) != rule)
+                            wrong.Add(save + " " + effect + (living ? " of the living" : ""));
+                    }
+            }
+            Assert(wrong.Count == 0, "What a kind is immune to is what the rule says: " + kind, string.Join(", ", wrong));
+        }
+        foe.Stats.CON = constitution;
+    }
+
     /// <summary>What a creature has seen of a foe tells it whom to fight (step 19).</summary>
     private static void TestWhatShowsWhomToFight()
     {
@@ -892,6 +1129,7 @@ public static class FairTwinTests
         Shown("that it vanishes", FairBoard.Vanish);
         Shown("that its sword burns", f => f.GetEquippedMainWeapon().Enchantment = new ItemEnchantmentData { Abilities = new List<EnchantmentType> { EnchantmentType.Flaming } });
         Shown("that it is of the undead", f => f.Stats.CreatureType = "Undead");
+        Shown("that it stands on more than two legs", f => f.Stats.IsExceptionallyStable = true);
         Shown("that images surround it", f => f.StatusEffectManager.AddEffect(SpellDatabase.GetSpell(SpellNames.MIRROR_IMAGE).Clone(), f.Stats.CharacterName, 5));
         Shown("that a blow misses it", f => FairBoard.Attack(f, 19, hit: false));
     }

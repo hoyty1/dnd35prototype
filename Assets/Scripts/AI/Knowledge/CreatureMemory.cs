@@ -83,6 +83,7 @@ namespace DND35.AI.Knowledge
         private readonly Dictionary<string, int> _failedSpells = new Dictionary<string, int>(StringComparer.Ordinal);
         private readonly HashSet<(string SpellId, string Reason)> _notUnderstood = new HashSet<(string SpellId, string Reason)>();
         private readonly List<SpellSeen> _spellsSeen = new List<SpellSeen>();
+        private readonly HashSet<(int Bearer, string Aura)> _leftImmune = new HashSet<(int Bearer, string Aura)>();
 
         /// <summary>
         /// Its armor class is no higher than this, the lowest attack total seen to hit it (cover taken off); null: no hit seen.
@@ -121,6 +122,12 @@ namespace DND35.AI.Knowledge
         /// that succeeds does not show: the attack goes on as any other.
         /// </summary>
         public bool SawSanctuaryHold(object casting) => casting != null && ReferenceEquals(casting, _sanctuary);
+
+        /// <summary>
+        /// Whether it was in view when the aura or gaze <paramref name="aura"/> of <paramref name="bearer"/> left it immune for the day
+        /// (batch 17 step 20b). Whether that could be told by looking is the reader's test (EstimatedNumbers.SeemsImmuneTo).
+        /// </summary>
+        public bool SawLeftImmune(CharacterController bearer, string aura) => !ReferenceEquals(bearer, null) && _leftImmune.Contains((bearer.EncounterEntityId, aura));
 
         /// <summary>The spells it was seen to cast, in order.</summary>
         public IReadOnlyList<SpellSeen> SpellsSeen => _spellsSeen;
@@ -207,6 +214,8 @@ namespace DND35.AI.Knowledge
         internal void NoteSwarmAttack(bool failed) => SwarmAttackFailed = failed;
 
         internal void NoteMindImmunity() => MindImmunitySeen = true;
+
+        internal void NoteLeftImmune(CharacterController bearer, string aura) => _leftImmune.Add((bearer.EncounterEntityId, aura));
 
         internal void NoteOwnSpellFailed(string spellId)
         {

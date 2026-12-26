@@ -7055,6 +7055,7 @@ namespace Tests.Scenarios
         {
             string id = ui ? "rules/cb-spring-attack-ai-ui" : "rules/cb-spring-attack-ai";
             ScenarioBuilder b = Scenario.Define(id, "An AI-run orc with Spring Attack attacks " + (ui ? "a Ui" : "a Scripted") + " fighter 8 and moves out of its reach rather than stand beside it (D3; PHB p.100; CMB-023)")
+                .Information(InformationMode.Open) // under fair information a second attack a round does not show (batch 17 step 20b)
                 .Tags("rules", "ai", "movement", "aoo", "combat-basics")
                 .Covers("CMB-023", "PHB p.100", "D3", "PC_NPC_PARITY")
                 .MaxRounds(1)

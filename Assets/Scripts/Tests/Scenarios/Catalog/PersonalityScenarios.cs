@@ -1173,6 +1173,7 @@ namespace Tests.Scenarios
             ScenarioBuilder b = Rules(id, tripLands
                     ? "An AI fighter with Improved Trip trips an armored orc it rarely hits, then attacks the prone orc (batch 14 step 9, AI-035)"
                     : "After its trip fails, an AI fighter decides the next step again and trips again: no turn memory (batch 14 step 9, AI-060)")
+                .Information(InformationMode.Open) // under fair information the odds go by what an orc looks like, not by its true terms (batch 17 step 20b)
                 .Covers("AI-035", "AI-060", "CMB-102", "batch 14 step 9", "PHB p.96", "PHB p.158")
                 .MaxRounds(1)
                 .Pc("fighter", ActorSource.Stats(() => RulesScenarios.Fighter("Fighter", 11, "Improved Trip")), 10, 10, Control.Ai)

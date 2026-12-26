@@ -195,6 +195,33 @@ public static class BreathEffectRules
         }
     }
 
+    /// <summary>
+    /// Whether every creature of the type <paramref name="creatureType"/> has <see cref="Immunity"/> against
+    /// <paramref name="effect"/> of <paramref name="mode"/>: the part of it that the type traits give (MM p.307-317, dragons MM p.70), for
+    /// an onlooker who can tell the kind and no more (batch 17 step 20b). No rule reads it. Pure.
+    /// </summary>
+    public static bool KindIsImmune(BreathEffect effect, BreathWeaponDefinition mode, string creatureType)
+    {
+        if (effect == null || string.IsNullOrWhiteSpace(creatureType))
+            return false;
+        string type = creatureType.Trim();
+        bool lifeless = IsType(type, "Undead") || IsType(type, "Construct"); // no Constitution score (MM p.307, p.317)
+        if (lifeless && mode != null && mode.SaveType == SavingThrowType.Fortitude)
+            return true;
+        switch (effect.Kind)
+        {
+            case BreathEffectKind.Condition:
+                return (effect.Condition == CombatConditionType.Asleep || effect.Condition == CombatConditionType.Paralyzed)
+                    && (IsType(type, "Dragon") || ImmuneToSleepAndParalysisByType(type));
+            case BreathEffectKind.AbilityDamage:
+                return lifeless;
+            case BreathEffectKind.AttackAcPenalty:
+                return lifeless && effect.LivingOnly;
+            default:
+                return false;
+        }
+    }
+
     internal const string FreedomOfMovementReason = "freedom of movement: magic that impedes movement has no effect (PHB p.233)";
 
     /// <summary>

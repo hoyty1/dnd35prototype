@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using DND35.AI.Knowledge;
+using DND35.AI.Valuation;
 using DND35.Magic;
 using DND35e.Identifiers;
 using UnityEngine;
@@ -363,13 +364,13 @@ public partial class GameManager
         if (npc == null || npc.Stats == null || target == null || target.Stats == null)
             return null;
 
-        if (!target.Stats.IsProne
+        if (!TargetNumbers.Suffers(npc, target, CombatConditionType.Prone)
             && npc.HasMeleeWeaponEquipped()
             && npc.CanPerformSpecialAttack(SpecialAttackType.Trip)
             && npc.CanTrip(target, out _))
             return SpecialAttackType.Trip;
 
-        if (target.GetEquippedMainWeapon() != null
+        if (KnowledgeService.Numbers(npc, target).MainWeapon != null
             && npc.Stats.STRMod >= 3
             && npc.CanPerformSpecialAttack(SpecialAttackType.Disarm))
             return SpecialAttackType.Disarm;

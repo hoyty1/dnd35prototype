@@ -11690,6 +11690,18 @@ public class CharacterController : MonoBehaviour
     public bool IsHoldingWithImprovedGrab() => TryGetImprovedGrabHold(out _, out _);
 
     /// <summary>
+    /// <see cref="IsHoldingWithImprovedGrab"/> as a pure read: a hold whose held creature is dead or gone is none, but its link is left for
+    /// the next rule to end. A grapple modifier is asked by the AI's choices too, which change nothing on the board (batch 17 step 20b).
+    /// </summary>
+    public bool PeekHoldsWithImprovedGrab()
+    {
+        if (!_grappleLinksByCharacter.TryGetValue(this, out List<GrappleLink> links) || links == null)
+            return false;
+        GrappleLink link = links.Find(l => l != null && l.Controller != null && l.Defender != null && l.Controller != l.Defender);
+        return link != null && link.ControllerHoldsWithBodyPart && link.Controller == this && link.Defender.Stats != null && !link.Defender.Stats.IsDead;
+    }
+
+    /// <summary>
     /// The creature this one holds with one body part after Improved Grab, and the natural attack (body part) that holds it.
     /// False when it holds none; a hold whose held creature is gone ends here.
     /// </summary>
@@ -11879,7 +11891,7 @@ public class CharacterController : MonoBehaviour
 
     /// <summary>-20 while this creature holds with one body part (MM p.310), else 0. Read by every grapple check formula.</summary>
     public int GetImprovedGrabHoldGrappleCheckPenalty()
-        => IsHoldingWithImprovedGrab() ? ImprovedGrabHoldGrappleCheckPenalty : 0;
+        => PeekHoldsWithImprovedGrab() ? ImprovedGrabHoldGrappleCheckPenalty : 0;
 
     /// <summary>
     /// Lets go of an Improved Grab hold with one body part, which ends the grapple for the held creature too; neither

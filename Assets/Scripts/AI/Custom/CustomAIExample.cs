@@ -43,7 +43,7 @@ namespace DND35.AI.Custom
                     return SpecialAttackType.Trip;
 
                 // Example: use disarm when opponent has a valid held weapon.
-                if (self.Stats.DEXMod >= 2 && IsValidDisarmTarget(target))
+                if (self.Stats.DEXMod >= 2 && IsValidDisarmTarget(target, self))
                     return SpecialAttackType.Disarm;
             }
 

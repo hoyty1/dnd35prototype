@@ -142,27 +142,14 @@ namespace DND35.AI.Knowledge
         /// <summary>
         /// AuraTriggerRules.Subjects as <paramref name="observer"/> knows it: whom the sonic attack <paramref name="mode"/> of
         /// <paramref name="user"/> would call on to save, among the creatures it sees. Of its own side it knows who is immune; of a
-        /// stranger what shows, and what earlier uses showed it.
+        /// stranger what <see cref="EstimatedNumbers.SeemsImmuneTo"/> has.
         /// </summary>
         internal List<CharacterController> SonicSubjects(CharacterController observer, CharacterController user, AuraAbilityDefinition mode, CharacterController aim,
             IList<CharacterController> all, GameManager gm)
             => AuraTriggerRules.CreaturesInArea(user, mode, aim, SeenOf(observer, all), gm).FindAll(c => OwnSide(observer, c)
                 ? AuraEffectRules.ScopeRefusal(user, c, mode) == null && AuraEffectRules.Immunity(c, user, mode) == null
-                : !IsSparedForAllToSee(user, c, mode));
-
-        /// <summary>
-        /// Whether anybody can tell that <paramref name="mode"/> does nothing to <paramref name="c"/>: no foe, of the user's own kind, not
-        /// alive, or the user is silenced; or an earlier use left it immune for the day, which shows unless a save alone did it
-        /// and the effect has no sign (R22: nobody is told who saved in an area).
-        /// </summary>
-        private static bool IsSparedForAllToSee(CharacterController user, CharacterController c, AuraAbilityDefinition mode)
-        {
-            if ((!mode.AffectsAllCreatures && !TeamUtility.IsEnemy(user, c)) || (mode.OwnKindImmune && GazeRules.SameKind(user, c))
-                || (mode.LivingOnly && !SpellTargetingService.IsLivingCreature(c)) || (mode.IsSonic && AuraEffectRules.IsSilenced(user)))
-                return true;
-            bool shows = !(AuraEffectRules.ConditionFor(mode.Effect) is CombatConditionType condition) || ConditionVisibility.HasVisibleSign(condition);
-            return (mode.ImmuneAfterAnySave || (mode.GrantsImmunityOnSave && shows)) && AIService.HasAuraSaveImmunity(c, user, mode.FullName);
-        }
+                : (mode.AffectsAllCreatures || TeamUtility.IsEnemy(user, c))
+                    && !(NumbersFor(observer, c) is EstimatedNumbers stranger && stranger.SeemsImmuneTo(user, mode)));
 
         /// <summary>
         /// For the decision trace: how <paramref name="observer"/> came by <paramref name="subject"/>'s square, and where its numbers
@@ -419,7 +406,20 @@ namespace DND35.AI.Knowledge
 
         /// <summary>Against a stranger out of sight, nothing that its place or its kind adds.</summary>
         public override int MeleeModifierAgainst(CharacterController target)
-            => base.MeleeModifierAgainst(IsStranger(target) && !KnownPlace.IsSeen(Observer, target) ? null : target);
+            => base.MeleeModifierAgainst(KnownPlace.InView(Observer, target));
+
+        /// <summary>A touch by a stranger, whose own terms it guesses.</summary>
+        public override int TouchAttackModifierOf(CharacterController self, int? bab)
+            => IsStranger(self) ? _provider.NumbersFor(Observer, self).MeleeAttackBonus : base.TouchAttackModifierOf(self, bab);
+
+        /// <summary>
+        /// Of a gazer out of its sight it cannot tell what lies between them, and of no stranger whether that sees it in the dark: it reckons
+        /// with the gaze.
+        /// </summary>
+        public override int GazeObscuredPercent(CharacterController gazer)
+            => !IsStranger(gazer) ? base.GazeObscuredPercent(gazer)
+                : !KnownPlace.IsSeen(Observer, gazer) ? 0
+                : SightRules.HasLineOfSight(Subject, gazer) && !SightRules.IsHiddenByDarkness(Subject, gazer) ? SightRules.ObscuredPercent(Subject, gazer, out _) : 100;
 
         // The cover of its own side against a stranger (batch 17 step 20). What the stranger's senses are is not known: it is taken to have
         // ordinary eyes (GetMissChance without an attacker), unless it is seen to be blind (PHB p.152).

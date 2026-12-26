@@ -225,12 +225,12 @@ public static class OmniscienceLintTests
     // The four tables start at the counts of batch 17 step 13 (2026-12-25) and may only fall: Census() prints them. Step 13b
     // added the weapon in hand, the reach and the move of this turn to the numbers (9 reads). Step 15b took
     // out the four fallbacks to a target's true armor class, step 17b the swarm a spell cannot affect, step 18 the 29 places that a move or a
-    // range went by, step 20 the 47 of the choice of a spell.
+    // range went by, step 20 the 47 of the choice of a spell, step 20b seven of maneuvers and gazes.
 
     /// <summary>Another creature's hit points, armor class, saves, defenses and other hidden numbers, or its whole CharacterStats handed on: ask KnowledgeService.Numbers.</summary>
     private static readonly Dictionary<string, int> NumberReads = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
     {
-        { "AI/AIProfile.cs", 3 },
+        { "AI/AIProfile.cs", 1 }, // of its own side
         { "AI/AISpellcastingStrategist.cs", 14 }, // its own side, and who is dead
         { "AI/AiAttackGuard.cs", 4 }, // its attacker is the chooser, and a foe where the AI asks whether that foe can shoot
         { "AI/AiHeightChoice.cs", 3 },
@@ -242,10 +242,8 @@ public static class OmniscienceLintTests
         { "AI/Spellcasting/AiMetamagicPlanner.cs", 2 },
         { "AI/Spellcasting/AreaAimSearch.cs", 2 },
         { "Combat/Behaviors/CharmedBehaviorController.cs", 5 },
-        { "Combat/Maneuvers/GrappleSystem.cs", 2 },
-        { "Services/AIService.cs", 15 },
+        { "Services/AIService.cs", 13 },
         { "Spell/Special/WishExecutor.cs", 3 }, // its own side's wounds; listed as a choice since step 17
-        { "_Core/GameManager.NPCTurns.cs", 1 },
     };
 
     /// <summary>Another creature's true square, space or height: ask KnowledgeService.Where.</summary>

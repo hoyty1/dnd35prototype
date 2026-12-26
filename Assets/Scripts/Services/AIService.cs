@@ -1692,14 +1692,14 @@ public class AIService : MonoBehaviour
             {
                 DND35.AI.Valuation.TurnOptionValue.FoeReach reach = foes[f];
                 CharacterController opponent = reach.Foe;
-                if (!DND35.AI.Knowledge.KnowledgeFacts.ThreatensSpaceOf(npc, opponent))
+                if (!KnownPlace.IsSeen(npc, opponent) || !DND35.AI.Knowledge.KnowledgeFacts.ThreatensSpaceOf(npc, opponent))
                     continue;
                 if (!(DND35.AI.Valuation.TargetNumbers.KnownArmorClass(npc, opponent) is int opponentAC))
                     continue;
                 for (int a = 0; a < side.Count; a++)
                 {
                     CharacterController ally = side[a];
-                    if (ally == npc)
+                    if (ally == npc || !KnownPlace.IsSeen(npc, ally))
                         continue;
                     // The ally attacks the opponent only where it threatens it; the opponent's next attack on the ally needs
                     // only the opponent to threaten it (the shared rule's "engaging", GameManager.IsEngagedInMelee).
@@ -3324,28 +3324,32 @@ public class AIService : MonoBehaviour
     {
         if (npc == null || npc.Stats == null || npc.IsDead || !npc.CanTakeTurnActions())
             return;
-        List<CharacterController> all = KnowledgeService.KnownTo(npc);
-        if (all == null)
-            return;
         GazeStance current = npc.GazeStance;
         bool shut = current == GazeStance.Shut;
         // Blinded by anything else, it meets no gaze: nothing to weigh.
         bool blindOtherwise = !shut && npc.HasCondition(CombatConditionType.Blinded);
         float loss = 0f;
         var gazers = new List<string>();
-        if (!blindOtherwise)
+        GazeStance want = GazeStance.Normal;
+        float attackValue = 0f;
+        string attackWhy = "not weighed";
+        float cost = 0f;
+        using (AiDecision.Open(AiTimeBucket.Action, npc))
         {
-            for (int i = 0; i < all.Count; i++)
+            List<CharacterController> all = KnowledgeService.KnownTo(npc);
+            for (int i = 0; !blindOtherwise && i < all.Count; i++)
             {
                 CharacterController g = all[i];
                 AuraAbilityDefinition gaze = GazeRules.GazeOf(g);
-                if (gaze == null || g == npc || g.Stats == null || CombatEndRules.IsOutOfFight(g) || !TeamUtility.IsEnemy(g, npc))
+                if (gaze == null || g == npc || g.Stats == null || TargetNumbers.OutOfFight(npc, g) || !TeamUtility.IsEnemy(g, npc))
                     continue;
-                if (g.GazeStance == GazeStance.Shut || g.HasCondition(CombatConditionType.Blinded) || SightRules.IsInvisibleTo(null, g))
+                // That one out of its sight has turned invisible since, it cannot tell.
+                if (TargetNumbers.GazeStanceOf(npc, g) == GazeStance.Shut || TargetNumbers.Suffers(npc, g, CombatConditionType.Blinded)
+                    || (KnownPlace.IsSeen(npc, g) && SightRules.IsInvisibleTo(null, g)))
                     continue;
                 if (!shut && !SightRules.SeesWithEyes(npc, g))
                     continue;
-                int reach = Mathf.Max(1, gaze.RangeFeet / 5) + Mathf.Max(0, g.Stats.MoveRange);
+                int reach = Mathf.Max(1, gaze.RangeFeet / 5) + Mathf.Max(0, TargetNumbers.MoveSquares(npc, g));
                 if (KnownPlace.Distance(npc, g, chebyshev: false) > reach)
                     continue;
                 float l = GazeValue.SelfLossPerSave(npc, g);
@@ -3354,16 +3358,9 @@ public class AIService : MonoBehaviour
                 loss += l;
                 gazers.Add(g.Stats.CharacterName);
             }
-        }
-        if (loss <= 0f && current == GazeStance.Normal)
-            return;
+            if (loss <= 0f && current == GazeStance.Normal)
+                return;
 
-        GazeStance want = GazeStance.Normal;
-        float attackValue = 0f;
-        string attackWhy = "not weighed";
-        float cost = 0f;
-        using (AiDecision.Open(AiTimeBucket.Action, npc))
-        {
             if (loss > 0f)
             {
                 attackValue = AttackValueThisTurn(_gameManager, npc, all, out attackWhy, out CharacterController bestFoe, out bool _);
@@ -3418,7 +3415,7 @@ public class AIService : MonoBehaviour
             for (int i = 0; i < all.Count; i++)
             {
                 CharacterController c = all[i];
-                if (c == null || c == npc || c.Stats == null || CombatEndRules.IsOutOfFight(c))
+                if (c == null || c == npc || c.Stats == null || TargetNumbers.OutOfFight(npc, c))
                     continue;
                 bool foe = TeamUtility.IsEnemy(npc, c);
                 int distance = KnownPlace.Distance(npc, c, chebyshev: false);
@@ -7663,6 +7660,7 @@ public class AIService : MonoBehaviour
     internal static void GrantAuraSaveImmunity(CharacterController target, CharacterController source, string auraName)
     {
         _auraSaveImmunities.Add(GetAuraImmunityKey(target, source, auraName));
+        OutcomeRecorder.OnLeftImmune(target, source, auraName);
         Debug.Log($"[AI][Aura] Granted 24-hr immunity: {target.Stats.CharacterName} vs {source.Stats.CharacterName}'s {auraName}");
     }
 
@@ -7832,7 +7830,7 @@ public class AIService : MonoBehaviour
             return false;
         if (!npc.TryGetGrappleState(out CharacterController opponent, out _, out bool pinned, out _) || opponent == null)
             return false;
-        bool weaker = npc.GetGrappleModifier() < opponent.GetGrappleModifier();
+        bool weaker = npc.GetGrappleModifier() < TargetNumbers.GrappleModifierOf(npc, opponent);
         if (!weaker && !pinned)
             return false;
         // No score floor: a floor of 0 (as the melee routines' cast-first step has) refused the only legal cast, Blindness/Deafness

@@ -20,6 +20,8 @@ namespace DND35.AI.Knowledge
         public string Race { get; private set; }
         /// <summary>CharacterStats.CreatureType as written; KnowledgeFacts parses it.</summary>
         public string CreatureType { get; private set; }
+        /// <summary>What more than two legs, or a dwarf's build, give it against a trip (CharacterController.GetManeuverStabilityBonus); 0 for one in disguise.</summary>
+        public int StabilityBonus { get; private set; }
         /// <summary>It was fleeing from a turning.</summary>
         public bool Turned { get; private set; }
 
@@ -65,7 +67,9 @@ namespace DND35.AI.Knowledge
             _naturalAttacks = stats != null ? stats.NaturalAttacks : null;
             _baseSize = stats != null ? stats.BaseSizeCategory : SizeCategory.Medium;
             // A disguise or another shape hides the kind that the tags name.
-            _tags = stats != null && creature.DisplayedRace == creature.ActualRace ? stats.CreatureTags : null;
+            bool undisguised = creature.DisplayedRace == creature.ActualRace;
+            _tags = stats != null && undisguised ? stats.CreatureTags : null;
+            StabilityBonus = undisguised ? creature.GetManeuverStabilityBonus() : 0;
         }
     }
 }

@@ -144,6 +144,8 @@ namespace Tests.Scenarios
     /// spell (R22, MM p.316).</item>
     /// <item>rules/fs-ai-language-costs-spell-once (step 17b; pinned to fair information): the same for a wolf that understands no Suggestion
     /// (PHB p.174).</item>
+    /// <item>rules/fs-ai-breath-learns-immunity and -open (step 20b; pinned): an AI dragon learns from one breath that fire does not harm its
+    /// foe; under open information it knows and breathes none.</item>
     /// <item>rules/fs-ai-fireball-immune-once and -open (step 20; pinned): an AI wizard learns from one lost Fireball that fire does not harm
     /// a foe; under open information it knows and casts none.</item>
     /// <item>rules/fs-ai-counterspell-after-cast and -before-cast (step 20; pinned to fair): a mage readies a counterspell only against a wizard it saw cast.</item>
@@ -312,6 +314,8 @@ namespace Tests.Scenarios
             yield return S("fs-ai-loses-invisible-pc-open", () => LosesInvisiblePc(fair: false));
             yield return S("fs-ai-swarm-costs-spell-once", SwarmCostsSpellOnce);
             yield return S("fs-ai-language-costs-spell-once", LanguageCostsSpellOnce);
+            yield return S("fs-ai-breath-learns-immunity", () => BreathLearnsImmunity(fair: true));
+            yield return S("fs-ai-breath-learns-immunity-open", () => BreathLearnsImmunity(fair: false));
             yield return S("fs-ai-fireball-immune-once", () => FireballImmuneOnce(fair: true));
             yield return S("fs-ai-fireball-immune-once-open", () => FireballImmuneOnce(fair: false));
             yield return S("fs-ai-counterspell-after-cast", () => CounterspellAfterCast(cast: true));
@@ -718,6 +722,7 @@ namespace Tests.Scenarios
         {
             void MakeGazer(CharacterController c) { Sturdy(c); c.ConfigureAuraAbility(NPCDatabase.Get("basilisk").AuraAbility); }
             return Rules("rules/fs-gazer-spares-allies-ai", "An AI gazer turns its gaze off while only an ally would meet it, and on for a foe; a blinded one switches nothing (DMG p.294, p.302)", "CRE-470", "CMB-428", "DR39")
+                .Information(InformationMode.Open) // under fair information the hit points it guesses for its foes weigh less than the true ones of its own side (batch 17 step 20b)
                 .MaxRounds(2)
                 .Pc("witness", Fighter("Witness"), 19, 3, Control.Ui)
                 .Tweak("witness", Sturdy)
@@ -3928,6 +3933,33 @@ namespace Tests.Scenarios
                 .Expect("One Suggestion, in round 1", Expect.All(Expect.Count("cast", e => e.Str("by") == "wizard", 1, 1),
                     Expect.Count("cast", e => e.Str("by") == "wizard" && e.Round == 1 && e.Str("spell") == SpellNames.SUGGESTION && e.Str("target") == "wolf", 1, 1)))
                 .Expect("The wolf does not understand it", LogCount("cannot understand the words", 1))
+                .Build();
+        }
+
+        /// <summary>
+        /// A young red dragon, its spells spent and limited to a single action, meets a fighter whom fire does not harm, which does not show
+        /// (rules/breath-single-action-dragon-charges-ai under fair information). It breathes fire once, sees the flames do nothing,
+        /// and fights with its claws and jaws although its breath comes back within 1d4 rounds (MM p.69).
+        /// </summary>
+        private static ScenarioDef BreathLearnsImmunity(bool fair)
+        {
+            return Rules("rules/fs-ai-breath-learns-immunity" + (fair ? "" : "-open"),
+                    fair ? "Under fair information an AI dragon learns from one breath that fire does not harm its foe" : "Under open information it knows that and breathes none", "batch 17 step 20b", "R22", "MM p.69")
+                .Information(fair ? InformationMode.Fair : InformationMode.Open)
+                .MaxRounds(7)
+                .Npc("dragon", "dragon_red_young", 14, 4, Control.Ai)
+                .Tweak("dragon", c => { Sturdy(c); c.Stats.IsSingleActionsOnly = true; MonsterAbilityScenarios.SpendSpellsAboveZero(c); })
+                .Pc("hero", Fighter("Hero", 5), 10, 4, Control.Idle)
+                .Tweak("hero", c => { Sturdy(c); c.Stats.AddDamageImmunity(DamageType.Fire); })
+                .Initiative("dragon", "hero")
+                .Expect("The dragon's turns are AI turns", Expect.Controller("dragon", "ai"))
+                .Expect(fair ? "One breath, in round 1" : "No breath", v =>
+                {
+                    List<TraceEvent> breaths = v.Log(@"unleashes a \d+-ft (cone|line) of");
+                    return breaths.Count == (fair ? 1 : 0) && breaths.TrueForAll(e => e.Round == 1)
+                        ? ExpectResult.Pass(breaths.Count + " breath(s)") : ExpectResult.Fail(breaths.Count + " breath(s), in rounds " + string.Join(", ", breaths.Select(e => e.Round)));
+                })
+                .Expect("It attacks the hero instead", Expect.Count("attack", e => e.Str("attacker") == "dragon" && e.Round >= 2, 3, 99))
                 .Build();
         }
 

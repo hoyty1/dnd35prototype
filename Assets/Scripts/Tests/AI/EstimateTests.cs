@@ -94,6 +94,9 @@ public static class EstimateTests
         Expect("In plate its armor class", Now().ArmorClass, 19);
         Expect("Its Fortitude save", Now().SaveBonusAgainst("Fortitude negates"), 5);
         Expect("Its move", Now().MoveSquares, 4);
+        foe.ApplyCondition(CombatConditionType.Grappled, -1, "Test");
+        Expect("Its move while it is held", Now().MoveSquares, 0);
+        foe.RemoveCondition(CombatConditionType.Grappled);
         Expect("Mage armor (+4) would add to it", Now().ArmorClassGain(4, 0, 0, 0), 0);
         Expect("A shield of faith (+2)", Now().ArmorClassGain(0, 0, 2, 0), 2);
         foe.Stats.CreatureType = "Animal";

@@ -1536,6 +1536,48 @@ Run of 2026-12-26, batch 17 step 19 (`fs-numbers-targets`: every target score, a
 
 **The hash baseline of step 20:** the runs of this table; the first table's hashes are equal. Not verified by hand in Play mode; nothing on the screen changed.
 
+Run of 2026-12-26, batch 17 step 20b (`fs-numbers-maneuvers`: maneuvers, breaths, gazes, sounds and a foe's reach next round ask `TargetNumbers` what the creature knows of the other; nothing fixed or filed; on 562873ce, not committed by its run; Unity 6000.4.0f1 through the MCP, every state-changing call guarded on `Application.dataPath`, every logged one F:/DNDPrototype/Assets, left in edit mode; compile check 0 errors, 464 warnings). Static passes before the review: 20261226T115108Z-edit OK (13 suites, 417 passed, 3 known failures) and 20261226T115208Z-play OK (229 suites, 23,975 passed, 70 known or tolerated failures, 0 regressions, 0 stale; `FairTwinTests` 243 from 215, `EstimateTests` 102 from 101). An earlier Play pass (20261226T101947Z-play) had regressions in the step's own new checks: a real leak (the looking test told of an entry's gaze immunity, now `GazeRules.LookingTest(..., asItShows: true)`), a check that proved nothing and a lint count, all corrected.
+
+**The full set, open information: no hash moved** against step 20, no verdict or outcome changed. New: the 10 jobs of `rules/fs-ai-breath-learns-immunity` and its `-open` control.
+
+| Run | Batch or run | Jobs | Moved | p50 | p95 | Maximum | Over 50 ms |
+|---|---|---|---|---|---|---|---|
+| `rules/*` 1-5 | batch 20261226-070620, run 20261226-070706 | 6,795: 6,778 Pass, 5 Known, 5 XFail, 7 Inconclusive, 0 Fail | 0 of 6,785 | 0.91 | 4.41 | 176.2 (`rules/gorgon-breathes-ai` seed 4) | 6 |
+| `smoke/*` 1-5 | the same batch, run 20261226-072459 | 15 Pass | 0 | 1.92 | 9.52 | 18.3 | 0 |
+| random soak 1-50 | 20261226-061043 | 50 Pass: 49 Victory, 1 Defeat | 0 | 1.70 | 5.18 | 34.3 (seed 15 round 1) | 0 |
+| caster soak 1-49 | 20261226-060502 | 49 Pass: 31 Victory, 18 Defeat | 0 | 2.00 | 13.92 | 72.7 (seed 47 round 1) | 3 |
+| specials soak 1-48 | 20261226-055938 | 48 Pass: 22 Victory, 25 Defeat, 1 Stalemate | 0 | 1.58 | 5.17 | 68.3 (seed 45 round 2) | 1 |
+| random soak 1-17, fair | 20261226-065840 | 17 Pass: 16 Victory, 1 Defeat | 0 | 1.64 | 5.30 | 23.9 | 0 |
+| caster soak 1-17, fair | 20261226-065553 | 17 Pass: 12 Victory, 5 Defeat | 0 | 1.96 | 14.73 | 74.8 (seed 10 round 8) | 2 |
+| specials soak 1-16, fair | 20261226-065315 | 16 Pass: 10 Victory, 6 Defeat | 4 of 16 | 1.72 | 4.98 | 35.6 | 0 |
+
+`unknownTargets` is empty and `aiRun` 0 in all of them. **What the code before the review did not see again** (all of it was played once more after the review, below)**:** the three soaks under open information were played before the last change, which touched one line of `EstimatedNumbers` (a foe that is held or down moves 0 squares), a class that only fair information uses, and one check in `EstimateTests`. The static passes, the fair runs and `rules/*,smoke/*` were played after it; `rules/*,smoke/*` had been played before it too (batches 20261226-053138 and 20261226-062755), with the same hashes.
+
+**Decision time, warnings:** three maxima are more than 25% over the launch's and all under combat basics' closing figures: the rules run (176.2 against 95.8 ms; the gorgon's breath decision, known since step 18's runs; 165 and 133 ms in the two earlier batches), the random soak (34.3 against 23.1, one turn) and the specials soak (68.3 against 53.4, one turn; 45.9 in batch 20261226-052606, played earlier in the step with the same hashes). The fights are the same as before, so wall-clock spread is likely; it was not traced. Every p95 is within 25%.
+
+**Why four fair fights moved** (first divergence of each): three are gaze stances, because a gazer's speed is now a guess and a held one goes nowhere. An umber hulk, a Large monster, is taken to be faster than its 20 ft., so the cleric (specials seed 3) and the wizard (seed 15) avert their eyes one turn sooner; the basilisk that a summoned scorpion holds cannot come nearer, so the cleric looks normally again one turn sooner (seed 1). In seed 8 the wyrmling brass dragon first moves to where its sleep gas takes in the elf wizard as well: that an elf is immune to magic sleep does not show. No outcome changed; seed 15 is lost in round 7 instead of 12, seed 8 won in round 4 instead of 3.
+
+**`rules/*` seed 1 with `info=fair;probe=on`** (batch 20261226-070057, run 20261226-070142): 1,359 jobs, **no Fail for the first time**; no stale answer in `frame-check.tsv`; 244 lines outside the legal set's check in `truth-probe.tsv`. The ten failures of step 19's list are pinned to open information, each with its reason, and so is `rules/improved-grab-hold-ai`, which failed in this step's first such run (20261226-055049): nobody sees that its halfling has Strength 1. Two scenarios that pass moved: `rules/npc-caster-spawn-has-spells` (a hero tries to trip a dire wolf back, whose strength it guesses) and `rules/large-encounter-sizes` (a giant constrictor holds a guard with its bite alone, going by a guessed grapple modifier).
+
+**After the review** (the same day, uncommitted; seven minor findings, all applied). A question about a grapple modifier no longer ends a hold whose victim is gone (`PeekHoldsWithImprovedGrab`); a stranger's darkvision, true seeing and See Invisibility no longer show in what a gaze is worth (`ordinaryEyes`), and a creature reckons with a gazer in sight even in the dark; that a creature was left immune for the day is known only to those who saw it then (`SubjectMemory.SawLeftImmune`); the gaze stance does not ask whether a gazer out of sight is invisible, and is one decision. Compile check 0 errors, 464 warnings. Static passes 20261226T124052Z-edit OK (417 passed, 3 known) and 20261226T124155Z-play OK (229 suites, 23,989 passed, 70 known or tolerated, 0 regressions, 0 stale); `FairTwinTests` 257 from 243. One earlier Play pass had a regression in a new check whose set-up was wrong (a creature that dies is released from its hold at once), corrected in the test.
+
+**The whole set was played again and no hash, verdict or outcome moved** against the table above, the fair runs included:
+
+| Run | Batch or run | Jobs | p50 | p95 | Maximum | Over 50 ms |
+|---|---|---|---|---|---|---|
+| `rules/*` 1-5 | batch 20261226-081143, run 20261226-081238 | 6,795: 6,778 Pass, 5 Known, 5 XFail, 7 Inconclusive, 0 Fail | 0.97 | 4.47 | 88.8 (`rules/gorgon-breathes-ai` seed 5) | 13 |
+| `smoke/*` 1-5 | the same batch, run 20261226-083141 | 15 Pass | 1.98 | 9.54 | 18.2 | 0 |
+| random soak 1-50 | 20261226-075629 | 50 Pass | 1.75 | 5.37 | 26.1 | 0 |
+| caster soak 1-49 | 20261226-074936 | 49 Pass | 2.03 | 13.89 | 65.8 (seed 18 round 3) | 2 |
+| specials soak 1-48 | 20261226-074259 | 48 Pass | 1.62 | 4.92 | 45.2 | 0 |
+| random soak 1-17, fair | 20261226-080850 | 17 Pass | 1.86 | 6.19 | 41.5 | 0 |
+| caster soak 1-17, fair | 20261226-080525 | 17 Pass | 2.40 | 17.44 | 82.6 (seed 10 round 11) | 4 |
+| specials soak 1-16, fair | 20261226-080221 | 16 Pass | 1.78 | 5.47 | 39.4 | 0 |
+
+`unknownTargets` is empty and `aiRun` 0 in all of them. Under open information every p95 and maximum is within 25% of the launch's, the three maxima warned of above included, so those were wall-clock spread. `rules/*` seed 1 with `info=fair;probe=on` (batch 20261226-083219, run 20261226-083314): 1,359 jobs, 0 Fail, every hash as before, no stale answer in `frame-check.tsv` with the gaze stance inside a decision; `truth-probe.tsv` has 245 lines outside the legal set's check, one more: the creature's own look at the gazer (`SightRules.SeesWithEyes`), which the probe sees now that it happens inside a decision.
+
+**The hash baseline of step 21:** the runs of this second table. Not verified by hand in Play mode; nothing on the screen changed.
+
 Run of 2026-12-26, batch 17 step 20 (`fs-numbers-spells`: every choice of a spell, the readied counterspell and the energy to guard against ask `TargetNumbers` what the caster knows of the other; the strategist's own stores deleted; AI-011 and AI-028 fixed, AI-130 and AI-131 filed; on 08c92218, not committed by its run; Unity 6000.4.0f1 through the MCP, every state-changing call guarded on `Application.dataPath`, every logged one F:/DNDPrototype/Assets, left in edit mode; compile check 0 errors, 464 warnings, 467 before). Static passes on the final code: 20261226T090514Z-edit OK (13 suites, 417 passed, 3 known failures) and 20261226T090553Z-play OK (229 suites, 23,940 passed, 70 known or tolerated failures, 0 regressions, 0 stale; `FairTwinTests` 209 from 182, `EstimateTests` 101 from 79, `CreatureMemoryTests` 119 from 117, `AiSpellScaleTests` 77 from 79, `KnowledgeFactsTests` 86 from 87).
 
 **The full set, open information: no hash moved** against step 19, no verdict or outcome changed. New: the 20 jobs of `rules/fs-ai-fireball-immune-once`, its `-open` control, `rules/fs-ai-counterspell-after-cast` and `rules/fs-ai-counterspell-before-cast`.

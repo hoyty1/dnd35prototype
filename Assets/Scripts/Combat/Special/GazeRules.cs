@@ -218,6 +218,33 @@ public static class AuraEffectRules
     }
 
     /// <summary>
+    /// Whether every creature of the type <paramref name="creatureType"/> has <see cref="Immunity"/> against <paramref name="aura"/>:
+    /// the part of it that the type traits give, for an onlooker who can tell the kind and no more (batch 17 step 20b); the immunity to
+    /// what affects the mind is a question of its own (SubjectNumbers.ImmuneToMindAffecting). No rule reads it. Pure.
+    /// </summary>
+    public static bool KindIsImmune(AuraAbilityDefinition aura, string creatureType)
+    {
+        if (aura == null || string.IsNullOrWhiteSpace(creatureType))
+            return false;
+        bool lifeless = IsType(creatureType, "Undead") || IsType(creatureType, "Construct"); // no Constitution score (MM p.307, p.317)
+        if (lifeless && (!aura.IsWillSave || aura.LivingOnly))
+            return true;
+        switch (aura.Effect)
+        {
+            case AuraEffectType.Death:
+                return lifeless;
+            case AuraEffectType.CharmPerson:
+                return !IsType(creatureType, "Humanoid");
+            case AuraEffectType.Stunned:
+                return ImmuneToStunAndParalysisByType(creatureType);
+            case AuraEffectType.Paralyzed:
+                return ImmuneToStunAndParalysisByType(creatureType) || IsType(creatureType, "Dragon");
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>
     /// Why the sonic aura <paramref name="aura"/> of <paramref name="bearer"/> is not heard by <paramref name="target"/>
     /// (batch 16 step 18 review), or null when it is heard or the aura is not sonic: no sound issues from or enters a
     /// silenced area, a defense against sonic attacks (PHB p.279; only the creature a Silence is centred on is known to be
@@ -355,16 +382,22 @@ public static class GazeRules
     /// cannot use a gaze, not even on a viewer that sees it (DMG p.294, p.296; R18, CRE-471), but one that an outline or an
     /// Invisibility Purge shows can. Pure.
     /// </summary>
-    public static string NoGazeReason(CharacterController gazer)
+    public static string NoGazeReason(CharacterController gazer) => NoGazeReason(gazer, onRecord: false);
+
+    private static string NoGazeReason(CharacterController gazer, bool onRecord)
     {
         if (gazer.GazeStance == GazeStance.Shut)
             return "eyes are shut";
-        if (gazer.HasCondition(CombatConditionType.Blinded))
+        if (IsBlinded(gazer, onRecord))
             return "eyes are blinded: it has no gaze (DMG p.302)";
         if (gazer.GazeTurnedOff)
             return "gaze is turned off (DMG p.294)";
         return SightRules.IsInvisibleTo(null, gazer) ? "gaze is useless while it is invisible (DMG p.294)" : null;
     }
+
+    /// <summary><paramref name="onRecord"/>: from the conditions as they stand, for a question of knowledge, which writes nothing (as AuraEffectRules.HeldByOnRecord).</summary>
+    private static bool IsBlinded(CharacterController c, bool onRecord)
+        => onRecord ? c.HasConditionDirect(CombatConditionType.Blinded) : c.HasCondition(CombatConditionType.Blinded);
 
     /// <summary>The creature's kind for the own-kind immunity: its base creature id (CharacterStats.BaseCreatureId), or null.</summary>
     public static string KindOf(CharacterController c)
@@ -388,7 +421,14 @@ public static class GazeRules
     /// Whether <paramref name="looker"/> meets <paramref name="gazer"/>'s gaze now, and why (see the class summary). Pure:
     /// rolls nothing.
     /// </summary>
-    public static Look LookingTest(CharacterController looker, CharacterController gazer)
+    public static Look LookingTest(CharacterController looker, CharacterController gazer) => LookingTest(looker, gazer, asItShows: false);
+
+    /// <summary>
+    /// The same; <paramref name="asItShows"/>: for an onlooker, who sees that a creature is blind or has no eyes, but not that its entry makes
+    /// it immune to gazes nor how well it sees: its eyes are taken to be a human's (EstimatedNumbers.MeetsGaze, batch 17 step 20b). No rule
+    /// asks that, and it writes nothing.
+    /// </summary>
+    internal static Look LookingTest(CharacterController looker, CharacterController gazer, bool asItShows)
     {
         AuraAbilityDefinition gaze = GazeOf(gazer);
         if (gaze == null)
@@ -399,7 +439,7 @@ public static class GazeRules
             return Look.No("its own gaze");
         if (CombatEndRules.IsOutOfFight(gazer))
             return Look.No("the gazer is out of the fight");
-        string noGaze = NoGazeReason(gazer);
+        string noGaze = NoGazeReason(gazer, onRecord: asItShows);
         if (noGaze != null)
             return Look.No("the gazer's " + noGaze);
         if (CombatEndRules.IsOutOfFight(looker))
@@ -412,11 +452,11 @@ public static class GazeRules
 
         if (looker.GazeStance == GazeStance.Shut)
             return Look.No("eyes shut: no save (MM p.310)");
-        if (IsSightless(looker))
+        if (asItShows ? OtherSenses.LacksSight(looker) : IsSightless(looker))
             return Look.No("immune to gaze attacks: it does not see (MM p.140, p.313)");
-        if (looker.HasCondition(CombatConditionType.Blinded))
+        if (IsBlinded(looker, onRecord: asItShows))
             return Look.No("blinded: safe from gaze attacks (MM p.310)");
-        if (!SightRules.SeesWithEyes(looker, gazer)) // what blindsight perceives has no gaze (DMG p.290)
+        if (!SightRules.SeesWithEyes(looker, gazer, ordinaryEyes: asItShows)) // what blindsight perceives has no gaze (DMG p.290)
             return Look.No("cannot see the gazer");
         // A creature that darkness blinds has no gaze (DMG p.302), judged for the pair (DR2): it still has one for a foe it sees.
         if (SightRules.IsHiddenByDarkness(gazer, looker))

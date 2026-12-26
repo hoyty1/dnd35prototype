@@ -301,7 +301,7 @@ namespace DND35.AI.Knowledge
         {
             get
             {
-                if (_seen && KnowledgeFacts.VisibleStateOf(Subject) >= HPState.Unconscious)
+                if (HeldFast)
                     return 0;
                 int squares = EstimateTable.MoveSquares(_look.Size, Armor, Humanoid);
                 return SlowAttackPenalty < 0 || Shows(CombatConditionType.Entangled) || Shows(CombatConditionType.Exhausted) || Shows(CombatConditionType.Blinded)
@@ -309,7 +309,7 @@ namespace DND35.AI.Knowledge
             }
         }
 
-        public override int CurrentMoveSquares => HeldFast ? 0 : MoveSquares;
+        public override int CurrentMoveSquares => MoveSquares;
 
         public override bool ChargeConditionsMet
             => (HoldsMelee || _look.MainWeapon == null) && !HeldFast && !Shows(CombatConditionType.Prone) && !Shows(CombatConditionType.Entangled)
@@ -318,6 +318,8 @@ namespace DND35.AI.Knowledge
         public override bool SingleActionOnly
             => SlowAttackPenalty < 0 || Shows(CombatConditionType.Staggered) || Shows(CombatConditionType.Nauseated)
                || (_seen && (KnowledgeFacts.VisibleStateOf(Subject) == HPState.Disabled || KnowledgeFacts.VisibleStateOf(Subject) == HPState.Staggered));
+
+        public override bool AbleToAttack => Alive && !VisiblyCannotAttack;
 
         // ── It against a spell ──
 
@@ -403,13 +405,56 @@ namespace DND35.AI.Knowledge
 
         public override GazeStance GazeStance => _seen ? _truth.GazeStance : global::GazeStance.Normal;
 
-        /// <summary>It looks (where both stand, its eyes open); that the gaze does nothing to it is not known.</summary>
-        public override bool MeetsGaze(CharacterController gazer) => _seen && GazeRules.GazeOf(gazer) != null && GazeRules.LookingTest(Subject, gazer).Looking;
+        /// <summary>It looks (where both stand, its eyes open); that the gaze does nothing to it is known as <see cref="SeemsImmuneTo"/> has it.</summary>
+        public override bool MeetsGaze(CharacterController gazer)
+            => _seen && GazeRules.GazeOf(gazer) is AuraAbilityDefinition gaze && GazeRules.LookingTest(Subject, gazer, asItShows: true).Looking && !SeemsImmuneTo(gazer, gaze);
 
         public override bool IgnoresGaze(CharacterController gazer)
-            => !_seen || Subject.GazeStance == global::GazeStance.Shut || Shows(CombatConditionType.Blinded) || SightRules.HasNoEyes(Subject);
+            => !_seen || Subject.GazeStance == global::GazeStance.Shut || Shows(CombatConditionType.Blinded) || OtherSenses.LacksSight(Subject)
+               || SeemsImmuneTo(gazer, GazeRules.GazeOf(gazer));
 
-        public override int GazeObscuredPercent(CharacterController gazer) => _seen ? _truth.GazeObscuredPercent(gazer) : 100;
+        /// <summary>
+        /// AuraEffectRules.Immunity and the own-kind test (GazeRules.Immunity) as far as the observer can tell: the kind shows and what comes
+        /// with it; the Hit Dice are the guess; a ward counts once its casting was seen; and that an earlier use left it immune for the
+        /// day is known to whoever saw it then, unless a save alone did it and the effect has no sign (R22: nobody is told who saved in an area).
+        /// </summary>
+        internal bool SeemsImmuneTo(CharacterController bearer, AuraAbilityDefinition aura)
+        {
+            if (aura == null)
+                return false;
+            if ((aura.OwnKindImmune && GazeRules.SameKind(bearer, Subject)) || (_known != null && AuraEffectRules.KindIsImmune(aura, _look.CreatureType))
+                || (aura.IsMindAffecting && ImmuneToMindAffecting) || (aura.HdCap > 0 && HitDice >= aura.HdCap)
+                || (aura.Effect == AuraEffectType.Death && HasSpellEffect(SpellNames.DEATH_WARD))
+                || (aura.Effect == AuraEffectType.Paralyzed && HasSpellEffect(SpellNames.FREEDOM_OF_MOVEMENT))
+                || (aura.IsSonic && (AuraEffectRules.IsSilenced(bearer) || HasSpellEffect(SpellNames.SILENCE)
+                    || (aura.IsMindAffecting && Shows(CombatConditionType.Deafened)))))
+                return true;
+            bool shows = !(AuraEffectRules.ConditionFor(aura.Effect) is CombatConditionType condition) || ConditionVisibility.HasVisibleSign(condition);
+            return (aura.ImmuneAfterAnySave || (aura.GrantsImmunityOnSave && shows)) && _memory != null && _memory.SawLeftImmune(bearer, aura.FullName);
+        }
+
+        /// <summary>
+        /// By its kind, by what an earlier spell of the mind taught, by a freedom of movement it was seen to get, and where the entry says so by the energy
+        /// that did nothing to it. A breath teaches nothing about its own effect: whoever is not held may have saved (R22).
+        /// </summary>
+        public override bool ImmuneToBreathEffect(BreathEffect effect, BreathWeaponDefinition mode, CharacterController breather, bool energyHarmedIt)
+        {
+            if (effect == null || effect.Kind == BreathEffectKind.None || Subject == breather || (_known != null && BreathEffectRules.KindIsImmune(effect, mode, _look.CreatureType)))
+                return true;
+            switch (effect.Kind)
+            {
+                case BreathEffectKind.Repel: return ImmuneToMindAffecting;
+                case BreathEffectKind.AttackAcPenalty: return effect.SparedWhenEnergyHarmless && !energyHarmedIt;
+                case BreathEffectKind.Slowed: return HasSpellEffect(SpellNames.FREEDOM_OF_MOVEMENT);
+                case BreathEffectKind.Condition: return effect.Condition == CombatConditionType.Paralyzed && HasSpellEffect(SpellNames.FREEDOM_OF_MOVEMENT);
+                default: return false;
+            }
+        }
+
+        /// <summary>As for ordinary eyes, like every question of what a stranger sees (batch 17 step 20): its darkvision does not show.</summary>
+        public override int GazeObscuredPercent(CharacterController gazer)
+            => _seen && SightRules.HasLineOfSight(Subject, gazer) && !SightRules.IsHiddenByDarkness(Subject, gazer, ordinaryEyes: true) && !SightRules.IsHiddenByDarkness(gazer, Subject)
+                ? SightRules.ObscuredPercent(Subject, gazer, out _, ordinaryEyes: true) : 100;
 
         public override bool HeldByAura(CharacterController bearer, AuraAbilityDefinition aura) => _seen && AuraEffectRules.HeldByOnRecord(Subject, bearer, aura);
 
@@ -503,13 +548,25 @@ namespace DND35.AI.Knowledge
 
         private int StrengthAndSize => EstimateTable.Strength(_look.Size) + _look.Size.GetGrappleModifier();
 
-        public override int TripResistModifier => StrengthAndSize;
+        public override int TripResistModifier => StrengthAndSize + _look.StabilityBonus;
 
         public override int TripCheckModifier => StrengthAndSize;
 
         public override bool CanCounterTrip(CharacterController self) => self != null && !HeldFast;
 
         public override int GrappleResistModifier => EstimateTable.BaseAttackBonus(HitDice) + StrengthAndSize;
+
+        /// <summary>That it holds on with one limb or its jaws alone, at -20 (MM p.310), shows.</summary>
+        public override int GrappleModifier => GrappleResistModifier + (_seen ? Subject.GetImprovedGrabHoldGrappleCheckPenalty() : 0);
+
+        public override bool InAGrapple => _seen && _truth.InAGrapple;
+
+        public override bool HoldsDisarmableItem => _seen && _truth.HoldsDisarmableItem;
+
+        public override bool WearsSunderableItem => _seen && _truth.WearsSunderableItem;
+
+        /// <summary>Magic in a weapon or an armor does not show.</summary>
+        public override int EnhancementOf(ItemData item) => 0;
 
         public override bool GrappleHoldFailsBySize(CharacterController self)
             => self != null && self.Stats != null && (int)_look.Size - (int)self.GetCurrentSizeCategory() >= 2;

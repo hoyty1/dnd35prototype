@@ -1077,6 +1077,7 @@ namespace Tests.Scenarios
                     tripBack
                         ? "An AI tripper's attack loop waits for the hero's counter-trip answer (Trip Back), then resumes (PHB p.158, CMB-079)"
                         : "An AI tripper's attack loop waits for the hero's counter-trip answer (Decline), then resumes (PHB p.158, CMB-079)")
+                .Information(InformationMode.Open) // under fair information the odds go by what a fighter looks like, not by its true terms (batch 17 step 20b)
                 .Covers("CMB-079", "PHB p.158", "PC_NPC_PARITY", "AI-035")
                 .MaxRounds(1)
                 .Pc("hero", ActorSource.Stats(() => Fighter("Hero", 6)), 10, 10, Control.Ui)
@@ -4863,6 +4864,7 @@ namespace Tests.Scenarios
         private static ScenarioDef ImprovedGrabHoldAi()
         {
             return Rules("rules/improved-grab-hold-ai", "An AI mantis holds a halfling with its claw while a fighter is in reach: not grappled, no second grab, and its later Damage checks deal the claw's damage (MM p.310, CMB-148, CMB-163)")
+                .Information(InformationMode.Open) // under fair information nobody sees that the halfling has Strength 1 and no base attack bonus (batch 17 step 20b)
                 .Covers("CMB-148", "CMB-149", "CMB-163", "MM p.310", "MM p.285", "AI")
                 .MaxRounds(2)
                 .Pc("halfling", ActorSource.Stats(() => FighterOfRace("Halfling", "Halfling")), 10, 10, Control.Scripted)

@@ -160,6 +160,17 @@ internal static class OutcomeRecorder
             swarm.Memory.Open(victim).NoteSwarmAttack(failed);
     }
 
+    /// <summary>
+    /// The aura or gaze <paramref name="aura"/> of <paramref name="bearer"/> has left <paramref name="target"/> immune for the day
+    /// (AIService.GrantAuraSaveImmunity). Noted for whoever sees the target now (batch 17 step 20b).
+    /// </summary>
+    public static void OnLeftImmune(CharacterController target, CharacterController bearer, string aura)
+    {
+        List<SubjectMemory> memories = bearer != null ? MemoriesOf(target) : new List<SubjectMemory>();
+        for (int i = 0; i < memories.Count; i++)
+            memories[i].NoteLeftImmune(bearer, aura);
+    }
+
     // ── Spells against a creature ──
 
     /// <summary>A caster level check against <paramref name="target"/>'s spell resistance: only one that fails shows that it has any.</summary>

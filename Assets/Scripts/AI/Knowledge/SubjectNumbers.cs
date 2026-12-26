@@ -80,6 +80,8 @@ namespace DND35.AI.Knowledge
         public abstract int CurrentMoveSquares { get; }
         public abstract bool ChargeConditionsMet { get; }
         public abstract bool SingleActionOnly { get; }
+        /// <summary>It can strike or shoot this round (KnowledgeFacts.CanAttackThisRound).</summary>
+        public abstract bool AbleToAttack { get; }
 
         // It against a spell.
         public abstract int? SaveBonusAgainst(string savingThrowType);
@@ -121,6 +123,9 @@ namespace DND35.AI.Knowledge
         public abstract int GazeObscuredPercent(CharacterController gazer);
         public abstract bool HeldByAura(CharacterController bearer, AuraAbilityDefinition aura);
 
+        /// <summary><paramref name="effect"/> of <paramref name="breather"/>'s breath <paramref name="mode"/> does nothing to it (BreathEffectRules.Immunity).</summary>
+        public abstract bool ImmuneToBreathEffect(BreathEffect effect, BreathWeaponDefinition mode, CharacterController breather, bool energyHarmedIt);
+
         // It under a weapon attack.
         public abstract int MissChanceFrom(CharacterController attacker, bool ranged);
         public abstract int MissChanceIfOutlinedFrom(CharacterController attacker, bool ranged);
@@ -142,6 +147,14 @@ namespace DND35.AI.Knowledge
         public abstract int TripCheckModifier { get; }
         public abstract bool CanCounterTrip(CharacterController self);
         public abstract int GrappleResistModifier { get; }
+        /// <summary>Its grapple modifier (CharacterController.GetGrappleModifier), as an opponent in a grapple weighs it.</summary>
+        public abstract int GrappleModifier { get; }
+        /// <summary>It grapples somebody, so that a grapple started on it joins that one (GrappleEntryRules.IsJoin; PHB p.157).</summary>
+        public abstract bool InAGrapple { get; }
+        public abstract bool HoldsDisarmableItem { get; }
+        public abstract bool WearsSunderableItem { get; }
+        /// <summary>The enhancement bonus of its <paramref name="item"/>.</summary>
+        public abstract int EnhancementOf(ItemData item);
         public abstract bool GrappleHoldFailsBySize(CharacterController self);
         public abstract bool TryDisarm(CharacterController self, EquipSlot? slot, int? bab,
             out CharacterController.DisarmCheckModifiers modifiers, ItemData attackerWeaponOverride = null);
@@ -280,6 +293,8 @@ namespace DND35.AI.Knowledge
                && (Subject.Actions == null || !Subject.Actions.MoveActionOnly);
 
         public override bool SingleActionOnly => Subject != null && Subject.Actions != null && Subject.Actions.SingleActionOnly;
+
+        public override bool AbleToAttack => KnowledgeFacts.CanAttackThisRound(Subject);
 
         public override int? SaveBonusAgainst(string savingThrowType)
         {
@@ -430,6 +445,9 @@ namespace DND35.AI.Knowledge
         public override bool HeldByAura(CharacterController bearer, AuraAbilityDefinition aura)
             => AuraEffectRules.AlreadyHeldBy(Subject, bearer, aura);
 
+        public override bool ImmuneToBreathEffect(BreathEffect effect, BreathWeaponDefinition mode, CharacterController breather, bool energyHarmedIt)
+            => BreathEffectRules.Immunity(effect, mode, breather, Subject, energyHarmedIt) != null;
+
         public override int MissChanceFrom(CharacterController attacker, bool ranged)
             => Subject != null && Subject.Stats != null ? Subject.GetMissChance(attacker, ranged) : 0;
 
@@ -487,6 +505,16 @@ namespace DND35.AI.Knowledge
             => Subject != null && self != null && Subject.CanCounterTrip(self, out _);
 
         public override int GrappleResistModifier => Subject != null ? Subject.GetGrappleCheckModifierToResistStart() : 0;
+
+        public override int GrappleModifier => Subject != null ? Subject.GetGrappleModifier() : 0;
+
+        public override bool InAGrapple => GrappleEntryRules.IsJoin(Subject);
+
+        public override bool HoldsDisarmableItem => Subject != null && Subject.HasDisarmableWeaponEquipped();
+
+        public override bool WearsSunderableItem => Subject != null && Subject.HasSunderableItemEquipped();
+
+        public override int EnhancementOf(ItemData item) => item != null ? item.EnhancementBonus : 0;
 
         public override bool GrappleHoldFailsBySize(CharacterController self) => self != null && self.GrappleHoldFailsBySize(Subject);
 

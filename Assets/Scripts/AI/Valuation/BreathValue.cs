@@ -142,7 +142,7 @@ namespace DND35.AI.Valuation
         /// the resolution applies them (PHB p.50, p.41-42), less DC2's sleep value of a foe it would wake (damage wakes a
         /// sleeper, PHB p.280; at least 0; batch 16 step 11 review);</item>
         /// <item>a failed-save effect (batch 16 step 10): the foe's current hit points times its chance to fail times DC2's
-        /// <see cref="EffectWeight"/>, nothing when the foe is immune (BreathEffectRules.Immunity, the core's own test) or
+        /// <see cref="EffectWeight"/>, nothing when the foe is immune (TargetNumbers.ImmuneToBreathEffect) or
         /// already affected (<see cref="AlreadyAffected"/>);</item>
         /// <item>a mode with neither (no such data today): the foe's hit points times its chance to fail, as before.</item>
         /// </list>
@@ -204,7 +204,7 @@ namespace DND35.AI.Valuation
                     continue;
                 }
                 if (effect != null
-                    && BreathEffectRules.Immunity(effect, bw, self, foe, energyHarmed) == null
+                    && !TargetNumbers.ImmuneToBreathEffect(self, foe, effect, bw, self, energyHarmed)
                     && !AlreadyAffected(self, effect, foe))
                     total += (1f - success) * hitPoints * EffectWeight(effect, hitPoints);
             }
@@ -220,7 +220,7 @@ namespace DND35.AI.Valuation
         /// The foes and allies a search of <paramref name="self"/>'s breath mode <paramref name="bw"/> counts. A mode that
         /// deals no damage and has a failed-save effect (the gorgon's petrifying breath, the metallic dragons' gases) counts
         /// no foe it cannot affect: one already under the effect (<see cref="AlreadyAffected"/>) or immune to it
-        /// (BreathEffectRules.Immunity), as <see cref="ExpectedValue"/> values them at nothing; such a foe is neither a foe
+        /// (TargetNumbers.ImmuneToBreathEffect), as <see cref="ExpectedValue"/> values them at nothing; such a foe is neither a foe
         /// nor an ally of the count (batch 16 step 11 review), so the search aims at the foes the breath can still take.
         /// A damaging mode counts every living foe, as before.
         /// </summary>
@@ -232,12 +232,12 @@ namespace DND35.AI.Valuation
             for (int i = 0; i < allCombatants.Count; i++)
             {
                 CharacterController c = allCombatants[i];
-                if (c == null || c.Stats == null || c.Stats.IsDead || c == self)
+                if (c == null || c == self || !TargetNumbers.Alive(self, c))
                     continue;
                 if (gm.IsEnemyTeamForAI(self, c))
                 {
                     if (effectOnly != null
-                        && (AlreadyAffected(self, effectOnly, c) || BreathEffectRules.Immunity(effectOnly, bw, self, c, true) != null))
+                        && (AlreadyAffected(self, effectOnly, c) || TargetNumbers.ImmuneToBreathEffect(self, c, effectOnly, bw, self, true)))
                         continue;
                     enemies.Add(c);
                 }

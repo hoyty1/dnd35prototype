@@ -136,7 +136,7 @@ namespace DND35.AI.Valuation
                     odds.Supported = true;
                     odds.CanSucceed = !TargetNumbers.GrappleHoldFailsBySize(self, self, target);
                     // Joining a grapple (PHB p.157; combat basics step 20): the grab succeeds automatically.
-                    odds.HasTouchAttack = !GrappleEntryRules.IsJoin(target);
+                    odds.HasTouchAttack = !TargetNumbers.InAGrapple(self, target);
                     odds.TouchChance = odds.HasTouchAttack
                         ? TouchHitChance(TargetNumbers.TouchAttackModifier(self, self, target, stepBab), TargetNumbers.TouchArmorClass(self, self, target))
                             * TargetNumbers.TouchNotConcealedChance(self, self, target, false) // the concealment miss chance (combat basics step 7)

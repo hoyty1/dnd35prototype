@@ -145,6 +145,14 @@ namespace DND35.AI.Valuation
         public static bool HeldByAura(CharacterController observer, CharacterController target, CharacterController bearer, AuraAbilityDefinition aura)
             => Of(observer, target).HeldByAura(bearer, aura);
 
+        /// <summary>
+        /// <paramref name="effect"/> of <paramref name="breather"/>'s breath <paramref name="mode"/> would do nothing to <paramref name="target"/>
+        /// (BreathEffectRules.Immunity); <paramref name="energyHarmedIt"/>: the breath's energy gets through to it.
+        /// </summary>
+        public static bool ImmuneToBreathEffect(CharacterController observer, CharacterController target, BreathEffect effect, BreathWeaponDefinition mode,
+            CharacterController breather, bool energyHarmedIt)
+            => Of(observer, target).ImmuneToBreathEffect(effect, mode, breather, energyHarmedIt);
+
         /// <summary><paramref name="target"/> has Evasion (CharacterStats.HasEvasion; PHB p.50), read true.</summary>
         public static bool HasEvasion(CharacterController observer, CharacterController target)
             => Of(observer, target).HasEvasion;
@@ -205,6 +213,10 @@ namespace DND35.AI.Valuation
         public static bool SingleActionOnly(CharacterController observer, CharacterController target)
             => Of(observer, target).SingleActionOnly;
 
+        /// <summary><paramref name="target"/> can strike or shoot this round (KnowledgeFacts.CanAttackThisRound).</summary>
+        public static bool AbleToAttack(CharacterController observer, CharacterController target)
+            => Of(observer, target).AbleToAttack;
+
         /// <summary><paramref name="target"/>'s modifier to resist a trip: the better of Strength and Dexterity, size, stability (PHB p.158).</summary>
         public static int TripResistModifier(CharacterController observer, CharacterController target)
             => Of(observer, target).TripResistModifier;
@@ -220,6 +232,26 @@ namespace DND35.AI.Valuation
         /// <summary><paramref name="target"/>'s opposed grapple-check modifier against a grapple started on it (PHB p.156).</summary>
         public static int GrappleResistModifier(CharacterController observer, CharacterController target)
             => Of(observer, target).GrappleResistModifier;
+
+        /// <summary><paramref name="target"/>'s own grapple modifier (CharacterController.GetGrappleModifier), for a choice inside a grapple.</summary>
+        public static int GrappleModifierOf(CharacterController observer, CharacterController target)
+            => Of(observer, target).GrappleModifier;
+
+        /// <summary><paramref name="target"/> grapples somebody, so a grapple started on it joins that one (GrappleEntryRules.IsJoin; PHB p.157).</summary>
+        public static bool InAGrapple(CharacterController observer, CharacterController target)
+            => Of(observer, target).InAGrapple;
+
+        /// <summary><paramref name="target"/> holds something a disarm can take (CharacterController.HasDisarmableWeaponEquipped).</summary>
+        public static bool HoldsDisarmableItem(CharacterController observer, CharacterController target)
+            => Of(observer, target).HoldsDisarmableItem;
+
+        /// <summary><paramref name="target"/> holds or wears something a sunder can break (CharacterController.HasSunderableItemEquipped).</summary>
+        public static bool WearsSunderableItem(CharacterController observer, CharacterController target)
+            => Of(observer, target).WearsSunderableItem;
+
+        /// <summary>The enhancement bonus of <paramref name="target"/>'s <paramref name="item"/>; 0 without an item.</summary>
+        public static int EnhancementOf(CharacterController observer, CharacterController target, ItemData item)
+            => Of(observer, target).EnhancementOf(item);
 
         /// <summary>A hold by <paramref name="self"/> automatically fails: <paramref name="target"/> is two or more sizes larger (PHB p.156).</summary>
         public static bool GrappleHoldFailsBySize(CharacterController observer, CharacterController self, CharacterController target)

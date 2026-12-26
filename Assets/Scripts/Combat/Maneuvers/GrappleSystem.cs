@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using DND35.AI.Knowledge;
+using DND35.AI.Valuation;
 using UnityEngine;
 using UnityEngine.UI;
 using DND35.AI.Profiles;
@@ -2589,7 +2590,7 @@ public partial class GameManager
 
         if (!npc.IsGrappleActionAvailableToImprovedGrabHolder(GrappleActionType.DamageOpponent, out _)
             || !CanUseGrappleAttackOption(npc, GrappleActionType.DamageOpponent)
-            || npc.GetGrappleModifier() < held.GetGrappleModifier())
+            || npc.GetGrappleModifier() < TargetNumbers.GrappleModifierOf(npc, held))
             yield break;
 
         if (!TryConsumeIterativeGrappleAttack(npc, GrappleActionType.DamageOpponent, out int attackBonusUsed, out int remainingAttacks))
@@ -2864,7 +2865,7 @@ public partial class GameManager
         {
             CharacterController pinnedTarget = npc.GetPinnedOpponent();
 
-            if (pinnedTarget != null && pinnedTarget.Stats != null && pinnedTarget.Stats.CurrentHP > 0 && legalActions.Contains(GrappleActionType.DamageOpponent))
+            if (pinnedTarget != null && pinnedTarget.Stats != null && TargetNumbers.CurrentHitPoints(npc, pinnedTarget) > 0 && legalActions.Contains(GrappleActionType.DamageOpponent))
                 return GrappleActionType.DamageOpponent;
 
             if (legalActions.Contains(GrappleActionType.UseOpponentWeapon))

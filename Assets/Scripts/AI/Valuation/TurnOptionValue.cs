@@ -158,7 +158,12 @@ namespace DND35.AI.Valuation
             /// <summary>The creature that decides, whose knowledge of the foe this is.</summary>
             public readonly CharacterController Observer;
             public readonly CharacterController Foe;
+            /// <summary>It is able to attack next round, and the observer has a square for it: one it has no square for cannot be reckoned with (batch 17 step 20b).</summary>
             public readonly bool CanAttack;
+            /// <summary>The observer sees it, so its live place and reach are read; else the space it is believed in, on the ground plan and in height.</summary>
+            private readonly bool _seen;
+            private readonly CreatureLineOfEffect.Space _space;
+            private readonly bool _armedInMelee;
             private readonly HashSet<Vector2Int> _threatened;
             private readonly int _meleeReach;
             private readonly int _move;
@@ -177,11 +182,15 @@ namespace DND35.AI.Valuation
             {
                 Observer = observer;
                 Foe = foe;
-                CanAttack = TargetNumbers.Alive(observer, foe) && KnowledgeFacts.CanAttackThisRound(foe);
+                CanAttack = TargetNumbers.Alive(observer, foe) && TargetNumbers.AbleToAttack(observer, foe) && KnownPlace.TrySpace(observer, foe, out _space);
                 if (!CanAttack)
                     return;
-                _threatened = ThreatSystem.GetThreatenedSquares(foe, log: false);
                 SubjectNumbers of = KnowledgeService.Numbers(observer, foe);
+                _seen = KnownPlace.IsSeen(observer, foe);
+                if (_seen)
+                    _threatened = ThreatSystem.GetThreatenedSquares(foe, log: false);
+                else
+                    _armedInMelee = of.MainWeapon != null ? of.MainWeapon.IsWeapon && !of.MainWeapon.IsRangedWeapon : of.PrimaryNaturalAttack != null;
                 _meleeReach = Mathf.Max(1, of.MeleeReachSquares);
                 _move = Mathf.Max(0, TargetNumbers.MoveSquares(observer, foe));
                 _rangedSquares = of.ShotRangeSquares;
@@ -191,7 +200,10 @@ namespace DND35.AI.Valuation
             }
 
             /// <summary>It threatens <paramref name="square"/> now.</summary>
-            public bool ThreatensSquare(Vector2Int square) => CanAttack && _threatened != null && _threatened.Contains(square);
+            public bool ThreatensSquare(Vector2Int square)
+                => CanAttack && (_seen ? _threatened != null && _threatened.Contains(square) : _armedInMelee && _space.ReachSquaresTo(OnTheGround(square)) <= _meleeReach);
+
+            private static CreatureLineOfEffect.Space OnTheGround(Vector2Int square) => new CreatureLineOfEffect.Space(square, 1, 0, 0f);
 
             /// <summary>It threatens <paramref name="square"/> now, or one move or a charge brings it within its melee reach of it.</summary>
             public bool CouldThreatenNextTurn(Vector2Int square)
@@ -219,6 +231,8 @@ namespace DND35.AI.Valuation
             {
                 if (!CanAttack || subject == null || subject == Foe || !TargetNumbers.Alive(Observer, subject))
                     return ReachKind.None;
+                if (!_seen || !KnownPlace.IsSeen(Observer, subject))
+                    return BelievedReachOf(subject);
                 List<Vector2Int> squares = subject.GetOccupiedSquares();
                 // At the subject's height (batch 16 step 4, DR10): the ground set when the subject is as far above or below
                 // the foe as the ground is.
@@ -233,6 +247,18 @@ namespace DND35.AI.Valuation
                 if (_rangedSquares > 0 && distance <= _rangedSquares)
                     return ReachKind.Ranged;
                 return MeleeReachKind(distance);
+            }
+
+            /// <summary>The same when the observer does not see one of the two: between the spaces it has them in; None without a square for the subject.</summary>
+            private ReachKind BelievedReachOf(CharacterController subject)
+            {
+                if (!KnownPlace.TrySpace(Observer, subject, out CreatureLineOfEffect.Space there))
+                    return ReachKind.None;
+                bool armed = _seen ? _threatened != null && _threatened.Count > 0 : _armedInMelee;
+                if (armed && _space.ReachSquaresTo(there) <= _meleeReach)
+                    return ReachKind.Threatens;
+                int distance = _space.DistanceSquaresTo(there);
+                return _rangedSquares > 0 && distance <= _rangedSquares ? ReachKind.Ranged : MeleeReachKind(distance);
             }
 
             /// <summary>
@@ -258,6 +284,8 @@ namespace DND35.AI.Valuation
 
             private int MinDistance(Vector2Int square)
             {
+                if (!_seen)
+                    return _space.DistanceSquaresTo(OnTheGround(square));
                 int best = int.MaxValue;
                 List<Vector2Int> mine = Foe.GetOccupiedSquares();
                 for (int i = 0; i < mine.Count; i++)

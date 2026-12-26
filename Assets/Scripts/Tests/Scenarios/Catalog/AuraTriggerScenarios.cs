@@ -272,6 +272,7 @@ namespace Tests.Scenarios
         private static ScenarioDef ShadowMastiffBay()
         {
             return Rules("rules/shadow-mastiff-bay", "The AI-run shadow mastiff bays as a standard action: every creature but evil outsiders within a 300-ft. spread saves or is panicked 2d4 rounds, and is immune for 24 hours whether or not it saves (MM p.222)", "MM p.222")
+                .Information(InformationMode.Open) // under fair information the hit points it guesses for its foes weigh less than the true ones of its own side (batch 17 step 20b)
                 .Covers("MM p.315")
                 .MaxRounds(2)
                 .Npc("dog", "shadow_mastiff", 12, 9, Control.Ai)
