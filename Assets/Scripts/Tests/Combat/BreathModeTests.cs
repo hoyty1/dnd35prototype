@@ -511,6 +511,34 @@ public static class BreathModeTests
             LineOfEffectService.Unregister(wall);
         }
         Assert(gm.AimBreathWeapon(digester, near, 1) != null, "With the wall gone the stream reaches again");
+
+        // Batch 17 step 21: the aim that was chosen is the one that is checked and fired, wherever the target has gone since.
+        AreaAim stream = gm.AimBreathWeapon(digester, near, 1);
+        global::Tests.Utilities.TestHelpers.SetGridPosition(near, -40, -50);
+        Assert(BreathWeaponActionExecutor.AimRefusal(digester, near, 1, stream).Ok && !BreathWeaponActionExecutor.TargetRefusal(digester, near, 1).Ok,
+            "A stream that was aimed may be fired though its target has gone, and none can be aimed at it now");
+        global::Tests.Utilities.TestHelpers.SetGridPosition(near, -59, -50);
+        // From above beside a tall foe: the gate measures to the whole space, as the choice of the aim does.
+        CharacterController tall = Create("BM_Tall", new Vector2Int(-59, -54), CharacterTeam.Player);
+        tall.Stats.CurrentSizeCategory = SizeCategory.Large;
+        CharacterController flier = Create("BM_FlyingDigester", new Vector2Int(-60, -54), CharacterTeam.Enemy);
+        flier.ConfigureBreathModes(def != null ? def.BreathModes : null);
+        flier.Stats.FlySpeedFeet = 60;
+        flier.Stats.FlyManeuverability = FlyManeuverability.Perfect;
+        flier.SetElevation(10, "test");
+        AreaAim down = gm.AimBreathWeapon(flier, tall, 1);
+        Assert(flier.ElevationFeet == 10 && down != null && BreathWeaponActionExecutor.AimRefusal(flier, tall, 1, down).Ok,
+            "A stream aimed at a Large foe from 10 ft. up may be fired: the gate makes the chooser's test", down == null ? "no aim" : BreathWeaponActionExecutor.AimRefusal(flier, tall, 1, down).Reason);
+        var cone = new AreaAim(new GridIntersection(-59, -49), 0, new HashSet<Vector2Int> { near.GridPosition });
+        Assert(!BreathWeaponActionExecutor.AimRefusal(digester, near, 0, cone).Ok && !BreathWeaponActionExecutor.AimRefusal(digester, near, 0, stream).Ok,
+            "An aim of another kind is refused for the cone");
+        AreaAim coneAim = AoESystem.GetDirectedAimsAt3D(AoEShape.Cone, 4, digester, digester.GridPosition, near, null).Find(a => a.Volume != null);
+        Legality from = BreathWeaponActionExecutor.AimRefusal(digester, near, 0, coneAim);
+        global::Tests.Utilities.TestHelpers.SetGridPosition(digester, -50, -50);
+        Legality moved = BreathWeaponActionExecutor.AimRefusal(digester, near, 0, coneAim);
+        Assert(from.Ok && !moved.Ok && (moved.Reason ?? "").Contains("does not start from here"), "The 20-ft. cone may be fired from where it was aimed, not after a move (PHB p.175)",
+            from.Reason + " / " + moved.Reason);
+        global::Tests.Utilities.TestHelpers.SetGridPosition(digester, -60, -50);
     }
 }
 }

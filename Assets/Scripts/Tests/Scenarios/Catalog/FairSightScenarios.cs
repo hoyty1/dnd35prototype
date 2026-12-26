@@ -148,6 +148,8 @@ namespace Tests.Scenarios
     /// foe; under open information it knows and breathes none.</item>
     /// <item>rules/fs-ai-fireball-immune-once and -open (step 20; pinned): an AI wizard learns from one lost Fireball that fire does not harm
     /// a foe; under open information it knows and casts none.</item>
+    /// <item>rules/fs-ai-burst-at-believed-square and -open (step 21; pinned): one of two orcs vanishes and walks round the other; an AI wizard throws
+    /// its Fireball so that it takes the one in view and the square where the other was, and under open information where that one is.</item>
     /// <item>rules/fs-ai-counterspell-after-cast and -before-cast (step 20; pinned to fair): a mage readies a counterspell only against a wizard it saw cast.</item>
     /// <item>rules/fs-ai-goes-to-last-square (step 18; pinned to fair information): an AI creature walks to where it last saw a foe.</item>
     /// <item>rules/fs-ai-no-flank-on-unseen and -open (step 18; pinned to fair and to open information): it takes no flanking square
@@ -318,6 +320,8 @@ namespace Tests.Scenarios
             yield return S("fs-ai-breath-learns-immunity-open", () => BreathLearnsImmunity(fair: false));
             yield return S("fs-ai-fireball-immune-once", () => FireballImmuneOnce(fair: true));
             yield return S("fs-ai-fireball-immune-once-open", () => FireballImmuneOnce(fair: false));
+            yield return S("fs-ai-burst-at-believed-square", () => BurstAtBelievedSquare(fair: true));
+            yield return S("fs-ai-burst-at-believed-square-open", () => BurstAtBelievedSquare(fair: false));
             yield return S("fs-ai-counterspell-after-cast", () => CounterspellAfterCast(cast: true));
             yield return S("fs-ai-counterspell-before-cast", () => CounterspellAfterCast(cast: false));
             yield return S("fs-ai-goes-to-last-square", GoesToLastSquare);
@@ -3989,6 +3993,37 @@ namespace Tests.Scenarios
                 .Expect(fair ? "One Fireball, in round 1" : "No Fireball", fair
                     ? Expect.All(Expect.Count("cast", e => e.Str("by") == "wizard", 1, 1), Expect.Count("cast", e => e.Str("by") == "wizard" && e.Round == 1 && e.Str("spell") == SpellNames.FIREBALL, 1, 1))
                     : Expect.Count("cast", e => e.Str("by") == "wizard", 0, 0))
+                .Build();
+        }
+
+        /// <summary>
+        /// An AI-run wizard with one Fireball and nothing else sees two orcs, of which one vanishes at (14, 5) and walks round the other to
+        /// (14, 15) before the wizard's turn. No burst takes both places. Under fair information the Fireball takes the orc in view and the
+        /// square where the wizard saw the other last, where nobody is; under open information it takes both orcs (PHB p.175: the point of origin needs line of effect, not a target in view).
+        /// </summary>
+        private static ScenarioDef BurstAtBelievedSquare(bool fair)
+        {
+            return Squares("rules/fs-ai-burst-at-believed-square" + (fair ? "" : "-open"),
+                    fair ? "Under fair information an AI wizard's Fireball goes to where it last saw its foe" : "Under open information it goes to where the unseen foe is", "batch 17 step 21", "PHB p.175")
+                .Information(fair ? InformationMode.Fair : InformationMode.Open)
+                .MaxRounds(1)
+                .Npc("orc", "orc_warrior", 14, 5, Control.Scripted)
+                .Tweak("orc", Sturdy)
+                .Npc("mark", "orc_warrior", 14, 10, Control.Idle)
+                .Tweak("mark", Sturdy)
+                .Pc("wizard", ActorSource.Stats(() => NpcCasterScenarios.SwarmWizard("Fire Wizard", 5)), 3, 10, Control.Ai)
+                .Tweak("wizard", c =>
+                {
+                    CastPipelineScenarios.AddWizardSlot(c, 3, SpellNames.FIREBALL);
+                    CastPipelineScenarios.SpendAllBut(c, SpellNames.FIREBALL);
+                    Sturdy(c);
+                })
+                .Initiative("orc", "wizard", "mark")
+                .Turn("orc", 1, Vanishes("orc").Concat(new[] { Step.Move(15, 10), Step.Move(14, 15) }).ToArray())
+                .Expect("The wizard's turn is an AI turn", Expect.Controller("wizard", "ai"))
+                .Expect("It casts its Fireball", Expect.Count("cast", e => e.Str("by") == "wizard" && e.Str("spell") == SpellNames.FIREBALL, 1, 1))
+                .Expect("It burns the orc in view", Expect.Count("hp", e => e.Str("actor") == "mark", 1, 1))
+                .Expect(fair ? "and not the one that walked off" : "and the other", Expect.Count("hp", e => e.Str("actor") == "orc", fair ? 0 : 1, fair ? 0 : 1))
                 .Build();
         }
 

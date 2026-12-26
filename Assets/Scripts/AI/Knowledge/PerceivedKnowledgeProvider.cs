@@ -141,12 +141,12 @@ namespace DND35.AI.Knowledge
 
         /// <summary>
         /// AuraTriggerRules.Subjects as <paramref name="observer"/> knows it: whom the sonic attack <paramref name="mode"/> of
-        /// <paramref name="user"/> would call on to save, among the creatures it sees. Of its own side it knows who is immune; of a
-        /// stranger what <see cref="EstimatedNumbers.SeemsImmuneTo"/> has.
+        /// <paramref name="user"/> would call on to save, each creature where it has it (batch 17 step 21). Of its own side it knows who is
+        /// immune; of a stranger what <see cref="EstimatedNumbers.SeemsImmuneTo"/> has.
         /// </summary>
         internal List<CharacterController> SonicSubjects(CharacterController observer, CharacterController user, AuraAbilityDefinition mode, CharacterController aim,
             IList<CharacterController> all, GameManager gm)
-            => AuraTriggerRules.CreaturesInArea(user, mode, aim, SeenOf(observer, all), gm).FindAll(c => OwnSide(observer, c)
+            => AuraTriggerRules.CreaturesInArea(user, mode, aim, all, gm, new KnownSpaces(observer)).FindAll(c => OwnSide(observer, c)
                 ? AuraEffectRules.ScopeRefusal(user, c, mode) == null && AuraEffectRules.Immunity(c, user, mode) == null
                 : (mode.AffectsAllCreatures || TeamUtility.IsEnemy(user, c))
                     && !(NumbersFor(observer, c) is EstimatedNumbers stranger && stranger.SeemsImmuneTo(user, mode)));

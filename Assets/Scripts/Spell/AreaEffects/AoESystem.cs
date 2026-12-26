@@ -4,6 +4,7 @@
 // origin is a grid intersection (GridIntersection; PHB p.175, batch 11 step 24, decision D5).
 // ============================================================================
 using System.Collections.Generic;
+using DND35.AI.Knowledge;
 using UnityEngine;
 
 /// <summary>
@@ -96,6 +97,9 @@ public sealed class AreaAim
 
     /// <summary>A line's target intersection, which it runs through (PHB p.176); null for any other shape.</summary>
     public GridIntersection? Toward { get; set; }
+
+    /// <summary>The space a stream is aimed at (MM p.59: the squares of one creature), its heights included; null for an area, whose <see cref="Volume"/> has them.</summary>
+    public CreatureLineOfEffect.Space? StreamSpace { get; set; }
 
     public AreaAim(GridIntersection origin, int dirIndex, HashSet<Vector2Int> cells)
     {
@@ -686,7 +690,8 @@ public static class AoESystem
     /// The creature-centred origin (<see cref="GetCreatureCentredOrigins(CharacterController)"/>) of a burst of
     /// <paramref name="radiusSquares"/> centred on <paramref name="creature"/> that takes in the most living creatures other
     /// than it (the first on a tie): the corner a handler with no aiming step picks for its caster, PC or NPC alike (Prayer's
-    /// own resolver; batch 11 step 24). The creature's own space is always inside.
+    /// own resolver; batch 11 step 24). It counts those the creature knows of, where it has them (KnownSpaces; batch 17 step 21).
+    /// The creature's own space is always inside.
     /// </summary>
     public static GridIntersection BestCreatureCentredOrigin(CharacterController creature, int radiusSquares, SquareGrid grid)
         => BestCreatureCentredOrigin(creature, radiusSquares, grid, null);
@@ -705,11 +710,12 @@ public static class AoESystem
             return default;
         GridIntersection best = origins[0];
         int bestCount = int.MinValue;
+        var known = new KnownSpaces(creature);
         foreach (GridIntersection origin in origins)
         {
             int count = 0;
             HashSet<Vector2Int> cells = GetCreatureCentredBurstCells(creature.GridPosition, creature.GetCurrentSpaceSquares(), origin, radiusSquares, grid);
-            foreach (CharacterController c in GetTargetsInArea(cells, creature, AoETargetFilter.All, grid))
+            foreach (CharacterController c in known.CreaturesIn(cells, null, grid))
             {
                 if (c != creature)
                     count += score != null ? score(c) : 1;
@@ -1103,17 +1109,20 @@ public static class AoESystem
     /// <see cref="AreaVolume.LineAimFeetAt"/>), its squares the volume's footprint, clear of the source's space and cut to
     /// line of effect from the start, kept when it meets the target. Level first, then tilted, each in the flat order. On
     /// the ground (source and target at elevation 0) this is the flat aims exactly, each with its level volume.
+    /// The target is where the source has it (<paramref name="known"/>, the source's own; batch 17 step 21): no aim without a square.
     /// </summary>
     public static List<AreaAim> GetDirectedAimsAt3D(AoEShape shape, int lengthSquares, CharacterController source, Vector2Int sourceBase,
-        CharacterController target, SquareGrid grid)
+        CharacterController target, SquareGrid grid, KnownSpaces known = null)
     {
         var result = new List<AreaAim>();
         if (source == null || target == null || (shape != AoEShape.Cone && shape != AoEShape.Line))
             return result;
+        known ??= new KnownSpaces(source);
+        if (!known.TryGet(target, out CreatureLineOfEffect.Space there))
+            return result;
         int sourceSize = source.GetCurrentSpaceSquares();
         int sourceFeet = source.ElevationFeet;
-        int targetSize = target.GetCurrentSpaceSquares();
-        List<AreaAim> flat = GetCandidateAimsAt(shape, lengthSquares, sourceBase, sourceSize, target.GridPosition, targetSize, -1, grid);
+        List<AreaAim> flat = GetCandidateAimsAt(shape, lengthSquares, sourceBase, sourceSize, there.Base, there.Size, -1, grid);
         foreach (AreaAim aim in flat)
         {
             int lead = ConeLeadSide(aim.Origin, aim.DirIndex, sourceBase, sourceSize);
@@ -1121,48 +1130,65 @@ public static class AoESystem
                 ? AreaVolume.Cone(aim.Origin, sourceFeet, aim.DirIndex, lengthSquares, 0, lead)
                 : AreaVolume.Line(aim.Origin, sourceFeet, aim.Toward.Value.GridPoint, sourceFeet, lengthSquares);
             aim.Volume = level;
-            if (level.MeetsSpace(target, aim.Cells))
+            if (known.InArea(aim.Cells, level, target))
                 result.Add(aim);
         }
-        if (target.ElevationFeet == sourceFeet)
+        if (there.BottomFeet == sourceFeet)
             return result;
         int topLayer = sourceFeet / VerticalGeometry.FeetPerSquare + lengthSquares + 1;
         foreach (AreaAim aim in flat)
         {
             int lead = ConeLeadSide(aim.Origin, aim.DirIndex, sourceBase, sourceSize);
             AreaVolume raised = shape == AoEShape.Cone
-                ? AreaVolume.Cone(aim.Origin, sourceFeet, aim.DirIndex, lengthSquares, AreaVolume.ConeTiltToward(target.ElevationFeet, sourceFeet), lead)
-                : AreaVolume.Line(aim.Origin, sourceFeet, aim.Toward.Value.GridPoint, AreaVolume.LineAimFeetAt(target, sourceFeet), lengthSquares);
+                ? AreaVolume.Cone(aim.Origin, sourceFeet, aim.DirIndex, lengthSquares, AreaVolume.ConeTiltToward(there.BottomFeet, sourceFeet), lead)
+                : AreaVolume.Line(aim.Origin, sourceFeet, aim.Toward.Value.GridPoint, AreaVolume.LineAimFeetAt(there, sourceFeet), lengthSquares);
             HashSet<Vector2Int> cells = raised.Footprint(grid, topLayer);
             if (cells.Count == 0 || !IsClearOfSpace(cells, sourceBase, sourceSize))
                 continue;
             RemoveCellsWithoutLineOfEffect(cells, aim.Origin);
             var tilted = new AreaAim(aim.Origin, aim.DirIndex, cells, raised) { Toward = aim.Toward };
-            if (raised.MeetsSpace(target, cells))
+            if (known.InArea(cells, raised, target))
                 result.Add(tilted);
         }
         return result;
     }
 
     /// <summary>
+    /// Why <paramref name="source"/> cannot fire a cone or a line of <paramref name="lengthSquares"/> along <paramref name="aim"/> from where it
+    /// stands, or null (batch 17 step 21): an aim of that shape and length that starts at an intersection on the edge of its space and at
+    /// its height (PHB p.175-176, MM p.69). It asks nothing about who is there. Pure.
+    /// </summary>
+    public static string DirectedAimRefusal(CharacterController source, AoEShape shape, int lengthSquares, AreaAim aim)
+    {
+        AreaVolumeKind kind = shape == AoEShape.Cone ? AreaVolumeKind.Cone : AreaVolumeKind.Line;
+        if (aim == null || aim.Cells.Count == 0 || aim.Volume == null || aim.Volume.Kind != kind || aim.Volume.SizeSquares != lengthSquares)
+            return "the aim is of another shape or length";
+        return aim.Volume.OriginFeet == source.ElevationFeet && GetSpaceEdgeIntersections(source.GridPosition, source.GetCurrentSpaceSquares()).Contains(aim.Origin)
+            ? null : "the aim does not start from here";
+    }
+
+    /// <summary>
     /// The best directed aim (a cone or a line, <see cref="GetCandidateAimsAt"/>) of <paramref name="source"/> standing at
     /// <paramref name="sourceBase"/> at <paramref name="aimTarget"/>: the one that covers the most of the source's enemies
     /// less its allies (TeamUtility, relative to the source, which is never counted), the first on a tie; null when none
-    /// covers the target. Used by the breath weapon AI's simulation and by the breath and acid spray themselves, so the
-    /// aim the AI scored is the aim that fires (batch 11 step 24).
+    /// covers the target. The choice of an aim, a player character's too, so it goes by what the source knows
+    /// (<paramref name="known"/>, its own; batch 17 step 21): only creatures it knows of count, where it has them, and there is no aim
+    /// at one it has no square for. Whom the area then hits is <see cref="GetTargetsInArea(HashSet{Vector2Int}, CharacterController, AoETargetFilter, SquareGrid, AreaVolume)"/>,
+    /// the truth.
     /// </summary>
     public static AreaAim BestDirectedAimAt(CharacterController source, Vector2Int sourceBase, AoEShape shape, int lengthSquares,
-        CharacterController aimTarget, SquareGrid grid)
+        CharacterController aimTarget, SquareGrid grid, KnownSpaces known = null)
     {
         if (source == null || aimTarget == null || grid == null)
             return null;
-        List<AreaAim> aims = GetDirectedAimsAt3D(shape, lengthSquares, source, sourceBase, aimTarget, grid);
+        known ??= new KnownSpaces(source);
+        List<AreaAim> aims = GetDirectedAimsAt3D(shape, lengthSquares, source, sourceBase, aimTarget, grid, known);
         AreaAim best = null;
         int bestScore = int.MinValue;
         foreach (AreaAim aim in aims)
         {
             int score = 0;
-            foreach (CharacterController c in GetTargetsInArea(aim.Cells, source, AoETargetFilter.All, grid, aim.Volume))
+            foreach (CharacterController c in known.CreaturesIn(aim.Cells, aim.Volume, grid))
             {
                 if (c == source)
                     continue;

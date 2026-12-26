@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using DND35e.Identifiers;
 using UnityEngine;
+using DND35.AI.Knowledge;
 using DND35.AI.Valuation;
 
 /// <summary>What an area spell does to the creatures it takes in, for the AI's aim (<see cref="AreaAimSearch.PolarityOf"/>).</summary>
@@ -122,6 +123,9 @@ public sealed class AreaAimOptions
 /// enemies it would help, for a beneficial one; the foes and allies not already under it, for Prayer. The spell's own value comes from the strategist and the profile, which
 /// score the spell on top of the best placement (SpellcasterAIProfile.EvaluateAOECast,
 /// AISpellcastingStrategist.GetAreaDenialScore). Deterministic: the same board gives the same aims in the same order.
+/// <para>Everything is as the caster knows it (batch 17 step 21): the creatures it is handed (KnowledgeService.KnownTo), each where it
+/// has it (<see cref="KnownSpaces"/>), and their numbers from TargetNumbers. Whom the area takes in the end is the cast's business
+/// (AoESystem.GetTargetsInArea).</para>
 /// </summary>
 public static class AreaAimSearch
 {
@@ -180,15 +184,21 @@ public static class AreaAimSearch
     // ── Cache ─────────────────────────────────────────────────────────────────────────────────────────────
 
     // The scoring asks for the same search several times in one decision (the profile, the strategist, the walk); a
-    // search depends only on the board, so its result is kept for the frame and the board it was made on.
+    // search depends only on the board, so its result is kept for the frame and the board it was made on: the board as the
+    // caster knows it (batch 17 step 21), whom the spell would affect included, so that a change it cannot know of changes
+    // nothing and what it learns does.
     private static int _cacheFrame = -1;
     private static readonly Dictionary<long, List<AreaPlacement>> _cache = new Dictionary<long, List<AreaPlacement>>();
 
     /// <summary>Forgets every cached search (a test that moves creatures within one frame).</summary>
     public static void ClearCache() => _cache.Clear();
 
-    private static long BoardKey(SpellData spell, CharacterController caster, IList<CharacterController> all, float allyWeight)
+    private static long BoardKey(Subjects subjects, AreaAimPolarity polarity, float allyWeight)
     {
+        SpellData spell = subjects.Spell;
+        CharacterController caster = subjects.Caster;
+        IList<CharacterController> all = subjects.All;
+        bool byCreature = polarity != AreaAimPolarity.None && polarity != AreaAimPolarity.Zone && !ConcealmentValue.ValuesOutline(spell);
         unchecked
         {
             long h = 1469598103934665603L;
@@ -219,9 +229,17 @@ public static class AreaAimSearch
                     if (c == null || c.Stats == null)
                         continue;
                     Mix(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(c));
-                    Mix(c.GridPosition.x * 7919 + c.GridPosition.y);
-                    Mix(c.ElevationFeet);
-                    Mix(c.Stats.CurrentHP);
+                    if (subjects.Known.TryGet(c, out CreatureLineOfEffect.Space there))
+                    {
+                        Mix(there.Base.x * 7919 + there.Base.y);
+                        Mix(there.BottomFeet);
+                        Mix(subjects.Known.IsSeen(c) ? 0 : there.Size);
+                    }
+                    else
+                        Mix(-1);
+                    if (byCreature)
+                        Mix((subjects.Affects(c) ? 1 : 0) + (subjects.AlreadyUnder(c) ? 2 : 0));
+                    Mix(TargetNumbers.CurrentHitPoints(caster, c));
                     Mix((int)c.Team);
                 }
             }
@@ -249,19 +267,21 @@ public static class AreaAimSearch
             _cache.Clear();
             _cacheFrame = frame;
         }
-        long key = BoardKey(spell, caster, all, allyWeight);
+        AreaAimPolarity polarity = PolarityOf(spell);
+        var known = new KnownSpaces(caster);
+        var subjects = new Subjects(spell, caster, all, known);
+        long key = BoardKey(subjects, polarity, allyWeight);
         if (_cache.TryGetValue(key, out List<AreaPlacement> cached))
             return cached;
 
         var result = new List<AreaPlacement>();
-        AreaAimPolarity polarity = PolarityOf(spell);
         if (polarity != AreaAimPolarity.None)
         {
-            foreach (AreaPlacement p in Candidates(spell, caster, all, grid, polarity))
+            foreach (AreaPlacement p in Candidates(spell, caster, all, known, grid, polarity))
             {
                 p.Volume = LevelVolume(p, spell, caster);
                 p.Order = result.Count;
-                ScorePlacement(p, spell, caster, all, polarity, allyWeight);
+                ScorePlacement(p, subjects, polarity, allyWeight);
                 result.Add(p);
                 if (result.Count >= MaxCandidates)
                     break;
@@ -269,10 +289,10 @@ public static class AreaAimSearch
             // The heights its targets occupy (batch 16 step 5, DR11): bounded, after the level aims.
             int flatCount = result.Count;
             int extra = 0;
-            foreach (AreaPlacement p in HeightCandidates(spell, caster, all, grid, polarity, result, flatCount))
+            foreach (AreaPlacement p in HeightCandidates(spell, caster, all, known, grid, polarity, result, flatCount))
             {
                 p.Order = result.Count;
-                ScorePlacement(p, spell, caster, all, polarity, allyWeight);
+                ScorePlacement(p, subjects, polarity, allyWeight);
                 result.Add(p);
                 if (++extra >= MaxHeightCandidates)
                     break;
@@ -343,11 +363,11 @@ public static class AreaAimSearch
     // ── Candidates ────────────────────────────────────────────────────────────────────────────────────────
 
     private static IEnumerable<AreaPlacement> Candidates(SpellData spell, CharacterController caster, IList<CharacterController> all,
-        SquareGrid grid, AreaAimPolarity polarity)
+        KnownSpaces known, SquareGrid grid, AreaAimPolarity polarity)
     {
         Vector2Int casterBase = caster.GridPosition;
         int casterSize = caster.GetCurrentSpaceSquares();
-        List<Vector2Int> aimSquares = AimSquares(caster, all, polarity, spell);
+        List<Vector2Int> aimSquares = AimSquares(caster, all, known, polarity, spell);
 
         if (IsGrease(spell))
         {
@@ -565,7 +585,7 @@ public static class AreaAimSearch
     /// ground is unchanged (batch 16 step 5 review: a caster aloft among foes at its own height now raises a burst too).
     /// </summary>
     private static IEnumerable<AreaPlacement> HeightCandidates(SpellData spell, CharacterController caster, IList<CharacterController> all,
-        SquareGrid grid, AreaAimPolarity polarity, List<AreaPlacement> level, int levelCount)
+        KnownSpaces known, SquareGrid grid, AreaAimPolarity polarity, List<AreaPlacement> level, int levelCount)
     {
         if (spell == null || caster == null || all == null || IsGrease(spell) || spell.AreaOnGround)
             yield break;
@@ -580,25 +600,26 @@ public static class AreaAimSearch
         int defaultTop = trueCylinder ? AreaVolume.DefaultCylinderTopFeet(spell.AreaHeightFeet) : 0;
         var heights = new List<int>();       // a cone's or line's: the elevations off the caster's level
         var placedHeights = new List<int>(); // a placed area's: the elevations above the ground (a true cylinder's: tops)
-        var aimedAt = new Dictionary<Vector2Int, CharacterController>();
+        var aimedAt = new Dictionary<Vector2Int, CreatureLineOfEffect.Space>();
         for (int i = 0; i < all.Count; i++)
         {
             CharacterController c = all[i];
             if (c == null || c.Stats == null || c.Stats.IsDead || c == caster)
                 continue;
             bool wanted = polarity == AreaAimPolarity.Beneficial ? TeamUtility.IsAlly(caster, c) : TeamUtility.IsEnemy(caster, c);
-            if (!wanted)
+            if (!wanted || !known.TryGet(c, out CreatureLineOfEffect.Space there))
                 continue;
-            foreach (Vector2Int sq in c.GetOccupiedSquares())
+            foreach (Vector2Int sq in known.SquaresOf(c))
                 if (!aimedAt.ContainsKey(sq))
-                    aimedAt[sq] = c;
-            if (c.ElevationFeet != casterFeet && c.ElevationFeet != 0 && !heights.Contains(c.ElevationFeet))
-                heights.Add(c.ElevationFeet);
-            else if (c.ElevationFeet != casterFeet && c.ElevationFeet == 0 && casterFeet != 0 && !heights.Contains(0))
+                    aimedAt[sq] = there;
+            int feet = there.BottomFeet;
+            if (feet != casterFeet && feet != 0 && !heights.Contains(feet))
+                heights.Add(feet);
+            else if (feet != casterFeet && feet == 0 && casterFeet != 0 && !heights.Contains(0))
                 heights.Add(0);
-            if (c.ElevationFeet > 0)
+            if (feet > 0)
             {
-                int h = trueCylinder ? c.ElevationFeet + VerticalGeometry.FeetPerSquare : c.ElevationFeet;
+                int h = trueCylinder ? feet + VerticalGeometry.FeetPerSquare : feet;
                 if (ceiling > 0 && h > ceiling)
                     continue;
                 if (trueCylinder && h <= defaultTop)
@@ -689,10 +710,10 @@ public static class AreaAimSearch
                 for (int dy = -1; dy <= 0; dy++)
                     for (int dx = -1; dx <= 0; dx++)
                     {
-                        if (!aimedAt.TryGetValue(new Vector2Int(toward.X + dx, toward.Y + dy), out CharacterController target)
-                            || target.ElevationFeet == casterFeet)
+                        if (!aimedAt.TryGetValue(new Vector2Int(toward.X + dx, toward.Y + dy), out CreatureLineOfEffect.Space there)
+                            || there.BottomFeet == casterFeet)
                             continue;
-                        float feet = AreaVolume.LineAimFeetAt(target, casterFeet);
+                        float feet = AreaVolume.LineAimFeetAt(there, casterFeet);
                         if (!aimedFeet.Contains(feet))
                             aimedFeet.Add(feet);
                     }
@@ -726,12 +747,13 @@ public static class AreaAimSearch
     }
 
     /// <summary>
-    /// The squares the spell is aimed at: the occupied squares of the living enemies (harmful, Prayer) or of the caster and
+    /// The squares the spell is aimed at: those the caster has the living enemies on (harmful, Prayer) or itself and
     /// its allies (beneficial); a light or darkness zone's, the caster's own (every such spell is touch range, so its
-    /// origin is beside the caster; batch 16 step 8b). Faerie Fire's are the squares the caster believes its enemies are
-    /// in (<see cref="BelievedSquare"/>): an unseen foe's last-known square, none for one never located.
+    /// origin is beside the caster; batch 16 step 8b). Faerie Fire's are one square for each enemy, where the caster believes it to be
+    /// (TargetNumbers.BelievedSquareOf): an unseen foe's last-known square, none for one never located; of a foe out of sight under fair
+    /// information the whole space it is believed to fill, as for every other spell.
     /// </summary>
-    private static List<Vector2Int> AimSquares(CharacterController caster, IList<CharacterController> all, AreaAimPolarity polarity,
+    private static List<Vector2Int> AimSquares(CharacterController caster, IList<CharacterController> all, KnownSpaces known, AreaAimPolarity polarity,
         SpellData spell = null)
     {
         var squares = new List<Vector2Int>();
@@ -752,7 +774,14 @@ public static class AreaAimSearch
                 CharacterController c = all[i];
                 if (c == null || c.Stats == null || c.Stats.IsDead || c == caster || !TeamUtility.IsEnemy(caster, c))
                     continue;
-                Vector2Int? believed = BelievedSquare(caster, c);
+                if (!known.IsSeen(c))
+                {
+                    foreach (Vector2Int sq in known.SquaresOf(c))
+                        if (seen.Add(sq))
+                            squares.Add(sq);
+                    continue;
+                }
+                Vector2Int? believed = TargetNumbers.BelievedSquareOf(caster, c);
                 if (believed.HasValue && seen.Add(believed.Value))
                     squares.Add(believed.Value);
             }
@@ -768,7 +797,7 @@ public static class AreaAimSearch
                 : c != caster && TeamUtility.IsEnemy(caster, c);
             if (!aimed)
                 continue;
-            foreach (Vector2Int sq in c.GetOccupiedSquares())
+            foreach (Vector2Int sq in known.SquaresOf(c))
                 if (seen.Add(sq))
                     squares.Add(sq);
         }
@@ -786,24 +815,55 @@ public static class AreaAimSearch
     // ── Scoring ───────────────────────────────────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// The square <paramref name="caster"/> believes <paramref name="c"/> is in (TargetNumbers.BelievedSquareOf: its own
-    /// square when seen or an ally, else the caster's last-known square of it; null when never located).
+    /// What the caster knows of each creature that no aim changes, worked out once for a search (batch 17 step 21).
     /// </summary>
-    private static Vector2Int? BelievedSquare(CharacterController caster, CharacterController c)
-        => TargetNumbers.BelievedSquareOf(caster, c);
+    private sealed class Subjects
+    {
+        public readonly SpellData Spell;
+        public readonly CharacterController Caster;
+        public readonly IList<CharacterController> All;
+        public readonly KnownSpaces Known;
+
+        private readonly Dictionary<CharacterController, bool> _affected = new Dictionary<CharacterController, bool>();
+        private readonly Dictionary<CharacterController, bool> _under = new Dictionary<CharacterController, bool>();
+
+        public Subjects(SpellData spell, CharacterController caster, IList<CharacterController> all, KnownSpaces known)
+        {
+            Spell = spell;
+            Caster = caster;
+            All = all;
+            Known = known;
+        }
+
+        public bool Affects(CharacterController c)
+        {
+            if (!_affected.TryGetValue(c, out bool affected))
+                _affected[c] = affected = WouldAffect(Spell, c, Caster);
+            return affected;
+        }
+
+        /// <summary>It is under the spell already, and not in its last round.</summary>
+        public bool AlreadyUnder(CharacterController c)
+        {
+            if (!_under.TryGetValue(c, out bool under))
+                _under[c] = under = TargetNumbers.KeepsSpellEffect(Caster, c, Spell.SpellId);
+            return under;
+        }
+    }
 
     /// <summary>
     /// Whether the caster believes Faerie Fire's burst <paramref name="p"/> takes in <paramref name="c"/>: a creature it
     /// sees (or an ally) when its space is in the area (in three dimensions, AoESystem.IsCreatureInArea), else when its
     /// believed square is in the area at its believed elevation (TargetNumbers.BelievedElevationOf: the height it was last
     /// seen or pinpointed at; batch 16 step 8b and its review), so a flier last seen aloft is not counted under a burst
-    /// on the ground that cannot reach it.
+    /// on the ground that cannot reach it. Under fair information one out of sight counts with the space it is believed to fill, and an
+    /// ally out of sight not at all.
     /// </summary>
-    private static bool BelievedInArea(AreaPlacement p, CharacterController caster, CharacterController c)
+    private static bool BelievedInArea(AreaPlacement p, CharacterController caster, CharacterController c, KnownSpaces known)
     {
-        if (TargetNumbers.LocatesTruly(caster, c))
-            return AoESystem.IsCreatureInArea(p.Cells, p.Volume, c);
-        Vector2Int? believed = BelievedSquare(caster, c);
+        if (!known.IsSeen(c) || TargetNumbers.LocatesTruly(caster, c))
+            return known.InArea(p.Cells, p.Volume, c);
+        Vector2Int? believed = TargetNumbers.BelievedSquareOf(caster, c);
         if (!believed.HasValue || p.Cells == null || !p.Cells.Contains(believed.Value))
             return false;
         int feet = TargetNumbers.BelievedElevationOf(caster, c) ?? 0;
@@ -816,9 +876,11 @@ public static class AreaAimSearch
     /// believes it takes in. EnemiesHit and AlliesHit count the creatures in the area (believed, for the outline); no ally
     /// is "harmed" (the value already counts what an outlined ally loses).
     /// </summary>
-    private static void ScoreConcealmentPlacement(AreaPlacement p, SpellData spell, CharacterController caster, IList<CharacterController> all,
-        AreaAimPolarity polarity)
+    private static void ScoreConcealmentPlacement(AreaPlacement p, Subjects subjects, AreaAimPolarity polarity)
     {
+        SpellData spell = subjects.Spell;
+        CharacterController caster = subjects.Caster;
+        IList<CharacterController> all = subjects.All;
         int rounds = SpellValue.LastingRounds(spell, caster);
         bool outline = polarity != AreaAimPolarity.Zone;
         var outlined = outline ? new List<CharacterController>() : null;
@@ -827,7 +889,7 @@ public static class AreaAimSearch
             CharacterController c = all[i];
             if (c == null || c.Stats == null || c.Stats.IsDead)
                 continue;
-            bool inArea = outline ? BelievedInArea(p, caster, c) : AoESystem.IsCreatureInArea(p.Cells, p.Volume, c);
+            bool inArea = outline ? BelievedInArea(p, caster, c, subjects.Known) : subjects.Known.InArea(p.Cells, p.Volume, c);
             if (!inArea)
                 continue;
             if (c == caster || TeamUtility.IsAlly(caster, c))
@@ -853,19 +915,21 @@ public static class AreaAimSearch
         p.ValueReason = reason;
     }
 
-    private static void ScorePlacement(AreaPlacement p, SpellData spell, CharacterController caster, IList<CharacterController> all,
-        AreaAimPolarity polarity, float allyWeight)
+    private static void ScorePlacement(AreaPlacement p, Subjects subjects, AreaAimPolarity polarity, float allyWeight)
     {
+        SpellData spell = subjects.Spell;
+        CharacterController caster = subjects.Caster;
+        IList<CharacterController> all = subjects.All;
         if (polarity == AreaAimPolarity.Zone || ConcealmentValue.ValuesOutline(spell))
         {
-            ScoreConcealmentPlacement(p, spell, caster, all, polarity);
+            ScoreConcealmentPlacement(p, subjects, polarity);
             return;
         }
         AoETargetFilter filter = IsGrease(spell) ? AoETargetFilter.All : spell.AoEFilter;
         float value = 0f;
         // Sleep and Deep Slumber take only the creatures their Hit Dice pool pays for (SleepRules, the cast's own rule:
         // PHB p.280, p.217; batch 15 step 5), so a creature the pool cannot reach is not counted as affected.
-        HashSet<CharacterController> pooled = PoolTaken(p, spell, caster, all, filter);
+        HashSet<CharacterController> pooled = PoolTaken(p, subjects, filter);
         if (all != null)
         {
             for (int i = 0; i < all.Count; i++)
@@ -873,19 +937,19 @@ public static class AreaAimSearch
                 CharacterController c = all[i];
                 if (c == null || c.Stats == null || c.Stats.IsDead)
                     continue;
-                if (!AoESystem.IsCreatureInArea(p.Cells, p.Volume, c) || !AoESystem.IncludedByFilter(caster, c, filter))
+                if (!subjects.Known.InArea(p.Cells, p.Volume, c) || !AoESystem.IncludedByFilter(caster, c, filter))
                     continue;
                 bool ally = c == caster || TeamUtility.IsAlly(caster, c);
                 bool enemy = !ally && TeamUtility.IsEnemy(caster, c);
-                bool affected = WouldAffect(spell, c, caster) && (pooled == null || pooled.Contains(c));
+                bool affected = subjects.Affects(c) && (pooled == null || pooled.Contains(c));
                 if (enemy)
                 {
-                    bool counts = affected && c.Stats.CurrentHP > 0; // a fallen foe is worth nothing
+                    bool counts = affected && TargetNumbers.CurrentHitPoints(caster, c) > 0; // a fallen foe is worth nothing
                     if (polarity == AreaAimPolarity.Beneficial)
                     {
                         if (affected) value -= 1f;
                     }
-                    else if (counts && !(polarity == AreaAimPolarity.Mixed && AlreadyUnder(c, spell)))
+                    else if (counts && !(polarity == AreaAimPolarity.Mixed && subjects.AlreadyUnder(c)))
                     {
                         p.EnemiesHit++;
                         value += 1f;
@@ -896,7 +960,7 @@ public static class AreaAimSearch
                     p.AlliesHit++;
                     if (polarity == AreaAimPolarity.Harmful && affected)
                         p.AlliesHarmed++;
-                    else if ((polarity == AreaAimPolarity.Beneficial || polarity == AreaAimPolarity.Mixed) && affected && !AlreadyUnder(c, spell))
+                    else if ((polarity == AreaAimPolarity.Beneficial || polarity == AreaAimPolarity.Mixed) && affected && !subjects.AlreadyUnder(c))
                     {
                         p.AlliesBenefited++;
                         value += 1f;
@@ -911,27 +975,32 @@ public static class AreaAimSearch
     /// <summary>
     /// For a spell with a Hit Dice pool (SleepRules.HitDicePoolFor: Sleep, Deep Slumber), the creatures in the placement
     /// the pool would take: the creatures in its squares that its filter takes in and the spell would affect
-    /// (<see cref="WouldAffect"/>, which applies the cast's candidate test, SleepRules.IsPoolCandidate), in the pool's
-    /// order from the placement's origin (SleepRules.TakenByPool). Null for any other spell.
+    /// (<see cref="WouldAffect"/>), in the pool's order from the placement's origin and by the pool's rule (SleepRules.TakenByPool), with
+    /// the Hit Dice and the squares the caster knows (batch 17 step 21). Null for any other spell.
     /// </summary>
-    private static HashSet<CharacterController> PoolTaken(AreaPlacement p, SpellData spell, CharacterController caster,
-        IList<CharacterController> all, AoETargetFilter filter)
+    private static HashSet<CharacterController> PoolTaken(AreaPlacement p, Subjects subjects, AoETargetFilter filter)
     {
-        int pool = SleepRules.HitDicePoolFor(spell);
+        CharacterController caster = subjects.Caster;
+        IList<CharacterController> all = subjects.All;
+        int pool = SleepRules.HitDicePoolFor(subjects.Spell);
         if (pool <= 0 || all == null)
             return null;
         var candidates = new List<CharacterController>();
+        var hitDice = new List<int>();
+        var spaces = new List<CreatureLineOfEffect.Space>();
         for (int i = 0; i < all.Count; i++)
         {
             CharacterController c = all[i];
             if (c == null || c.Stats == null)
                 continue;
-            if (!AoESystem.IsCreatureInArea(p.Cells, p.Volume, c) || !AoESystem.IncludedByFilter(caster, c, filter))
+            if (!subjects.Known.InArea(p.Cells, p.Volume, c) || !AoESystem.IncludedByFilter(caster, c, filter) || !subjects.Affects(c)
+                || !subjects.Known.TryGet(c, out CreatureLineOfEffect.Space there))
                 continue;
-            if (WouldAffect(spell, c, caster))
-                candidates.Add(c);
+            candidates.Add(c);
+            hitDice.Add(TargetNumbers.HitDiceOf(caster, c));
+            spaces.Add(there);
         }
-        return SleepRules.TakenByPool(candidates, pool, p.Origin, caster != null ? caster.GridPosition : Vector2Int.zero);
+        return SleepRules.TakenByPool(candidates, hitDice, spaces, pool, p.Origin, caster.GridPosition);
     }
 
     /// <summary>
@@ -939,10 +1008,10 @@ public static class AreaAimSearch
     /// it (PHB p.236), not immune to a mind-affecting spell (an undead, construct, ooze or vermin; PHB p.311-312, MM), not
     /// immune to its damage, not cured by it (an inflict area on an undead), and within the spell's own creature limits
     /// (Sleep and Deep Slumber: a creature their Hit Dice pool can take, not immune to sleep effects,
-    /// SleepRules.IsPoolCandidate, PHB p.280, p.217; Halt Undead: undead the caster sees, PHB p.238, p.175; Calm Animals: animals, PHB p.207).
-    /// Saves and spell resistance are chances, not exclusions. Immunities, the creature's kind and its languages are what
+    /// PHB p.280, p.217; Halt Undead: undead the caster sees, PHB p.238, p.175; Calm Animals: animals, PHB p.207).
+    /// Saves and spell resistance are chances, not exclusions. Immunities, the creature's kind, its Hit Dice and its languages are what
     /// <paramref name="caster"/> knows of it (TargetNumbers, as the spell's score reads them; the truth without a caster; batch 17
-    /// step 20); sleep immunity and the Hit Dice pool are still the truth (step 21). A language-dependent spell (Mass Suggestion) also needs a
+    /// steps 20 and 21). A language-dependent spell (Mass Suggestion) also needs a
     /// creature that understands <paramref name="caster"/> (LanguageDependentRules: the listener's side, and the caster's
     /// own Silence when the caster is given, as the cast reads it).
     /// </summary>
@@ -971,9 +1040,10 @@ public static class AreaAimSearch
             }
         }
         // Sleep and Deep Slumber: only a creature the Hit Dice pool can take (alive, not immune to sleep effects, an elf's
-        // racial immunity included, and of no more Hit Dice than the pool; SleepRules.IsPoolCandidate, the cast's own
-        // test; PHB p.280, p.217).
-        if (SpellCaster.IsSleepEffect(spell) && !SleepRules.IsPoolCandidate(c, SleepRules.HitDicePoolFor(spell)))
+        // racial immunity included, and of no more Hit Dice than the pool; the cast's own test, SleepRules.IsPoolCandidate,
+        // as far as the caster knows; PHB p.280, p.217).
+        if (SpellCaster.IsSleepEffect(spell) && (!TargetNumbers.Alive(caster, c) || TargetNumbers.ImmuneToSleep(caster, c)
+            || SleepRules.PoolCost(TargetNumbers.HitDiceOf(caster, c)) > SleepRules.HitDicePoolFor(spell)))
             return false;
         if (spell.SpellId == SpellNames.HALT_UNDEAD && (!TargetNumbers.OfCreatureType(caster, c, "Undead")
             || (caster != null && !SpellTargetingService.CanSeeOrTouch(caster, c, spell))))
@@ -981,14 +1051,5 @@ public static class AreaAimSearch
         if (spell.SpellId == SpellNames.CALM_ANIMALS && !TargetNumbers.OfCreatureType(caster, c, "Animal"))
             return false;
         return true;
-    }
-
-    private static bool AlreadyUnder(CharacterController c, SpellData spell)
-    {
-        StatusEffectManager sem = c.StatusEffectManager;
-        if (sem == null || !sem.HasEffect(spell.SpellId))
-            return false;
-        int remaining = sem.GetRemainingRounds(spell.SpellId);
-        return remaining > 1 || remaining == -1;
     }
 }

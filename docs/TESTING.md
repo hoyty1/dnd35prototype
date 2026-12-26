@@ -1536,6 +1536,45 @@ Run of 2026-12-26, batch 17 step 19 (`fs-numbers-targets`: every target score, a
 
 **The hash baseline of step 20:** the runs of this table; the first table's hashes are equal. Not verified by hand in Play mode; nothing on the screen changed.
 
+Run of 2026-12-26, batch 17 step 21 (`fs-areas`: an area, a breath, an acid spray and the ram of a directed sphere are aimed at the squares where their creature has the others, `KnownSpaces`; a breath is fired along the aim that was chosen, `ActionContext.Aim`; nothing fixed, AI-132 filed; on a23c1c71, not committed by its run; Unity 6000.4.0f1 through the MCP, every state-changing call guarded on `Application.dataPath`, every logged one F:/DNDPrototype/Assets, left in edit mode; compile check 0 errors, 464 warnings). Static passes on the final code: 20261226T145309Z-edit OK (13 suites, 417 passed, 3 known failures) and 20261226T145441Z-play OK (229 suites, 24,024 passed, 70 known or tolerated failures, 0 regressions, 0 stale; `FairTwinTests` 282 from 257, `BreathModeTests` 169 from 166, `DirectSpellEffectTests` 74 from 67). An earlier Play pass of eight suites had four failures in `FairTwinTests`: a real leak in the step's own code (that a creature out of sight has fallen, read for the sound's subjects) and three wrong set-ups, all corrected.
+
+**The full set, open information: no hash moved** against step 20b, no verdict or outcome changed. New: the 10 jobs of `rules/fs-ai-burst-at-believed-square` and its `-open` control.
+
+| Run | Batch or run | Jobs | Moved | p50 | p95 | Maximum | Over 50 ms |
+|---|---|---|---|---|---|---|---|
+| `rules/*` 1-5 | batch 20261226-095558, run 20261226-095706 | 6,805: 6,788 Pass, 5 Known, 5 XFail, 7 Inconclusive, 0 Fail | 0 of 6,795 | 0.94 | 4.36 | 83.7 (`rules/gorgon-breathes-ai` seed 1) | 9 |
+| `smoke/*` 1-5 | the same batch, run 20261226-101538 | 15 Pass | 0 | 1.96 | 9.64 | 20.4 | 0 |
+| random soak 1-50 | 20261226-101621 | 50 Pass: 49 Victory, 1 Defeat | 0 | 1.67 | 4.92 | 28.0 (seed 12 round 1) | 0 |
+| caster soak 1-49 | 20261226-091621 | 49 Pass: 31 Victory, 18 Defeat | 0 | 2.01 | 13.93 | 71.2 (seed 40 round 5) | 5 |
+| specials soak 1-48 | 20261226-092414 | 48 Pass: 22 Victory, 25 Defeat, 1 Stalemate | 0 | 1.59 | 5.05 | 45.5 (seed 43 round 1) | 0 |
+| random soak 1-17, fair | 20261226-103741 | 17 Pass: 16 Victory, 1 Defeat | 0 | 1.61 | 5.78 | 25.8 | 0 |
+| caster soak 1-17, fair | 20261226-102405 | 17 Pass: 12 Victory, 5 Defeat | 0 | 1.98 | 14.77 | 54.4 (seed 10 round 3) | 1 |
+| specials soak 1-16, fair | 20261226-103359 | 16 Pass: 10 Victory, 6 Defeat | 0 | 1.74 | 5.13 | 40.9 | 0 |
+
+`unknownTargets` is empty and `aiRun` 0 in all of them. Decision time: every p95 and maximum under open information is within 25% of the launch's. The caster and specials soaks under open information came before the implementation's last change (the review below played both again): one line of `EstimatedNumbers` (an elf's immunity to magic sleep does not show), a class that only fair information uses, and one check in `FairTwinTests`. Everything else in the table was played after it; the fair runs had been played before it too (batches 20261226-093206, -093538 and -093859), with the same hashes. A first full batch (20261226-094815) was stopped by its own run for that change.
+
+**`rules/*` seed 1 with `info=fair;probe=on`** (batch 20261226-102757, run 20261226-102908): 1,361 jobs, 0 Fail, every hash as before; no stale answer in `frame-check.tsv`; 237 lines outside the legal set's check in `truth-probe.tsv` (245 before). No fair fight moved at all, so the difference that the step makes under fair information is shown by the new scenario and the twins only.
+
+**After the review of step 21** (the same day, on a23c1c71 with the step and its review fixes; the editor was restarted first, a reload took 58 s; the same guards, every logged path F:/DNDPrototype/Assets, left in edit mode; compile check 0 errors, 464 warnings). Fixed: the ram of a directed sphere at an unseen foe told whether the foe was still there (`GameManager.TryGetFlamingSphereWayAtUnseen`); the gate of a stream measured to one square's height and could refuse an aim that the chooser had just made (`AreaAim.StreamSpace`); a moan's cone was aimed by the gate and by the core (`AuraTriggerRules.ConeAim`, `ActionContext.Aim`); the pool of a Sleep is one function for the AI and its tests (`SleepRules.TakenByPool`). Static passes: 20261226T155855Z-edit OK (13 suites, 417 passed, 3 known failures) and 20261226T155922Z-play OK (229 suites, 24,032 passed, 70 known or tolerated failures, 0 regressions, 0 stale; `DirectSpellEffectTests` 79 from 74, `BreathModeTests` 170 from 169, `AuraTriggerTests` 106 from 104). The Play pass before it, 20261226T155626Z-play, had two lint regressions in the fix itself (a hand-made distance, a count that had fallen), both corrected.
+
+**The full set again, all of it on the final code: no hash moved** against the table above, 0 Fail, `aiRun` 0, `unknownTargets` empty.
+
+| Run | Batch or run | Jobs | Moved | p50 | p95 | Maximum | Over 50 ms |
+|---|---|---|---|---|---|---|---|
+| `rules/*` 1-5 | batch 20261226-110542, run 20261226-110548 | 6,805: 6,788 Pass, 5 Known, 5 XFail, 7 Inconclusive | 0 | 0.93 | 4.36 | 164.0 (`rules/gorgon-breathes-ai` seed 5) | 7 |
+| `smoke/*` 1-5 | the same batch, run 20261226-112314 | 15 Pass | 0 | 1.95 | 10.12 | 20.6 | 0 |
+| random soak 1-50 | 20261226-112329 | 50 Pass | 0 | 1.66 | 4.87 | 25.2 (seed 12 round 0) | 0 |
+| caster soak 1-49 | 20261226-110023 | 49 Pass | 0 | 2.05 | 14.40 | 67.0 (seed 10 round 5) | 1 |
+| specials soak 1-48 | 20261226-110305 | 48 Pass | 0 | 1.59 | 5.50 | 45.0 (seed 43 round 1) | 0 |
+| random soak 1-17, fair | 20261226-112738 | 17 Pass | 0 | 1.76 | 5.11 | 28.4 | 0 |
+| caster soak 1-17, fair | 20261226-112530 | 17 Pass | 0 | 2.03 | 15.23 | 38.2 | 0 |
+| specials soak 1-16, fair | 20261226-112639 | 16 Pass | 0 | 1.78 | 5.46 | 42.6 | 0 |
+| `rules/*` seed 1, fair, `probe=on` | batch 20261226-112821, run 20261226-112827 | 1,361: 1,358 Pass, 1 Known, 1 XFail, 1 Inconclusive | 0 | not comparable: the probe is on | | | |
+
+Decision time, a warning: the maximum of the rules run, 164.0 ms, is more than 25% over the launch's 95.8 and under the 212 that combat basics closed with. It is one turn; the same five jobs played alone had a maximum of 89.6 ms (run 20261226-112515), so the rest was a pause of the editor. Everything else is within 25% of the launch. The frame check is empty again.
+
+**The hash baseline of step 22:** the runs of the two tables, which are equal. Not verified by hand in Play mode; nothing on the screen changed.
+
 Run of 2026-12-26, batch 17 step 20b (`fs-numbers-maneuvers`: maneuvers, breaths, gazes, sounds and a foe's reach next round ask `TargetNumbers` what the creature knows of the other; nothing fixed or filed; on 562873ce, not committed by its run; Unity 6000.4.0f1 through the MCP, every state-changing call guarded on `Application.dataPath`, every logged one F:/DNDPrototype/Assets, left in edit mode; compile check 0 errors, 464 warnings). Static passes before the review: 20261226T115108Z-edit OK (13 suites, 417 passed, 3 known failures) and 20261226T115208Z-play OK (229 suites, 23,975 passed, 70 known or tolerated failures, 0 regressions, 0 stale; `FairTwinTests` 243 from 215, `EstimateTests` 102 from 101). An earlier Play pass (20261226T101947Z-play) had regressions in the step's own new checks: a real leak (the looking test told of an entry's gaze immunity, now `GazeRules.LookingTest(..., asItShows: true)`), a check that proved nothing and a lint count, all corrected.
 
 **The full set, open information: no hash moved** against step 20, no verdict or outcome changed. New: the 10 jobs of `rules/fs-ai-breath-learns-immunity` and its `-open` control.

@@ -113,9 +113,12 @@ public partial class GameManager
         if (ResilientSphereAreaEffect.IsCharacterInAnySphere(target))
             return Legality.Refused(LegalityBar.Target,
                 $"{target.Stats.CharacterName} is inside a Resilient Sphere: nothing passes its boundary (PHB p.258)");
-        return AttackLegality.Check(caster, target, DirectAttackKind.Spell, AttackIntent.ForSpell(sphere.SourceSpell),
-            AttackLegalityChecks.Charm);
+        return CheckRamCharm(caster, sphere, target);
     }
+
+    /// <summary>The charm part of <see cref="CheckRamTarget"/>, all of it that a caster knows of a creature it does not see (batch 17 step 21). Pure.</summary>
+    private static Legality CheckRamCharm(CharacterController caster, FlamingSphereEntity sphere, CharacterController target)
+        => AttackLegality.Check(caster, target, DirectAttackKind.Spell, AttackIntent.ForSpell(sphere.SourceSpell), AttackLegalityChecks.Charm);
 
     /// <summary>
     /// Directs <paramref name="caster"/>'s sphere to <paramref name="destination"/> (batch 15 step 14, R12): the shared rule
@@ -200,9 +203,11 @@ public partial class GameManager
     }
 
     /// <summary>
-    /// The living creatures that <paramref name="caster"/> sees and its sphere could ram with one direction now, in the field's order:
+    /// The living creatures that <paramref name="caster"/> knows of and its sphere could ram with one direction now, each where the caster has
+    /// it (KnownSpaces; batch 17 step 21: one it does not see is gone for in its believed squares, and the answer is the same whether it is
+    /// still there or not, <see cref="TryGetFlamingSphereWayAtUnseen"/>), in the field's order:
     /// empty when the shared rule refuses the direction (<see cref="CheckDirectSpellEffect"/>), and never a creature the
-    /// ram gate refuses (<see cref="CheckRamTarget"/>: the caster's charmer, a creature in a Resilient Sphere). Every square
+    /// ram gate refuses (<see cref="CheckRamTarget"/>: the caster's charmer, a creature it sees in a Resilient Sphere). Every square
     /// of a creature's space is tried as the destination, as a PC may click any of them; of the squares that would burn the
     /// same creatures the cheapest path is kept, so a big creature sharing one square with another is listed once with it
     /// and once alone, the cheaper first; a creature farther from the sphere than its move plus one square is skipped before any path
@@ -217,20 +222,23 @@ public partial class GameManager
         FlamingSphereEntity sphere = FindPrimaryFlamingSphere(caster);
         int maxRange = Mathf.Max(1, sphere.MaxRangeSquares);
         int reach = Mathf.Max(1, sphere.MoveRangeSquares) + 1;
-        List<CharacterController> seen = KnowledgeService.RulesRoster(caster);
-        foreach (CharacterController c in seen)
+        var spaces = new KnownSpaces(caster);
+        List<CharacterController> known = KnowledgeService.KnownTo(caster);
+        List<CharacterController> hidden = known.FindAll(v => v != null && v.Stats != null && !v.Stats.IsDead && !spaces.IsSeen(v)); // none under open information
+        foreach (CharacterController c in known)
         {
             if (c == null || c == caster || c.Stats == null || c.Stats.IsDead)
                 continue;
             // The sphere rolls on the ground (PHB p.232): its square to the creature's nearest square, across heights
             // (batch 16 step 4, DR10).
-            int nearest = c.GetMinimumDistanceToCell(sphere.GridPosition, 0, chebyshev: true);
-            List<Vector2Int> squares = c.GetOccupiedSquares();
-            if (squares == null || squares.Count == 0)
-                squares = new List<Vector2Int> { c.GridPosition };
+            if (!spaces.TryGet(c, out CreatureLineOfEffect.Space there))
+                continue;
+            bool inView = spaces.IsSeen(c);
+            int nearest = there.ReachSquaresTo(new CreatureLineOfEffect.Space(sphere.GridPosition, 1, 0, VerticalGeometry.FeetPerSquare));
             if (nearest > reach)
                 continue;
-            if (!CheckRamTarget(caster, sphere, c).Ok)
+            List<Vector2Int> squares = spaces.SquaresOf(c);
+            if (!MayRam(c))
                 continue;
 
             // One ram for each different group of creatures a square of its space would burn, by its cheapest path.
@@ -238,17 +246,21 @@ public partial class GameManager
             for (int i = 0; i < squares.Count; i++)
             {
                 Vector2Int square = squares[i];
-                List<CharacterController> burned = GetFlamingSphereVictims(square).FindAll(seen.Contains);
-                if (!burned.Contains(c) || !burned.TrueForAll(v => CheckRamTarget(caster, sphere, v).Ok))
+                List<CharacterController> burned = GetFlamingSphereVictims(square, v => known.Contains(v) && spaces.IsSeen(v));
+                burned.AddRange(hidden.FindAll(v => spaces.TryGet(v, out CreatureLineOfEffect.Space at) && at.Contains(square)
+                    && VerticalGeometry.VerticalGapSquares(at.BottomFeet, at.HeightFeet, there.BottomFeet, there.HeightFeet) == 0));
+                if (!burned.Contains(c) || !burned.TrueForAll(MayRam))
                     continue;
-                if (!TryBuildFlamingSphereTravelPath(sphere, square, out List<Vector2Int> path, out _))
+                List<Vector2Int> path;
+                if (inView ? !TryBuildFlamingSphereTravelPath(sphere, square, out path, out _) : !TryGetFlamingSphereWayAtUnseen(sphere, square, out path))
                     continue;
                 int cost = SquareGridUtils.CalculatePathCost(sphere.GridPosition, path, ignoreDifficultTerrain: true);
                 int same = rams.FindIndex(r => r.ram.Victims.Count == burned.Count && burned.TrueForAll(v => r.ram.Victims.Contains(v)));
                 if (same >= 0 && cost >= rams[same].cost)
                     continue;
                 Vector2Int end = path[path.Count - 1];
-                var ram = new DirectEffectRam(c, square, end, SquareGridUtils.GetDistance(caster.GridPosition, end) <= maxRange, burned);
+                // An unseen creature's square may be empty: then the sphere rolls into it and ends there.
+                var ram = new DirectEffectRam(c, square, end, StaysInRange(end) && (inView || StaysInRange(square)), burned);
                 if (same >= 0)
                     rams[same] = (ram, cost);
                 else
@@ -258,6 +270,9 @@ public partial class GameManager
                 result.Add(entry.ram);
         }
         return result;
+
+        bool StaysInRange(Vector2Int at) => SquareGridUtils.GetDistance(caster.GridPosition, at) <= maxRange;
+        bool MayRam(CharacterController v) => (spaces.IsSeen(v) ? CheckRamTarget(caster, sphere, v) : CheckRamCharm(caster, sphere, v)).Ok;
     }
 
     /// <summary>The caster's first active sphere, without the list cleanup (pure; <see cref="GetPrimaryFlamingSphereForCaster"/> cleans first).</summary>
@@ -643,14 +658,49 @@ public partial class GameManager
         return path != null && path.Count > 0;
     }
 
-    private bool TryGetBestFlamingSpherePath(Vector2Int start, Vector2Int destination, int maxRange, out List<Vector2Int> path)
+    /// <summary>
+    /// The way of <paramref name="sphere"/> to the <paramref name="square"/> where its caster has a creature it does not see: to the square beside
+    /// it, where the sphere stops if the creature is there (<see cref="TryBuildFlamingSphereTravelPath"/>), and only when the sphere could also
+    /// roll on into the square within its move, in case nobody is. Who really stands in <paramref name="square"/> changes neither the
+    /// answer nor the way, which would tell the caster (batch 17 step 21, R11). Pure.
+    /// </summary>
+    private bool TryGetFlamingSphereWayAtUnseen(FlamingSphereEntity sphere, Vector2Int square, out List<Vector2Int> path)
+    {
+        Vector2Int start = sphere.GridPosition;
+        int maxRange = Mathf.Max(1, sphere.MoveRangeSquares);
+        path = null;
+        if (square == start || Grid.GetCell(square) == null || !TryGetBestFlamingSpherePathToAdjacentTarget(start, square, maxRange, out path, closed: square))
+            return false;
+
+        foreach (Vector2Int beside in SquareGridUtils.GetNeighbors(square))
+        {
+            var into = new List<Vector2Int>();
+            if (beside != start)
+            {
+                if (Grid.GetCell(beside) == null || !TryGetBestFlamingSpherePath(start, beside, maxRange, out List<Vector2Int> way, closed: square))
+                    continue;
+                into.AddRange(way);
+            }
+            into.Add(square);
+            if (SquareGridUtils.CalculatePathCost(start, into, ignoreDifficultTerrain: true) <= maxRange) // a barrier closes the last step too
+                return true;
+        }
+        path = null;
+        return false;
+    }
+
+    /// <summary>
+    /// The sphere's cheapest path to <paramref name="destination"/>. <paramref name="closed"/>: a square it may not pass, whoever is there; the
+    /// search goes through it only when there is no other way (it weighs as a threatened square), and such a path is refused.
+    /// </summary>
+    private bool TryGetBestFlamingSpherePath(Vector2Int start, Vector2Int destination, int maxRange, out List<Vector2Int> path, Vector2Int? closed = null)
     {
         path = null;
 
         AoOPathResult pathResult = Grid.FindPathAoOAware(
             start,
             destination,
-            threatenedSquares: null,
+            threatenedSquares: closed.HasValue ? new HashSet<Vector2Int> { closed.Value } : null,
             maxRange: maxRange,
             moverSizeSquares: 1,
             mover: null,
@@ -661,11 +711,15 @@ public partial class GameManager
         if (!IsPathResultReachDestination(pathResult, destination))
             return false;
 
+        if (closed.HasValue && pathResult.Path.Contains(closed.Value))
+            return false;
+
         path = pathResult.Path;
         return path != null && path.Count > 0;
     }
 
-    private bool TryGetBestFlamingSpherePathToAdjacentTarget(Vector2Int start, Vector2Int occupiedTargetCell, int maxRange, out List<Vector2Int> bestPath)
+    private bool TryGetBestFlamingSpherePathToAdjacentTarget(Vector2Int start, Vector2Int occupiedTargetCell, int maxRange, out List<Vector2Int> bestPath,
+        Vector2Int? closed = null)
     {
         bestPath = null;
         int bestCost = int.MaxValue;
@@ -681,7 +735,7 @@ public partial class GameManager
             if (Grid.GetCell(neighbor) == null)
                 continue;
 
-            if (!TryGetBestFlamingSpherePath(start, neighbor, maxRange, out List<Vector2Int> candidatePath))
+            if (!TryGetBestFlamingSpherePath(start, neighbor, maxRange, out List<Vector2Int> candidatePath, closed))
                 continue;
 
             int cost = SquareGridUtils.CalculatePathCost(start, candidatePath, ignoreDifficultTerrain: true);
@@ -815,9 +869,10 @@ public partial class GameManager
     /// AI's (SPL-555): the living creatures there, whatever lies dead under them. The book speaks of one creature in the
     /// space it enters; when several share it (a grapple, a swarm and its victim) each is burned (delegated RAW reading
     /// 2026-12-23, PHB p.232). When they are at different heights only the lowest and those level with it are burned: the
-    /// caster cannot name the height yet, though the sphere may rise to strike (SPL-410). Pure.
+    /// caster cannot name the height yet, though the sphere may rise to strike (SPL-410). <paramref name="counts"/>: only these are
+    /// looked at (those the AI's caster sees). Pure.
     /// </summary>
-    private List<CharacterController> GetFlamingSphereVictims(Vector2Int cell)
+    private List<CharacterController> GetFlamingSphereVictims(Vector2Int cell, Predicate<CharacterController> counts = null)
     {
         var victims = new List<CharacterController>();
         SquareCell squareCell = Grid != null ? Grid.GetCell(cell) : null;
@@ -826,7 +881,7 @@ public partial class GameManager
         CharacterController lowest = null;
         foreach (CharacterController occupant in squareCell.Occupants)
         {
-            if (occupant == null || occupant.Stats == null || occupant.Stats.IsDead)
+            if (occupant == null || occupant.Stats == null || occupant.Stats.IsDead || (counts != null && !counts(occupant)))
                 continue;
             victims.Add(occupant);
             if (lowest == null || occupant.ElevationFeet < lowest.ElevationFeet)

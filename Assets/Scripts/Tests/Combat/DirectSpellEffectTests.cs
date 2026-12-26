@@ -21,6 +21,7 @@ namespace Tests.Combat
 /// <item>The AI's reach (GetDirectSpellEffectRamsForAI) and value (SpellValue.DirectedRamValue), and the after-standard
 /// choice (AIProfile.DefaultChooseAfterStandardAction, DirectEffectBeats): a ram beats staying or approaching, and beats
 /// keeping distance only when worth more than the threateners' round damage; the traits keep it (AiBlend).</item>
+/// <item>Under fair information the ram goes for the square a foe was last seen in (<see cref="TestAiRamsWhereItSawThem"/>; batch 17 step 21).</item>
 /// </list>
 /// Builds a GameManager and a grid as FlamingSphereRulesTests does, so it runs in Play mode.
 /// </summary>
@@ -58,6 +59,7 @@ public static class DirectSpellEffectTests
         TestAfterStandardChoice();
         TestSharedSquareVictims();
         TestAiSparesAllyInSharedSquare();
+        TestAiRamsWhereItSawThem();
 
         Debug.Log($"====== Direct Spell Effect Results: {_passed} passed, {_failed} failed ======");
     }
@@ -497,6 +499,80 @@ public static class DirectSpellEffectTests
         {
             if (ally != null)
                 global::Tests.Utilities.TestHelpers.DestroyCharacters(ally);
+            Cleanup(ctx);
+        }
+    }
+
+    /// <summary>
+    /// A foe turns invisible and stays, or walks off: under fair information the AI sends the sphere to where it saw it last, by the same ram in
+    /// both cases (the twins), and nowhere once it has no square for it; under open information it follows. The rule then burns the foe that
+    /// stayed, or rolls the sphere into the empty square. A sphere that already lies beside the square is no exception, nor is what the caster
+    /// cannot see of the foe (a Resilient Sphere).
+    /// </summary>
+    private static void TestAiRamsWhereItSawThem()
+    {
+        Ctx ctx = null;
+        try
+        {
+            ctx = Create();
+            Assert(CreateSphere(ctx, EmptyCell), "Setup: a sphere on an empty square, a foe in reach");
+            IKnowledgeProvider open = KnowledgeService.Provider;
+            var fair = new PerceivedKnowledgeProvider(false, ctx.Gm.GetCombatantsForRules);
+            System.Collections.Generic.List<GameManager.DirectEffectRam> Rams(IKnowledgeProvider provider)
+            {
+                KnowledgeService.Provider = provider;
+                var rams = ctx.Gm.GetDirectSpellEffectRamsForAI(ctx.Wizard).FindAll(r => r.Target == ctx.Enemy1);
+                KnowledgeService.Provider = open;
+                return rams;
+            }
+            var seen = Rams(fair);
+            Assert(seen.Count == 1 && seen[0].Destination == Enemy1Start && seen[0].EndCell != Enemy1Start, "A foe in view is rammed from the square beside it", "rams=" + seen.Count);
+
+            global::Tests.Utilities.FairBoard.Saw(ctx.Wizard, ctx.Enemy1);
+            ctx.Enemy1.ApplyInvisibilityEffect(10, ctx.Enemy1, isMoving: false);
+            Assert(!SightRules.Sees(ctx.Wizard, ctx.Enemy1), "Setup: the foe is out of sight");
+            var gone = new Vector2Int(8, 8);
+            void Stand(Vector2Int at)
+            {
+                ctx.Grid.ClearCreatureOccupancy(ctx.Enemy1);
+                ctx.Enemy1.GridPosition = at;
+                ctx.Grid.SetCreatureOccupancy(ctx.Enemy1, at, 1);
+            }
+            string Told(System.Collections.Generic.List<GameManager.DirectEffectRam> rams)
+                => string.Join("; ", rams.ConvertAll(r => r.Destination + " by " + r.EndCell + " in range " + r.StaysInRange + " burns " + r.Victims.Count));
+            FlamingSphereEntity rolling = GetSphere(ctx.Gm, ctx.Wizard);
+            // From beside the square (two ways), from a little too far to roll into it, and from its first place.
+            foreach (Vector2Int from in new[] { new Vector2Int(9, 5), new Vector2Int(9, 4), new Vector2Int(3, 5), EmptyCell })
+            {
+                rolling.SetGridPosition(from);
+                string stayed = Told(Rams(fair));
+                Stand(gone);
+                string left = Told(Rams(fair));
+                Stand(Enemy1Start);
+                Assert(stayed == left && stayed.Length > 0 == (from.x > 3), "Not told: whether an unseen foe is still there, with the sphere at " + from, stayed + " / " + left);
+            }
+            rolling.SetGridPosition(EmptyCell);
+            var there = Rams(fair);
+            ctx.Wizard.ApplyInvisibilityEffect(10, ctx.Wizard, isMoving: false);
+            Assert(there.Count == 1 && ctx.Gm.TryDirectSpellEffect(ctx.Wizard, there[0].Destination, out _) && rolling.GridPosition == there[0].EndCell
+                    && !ctx.Wizard.HasActiveInvisibilityEffect,
+                "Sent at an unseen foe that stayed, the sphere stops beside it and rams it (the caster's Invisibility ends)", "at " + rolling.GridPosition);
+            ctx.Gm.HandleFlamingSphereTurnStart(ctx.Wizard);
+            ctx.Wizard.Actions.Reset();
+            rolling.SetGridPosition(EmptyCell);
+            Stand(gone);
+            var believed = Rams(fair);
+            var followed = Rams(open);
+            Assert(believed.Count == 1 && believed[0].Destination == Enemy1Start && believed[0].Victims.Count == 1 && believed[0].Victims[0] == ctx.Enemy1,
+                "Not told: where an unseen foe has gone, by the way the sphere rolls", "rams=" + believed.Count + (believed.Count > 0 ? " to " + believed[0].Destination : ""));
+            Assert(followed.Count == 1 && followed[0].Destination == gone, "And open information tells: where the sphere finds it", "rams=" + followed.Count);
+            Assert(ctx.Gm.TryDirectSpellEffect(ctx.Wizard, Enemy1Start, out Legality refusal) && GetSphere(ctx.Gm, ctx.Wizard)?.GridPosition == Enemy1Start,
+                "The sphere rolls into the empty square", refusal.Reason);
+            LastKnownPositionTracker.Ensure(ctx.Wizard).ClearAllPositions();
+            Assert(Rams(fair).Count == 0, "Without a square for the foe there is no ram on it");
+        }
+        finally
+        {
             Cleanup(ctx);
         }
     }

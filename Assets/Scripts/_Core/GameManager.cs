@@ -10254,6 +10254,10 @@ public partial class GameManager : MonoBehaviour
             {
                 ActionContext ctx = ActionContext.For(def.Id, pc, ActorSource.Ui, target);
                 ctx.BreathMode = breathMode;
+                if (def.Id == ActionIds.BreathWeapon)
+                    ctx.Aim = AimBreathWeapon(pc, target, breathMode);
+                else if (def.Id == ActionIds.SonicAttack)
+                    ctx.Aim = AuraTriggerRules.ConeAim(pc, SonicAttackMode(pc, breathMode), target, this);
                 ctx.Variant = variant;
                 RunPlayerAction(ctx);
             },

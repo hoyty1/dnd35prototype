@@ -114,7 +114,7 @@ internal static class SquareAttackRules
     /// <summary>Whether the nearest square of the space where <paramref name="target"/> is believed to be lies out of reach though a farther one was in it: a reach weapon's dead zone.</summary>
     private static bool NearestIsTooNear(CharacterController attacker, CharacterController target, DirectAttackKind kind, AttackIntent intent)
     {
-        if (!(TargetNumbers.BelievedSpaceOf(attacker, target) is CreatureLineOfEffect.Space there) || there.Size < 2)
+        if (!(NoticedSpaceOf(attacker, target) is CreatureLineOfEffect.Space there) || there.Size < 2)
             return false;
         AttackAim nearest = AttackAim.AtNearest(attacker, there);
         return !AttackLegality.IsSquareInReachOrRange(attacker, nearest.Square, nearest.Feet, kind, intent);
@@ -152,7 +152,7 @@ internal static class SquareAttackRules
         CharacterController remembered = null;
         foreach (CharacterController c in Combatants())
         {
-            if (!IsUnseenFoe(attacker, c) || !(TargetNumbers.BelievedSpaceOf(attacker, c) is CreatureLineOfEffect.Space there) || !there.Contains(square))
+            if (!IsUnseenFoe(attacker, c) || !(NoticedSpaceOf(attacker, c) is CreatureLineOfEffect.Space there) || !there.Contains(square))
                 continue;
             if (attacker.HasPinpointed(c))
                 return c;
@@ -211,7 +211,38 @@ internal static class SquareAttackRules
     /// is believed to be; null when the attacker has no idea.
     /// </summary>
     internal static CreatureLineOfEffect.Space? KnownSpaceOf(CharacterController attacker, CharacterController target, bool? seen = null)
-        => seen ?? SightRules.Sees(attacker, target) ? CreatureLineOfEffect.Space.Of(target) : TargetNumbers.BelievedSpaceOf(attacker, target);
+        => seen ?? SightRules.Sees(attacker, target) ? CreatureLineOfEffect.Space.Of(target) : NoticedSpaceOf(attacker, target);
+
+    /// <summary>
+    /// The square <paramref name="observer"/> has noticed <paramref name="target"/> in, by the rules and whatever the information setting: its
+    /// true square when it sees it or is on its side (TargetNumbers.LocatesTruly), else the one where it last saw or pinpointed it
+    /// (LastKnownPositionTracker); null without one. A choice asks TargetNumbers.BelievedSquareOf.
+    /// </summary>
+    internal static Vector2Int? NoticedSquareOf(CharacterController observer, CharacterController target)
+    {
+        if (target == null || target.Stats == null)
+            return null;
+        if (TargetNumbers.LocatesTruly(observer, target))
+            return target.GridPosition;
+        LastKnownPositionTracker tracker = observer.GetComponent<LastKnownPositionTracker>();
+        return tracker != null ? tracker.GetLastKnownPosition(target) : null;
+    }
+
+    /// <summary>The elevation in feet that goes with <see cref="NoticedSquareOf"/>.</summary>
+    internal static int? NoticedElevationOf(CharacterController observer, CharacterController target)
+    {
+        if (target == null || target.Stats == null)
+            return null;
+        if (TargetNumbers.LocatesTruly(observer, target))
+            return target.ElevationFeet;
+        LastKnownPositionTracker tracker = observer.GetComponent<LastKnownPositionTracker>();
+        return tracker != null ? tracker.GetLastKnownElevation(target) : null;
+    }
+
+    /// <summary>The space <paramref name="target"/> fills there: its size at <see cref="NoticedSquareOf"/>.</summary>
+    internal static CreatureLineOfEffect.Space? NoticedSpaceOf(CharacterController observer, CharacterController target)
+        => NoticedSquareOf(observer, target) is Vector2Int square
+            ? CreatureLineOfEffect.Space.At(target, square, NoticedElevationOf(observer, target) ?? 0) : (CreatureLineOfEffect.Space?)null;
 
     /// <summary>
     /// Whether an attack by <paramref name="attacker"/> at a <paramref name="square"/> where it has no foe in mind goes astray in the dark
@@ -250,7 +281,7 @@ internal static class SquareAttackRules
     private static bool? InRange(CharacterController attacker, CharacterController target, AttackIntent intent)
     {
         if (attacker == null || attacker.Stats == null || target == null || target.Stats == null || target.Stats.IsDead || SightRules.Sees(attacker, target)
-            || !(TargetNumbers.BelievedSpaceOf(attacker, target) is CreatureLineOfEffect.Space there))
+            || !(NoticedSpaceOf(attacker, target) is CreatureLineOfEffect.Space there))
             return null;
         AttackAim aim = AttackAim.AtNearest(attacker, there);
         return AttackLegality.IsSquareInReachOrRange(attacker, aim.Square, aim.Feet, DirectAttackKind.Weapon, intent);
@@ -259,7 +290,7 @@ internal static class SquareAttackRules
     private static AttackAim Believed(CharacterController attacker, CharacterController target, Vector2Int? chosen, out string reason)
     {
         reason = null;
-        CreatureLineOfEffect.Space? there = TargetNumbers.BelievedSpaceOf(attacker, target);
+        CreatureLineOfEffect.Space? there = NoticedSpaceOf(attacker, target);
         if (!there.HasValue)
         {
             if (StrikesAtRandom(attacker, target))

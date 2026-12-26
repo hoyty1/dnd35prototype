@@ -3,12 +3,13 @@ using UnityEngine;
 
 namespace DND35.AI.Valuation
 {
-    /// <summary>One way to use a sonic attack: the effect (a mode's label), the creature it is aimed at (null for a spread) and its value.</summary>
+    /// <summary>One way to use a sonic attack: the effect (a mode's label), the creature it is aimed at (null for a spread), a cone's aim (the one that is fired, ActionContext.Aim) and its value.</summary>
     public struct SonicAttackPlan
     {
         public AuraAbilityDefinition Mode;
         public string Variant;
         public CharacterController Aim;
+        public AreaAim Cone;
         public float Value;
         public int Foes;
         public int Allies;
@@ -132,9 +133,14 @@ namespace DND35.AI.Valuation
                 for (int i = 0; i < all.Count; i++)
                 {
                     CharacterController aimTarget = all[i];
-                    if (aimTarget == null || aimTarget == self || !TargetNumbers.Alive(self, aimTarget) || AuraTriggerRules.AimRefusal(self, mode, aimTarget, gm) != null)
+                    if (aimTarget == null || aimTarget == self || !TargetNumbers.Alive(self, aimTarget))
                         continue;
-                    Consider(ref best, Value(gm, self, mode, aimTarget, all));
+                    AreaAim cone = AuraTriggerRules.ConeAim(self, mode, aimTarget, gm);
+                    if ((mode.Area == AuraArea.Cone && cone == null) || AuraTriggerRules.AimRefusal(self, mode, aimTarget, gm, cone) != null)
+                        continue;
+                    SonicAttackPlan plan = Value(gm, self, mode, aimTarget, all);
+                    plan.Cone = cone;
+                    Consider(ref best, plan);
                 }
             }
             return best;

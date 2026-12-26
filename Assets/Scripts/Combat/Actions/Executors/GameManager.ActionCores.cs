@@ -998,9 +998,10 @@ public partial class GameManager
     /// <summary>
     /// Breath mode <paramref name="mode"/> aimed at <paramref name="aimTarget"/> (the core overload of
     /// NPCExecuteBreathWeaponForAI; MM p.69, p.306; batch 16 step 10): <paramref name="result"/>.Performed once a use is spent.
+    /// Fired along <paramref name="aim"/> when the breather chose one (batch 17 step 21).
     /// </summary>
-    internal IEnumerator ActionCore_BreathWeapon(CharacterController actor, CharacterController aimTarget, int mode, ActionOutcome result)
-        => NPCExecuteBreathWeaponForAI(actor, aimTarget, mode, result);
+    internal IEnumerator ActionCore_BreathWeapon(CharacterController actor, CharacterController aimTarget, int mode, ActionOutcome result, AreaAim aim = null)
+        => NPCExecuteBreathWeaponForAI(actor, aimTarget, mode, result, aim);
 
     /// <summary>A ranged special attack or spittle (AIService.ExecuteRangedSpecialAttackCore; MM p.315).</summary>
     internal bool ActionCore_RangedSpecial(CharacterController actor, CharacterController target)

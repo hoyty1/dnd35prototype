@@ -51,6 +51,8 @@ namespace DND35.AI.Knowledge
         public abstract bool HasEvasion { get; }
         public abstract bool HasImprovedEvasion { get; }
         public abstract bool ImmuneToMindAffecting { get; }
+        /// <summary>Immune to magic sleep (SpellUtilities.IsImmuneToSleepEffects); a missing creature is.</summary>
+        public abstract bool ImmuneToSleep { get; }
         public abstract bool FightsAtRangeOnly { get; }
         public abstract bool Suffers(CombatConditionType condition);
         public abstract int SlowAttackPenalty { get; }
@@ -104,6 +106,8 @@ namespace DND35.AI.Knowledge
         /// <summary>How many spell effects are on it (what a Dispel Magic could end).</summary>
         public abstract int SpellEffectCount { get; }
         public abstract bool HasSpellEffect(string spellId);
+        /// <summary>It is under <paramref name="spellId"/>, and for longer than this round.</summary>
+        public abstract bool KeepsSpellEffect(string spellId);
 
         // It as a caster (batch 17 step 20). Methods: a counterspell alone asks, and the lists are made anew.
         /// <summary>The spells it could cast now; null when it is no spellcaster or can cast none.</summary>
@@ -250,6 +254,8 @@ namespace DND35.AI.Knowledge
 
         public override bool ImmuneToMindAffecting => Subject != null && SpellUtilities.IsImmuneToMindAffecting(Subject);
 
+        public override bool ImmuneToSleep => SpellUtilities.IsImmuneToSleepEffects(Subject);
+
         public override bool FightsAtRangeOnly => Subject != null && Subject.IsRangedOnlyCombatLoadout();
 
         public override bool Suffers(CombatConditionType condition)
@@ -385,6 +391,14 @@ namespace DND35.AI.Knowledge
 
         public override bool HasSpellEffect(string spellId)
             => Subject != null && Subject.StatusEffectManager != null && Subject.StatusEffectManager.HasEffect(spellId);
+
+        public override bool KeepsSpellEffect(string spellId)
+        {
+            if (!HasSpellEffect(spellId))
+                return false;
+            int remaining = Subject.StatusEffectManager.GetRemainingRounds(spellId);
+            return remaining > 1 || remaining == -1;
+        }
 
         public override List<SpellData> SpellsToExpect()
             => Spellcaster && Subject.Spellcasting != null && Subject.Spellcasting.CanCastSpells ? Subject.Spellcasting.GetCastablePreparedSpells() : null;

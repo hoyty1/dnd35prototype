@@ -61,8 +61,9 @@ public sealed class BreathWeaponActionExecutor : IActionExecutor
 
     /// <summary>
     /// The start gate, the context's breath mode (<see cref="ActionContext.BreathMode"/>: one the actor has, never a
-    /// once-per-round reaction; batch 16 step 10), a living aim target, and a cone, line or stream of that mode that reaches
-    /// it from here (GameManager.AimBreathWeapon).
+    /// once-per-round reaction; batch 16 step 10), a living aim target, and the context's aim, which must start here
+    /// (<see cref="AimRefusal"/>), or without one a cone, line or stream of that mode that reaches the target from here
+    /// (GameManager.AimBreathWeapon; batch 17 step 21).
     /// </summary>
     public Legality CanExecute(ActionContext ctx)
     {
@@ -74,7 +75,7 @@ public sealed class BreathWeaponActionExecutor : IActionExecutor
         Legality mode = ModeRefusal(ctx.Actor, ctx.BreathMode);
         if (!mode.Ok)
             return mode;
-        return TargetRefusal(ctx.Actor, ctx.Target, ctx.BreathMode);
+        return ctx.Aim != null ? AimRefusal(ctx.Actor, ctx.Target, ctx.BreathMode, ctx.Aim) : TargetRefusal(ctx.Actor, ctx.Target, ctx.BreathMode);
     }
 
     /// <summary>Whether <paramref name="actor"/> has breath mode <paramref name="mode"/> to use (pure; batch 16 step 10).</summary>
@@ -111,7 +112,22 @@ public sealed class BreathWeaponActionExecutor : IActionExecutor
     }
 
     /// <summary>
-    /// The breath core aimed at the context's target with the context's mode (ActionCore_BreathWeapon): the standard action
+    /// Whether <paramref name="actor"/> can fire its breath mode <paramref name="mode"/> along <paramref name="aim"/>, which it chose
+    /// at <paramref name="target"/> (pure; GameManager.BreathAimRefusal). Where the target really is plays no part: that is found out by firing.
+    /// </summary>
+    public static Legality AimRefusal(CharacterController actor, CharacterController target, int mode, AreaAim aim)
+    {
+        Legality live = ExecutorUtil.LiveTarget(target);
+        if (!live.Ok)
+            return live;
+        if (target == actor)
+            return Legality.Refused(LegalityBar.Target, "a creature does not breathe on itself");
+        string refusal = GameManager.BreathAimRefusal(actor, mode, aim);
+        return refusal == null ? Legality.Allowed() : Legality.Refused(LegalityBar.Range, refusal);
+    }
+
+    /// <summary>
+    /// The breath core aimed at the context's target with the context's mode (ActionCore_BreathWeapon), along the context's aim: the standard action
     /// first, then Frightful Presence, the shared recharge, one damage roll and one effect duration for every creature in
     /// the area (batch 11 D6; batch 16 step 10). Performed when a use of the breath was spent (the core's returned flag).
     /// </summary>
@@ -124,7 +140,7 @@ public sealed class BreathWeaponActionExecutor : IActionExecutor
             yield break;
         }
         var core = new ActionOutcome();
-        yield return gm.ActionCore_BreathWeapon(ctx.Actor, ctx.Target, ctx.BreathMode, core);
+        yield return gm.ActionCore_BreathWeapon(ctx.Actor, ctx.Target, ctx.BreathMode, core, ctx.Aim);
         o.Performed = core.Performed;
         if (!o.Performed)
             o.Refuse(Legality.Refused(LegalityBar.Other, "the breath weapon was not used"));
@@ -368,7 +384,8 @@ public sealed class ActiveGazeActionExecutor : IActionExecutor
 /// mode's ModeLabel) and the shadow mastiff's bay (MM p.222). One rule for every creature with such an ability
 /// (<see cref="AuraTriggerRules.Use"/>), a controllable one through its Monster Abilities button, an AI-run one through
 /// AIService.TrySonicAttackOptionTurn. It provokes no attack of opportunity (PHB p.141 Table 8-2). A spread needs no
-/// target; a cone or a single-target effect is aimed at <see cref="ActionContext.Target"/> (AuraTriggerRules.AimRefusal).
+/// target; a cone or a single-target effect is aimed at <see cref="ActionContext.Target"/> (AuraTriggerRules.AimRefusal), a cone along
+/// <see cref="ActionContext.Aim"/> when its user chose one (batch 17 step 21).
 /// </summary>
 public sealed class SonicAttackActionExecutor : IActionExecutor
 {
@@ -400,22 +417,22 @@ public sealed class SonicAttackActionExecutor : IActionExecutor
         AuraAbilityDefinition mode = AuraTriggerRules.ModeOf(ctx.Actor, ctx.Variant);
         if (mode == null)
             return Legality.Refused(LegalityBar.Other, "no such effect: " + ctx.Variant);
-        return TargetRefusal(ctx.Actor, mode, ctx.Target);
+        return TargetRefusal(ctx.Actor, mode, ctx.Target, ctx.Aim);
     }
 
-    /// <summary>Whether <paramref name="actor"/> may aim its effect <paramref name="mode"/> at <paramref name="target"/> from where it stands (pure; AuraTriggerRules.AimRefusal).</summary>
-    public static Legality TargetRefusal(CharacterController actor, AuraAbilityDefinition mode, CharacterController target)
+    /// <summary>Whether <paramref name="actor"/> may aim its effect <paramref name="mode"/> at <paramref name="target"/>, a cone along <paramref name="aim"/> if given, from where it stands (pure; AuraTriggerRules.AimRefusal).</summary>
+    public static Legality TargetRefusal(CharacterController actor, AuraAbilityDefinition mode, CharacterController target, AreaAim aim = null)
     {
         if (!AuraTriggerRules.NeedsTarget(mode))
             return Legality.Allowed();
         Legality live = ExecutorUtil.LiveTarget(target);
         if (!live.Ok)
             return live;
-        string refusal = AuraTriggerRules.AimRefusal(actor, mode, target, ExecutorUtil.Gm);
+        string refusal = AuraTriggerRules.AimRefusal(actor, mode, target, ExecutorUtil.Gm, aim);
         if (refusal == null)
             return Legality.Allowed();
         LegalityBar bar = refusal.StartsWith("no line of effect", System.StringComparison.Ordinal) || refusal.Contains(" is beyond the ")
-            || refusal.Contains(" cone of the ") ? LegalityBar.Range : LegalityBar.Target;
+            || refusal.Contains(" cone of the ") || refusal.StartsWith("the aim ", System.StringComparison.Ordinal) ? LegalityBar.Range : LegalityBar.Target;
         return Legality.Refused(bar, refusal);
     }
 
@@ -436,7 +453,7 @@ public sealed class SonicAttackActionExecutor : IActionExecutor
         o.Performed = true;
         AuraAbilityDefinition mode = AuraTriggerRules.ModeOf(ctx.Actor, ctx.Variant);
         // Each subject's save is marked SpecialTrace.AuraSave with "|action|" (AuraTriggerRules.Use).
-        bool affected = AuraTriggerRules.Use(ctx.Actor, mode, AuraTriggerRules.NeedsTarget(mode) ? ctx.Target : null, gm.GetCombatantsForRules(), gm);
+        bool affected = AuraTriggerRules.Use(ctx.Actor, mode, AuraTriggerRules.NeedsTarget(mode) ? ctx.Target : null, gm.GetCombatantsForRules(), gm, ctx.Aim);
         gm.Combat_UpdateAllStatsUI();
         if (affected)
             gm.EvaluateCombatEnd("sonic attack");

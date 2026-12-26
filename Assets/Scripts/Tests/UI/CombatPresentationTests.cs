@@ -717,7 +717,7 @@ public static class CombatPresentationTests
         string reactions = Src("_Core/GameManager.AttackedReactions.cs");
         string run = SourceScan.MethodBody(reactions, "RunAttackedReaction") ?? "";
         Assert(Regex.IsMatch(run,
-                @"if \(CombatPresentation\.Holding && !AttackDeciders\.For\(reactor\)\.IsSynchronous\)\s*CombatPresentation\.MarkStop\(StopKind\.AutomaticReaction, reactor\);\s*ResolveAcidSpray\(reactor, trigger\);"),
+                @"if \(CombatPresentation\.Holding && !AttackDeciders\.For\(reactor\)\.IsSynchronous\)\s*CombatPresentation\.MarkStop\(StopKind\.AutomaticReaction, reactor\);\s*ResolveAcidSpray\(reactor, trigger, aim\);"),
             "S2: RunAttackedReaction marks a player-run beetle's automatic spray just before ResolveAcidSpray, through the decider seam");
         string prompt = SourceScan.MethodBody(reactions, "PromptAttackedReaction") ?? "";
         Match wait = Regex.Match(prompt, @"TurnControl\.PromptOpened\(\);\s*while \(CombatPresentation\.BlocksInput\)\s*yield return null;");

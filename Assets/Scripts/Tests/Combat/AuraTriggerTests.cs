@@ -502,6 +502,17 @@ public static class AuraTriggerTests
                && AuraTriggerRules.Subjects(gridCloaker2, fear, null, onGrid, gm).Contains(d),
             "It is still a subject of that cloaker's nausea and of another cloaker's fear");
 
+        // The cone goes along the aim that was chosen, wherever its target has gone since, and only from where it was chosen (batch 17 step 21).
+        AreaAim chosen = AuraTriggerRules.ConeAim(gridCloaker, nausea, d, gm);
+        global::Tests.Utilities.TestHelpers.SetGridPosition(d, 4, 0);
+        Assert(chosen != null && !AoESystem.IsCreatureInArea(chosen, d) && SonicAttackActionExecutor.TargetRefusal(gridCloaker, nausea, d, chosen).Ok
+               && AuraTriggerRules.CreaturesInArea(gridCloaker, nausea, d, onGrid, gm, cone: chosen).Count == 0,
+            "A moan's cone that was aimed may be let go though its target has left it, and then takes nobody");
+        global::Tests.Utilities.TestHelpers.SetGridPosition(d, 7, 4);
+        Assert(AuraTriggerRules.CreaturesInArea(gridCloaker, nausea, d, onGrid, gm, cone: chosen).Contains(d)
+               && !SonicAttackActionExecutor.TargetRefusal(gridCloaker2, nausea, d, chosen).Ok && AuraTriggerRules.ConeAim(gridCloaker, fear, d, gm) == null,
+            "It takes whoever is in it; it starts at its user's space, and a spread has no aim");
+
         // The nausea moan's prone needs ground (delegated RAW reading 2026-12-03).
         CharacterController flier = Create("AT_MoanFlier", new Vector2Int(7, 5), CharacterTeam.Player);
         flier.Stats.FlySpeedFeet = 60;

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using DND35.AI.Knowledge;
 using UnityEngine;
 
 /// <summary>
@@ -188,10 +189,10 @@ public static class AuraTriggerRules
     /// it stands, or null when it can (pure; the sonic-attack executor's target gate, the PC's target list and the AI's
     /// candidates read it): a spread needs no target (any target is ignored); a single target is another creature in the
     /// fight, never the user's charmer or controller (CharmRules.RefusesToHarm, the cone too), that the user sees (PHB p.175: a target is seen), within the effect's range (the 3D creature distance) and in
-    /// line of effect; a cone needs a cone of the effect's length from the user's space that covers the target
-    /// (AoESystem.BestDirectedAimAt, the breath weapon's aim, PHB p.175).
+    /// line of effect; a cone needs <paramref name="aim"/>, the one its user chose, to start here (AoESystem.DirectedAimRefusal, which
+    /// says nothing of who is there), or without one a cone to choose (<see cref="ConeAim"/>).
     /// </summary>
-    public static string AimRefusal(CharacterController user, AuraAbilityDefinition mode, CharacterController target, GameManager gm)
+    public static string AimRefusal(CharacterController user, AuraAbilityDefinition mode, CharacterController target, GameManager gm, AreaAim aim = null)
     {
         if (user == null || mode == null)
             return "no ability";
@@ -210,8 +211,9 @@ public static class AuraTriggerRules
         {
             if (gm == null || gm.Grid == null)
                 return "no grid";
-            AreaAim aim = AoESystem.BestDirectedAimAt(user, user.GridPosition, AoEShape.Cone, RangeSquares(mode), target, gm.Grid);
-            return aim == null ? "no " + mode.RangeFeet + "-ft. cone of the " + mode.FullName + " reaches " + name + " from here" : null;
+            if (aim != null)
+                return AoESystem.DirectedAimRefusal(user, AoEShape.Cone, RangeSquares(mode), aim);
+            return ConeAim(user, mode, target, gm) == null ? "no " + mode.RangeFeet + "-ft. cone of the " + mode.FullName + " reaches " + name + " from here" : null;
         }
         if (!user.CanVisuallyPerceive(target))
             return "cannot see " + name + " to choose it (PHB p.175)";
@@ -224,36 +226,47 @@ public static class AuraTriggerRules
     }
 
     /// <summary>
+    /// The cone of <paramref name="user"/>'s effect <paramref name="mode"/> at <paramref name="target"/>, as a breath's is chosen: from the user's
+    /// space, over the target where the user has it, by what the user knows (AoESystem.BestDirectedAimAt, PHB p.175). Null when none
+    /// reaches it and for an effect that is no cone. Its chooser hands it on in ActionContext.Aim (batch 17 step 21). Pure.
+    /// </summary>
+    public static AreaAim ConeAim(CharacterController user, AuraAbilityDefinition mode, CharacterController target, GameManager gm)
+        => user == null || target == null || mode == null || mode.Area != AuraArea.Cone || gm == null || gm.Grid == null ? null
+            : AoESystem.BestDirectedAimAt(user, user.GridPosition, AoEShape.Cone, RangeSquares(mode), target, gm.Grid);
+
+    /// <summary>
     /// The creatures in the area of <paramref name="user"/>'s effect <paramref name="mode"/> aimed at
     /// <paramref name="target"/> (pure; no scope or immunity test yet): a spread, every other creature in the fight within
     /// its radius of the user's space (MM p.315: measured from the creature; the 3D creature distance, as the turn-start
     /// aura) that the spread reaches round the walls (<see cref="SpreadSquares"/>); a cone, every creature whose space meets the cone (AoESystem.IsCreatureInArea); a single target, the target.
+    /// The cone goes along <paramref name="cone"/>, or without one along <see cref="ConeAim"/>'s, and whom it takes is the truth; with
+    /// <paramref name="known"/> the answer is what that observer believes instead (an estimate, batch 17 step 21).
     /// </summary>
     public static List<CharacterController> CreaturesInArea(CharacterController user, AuraAbilityDefinition mode, CharacterController target,
-        IList<CharacterController> all, GameManager gm)
+        IList<CharacterController> all, GameManager gm, KnownSpaces known = null, AreaAim cone = null)
     {
         var result = new List<CharacterController>();
         if (user == null || mode == null || all == null)
             return result;
+        // Whether one has fallen shows only on one that is seen.
+        bool OutOfFight(CharacterController c) => (known == null || known.IsSeen(c)) && CombatEndRules.IsOutOfFight(c);
         switch (mode.Area)
         {
             case AuraArea.Single:
-                if (target != null && target != user && target.Stats != null && !CombatEndRules.IsOutOfFight(target))
+                if (target != null && target != user && target.Stats != null && !OutOfFight(target))
                     result.Add(target);
                 return result;
             case AuraArea.Cone:
             {
-                if (target == null || gm == null || gm.Grid == null)
-                    return result;
-                AreaAim aim = AoESystem.BestDirectedAimAt(user, user.GridPosition, AoEShape.Cone, RangeSquares(mode), target, gm.Grid);
+                AreaAim aim = cone ?? ConeAim(user, mode, target, gm);
                 if (aim == null)
                     return result;
                 for (int i = 0; i < all.Count; i++)
                 {
                     CharacterController c = all[i];
-                    if (c == null || c == user || c.Stats == null || CombatEndRules.IsOutOfFight(c))
+                    if (c == null || c == user || c.Stats == null || OutOfFight(c))
                         continue;
-                    if (AoESystem.IsCreatureInArea(aim.Cells, aim.Volume, c))
+                    if (known != null ? known.InArea(aim, c) : AoESystem.IsCreatureInArea(aim, c))
                         result.Add(c);
                 }
                 return result;
@@ -265,9 +278,12 @@ public static class AuraTriggerRules
                 for (int i = 0; i < all.Count; i++)
                 {
                     CharacterController c = all[i];
-                    if (c == null || c == user || c.Stats == null || CombatEndRules.IsOutOfFight(c))
+                    if (c == null || c == user || c.Stats == null || OutOfFight(c))
                         continue;
-                    if (user.GetMinimumDistanceToTarget(c, chebyshev: false) <= radius && SpreadReaches(spread, user, c))
+                    if (known != null && !known.IsSeen(c)
+                        ? known.TryGet(user, out CreatureLineOfEffect.Space from) && known.TryGet(c, out CreatureLineOfEffect.Space there)
+                            && from.DistanceSquaresTo(there) <= radius && SpreadReaches(spread, user, there, known.SquaresOf(c))
+                        : user.GetMinimumDistanceToTarget(c, chebyshev: false) <= radius && SpreadReaches(spread, user, c))
                         result.Add(c);
                 }
                 return result;
@@ -352,19 +368,21 @@ public static class AuraTriggerRules
     /// has tested the radius. Pure.
     /// </summary>
     internal static bool SpreadReaches(HashSet<Vector2Int> spread, CharacterController user, CharacterController c)
+        => spread == null || SpreadReaches(spread, user, CreatureLineOfEffect.Space.Of(c), c.GetOccupiedSquares());
+
+    private static bool SpreadReaches(HashSet<Vector2Int> spread, CharacterController user, CreatureLineOfEffect.Space at, List<Vector2Int> space)
     {
         if (spread == null)
             return true;
-        List<Vector2Int> space = c.GetOccupiedSquares();
         for (int i = 0; i < space.Count; i++)
             if (spread.Contains(space[i]))
                 return true;
-        if (user.ElevationFeet <= 0 && c.ElevationFeet <= 0)
+        if (user.ElevationFeet <= 0 && at.BottomFeet <= 0)
             return false;
         foreach (Vector2Int from in user.GetOccupiedSquares())
             for (int i = 0; i < space.Count; i++)
                 if (!LineOfEffectService.IsBlocked(from, space[i], user.ElevationFeet + VerticalGeometry.HeightFeet(user) * 0.5f,
-                        c.ElevationFeet + VerticalGeometry.HeightFeet(c) * 0.5f))
+                        at.MiddleFeet))
                     return true;
         return false;
     }
@@ -392,9 +410,10 @@ public static class AuraTriggerRules
     /// unnerve moan); otherwise the creature saves through the one save roll, the 24-hour ledger records it where the entry
     /// grants immunity (after a success, or whatever the result for the bay), a success applies the partial effect (the
     /// scare's shaken round) and a failure the effect for its rolled rounds (GameManager.ApplyAuraEffect), the nausea moan
-    /// also knocking a creature on the ground prone. True when any effect was applied (the caller runs the combat-end check).
+    /// also knocking a creature on the ground prone. A cone goes along <paramref name="cone"/>, the aim that was checked. True when any effect was applied (the caller runs the combat-end check).
     /// </summary>
-    public static bool Use(CharacterController user, AuraAbilityDefinition mode, CharacterController target, IList<CharacterController> all, GameManager gm)
+    public static bool Use(CharacterController user, AuraAbilityDefinition mode, CharacterController target, IList<CharacterController> all, GameManager gm,
+        AreaAim cone = null)
     {
         if (user == null || user.Stats == null || mode == null || gm == null || gm.CurrentPhase == GameManager.TurnPhase.CombatOver)
             return false;
@@ -406,7 +425,7 @@ public static class AuraTriggerRules
         gm.CombatUI?.ShowCombatLog(CombatLogHelper.Special("🔊", $"{userName} uses its {mode.FullName}! ({area}, {save})"));
 
         bool affected = false;
-        foreach (CharacterController c in CreaturesInArea(user, mode, target, all, gm))
+        foreach (CharacterController c in CreaturesInArea(user, mode, target, all, gm, cone: cone))
         {
             if (CombatEndRules.IsOutOfFight(c))
                 continue;

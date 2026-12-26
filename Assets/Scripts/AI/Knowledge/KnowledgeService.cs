@@ -124,7 +124,7 @@ namespace DND35.AI.Knowledge
             }
         }
 
-        /// <summary>Whether everybody's place is the true one to every creature, so that <see cref="KnownPlace"/>, its only reader, need not look.</summary>
+        /// <summary>Whether everybody's place is the true one to every creature, so that <see cref="KnownPlace"/> and <see cref="KnownSpaces"/>, its readers, need not look.</summary>
         internal static bool ShowsTruePlaces => Provider is OmniscientKnowledgeProvider;
 
         /// <summary>The provider of one kind of information.</summary>
@@ -174,9 +174,9 @@ namespace DND35.AI.Knowledge
 
         /// <summary>
         /// Where <paramref name="observer"/> has <paramref name="subject"/> (<see cref="IKnowledgeProvider.Where"/>). It
-        /// replaces reads of the true position only: a read that respects sight already (TargetNumbers.BelievedSquareOf,
+        /// replaces reads of the true position only: a read that respects sight already (SquareAttackRules.NoticedSquareOf and its kin,
         /// SightRules.Look, LastKnownPositionTracker) keeps its own code, or open information would start to find invisible
-        /// creatures.
+        /// creatures. TargetNumbers.BelievedSquareOf asks this under fair information, so it is for choices only, never for a rule.
         /// </summary>
         public static Sighting Where(CharacterController observer, CharacterController subject)
         {

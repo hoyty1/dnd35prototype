@@ -265,7 +265,7 @@ public partial class GameManager
     /// <summary>How a prompt names a target: the creature <paramref name="pc"/> sees, else the square it goes for, the one <paramref name="chosen"/> or the nearest.</summary>
     internal static string KnownTargetText(CharacterController pc, CharacterController target, Vector2Int? chosen = null)
     {
-        if (SightRules.Sees(pc, target) || !(TargetNumbers.BelievedSpaceOf(pc, target) is CreatureLineOfEffect.Space there))
+        if (SightRules.Sees(pc, target) || !(SquareAttackRules.NoticedSpaceOf(pc, target) is CreatureLineOfEffect.Space there))
             return target.Stats.CharacterName;
         Vector2Int square = AttackAim.AtNearest(pc, there, chosen).Square;
         return $"the square ({square.x}, {square.y})";

@@ -160,6 +160,9 @@ namespace DND35.AI.Knowledge
             => LooksLike(CreatureTypeId.Undead) || LooksLike(CreatureTypeId.Construct) || LooksLike(CreatureTypeId.Ooze) || LooksLike(CreatureTypeId.Plant)
                 || LooksLike(CreatureTypeId.Vermin) || (_memory != null && _memory.MindImmunitySeen && _truth.ImmuneToMindAffecting);
 
+        /// <summary>That an elf cannot be put to sleep by magic (PHB p.15) is a trait of one race, which does not show (batch 17 step 20b's reading).</summary>
+        public override bool ImmuneToSleep => ImmuneToMindAffecting;
+
         public override bool FightsAtRangeOnly => KnowledgeFacts.IsRangedWeapon(_look.MainWeapon) && !HoldsMelee;
 
         private bool HoldsMelee => KnowledgeFacts.IsMeleeWeapon(_look.RightHand) || KnowledgeFacts.IsMeleeWeapon(_look.LeftHand);
@@ -356,6 +359,9 @@ namespace DND35.AI.Knowledge
         }
 
         public override bool HasSpellEffect(string spellId) => _seen && ConditionVisibility.KnowsOfSpellOn(Observer, Subject, spellId);
+
+        /// <summary>Whoever knows of the spell knows how long such a spell lasts.</summary>
+        public override bool KeepsSpellEffect(string spellId) => HasSpellEffect(spellId) && _truth.KeepsSpellEffect(spellId);
 
         private List<ActiveSpellEffect> EffectsInView => _seen && Subject.StatusEffectManager != null ? Subject.StatusEffectManager.ActiveEffects : null;
 

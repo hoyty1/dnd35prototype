@@ -17,8 +17,8 @@ namespace Tests.AI
 /// Net 3 of batch 17 (docs/designs/fair_sight_batch17.md "Nets"; step 15b): two boards that differ only in something the observer cannot
 /// know must give it the same answers, facts, numbers, considerations and maneuver scores alike. Each twin has its control: under open
 /// information the same change must show, or the twin would prove nothing. Step 17 added the choices that take a list of creatures, step 17b whom a spell may be aimed at; step 18 where it is taken to be; step 19 whom to fight (<see cref="TestWhomToFight"/>);
-/// step 20 which spell; step 20b maneuvers, breaths and gazes (<see cref="TestManeuversAndGazes"/>); step 21 adds the choices it converts as rows
-/// of <see cref="ReadAll"/> and the hidden facts they concern as twins. Play mode only.
+/// step 20 which spell; step 20b maneuvers, breaths and gazes (<see cref="TestManeuversAndGazes"/>); step 21 where to aim
+/// (<see cref="TestWhereToAim"/>, <see cref="TestAimsOnTheGrid"/>; the directed sphere is in DirectSpellEffectTests). Play mode only.
 /// </summary>
 public static class FairTwinTests
 {
@@ -56,6 +56,8 @@ public static class FairTwinTests
         TestWhomToFight();
         TestWhatShowsWhomToFight();
         TestManeuversAndGazes();
+        TestWhereToAim();
+        TestAimsOnTheGrid();
         TestKindsShowTheirImmunities();
         TestEyesInTheDark();
         TestGazerThatVanished();
@@ -889,6 +891,131 @@ public static class FairTwinTests
             LastKnownPositionTracker.Ensure(watcher).ClearAllPositions();
             Assert(seen == TurnOptionValue.ReachKind.Threatens && remembered == seen && Reach() == TurnOptionValue.ReachKind.None,
                 "A foe is a threat from where it was last seen, and none without a square", seen + " -> " + remembered + " -> " + Reach());
+        }
+    }
+
+    private static AreaPlacement BestAim(string spellId, CharacterController caster)
+        => AreaAimSearch.FindBest(SpellDatabase.GetSpell(spellId), caster, KnowledgeService.KnownTo(caster), null);
+
+    /// <summary>The aim of an area spell (step 21): by the squares the caster has the others in, and by what it knows of them.</summary>
+    private static void TestWhereToAim()
+    {
+        void SeenThenGone(CharacterController w, CharacterController f)
+        {
+            FairBoard.Saw(w, f);
+            FairBoard.Vanish(f);
+        }
+        void WalksOff(CharacterController f) => TestHelpers.SetGridPosition(f, f.GridPosition.x + 3, f.GridPosition.y + 2);
+        Choice("where an unseen foe has gone: the aim of a burst", SeenThenGone, WalksOff, (w, f) => BestAim(SpellNames.FIREBALL, w), cls: "Wizard", foeAt: 70);
+        Choice("where an unseen foe has gone: the aim of a cone", SeenThenGone, WalksOff, (w, f) => BestAim(SpellNames.BURNING_HANDS, w), cls: "Wizard", foeAt: 62);
+        Choice("where an unseen foe has gone: the aim of a line", SeenThenGone, WalksOff, (w, f) => BestAim(SpellNames.LIGHTNING_BOLT, w), cls: "Wizard", foeAt: 64);
+        Choice("a foe's Hit Dice: a Sleep", (w, f) => f.Stats.HitDice = 1, f => f.Stats.HitDice++, (w, f) => BestAim(SpellNames.SLEEP, w), cls: "Wizard", foeAt: 64);
+        Choice("a foe's immunity to sleep: a Sleep", (w, f) => f.Stats.HitDice = 1, f => f.Stats.IsMindless = true, (w, f) => BestAim(SpellNames.SLEEP, w), cls: "Wizard", foeAt: 64);
+        Choice("that no magic puts an elf to sleep: a Sleep", (w, f) => f.Stats.HitDice = 1, f => f.Stats.Race = RaceDatabase.GetRace("Elf"), (w, f) => BestAim(SpellNames.SLEEP, w), cls: "Wizard", foeAt: 64);
+        Choice("a prayer nobody saw said against a foe: another", null,
+            f => f.StatusEffectManager.AddEffect(SpellDatabase.GetSpell(SpellNames.PRAYER).Clone(), f.Stats.CharacterName, 5), (w, f) => BestAim(SpellNames.PRAYER, w), cls: "Cleric");
+
+        // What it does know counts: the whole space of a big foe it has seen, a foe without a square not at all, an ally only in view.
+        using var board = new FairBoard();
+        CharacterController caster = board.Add("Caster", CharacterTeam.Player, 60, cls: "Wizard"), giant = board.Add("Giant", CharacterTeam.Enemy, 70, 62), friend = board.Add("Friend", CharacterTeam.Player, 61, 60);
+        giant.Stats.TryShiftCurrentSize(1);
+        List<Vector2Int> filled = giant.GetOccupiedSquares();
+        SeenThenGone(caster, giant);
+        TestHelpers.SetGridPosition(giant, 90, 90);
+        var spaces = new KnownSpaces(caster);
+        Assert(filled.Count == 4 && !spaces.IsSeen(giant) && spaces.SquaresOf(giant).Count == 4 && filled.TrueForAll(spaces.SquaresOf(giant).Contains),
+            "A big foe out of sight is believed on all the squares it was seen to fill", spaces.SquaresOf(giant).Count.ToString());
+        AreaPlacement corner = BestAim(SpellNames.FIREBALL, caster);
+        Assert(corner != null && corner.EnemiesHit == 1 && spaces.InArea(corner.Cells, corner.Volume, giant) && !AoESystem.IsCreatureInArea(corner.Cells, corner.Volume, giant),
+            "A Fireball is aimed at where it was, and would not take it where it is", corner?.ToString());
+        AreaPlacement both = BestAim(SpellNames.BLESS, caster);
+        FairBoard.Vanish(friend);
+        AreaPlacement alone = BestAim(SpellNames.BLESS, caster);
+        Assert(both != null && both.AlliesBenefited == 2 && alone != null && alone.AlliesBenefited == 1, "An ally out of sight does not count for a Bless", both + " -> " + alone);
+        LastKnownPositionTracker.Ensure(caster).ClearAllPositions();
+        Assert(new KnownSpaces(caster).SquaresOf(giant).Count == 0 && BestAim(SpellNames.FIREBALL, caster) == null, "No aim at a foe it has no square for");
+        KnowledgeService.Provider = new OmniscientKnowledgeProvider(() => new List<CharacterController>(board.Creatures));
+        Assert(BestAim(SpellNames.FIREBALL, caster) is AreaPlacement open && AoESystem.IsCreatureInArea(open.Cells, open.Volume, giant), "And under open information the Fireball finds it");
+        KnowledgeService.Provider = board.Provider;
+    }
+
+    /// <summary>The aims that need the grid (step 21): a breath's cone and a burst around its caster.</summary>
+    private static void TestAimsOnTheGrid()
+    {
+        SquareGrid grid = SquareGrid.Instance;
+        GameObject gridObject = null;
+        if (grid == null)
+        {
+            gridObject = new GameObject("FairTwinTests_Grid");
+            grid = gridObject.AddComponent<SquareGrid>();
+            grid.Width = grid.Height = 20;
+            grid.GenerateGrid();
+        }
+        try
+        {
+            using var board = new FairBoard();
+            CharacterController breather = board.Add("Breather", CharacterTeam.Enemy, 10, 10), foe = board.Add("Foe", CharacterTeam.Player, 13, 10), other = board.Add("Other", CharacterTeam.Player, 13, 11);
+            var open = new OmniscientKnowledgeProvider(() => new List<CharacterController>(board.Creatures));
+            void Put(CharacterController c, int x, int y)
+            {
+                grid.ClearCreatureOccupancy(c);
+                TestHelpers.SetGridPosition(c, x, y);
+                grid.SetCreatureOccupancy(c, new Vector2Int(x, y), 1);
+            }
+            Put(breather, 10, 10);
+            Put(foe, 13, 10);
+            Put(other, 13, 11);
+            T Under<T>(IKnowledgeProvider provider, Func<T> ask)
+            {
+                KnowledgeService.Provider = provider;
+                T answer = ask();
+                KnowledgeService.Provider = board.Provider;
+                return answer;
+            }
+            string Cone(CharacterController at) => AoESystem.BestDirectedAimAt(breather, breather.GridPosition, AoEShape.Cone, 6, at, grid) is AreaAim aim ? aim.Origin + " " + aim.DirIndex : "none";
+            string Centre() => AoESystem.BestCreatureCentredOrigin(breather, 2, grid).ToString();
+
+            Assert(Under(board.Provider, () => Cone(foe)) == Under(open, () => Cone(foe)) && Cone(foe) != "none", "At foes in view the cone is the same under both", Cone(foe));
+            FairBoard.Saw(breather, foe);
+            FairBoard.Vanish(foe);
+            string fairOne = Cone(foe), openOne = Under(open, () => Cone(foe));
+            Put(foe, 7, 10);
+            string fairTwo = Cone(foe), openTwo = Under(open, () => Cone(foe));
+            Assert(fairOne == fairTwo && fairOne != "none", "Not told: where an unseen foe has gone, by the aim of a breath", fairOne + " -> " + fairTwo);
+            Assert(openOne != openTwo, "And open information tells: the aim of a breath", openOne + " -> " + openTwo);
+
+            // A third foe that nobody has noticed does not draw the cone.
+            CharacterController lurker = board.Add("Lurker", CharacterTeam.Player, 13, 7);
+            FairBoard.Vanish(lurker);
+            Put(lurker, 13, 7);
+            Assert(Cone(other) == Without(() => Cone(other)), "Not told: that an unnoticed foe stands there, by the aim of a breath");
+            string Without(Func<string> ask)
+            {
+                Vector2Int at = lurker.GridPosition;
+                Put(lurker, 1, 1);
+                string answer = ask();
+                Put(lurker, at.x, at.y);
+                return answer;
+            }
+
+            // A burst of 10 ft. around its caster has four corners to start from: the unnoticed foe by one of them does not choose it.
+            Put(other, 1, 19);
+            Put(foe, 19, 1);
+            var fairCentres = new HashSet<string>();
+            var openCentres = new HashSet<string>();
+            foreach (Vector2Int at in new[] { new Vector2Int(12, 11), new Vector2Int(8, 9), new Vector2Int(12, 9), new Vector2Int(8, 11) })
+            {
+                Put(lurker, at.x, at.y);
+                fairCentres.Add(Centre());
+                openCentres.Add(Under(open, Centre));
+            }
+            Assert(fairCentres.Count == 1, "Not told: where an unnoticed foe stands, by the corner a burst around its caster starts from", string.Join(" ", fairCentres));
+            Assert(openCentres.Count > 1, "And open information tells: the corner of that burst", string.Join(" ", openCentres));
+        }
+        finally
+        {
+            if (gridObject != null)
+                UnityEngine.Object.DestroyImmediate(gridObject);
         }
     }
 

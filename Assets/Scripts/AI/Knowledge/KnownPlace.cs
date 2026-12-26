@@ -135,4 +135,97 @@ namespace DND35.AI.Knowledge
         private static int Apart(CreatureLineOfEffect.Space a, CreatureLineOfEffect.Space b, bool chebyshev)
             => chebyshev ? a.ReachSquaresTo(b) : a.DistanceSquaresTo(b);
     }
+
+    /// <summary>
+    /// The spaces <paramref name="observer"/> has the others in, for one choice that tries many squares or areas against them (batch 17
+    /// step 21): each creature is looked up once, so make one for the choice and drop it with it. An area takes a creature by any square
+    /// of its space (PHB p.175-176): of one it sees the true space, by the rule itself (AoESystem.IsCreatureInArea); of one it only
+    /// remembers the space it has it in (<see cref="KnownPlace.TrySpace"/>); one without a square is in no area. Whom an area hits in the
+    /// end is a rule and never asks this.
+    /// </summary>
+    public sealed class KnownSpaces
+    {
+        private sealed class Place
+        {
+            public bool Seen, HasSquare;
+            public CreatureLineOfEffect.Space Space;
+            public List<Vector2Int> Squares;
+        }
+
+        private static readonly List<Vector2Int> Nowhere = new List<Vector2Int>();
+
+        private readonly CharacterController _observer;
+        private readonly bool _allTrue;
+        private readonly Dictionary<CharacterController, Place> _places = new Dictionary<CharacterController, Place>();
+        private List<CharacterController> _roster;
+
+        public KnownSpaces(CharacterController observer)
+        {
+            _observer = observer;
+            _allTrue = observer == null || KnowledgeService.ShowsTruePlaces;
+        }
+
+        /// <summary>The place of a creature out of sight; null for one it sees.</summary>
+        private Place Unseen(CharacterController c)
+        {
+            if (_allTrue)
+                return null;
+            if (!_places.TryGetValue(c, out Place place))
+            {
+                place = new Place { Seen = KnownPlace.IsSeen(_observer, c) };
+                if (!place.Seen)
+                {
+                    place.HasSquare = KnownPlace.TrySpace(_observer, c, out place.Space);
+                    place.Squares = place.HasSquare ? KnownPlace.SquaresOf(place.Space) : Nowhere;
+                }
+                _places[c] = place;
+            }
+            return place.Seen ? null : place;
+        }
+
+        public bool IsSeen(CharacterController c) => c != null && Unseen(c) == null;
+
+        /// <summary>The space it has <paramref name="c"/> in; false without a square.</summary>
+        public bool TryGet(CharacterController c, out CreatureLineOfEffect.Space space)
+        {
+            space = default;
+            if (c == null)
+                return false;
+            Place unseen = Unseen(c);
+            space = unseen == null ? CreatureLineOfEffect.Space.Of(c) : unseen.Space;
+            return unseen == null || unseen.HasSquare;
+        }
+
+        /// <summary>The squares it has <paramref name="c"/> on; empty without one. Not to be changed.</summary>
+        public List<Vector2Int> SquaresOf(CharacterController c)
+            => c == null ? Nowhere : Unseen(c) is Place unseen ? unseen.Squares : c.GetOccupiedSquares();
+
+        /// <summary>Whether an area takes in <paramref name="c"/> where it has it.</summary>
+        public bool InArea(HashSet<Vector2Int> cells, AreaVolume volume, CharacterController c)
+        {
+            if (c == null)
+                return false;
+            Place unseen = Unseen(c);
+            if (unseen == null)
+                return AoESystem.IsCreatureInArea(cells, volume, c);
+            for (int i = 0; cells != null && i < unseen.Squares.Count; i++)
+                if (cells.Contains(unseen.Squares[i]) && (volume == null || volume.MeetsBandAt(unseen.Squares[i], unseen.Space.BottomFeet, unseen.Space.HeightFeet)))
+                    return true;
+            return false;
+        }
+
+        public bool InArea(AreaAim aim, CharacterController c) => aim != null && InArea(aim.Cells, aim.Volume, c);
+
+        /// <summary>
+        /// The living creatures it knows of that an area takes in, itself included: AoESystem.GetTargetsInArea as it knows it, and under open
+        /// information that very list.
+        /// </summary>
+        public List<CharacterController> CreaturesIn(HashSet<Vector2Int> cells, AreaVolume volume, SquareGrid grid)
+        {
+            if (_allTrue)
+                return AoESystem.GetTargetsInArea(cells, _observer, AoETargetFilter.All, grid, volume);
+            _roster ??= KnowledgeService.KnownTo(_observer);
+            return _roster.FindAll(c => c != null && c.Stats != null && !c.Stats.IsDead && InArea(cells, volume, c));
+        }
+    }
 }

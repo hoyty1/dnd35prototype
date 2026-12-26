@@ -13,8 +13,8 @@ namespace DND35.AI.Valuation
     /// The first parameter is the observer, the creature that decides, and the answer is the numbers it goes by (batch 17
     /// step 13b): AI code always names it (the lint holds a null observer to a counted table); null is the truth, for rules
     /// and tests. An attacker's own terms are read the same way by AttackValue and TurnOptionValue (AI-092). The members from
-    /// <see cref="BelievedSquareOf"/> to <see cref="BelievedSpaceOf"/> keep their own code: they respect sight already, by the
-    /// sight rule and the sighting store (the plan's F8). The
+    /// <see cref="BelievedSquareOf"/> to <see cref="BelievedSpaceOf"/> ask <see cref="KnowledgeService.Where"/> under fair information, and under open
+    /// information SquareAttackRules.NoticedSquareOf and its kin, which respect sight already (the plan's F8; step 21): for choices only. The
     /// omniscience lint (OmniscienceLintTests) skips this file's number reads. Name no member here Stats, GridPosition,
     /// HasCondition or Is*: the lint's target pattern (target*) matches the class name itself, so a call such as
     /// TargetNumbers.IsAlive(foe) is flagged in every caller. Pure reads: no dice, nothing changed.
@@ -160,14 +160,6 @@ namespace DND35.AI.Valuation
         /// <summary><paramref name="target"/> has Improved Evasion (CharacterStats.HasImprovedEvasion; PHB p.41-42), read true.</summary>
         public static bool HasImprovedEvasion(CharacterController observer, CharacterController target)
             => Of(observer, target).HasImprovedEvasion;
-
-        /// <summary>
-        /// <paramref name="target"/>'s anchor square as <paramref name="observer"/> places it (<see cref="KnowledgeService.Where"/>:
-        /// under open information its true square, as AoESystem.IsCreatureInArea reads it); (0,0) without a creature. With an
-        /// observer the answer carries a sight walk: ask once per creature and decision, never in a loop over squares.
-        /// </summary>
-        public static UnityEngine.Vector2Int SquareOf(CharacterController observer, CharacterController target)
-            => KnowledgeService.Where(observer, target).Square;
 
         /// <summary>
         /// <paramref name="attacker"/>'s melee attack modifier against <paramref name="target"/> for an estimate: with a melee
@@ -434,6 +426,14 @@ namespace DND35.AI.Valuation
         public static bool HasSpellEffect(CharacterController observer, CharacterController target, string spellId)
             => Of(observer, target).HasSpellEffect(spellId);
 
+        /// <summary>The same, and it lasts beyond this round, so that another casting would add nothing.</summary>
+        public static bool KeepsSpellEffect(CharacterController observer, CharacterController target, string spellId)
+            => Of(observer, target).KeepsSpellEffect(spellId);
+
+        /// <summary><paramref name="target"/> cannot be put to sleep by magic (SpellUtilities.IsImmuneToSleepEffects: the immunity to mind-affecting effects or an elf's), read true; true without a creature.</summary>
+        public static bool ImmuneToSleep(CharacterController observer, CharacterController target)
+            => Of(observer, target).ImmuneToSleep;
+
         /// <summary><paramref name="target"/> is immune to mind-affecting effects (SpellUtilities.IsImmuneToMindAffecting: undead, constructs, mindless creatures and the like), read true; false without a creature.</summary>
         public static bool ImmuneToMindAffecting(CharacterController observer, CharacterController target)
             => Of(observer, target).ImmuneToMindAffecting;
@@ -528,42 +528,34 @@ namespace DND35.AI.Valuation
             => Of(observer, target).MissChanceWithoutMagicalDarknessFrom(attacker, ranged);
 
         /// <summary>
-        /// The square <paramref name="observer"/> believes <paramref name="target"/> is in (batch 16 step 8b, Faerie Fire's
-        /// aim): its true square when the observer can see it (CharacterController.CanVisuallyPerceive) or it is on the
-        /// observer's side; else the observer's last-known square of it (LastKnownPositionTracker: where it was last seen or
-        /// pinpointed); null when the observer has no idea where it is.
+        /// The square <paramref name="observer"/> believes <paramref name="target"/> is in, for its choices (batch 16 step 8b, Faerie
+        /// Fire's aim). Under open information that respects sight already: <see cref="SquareAttackRules.NoticedSquareOf"/>, which knows
+        /// every ally's square. Under fair information it is <see cref="KnowledgeService.Where"/>, for allies too, so one out of sight has
+        /// none (batch 17 step 21). Null when the observer has no idea where it is. A rule asks NoticedSquareOf, whatever the setting.
         /// </summary>
         public static UnityEngine.Vector2Int? BelievedSquareOf(CharacterController observer, CharacterController target)
         {
             if (target == null || target.Stats == null)
                 return null;
-            if (LocatesTruly(observer, target))
-                return target.GridPosition;
-            LastKnownPositionTracker tracker = observer.GetComponent<LastKnownPositionTracker>();
-            return tracker != null ? tracker.GetLastKnownPosition(target) : null;
+            Sighting at = KnownPlace.Of(observer, target); // always "seen" under open information
+            return at.Kind == LocationKind.Seen ? SquareAttackRules.NoticedSquareOf(observer, target) : at.HasSquare ? at.Square : (UnityEngine.Vector2Int?)null;
         }
 
         /// <summary>
-        /// Whether <paramref name="observer"/> knows where <paramref name="target"/> truly is: itself, on its side, or seen
-        /// (CharacterController.CanVisuallyPerceive), the test <see cref="BelievedSquareOf"/> uses before the last-known square.
+        /// Whether <paramref name="observer"/> knows where <paramref name="target"/> truly is by the rules' count: itself, on its side, or seen
+        /// (CharacterController.CanVisuallyPerceive), the test SquareAttackRules.NoticedSquareOf uses before the last-known square.
         /// </summary>
         public static bool LocatesTruly(CharacterController observer, CharacterController target)
             => target != null && target.Stats != null
                && (observer == null || observer == target || TeamUtility.IsAlly(observer, target) || observer.CanVisuallyPerceive(target));
 
-        /// <summary>
-        /// The elevation in feet <paramref name="observer"/> believes <paramref name="target"/> has (batch 16 step 8b review,
-        /// with <see cref="BelievedSquareOf"/>): its true elevation when <see cref="LocatesTruly"/>, else the one recorded with
-        /// the observer's last-known square of it (LastKnownPositionTracker.GetLastKnownElevation); null when it has no idea.
-        /// </summary>
+        /// <summary>The elevation in feet that goes with <see cref="BelievedSquareOf"/> (batch 16 step 8b review); null when the observer has no idea.</summary>
         public static int? BelievedElevationOf(CharacterController observer, CharacterController target)
         {
             if (target == null || target.Stats == null)
                 return null;
-            if (LocatesTruly(observer, target))
-                return target.ElevationFeet;
-            LastKnownPositionTracker tracker = observer.GetComponent<LastKnownPositionTracker>();
-            return tracker != null ? tracker.GetLastKnownElevation(target) : null;
+            Sighting at = KnownPlace.Of(observer, target);
+            return at.Kind == LocationKind.Seen ? SquareAttackRules.NoticedElevationOf(observer, target) : at.HasSquare ? at.ElevationFeet : (int?)null;
         }
 
         /// <summary>
@@ -576,21 +568,23 @@ namespace DND35.AI.Valuation
         {
             if (from == null)
                 from = observer;
-            if (!LocatesTruly(observer, target) && BelievedSquareOf(observer, target) is UnityEngine.Vector2Int square)
-                return VerticalGeometry.AnchorToCellDistanceSquares(from, square, BelievedElevationOf(observer, target) ?? 0);
+            if (!LocatesTruly(observer, target) && SquareAttackRules.NoticedSquareOf(observer, target) is UnityEngine.Vector2Int square)
+                return VerticalGeometry.AnchorToCellDistanceSquares(from, square, SquareAttackRules.NoticedElevationOf(observer, target) ?? 0);
             return KnownPlace.Of(observer, target).HasSquare ? VerticalGeometry.AnchorDistanceSquares(from, target) : KnownPlace.NoIdea;
         }
 
         /// <summary>
-        /// The space <paramref name="observer"/> believes <paramref name="target"/> fills: its size at the believed square
-        /// (<see cref="BelievedSquareOf"/>) and elevation; null when the observer has no idea where it is (batch 17 step 4).
+        /// The space <paramref name="observer"/> believes <paramref name="target"/> fills, for its choices: <see cref="BelievedSquareOf"/> with
+        /// the size it knows; null when the observer has no idea where it is (batch 17 steps 4 and 21). A rule asks
+        /// SquareAttackRules.NoticedSpaceOf.
         /// </summary>
         internal static CreatureLineOfEffect.Space? BelievedSpaceOf(CharacterController observer, CharacterController target)
         {
-            UnityEngine.Vector2Int? square = BelievedSquareOf(observer, target);
-            if (!square.HasValue)
+            if (target == null || target.Stats == null)
                 return null;
-            return CreatureLineOfEffect.Space.At(target, square.Value, BelievedElevationOf(observer, target) ?? 0);
+            if (KnownPlace.IsSeen(observer, target))
+                return SquareAttackRules.NoticedSpaceOf(observer, target);
+            return KnownPlace.TrySpace(observer, target, out CreatureLineOfEffect.Space there) ? there : (CreatureLineOfEffect.Space?)null;
         }
 
         /// <summary>Whether magical darkness conceals anything from <paramref name="attacker"/> (SightRules.MeetsMagicalDarkness: not from a devil, MM p.51, nor from true seeing), read true.</summary>

@@ -503,9 +503,7 @@ public partial class GameManager
         if (target == null || target == actor)
             return AreaAimSearch.FindBest(probe, actor, all, Grid);
 
-        List<Vector2Int> squares = target.GetOccupiedSquares();
-        if (squares == null || squares.Count == 0)
-            squares = new List<Vector2Int> { target.GridPosition };
+        List<Vector2Int> squares = new KnownSpaces(actor).SquaresOf(target); // where the user has it (batch 17 step 21)
         AreaPlacement best = null;
         foreach (AreaPlacement p in AreaAimSearch.Search(probe, actor, all, Grid))
         {

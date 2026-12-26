@@ -225,7 +225,7 @@ public static class OmniscienceLintTests
     // The four tables start at the counts of batch 17 step 13 (2026-12-25) and may only fall: Census() prints them. Step 13b
     // added the weapon in hand, the reach and the move of this turn to the numbers (9 reads). Step 15b took
     // out the four fallbacks to a target's true armor class, step 17b the swarm a spell cannot affect, step 18 the 29 places that a move or a
-    // range went by, step 20 the 47 of the choice of a spell, step 20b seven of maneuvers and gazes.
+    // range went by, step 20 the 47 of the choice of a spell, step 20b seven of maneuvers and gazes, step 21 the 21 of where to aim an area, a breath and an item.
 
     /// <summary>Another creature's hit points, armor class, saves, defenses and other hidden numbers, or its whole CharacterStats handed on: ask KnowledgeService.Numbers.</summary>
     private static readonly Dictionary<string, int> NumberReads = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
@@ -240,7 +240,6 @@ public static class OmniscienceLintTests
         { "AI/Profiles/SpellcasterAIProfile.cs", 6 },
         { "AI/Spellcasting/AiCastChoiceHeuristics.cs", 2 },
         { "AI/Spellcasting/AiMetamagicPlanner.cs", 2 },
-        { "AI/Spellcasting/AreaAimSearch.cs", 2 },
         { "Combat/Behaviors/CharmedBehaviorController.cs", 5 },
         { "Services/AIService.cs", 13 },
         { "Spell/Special/WishExecutor.cs", 3 }, // its own side's wounds; listed as a choice since step 17
@@ -259,10 +258,8 @@ public static class OmniscienceLintTests
         { "AI/Profiles/UndeadBruteAIProfile.cs", 1 },
         { "AI/Profiles/UndeadIncorporealAIProfile.cs", 1 },
         { "AI/Profiles/UndeadTacticalAIProfile.cs", 1 },
-        { "AI/Spellcasting/AreaAimSearch.cs", 15 },
-        { "AI/Valuation/TargetNumbers.cs", 2 }, // both behind LocatesTruly, which respects sight (F8)
+        { "AI/Valuation/TargetNumbers.cs", 1 }, // the height of a Sighting
         { "AI/Valuation/TurnOptionValue.cs", 2 },
-        { "Combat/Actions/Executors/GameManager.ItemActions.cs", 2 },
         { "Combat/Behaviors/CharmedBehaviorController.cs", 2 },
         { "Combat/Behaviors/ConfusedBehaviorController.cs", 1 },
         { "Combat/Behaviors/FlightRules.cs", 11 },
@@ -270,8 +267,8 @@ public static class OmniscienceLintTests
         { "Combat/Behaviors/SuggestedBehaviorController.cs", 1 },
         { "Combat/Maneuvers/OverrunSystem.cs", 3 },
         { "Services/AIService.cs", 10 }, // of a creature it sees, or the height of a Sighting
-        { "Spell/Special/GameManager_FlamingSphere.cs", 4 },
-        { "_Core/GameManager.NPCTurns.cs", 2 },
+        { "Spell/Special/GameManager_FlamingSphere.cs", 2 }, // the sphere's own square
+        { "_Core/GameManager.NPCTurns.cs", 1 },
     };
 
     /// <summary>Another creature's class, class level, feats and class-like abilities: they are known once seen in use.</summary>

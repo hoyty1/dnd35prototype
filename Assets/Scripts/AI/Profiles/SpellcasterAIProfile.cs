@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using DND35.AI.Knowledge;
 using DND35.AI.Valuation;
 using UnityEngine;
 
@@ -222,6 +223,7 @@ namespace DND35.AI.Profiles
             AreaPlacement best = null;
             bool bestSafe = false;
             float bestCasualties = 999f;
+            var known = new KnownSpaces(caster);
             foreach (AreaPlacement aim in AreaAimSearch.Search(spell, caster, allCombatants, gameManager.Grid))
             {
                 if (polarity == AreaAimPolarity.Harmful && aim.EnemiesHit == 0)
@@ -232,7 +234,7 @@ namespace DND35.AI.Profiles
                     continue;
                 if (polarity == AreaAimPolarity.Zone && aim.Score <= 0f)
                     continue;
-                float casualties = GetPlacementCasualties(spell, caster, aim, allCombatants);
+                float casualties = GetPlacementCasualties(spell, caster, aim, allCombatants, known);
                 bool safe = IsSafeCasualties(casualties);
                 if (best == null || (safe && !bestSafe) || (safe == bestSafe && AreaAimSearch.IsBetter(aim, best)))
                 {
@@ -256,9 +258,10 @@ namespace DND35.AI.Profiles
         {
             if (spell == null || caster == null || gameManager == null)
                 return null;
+            var known = new KnownSpaces(caster);
             var options = new AreaAimOptions
             {
-                Accept = aim => IsSafeCasualties(GetPlacementCasualties(spell, caster, aim, allCombatants))
+                Accept = aim => IsSafeCasualties(GetPlacementCasualties(spell, caster, aim, allCombatants, known))
             };
             return AreaAimSearch.FindBest(spell, caster, allCombatants, gameManager.Grid, options);
         }
@@ -268,11 +271,11 @@ namespace DND35.AI.Profiles
 
         /// <summary>
         /// The allies' expected casualties from <paramref name="aim"/> (GetAllyCasualtyWeight per ally the spell's filter
-        /// takes in), for a harmful spell when the profile avoids hitting allies; 0 otherwise. Faerie Fire harms no one: what
+        /// takes in, where the caster has it), for a harmful spell when the profile avoids hitting allies; 0 otherwise. Faerie Fire harms no one: what
         /// an outlined ally loses is already a cost in its value (ConcealmentValue.OutlineValue; batch 16 step 8b), so it
         /// has no casualties.
         /// </summary>
-        private float GetPlacementCasualties(SpellData spell, CharacterController caster, AreaPlacement aim, List<CharacterController> allCombatants)
+        private float GetPlacementCasualties(SpellData spell, CharacterController caster, AreaPlacement aim, List<CharacterController> allCombatants, KnownSpaces known)
         {
             if (aim == null || allCombatants == null || !AOECasting.AvoidHittingAllies
                 || AreaAimSearch.PolarityOf(spell) != AreaAimPolarity.Harmful
@@ -289,7 +292,7 @@ namespace DND35.AI.Profiles
                     continue;
                 if (c != caster && !TeamUtility.IsAlly(caster, c))
                     continue;
-                if (!AoESystem.IsCreatureInArea(aim.Cells, aim.Volume, c) || !AoESystem.IncludedByFilter(caster, c, filter))
+                if (!known.InArea(aim.Cells, aim.Volume, c) || !AoESystem.IncludedByFilter(caster, c, filter))
                     continue;
                 if (!AreaAimSearch.WouldAffect(spell, c, caster))
                     continue;

@@ -1563,21 +1563,24 @@ public partial class GameManager
     /// <summary>
     /// <see cref="NPCExecuteBreathWeaponForAI(CharacterController, CharacterController, ActionOutcome)"/> with the breath
     /// mode <paramref name="mode"/> (batch 16 step 11, AI-008: the AI fires the mode BreathValue.ThisTurn valued highest),
-    /// through the catalog's breath entry with ActionContext.BreathMode, as the PC's breath-mode button does.
+    /// through the catalog's breath entry with ActionContext.BreathMode, as the PC's breath-mode button does; along
+    /// <paramref name="aim"/>, the plan's own (BreathPlan.Aim; batch 17 step 21).
     /// </summary>
-    public IEnumerator NPCExecuteBreathWeaponForAI(CharacterController npc, CharacterController aimTarget, ActionOutcome outcome, int mode)
+    public IEnumerator NPCExecuteBreathWeaponForAI(CharacterController npc, CharacterController aimTarget, ActionOutcome outcome, int mode, AreaAim aim = null)
     {
         // Through the catalog's breath entry (batch 13 step 6), which runs the core overload below.
         ActionContext ctx = ActionContext.For(ActionIds.BreathWeapon, npc, ActorSource.AI, aimTarget);
         ctx.BreathMode = mode;
+        ctx.Aim = aim;
         return RunAIActionInline(ctx, outcome ?? new ActionOutcome());
     }
 
     /// <summary>
     /// The cone or line <paramref name="npc"/>'s breath weapon would fill aimed at <paramref name="aimTarget"/> from where it
     /// stands: the best directed aim for its side that covers the target (AoESystem.BestDirectedAimAt; MM p.69, PHB p.175;
-    /// batch 11 step 24, D5), or null when no cone or line of its breath reaches the target. Pure: the breath executor's
-    /// CanExecute, the PC's target list and the breath core read it. The primary breath (mode 0).
+    /// batch 11 step 24, D5), or null when no cone or line of its breath reaches the target. This is the choice of an aim, PC and NPC
+    /// alike, so it goes by what the breather knows: the creatures it knows of, where it has them (batch 17 step 21). Pure: the PC's
+    /// target list and the breath entry, when nobody has aimed yet, read it. The primary breath (mode 0).
     /// </summary>
     internal AreaAim AimBreathWeapon(CharacterController npc, CharacterController aimTarget)
         => AimBreathWeapon(npc, aimTarget, 0);
@@ -1596,17 +1599,41 @@ public partial class GameManager
             return null;
         if (bw.Shape == BreathWeaponShape.Stream)
         {
-            if (aimTarget.Stats == null || npc.GetMinimumDistanceToTarget(aimTarget, chebyshev: false) * 5 > Mathf.Max(5, bw.RangeFeet))
+            var known = new KnownSpaces(npc);
+            if (aimTarget.Stats == null || !known.TryGet(aimTarget, out CreatureLineOfEffect.Space there))
                 return null;
-            // The stream needs line of effect to the target's space (PHB p.176), as a cone or line's squares do
-            // (BestDirectedAimAt); a wall between them stops it (batch 16 step 10 review).
-            if (!CreatureLineOfEffect.HasLineOfEffect(npc, aimTarget))
-                return null;
-            return new AreaAim(default(GridIntersection), 0, new HashSet<Vector2Int>(aimTarget.GetOccupiedSquares()));
+            return StreamReaches(npc, bw, there)
+                ? new AreaAim(default(GridIntersection), 0, new HashSet<Vector2Int>(known.SquaresOf(aimTarget))) { StreamSpace = there } : null;
         }
         int rangeSquares = Mathf.Max(1, bw.RangeFeet / 5);
         return AoESystem.BestDirectedAimAt(npc, npc.GridPosition,
             bw.Shape == BreathWeaponShape.Cone ? AoEShape.Cone : AoEShape.Line, rangeSquares, aimTarget, Grid);
+    }
+
+    /// <summary>
+    /// Whether the stream <paramref name="bw"/> of <paramref name="npc"/> reaches the space <paramref name="there"/> from where it stands, for the choice of
+    /// an aim and for its gate: within its range (MM p.59) and in line of effect (PHB p.176), as a cone or line's squares are; a wall
+    /// between them stops it (batch 16 step 10 review).
+    /// </summary>
+    private static bool StreamReaches(CharacterController npc, BreathWeaponDefinition bw, CreatureLineOfEffect.Space there)
+    {
+        CreatureLineOfEffect.Space from = CreatureLineOfEffect.Space.Of(npc);
+        return from.DistanceSquaresTo(there) * 5 <= Mathf.Max(5, bw.RangeFeet) && CreatureLineOfEffect.HasLineOfEffect(from, there);
+    }
+
+    /// <summary>
+    /// Why <paramref name="npc"/> cannot fire its breath mode <paramref name="mode"/> along <paramref name="aim"/> from where it stands, or
+    /// null (batch 17 step 21): a cone or a line of the mode's length starts here (AoESystem.DirectedAimRefusal), a stream goes to a space
+    /// that it reaches (<see cref="StreamReaches"/>). It asks nothing about who is there. Pure.
+    /// </summary>
+    internal static string BreathAimRefusal(CharacterController npc, int mode, AreaAim aim)
+    {
+        BreathWeaponDefinition bw = npc != null ? npc.GetBreathMode(mode) : null;
+        if (bw == null || aim == null || aim.Cells.Count == 0)
+            return "no breath aim";
+        if (bw.Shape == BreathWeaponShape.Stream)
+            return aim.StreamSpace is CreatureLineOfEffect.Space there && StreamReaches(npc, bw, there) ? null : "the stream does not reach there from here";
+        return AoESystem.DirectedAimRefusal(npc, bw.Shape == BreathWeaponShape.Cone ? AoEShape.Cone : AoEShape.Line, Mathf.Max(1, bw.RangeFeet / 5), aim);
     }
 
     /// <summary>
@@ -1621,8 +1648,12 @@ public partial class GameManager
     /// <see cref="BreathWeaponDefinition.FailedSaveEffect"/> in the same loop and log, through the shared appliers
     /// (<see cref="ApplyBreathEffect"/>), unless <see cref="BreathEffectRules.Immunity"/> names a reason.
     /// </para>
+    /// <para>
+    /// Fired along <paramref name="aim"/>, the one the breather chose, or without one along <see cref="AimBreathWeapon(CharacterController, CharacterController, int)"/>'s.
+    /// Whom it hits is the truth: everybody in the area, nobody when the foe has left it (batch 17 step 21).
+    /// </para>
     /// </summary>
-    private IEnumerator NPCExecuteBreathWeaponForAI(CharacterController npc, CharacterController aimTarget, int mode, ActionOutcome result)
+    private IEnumerator NPCExecuteBreathWeaponForAI(CharacterController npc, CharacterController aimTarget, int mode, ActionOutcome result, AreaAim aim)
     {
         if (npc == null || aimTarget == null || !npc.HasBreathWeapon || !npc.IsBreathWeaponReady)
             yield break;
@@ -1640,7 +1671,7 @@ public partial class GameManager
         // starts at an intersection on the edge of the creature's space (MM p.69, PHB p.175) and covers the aim target,
         // the best such aim for its side, the one DragonAIProfile scored (AimBreathWeapon; batch 11 step 24, decision D5).
         // A stream fills its one target's squares (the digester, MM p.59).
-        AreaAim breathAim = AimBreathWeapon(npc, aimTarget, mode);
+        AreaAim breathAim = aim ?? AimBreathWeapon(npc, aimTarget, mode);
         HashSet<Vector2Int> cells = breathAim != null ? breathAim.Cells : null;
 
         if (cells == null || cells.Count == 0)
@@ -1687,9 +1718,14 @@ public partial class GameManager
         var targets = new List<CharacterController>();
         if (bw.Shape == BreathWeaponShape.Stream)
         {
-            // A stream strikes its one target (MM p.59).
-            if (aimTarget.Stats != null && !aimTarget.Stats.IsDead)
-                targets.Add(aimTarget);
+            // A stream strikes its one target (MM p.59): the creature it is aimed at while that is in the stream's squares, else
+            // whoever is there in its stead (delegated RAW reading 2026-12-26, batch 17 step 21, as for a touch at a square).
+            bool Meets(CharacterController c) => c != npc && c.Stats != null && !c.Stats.IsDead && AoESystem.IsCreatureInCells(cells, c)
+                && breathAim.StreamSpace is CreatureLineOfEffect.Space there
+                && VerticalGeometry.VerticalGapSquares(there.BottomFeet, there.HeightFeet, c.ElevationFeet, VerticalGeometry.HeightFeet(c)) == 0;
+            CharacterController struck = Meets(aimTarget) ? aimTarget : GetAllCharacters().Find(c => c != null && Meets(c));
+            if (struck != null)
+                targets.Add(struck);
         }
         else
         {

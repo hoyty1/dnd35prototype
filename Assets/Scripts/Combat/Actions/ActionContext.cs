@@ -39,6 +39,13 @@ public sealed class ActionContext
     public int BreathMode;
 
     /// <summary>
+    /// The aim of a breath or of a sonic attack's cone, chosen by its user from what it knows (batch 17 step 21): the start gate checks this
+    /// aim and the breath or the cone goes along it. Null: the entry aims at <see cref="Target"/> by itself (GameManager.AimBreathWeapon,
+    /// AuraTriggerRules.ConeAim).
+    /// </summary>
+    public AreaAim Aim;
+
+    /// <summary>
     /// The wrapped core's own request, when the caller built it. An attack entry's AttackSequenceRequest means the caller
     /// already ran the attack prelude (the direct-attack gate, the ward break); the executor then runs only the sequence.
     /// The use-item entry reads an AreaPlacement here: the aim of an AI scroll or wand cast of an area spell (batch 15 step 16).

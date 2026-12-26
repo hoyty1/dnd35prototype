@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using DND35.AI.Knowledge;
 using UnityEngine;
 
 namespace DND35.AI.Valuation
@@ -27,13 +28,15 @@ namespace DND35.AI.Valuation
     /// <summary>
     /// A breath plan (batch 16 step 11; was DragonAIProfile.BreathPositionCandidate): the breath mode, the square to breathe
     /// from (the creature's own when <see cref="RequiresMove"/> is false), the creature the cone, line or stream is aimed at,
-    /// and the foes and allies the area takes from there.
+    /// the aim itself, which is the one that is fired (ActionContext.Aim, batch 17 step 21), and the foes and allies that
+    /// the creature believes the area takes from there.
     /// </summary>
     public struct BreathPlan
     {
         public int Mode;
         public Vector2Int Position;
         public CharacterController AimTarget;
+        public AreaAim Aim;
         public int EnemyHits;
         public int AllyHits;
         public bool RequiresMove;
@@ -114,9 +117,10 @@ namespace DND35.AI.Valuation
         /// that starts at an intersection on the edge of its space and covers the target (AoESystem.BestDirectedAimAt; MM
         /// p.69; batch 11 step 24, D5; its volume, batch 16 step 5, DR11), which the breath core fires from there; for a
         /// stream (the digester's, MM p.59) the target's own squares, only from where it stands (GameManager.AimBreathWeapon).
-        /// Null when no aim covers the target.
+        /// Null when no aim covers the target. All of it as the creature knows it: <paramref name="known"/> is its own (KnownSpaces;
+        /// batch 17 step 21).
         /// </summary>
-        public static AreaAim AimFrom(CharacterController self, int mode, Vector2Int position, CharacterController aimTarget, GameManager gm)
+        public static AreaAim AimFrom(CharacterController self, int mode, Vector2Int position, CharacterController aimTarget, GameManager gm, KnownSpaces known = null)
         {
             BreathWeaponDefinition bw = self != null ? self.GetBreathMode(mode) : null;
             if (gm == null || gm.Grid == null || bw == null || aimTarget == null)
@@ -128,7 +132,7 @@ namespace DND35.AI.Valuation
                 : AoEShape.None;
             if (shape == AoEShape.None)
                 return null;
-            return AoESystem.BestDirectedAimAt(self, position, shape, Mathf.Max(1, bw.RangeFeet / 5), aimTarget, gm.Grid);
+            return AoESystem.BestDirectedAimAt(self, position, shape, Mathf.Max(1, bw.RangeFeet / 5), aimTarget, gm.Grid, known);
         }
 
         /// <summary>
@@ -146,17 +150,19 @@ namespace DND35.AI.Valuation
         /// already affected (<see cref="AlreadyAffected"/>);</item>
         /// <item>a mode with neither (no such data today): the foe's hit points times its chance to fail, as before.</item>
         /// </list>
-        /// The foes' numbers are read through TargetNumbers. 0 when the aim reaches no foe.
+        /// The foes' numbers are read through TargetNumbers and their places from <paramref name="known"/>. 0 when the aim reaches no foe.
+        /// <paramref name="aim"/>: the aim a search already found from there; else it is worked out.
         /// </summary>
         public static float ExpectedValue(CharacterController self, int mode, Vector2Int position, CharacterController aimTarget,
-            List<CharacterController> allCombatants, GameManager gm)
+            List<CharacterController> allCombatants, GameManager gm, AreaAim aim = null, KnownSpaces known = null)
         {
             if (self == null || aimTarget == null || allCombatants == null || gm == null || !self.HasBreathWeapon)
                 return 0f;
             BreathWeaponDefinition bw = self.GetBreathMode(mode);
             if (bw == null)
                 return 0f;
-            AreaAim cells = AimFrom(self, mode, position, aimTarget, gm);
+            known ??= new KnownSpaces(self);
+            AreaAim cells = aim ?? AimFrom(self, mode, position, aimTarget, gm, known);
             if (cells == null || cells.Cells.Count == 0)
                 return 0f;
             BreathEffect effect = bw.FailedSaveEffect != null && bw.FailedSaveEffect.Kind != BreathEffectKind.None ? bw.FailedSaveEffect : null;
@@ -166,7 +172,7 @@ namespace DND35.AI.Valuation
                 CharacterController foe = allCombatants[i];
                 if (foe == null || foe == self || !TargetNumbers.Alive(self, foe) || !gm.IsEnemyTeamForAI(self, foe))
                     continue;
-                if (!AoESystem.IsCreatureInArea(cells, foe))
+                if (!known.InArea(cells, foe))
                     continue;
                 int? saveBonus = TargetNumbers.SaveBonusAgainst(self, foe, bw.SaveType.ToString());
                 float success = saveBonus.HasValue ? Mathf.Clamp((21f + saveBonus.Value - bw.SaveDC) / 20f, 0.05f, 0.95f) : 0f;
@@ -246,15 +252,15 @@ namespace DND35.AI.Valuation
             }
         }
 
-        private static void CountHits(AreaAim cells, List<CharacterController> enemies, List<CharacterController> allies, out int enemyHits, out int allyHits)
+        private static void CountHits(AreaAim cells, KnownSpaces known, List<CharacterController> enemies, List<CharacterController> allies, out int enemyHits, out int allyHits)
         {
             enemyHits = 0;
             allyHits = 0;
             for (int i = 0; i < enemies.Count; i++)
-                if (AoESystem.IsCreatureInArea(cells, enemies[i]))
+                if (known.InArea(cells, enemies[i]))
                     enemyHits++;
             for (int i = 0; i < allies.Count; i++)
-                if (AoESystem.IsCreatureInArea(cells, allies[i]))
+                if (known.InArea(cells, allies[i]))
                     allyHits++;
         }
 
@@ -266,7 +272,7 @@ namespace DND35.AI.Valuation
         /// cannot make before it breathes (AI-102). Null when no aim qualifies or the breath is not ready.
         /// </summary>
         public static BreathPlan? FindBestStandStill(CharacterController self, int mode, BreathThresholds limits,
-            List<CharacterController> allCombatants, GameManager gm)
+            List<CharacterController> allCombatants, GameManager gm, KnownSpaces known = null)
         {
             if (self == null || !self.HasBreathWeapon || !self.IsBreathWeaponReady || allCombatants == null || gm == null)
                 return null;
@@ -280,22 +286,25 @@ namespace DND35.AI.Valuation
             if (enemies.Count == 0)
                 return null;
 
+            known ??= new KnownSpaces(self);
             CharacterController bestTarget = null;
+            AreaAim bestAim = null;
             int bestEnemyHits = 0;
             int bestAllyHits = int.MaxValue;
             for (int e = 0; e < enemies.Count; e++)
             {
                 CharacterController aimTarget = enemies[e];
-                AreaAim cells = AimFrom(self, mode, self.GridPosition, aimTarget, gm);
+                AreaAim cells = AimFrom(self, mode, self.GridPosition, aimTarget, gm, known);
                 if (cells == null || cells.Cells.Count == 0)
                     continue;
-                CountHits(cells, enemies, allies, out int enemyHits, out int allyHits);
+                CountHits(cells, known, enemies, allies, out int enemyHits, out int allyHits);
                 if (allyHits > limits.MaxAllies)
                     continue;
                 bool isBetter = enemyHits > bestEnemyHits || (enemyHits == bestEnemyHits && allyHits < bestAllyHits);
                 if (isBetter)
                 {
                     bestTarget = aimTarget;
+                    bestAim = cells;
                     bestEnemyHits = enemyHits;
                     bestAllyHits = allyHits;
                 }
@@ -308,6 +317,7 @@ namespace DND35.AI.Valuation
                 Mode = mode,
                 Position = self.GridPosition,
                 AimTarget = bestTarget,
+                Aim = bestAim,
                 EnemyHits = bestEnemyHits,
                 AllyHits = bestAllyHits,
                 RequiresMove = false
@@ -327,7 +337,7 @@ namespace DND35.AI.Valuation
         /// path searches across the modes of one turn (null: none). Null when no aim qualifies.
         /// </summary>
         public static BreathPlan? FindBestPosition(CharacterController self, int mode, BreathThresholds limits,
-            List<CharacterController> allCombatants, GameManager gm, Dictionary<Vector2Int, bool> reachable = null)
+            List<CharacterController> allCombatants, GameManager gm, Dictionary<Vector2Int, bool> reachable = null, KnownSpaces known = null)
         {
             if (self == null || !self.HasBreathWeapon || !self.IsBreathWeaponReady || allCombatants == null || gm == null)
                 return null;
@@ -364,10 +374,12 @@ namespace DND35.AI.Valuation
             int bestEnemyHits = 0;
             int bestAllyHits = int.MaxValue;
             MoveSearch moves = gm.OpenMoveSearch(self, avoidThreats: false, maxRangeOverride: moveRange);
-            // The foes' spaces, asked once: the question walks a sight line (TargetNumbers.SquareOf, batch 17 step 13b).
-            var enemySquares = new Vector2Int[candidatePositions.Count > 1 ? enemies.Count : 0];
-            for (int i = 0; i < enemySquares.Length; i++)
-                enemySquares[i] = TargetNumbers.SquareOf(self, enemies[i]);
+            known ??= new KnownSpaces(self);
+            // The foes' spaces, asked once: one with no known square cannot be reached (batch 17 steps 13b and 21).
+            var enemySpaces = new List<CreatureLineOfEffect.Space>();
+            for (int i = 0; candidatePositions.Count > 1 && i < enemies.Count; i++)
+                if (known.TryGet(enemies[i], out CreatureLineOfEffect.Space there))
+                    enemySpaces.Add(there);
             for (int p = 0; p < candidatePositions.Count; p++)
             {
                 Vector2Int candidatePos = candidatePositions[p];
@@ -377,7 +389,7 @@ namespace DND35.AI.Valuation
                     // Every foe and no ally: no later square (each needs a move) can beat it.
                     if (best.HasValue && bestEnemyHits >= enemies.Count && bestAllyHits == 0)
                         break;
-                    int within = FoesWithin(candidatePos, Mathf.Max(1, moverSize), enemies, enemySquares, rangeSquares + 1);
+                    int within = FoesWithin(candidatePos, Mathf.Max(1, moverSize), enemySpaces, rangeSquares + 1);
                     if (within == 0 || within < bestEnemyHits || (within == bestEnemyHits && bestAllyHits == 0))
                         continue;
                     if (!IsReachable(moves, candidatePos, reachable))
@@ -387,10 +399,10 @@ namespace DND35.AI.Valuation
                 for (int e = 0; e < enemies.Count; e++)
                 {
                     CharacterController aimTarget = enemies[e];
-                    AreaAim cells = AimFrom(self, mode, candidatePos, aimTarget, gm);
+                    AreaAim cells = AimFrom(self, mode, candidatePos, aimTarget, gm, known);
                     if (cells == null || cells.Cells.Count == 0)
                         continue;
-                    CountHits(cells, enemies, allies, out int enemyHits, out int allyHits);
+                    CountHits(cells, known, enemies, allies, out int enemyHits, out int allyHits);
                     if (allyHits > limits.MaxAllies)
                         continue;
                     // Scoring: most foes, then fewer allies, then no move (a later tie that needs no move wins).
@@ -404,6 +416,7 @@ namespace DND35.AI.Valuation
                             Mode = mode,
                             Position = candidatePos,
                             AimTarget = aimTarget,
+                            Aim = cells,
                             EnemyHits = enemyHits,
                             AllyHits = allyHits,
                             RequiresMove = requiresMove
@@ -417,18 +430,17 @@ namespace DND35.AI.Valuation
         }
 
         /// <summary>
-        /// How many foes' spaces (<paramref name="enemySquares"/>, one anchor per foe) are within <paramref name="squares"/> (Chebyshev, horizontal) of a space of
+        /// How many foes' spaces (<paramref name="enemySpaces"/>) are within <paramref name="squares"/> (Chebyshev, horizontal) of a space of
         /// <paramref name="size"/> squares anchored at <paramref name="anchor"/>: a bound below every breath distance (the
         /// 5-10-5 count and the height only add), so no aim from that space reaches more foes than this.
         /// </summary>
-        private static int FoesWithin(Vector2Int anchor, int size, List<CharacterController> enemies, Vector2Int[] enemySquares, int squares)
+        private static int FoesWithin(Vector2Int anchor, int size, List<CreatureLineOfEffect.Space> enemySpaces, int squares)
         {
             int count = 0;
-            for (int i = 0; i < enemies.Count; i++)
+            for (int i = 0; i < enemySpaces.Count; i++)
             {
-                CharacterController foe = enemies[i];
-                int foeSize = Mathf.Max(1, foe.GetVisualSquaresOccupied());
-                Vector2Int f = enemySquares[i];
+                int foeSize = enemySpaces[i].Size;
+                Vector2Int f = enemySpaces[i].Base;
                 int dx = Mathf.Max(0, Mathf.Max(f.x - (anchor.x + size - 1), anchor.x - (f.x + foeSize - 1)));
                 int dy = Mathf.Max(0, Mathf.Max(f.y - (anchor.y + size - 1), anchor.y - (f.y + foeSize - 1)));
                 if (Mathf.Max(dx, dy) <= squares)
@@ -460,19 +472,20 @@ namespace DND35.AI.Valuation
         /// a foe.
         /// </summary>
         public static float ModeThisTurn(GameManager gm, CharacterController npc, int mode, BreathThresholds limits,
-            List<CharacterController> allCombatants, out BreathPlan? plan, Dictionary<Vector2Int, bool> reachable = null)
+            List<CharacterController> allCombatants, out BreathPlan? plan, Dictionary<Vector2Int, bool> reachable = null, KnownSpaces known = null)
         {
             plan = null;
             if (gm == null || npc == null || allCombatants == null)
                 return 0f;
-            plan = FindBestPosition(npc, mode, limits, allCombatants, gm, reachable);
+            known ??= new KnownSpaces(npc);
+            plan = FindBestPosition(npc, mode, limits, allCombatants, gm, reachable, known);
             // A plan that stays put, or one whose move it cannot make, is the stand-still search's aim: the aim the routine
             // fires (FindBestPosition keeps the last of tying stand-still aims, the stand-still search the first; AI-102 review).
             if (plan.HasValue && (!plan.Value.RequiresMove || !AIService.CanMoveBeforeBreath(gm, npc)))
-                plan = FindBestStandStill(npc, mode, limits, allCombatants, gm);
+                plan = FindBestStandStill(npc, mode, limits, allCombatants, gm, known);
             if (!plan.HasValue)
                 return 0f;
-            return ExpectedValue(npc, mode, plan.Value.Position, plan.Value.AimTarget, allCombatants, gm);
+            return ExpectedValue(npc, mode, plan.Value.Position, plan.Value.AimTarget, allCombatants, gm, plan.Value.Aim, known);
         }
 
         /// <summary>
@@ -491,13 +504,14 @@ namespace DND35.AI.Valuation
                 return 0f;
             int modes = Mathf.Max(1, npc.BreathModeCount);
             var reachable = new Dictionary<Vector2Int, bool>();
+            var known = new KnownSpaces(npc);
             float best = 0f;
             var parts = new List<string>();
             for (int m = 0; m < modes; m++)
             {
                 if (!BreathWeaponActionExecutor.ModeRefusal(npc, m).Ok)
                     continue;
-                float v = ModeThisTurn(gm, npc, m, limits, allCombatants, out BreathPlan? modePlan, reachable);
+                float v = ModeThisTurn(gm, npc, m, limits, allCombatants, out BreathPlan? modePlan, reachable, known);
                 BreathWeaponDefinition bw = npc.GetBreathMode(m);
                 parts.Add("mode " + m + " (" + (bw != null ? bw.Label() : "?") + ") "
                     + v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)

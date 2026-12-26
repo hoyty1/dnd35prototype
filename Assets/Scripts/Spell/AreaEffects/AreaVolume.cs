@@ -595,11 +595,11 @@ public sealed class AreaVolume
 
     /// <summary>The height in feet a line aimed at <paramref name="target"/> from <paramref name="startFeet"/> passes through it: level when the target's bottom is at the start's level, else the middle of the target's lowest 5 ft.</summary>
     public static float LineAimFeetAt(CharacterController target, int startFeet)
-    {
-        if (target == null || target.ElevationFeet == startFeet)
-            return startFeet;
-        return target.ElevationFeet + Mathf.Min(VerticalGeometry.HeightFeet(target), VerticalGeometry.FeetPerSquare) * 0.5f;
-    }
+        => target == null ? startFeet : LineAimFeetAt(CreatureLineOfEffect.Space.Of(target), startFeet);
+
+    /// <summary><see cref="LineAimFeetAt(CharacterController, int)"/> for the space a creature is taken to fill (batch 17 step 21).</summary>
+    public static float LineAimFeetAt(CreatureLineOfEffect.Space target, int startFeet)
+        => target.BottomFeet == startFeet ? startFeet : target.BottomFeet + Mathf.Min(target.HeightFeet, VerticalGeometry.FeetPerSquare) * 0.5f;
 
     /// <summary>A cone's tilt toward a creature whose bottom is at <paramref name="targetFeet"/> from <paramref name="startFeet"/>: up, level or down.</summary>
     public static int ConeTiltToward(int targetFeet, int startFeet)

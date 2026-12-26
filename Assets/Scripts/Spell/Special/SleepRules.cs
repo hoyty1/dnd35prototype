@@ -47,13 +47,16 @@ public static class SleepRules
 
     /// <summary>The Hit Dice a creature costs the pool: its Hit Dice, at least 1 (CRE-066).</summary>
     public static int PoolCost(CharacterController c)
-        => Mathf.Max(1, TeamUtility.GetHitDice(c));
+        => PoolCost(TeamUtility.GetHitDice(c));
+
+    /// <summary>The same for a creature of <paramref name="hitDice"/> Hit Dice (the AI's guess of a stranger's; batch 17 step 21).</summary>
+    public static int PoolCost(int hitDice) => Mathf.Max(1, hitDice);
 
     /// <summary>
     /// Whether <paramref name="c"/> can be one of the creatures a pool of <paramref name="pool"/> Hit Dice takes: alive,
     /// not immune to sleep effects (SpellUtilities.IsImmuneToSleepEffects; delegated RAW reading, see the summary), and
     /// of no more Hit Dice than the whole pool (PHB p.280: such a creature can never be paid for). The cast's candidate
-    /// filter and the AI's (AreaAimSearch.WouldAffect, PoolTaken) both read it.
+    /// filter; the AI's aim (AreaAimSearch.WouldAffect, PoolTaken) makes the same test on what its caster knows.
     /// </summary>
     public static bool IsPoolCandidate(CharacterController c, int pool)
     {
@@ -75,6 +78,12 @@ public static class SleepRules
         List<Vector2Int> squares = c.GetOccupiedSquares();
         if (squares == null || squares.Count == 0)
             squares = new List<Vector2Int> { c.GridPosition };
+        return CountFromOrigin(squares, origin, fallback);
+    }
+
+    /// <summary>The same for the squares a creature fills, or is taken to fill.</summary>
+    public static int CountFromOrigin(IList<Vector2Int> squares, GridIntersection? origin, Vector2Int fallback)
+    {
         int best = int.MaxValue;
         for (int i = 0; i < squares.Count; i++)
         {
@@ -174,23 +183,42 @@ public static class SleepRules
 
     /// <summary>
     /// The creatures of <paramref name="candidates"/> the pool of <paramref name="pool"/> Hit Dice takes, in the pool's
-    /// order (<see cref="InPoolOrder"/>, <see cref="Taken"/>).
+    /// order (<see cref="Order"/>, <see cref="Taken"/>), each as it is and where it stands.
     /// </summary>
     public static HashSet<CharacterController> TakenByPool(IList<CharacterController> candidates, int pool, GridIntersection? origin, Vector2Int fallback)
     {
-        var set = new HashSet<CharacterController>();
-        List<CharacterController> ordered = InPoolOrder(candidates, origin, fallback);
-        var hd = new List<int>(ordered.Count);
-        var order = new List<int>(ordered.Count);
-        for (int i = 0; i < ordered.Count; i++)
+        var hitDice = new List<int>();
+        var spaces = new List<CreatureLineOfEffect.Space>();
+        for (int i = 0; candidates != null && i < candidates.Count; i++)
         {
-            hd.Add(PoolCost(ordered[i]));
-            order.Add(i);
+            hitDice.Add(TeamUtility.GetHitDice(candidates[i]));
+            spaces.Add(CreatureLineOfEffect.Space.Of(candidates[i]));
         }
-        bool[] taken = Taken(hd, order, pool, out _);
-        for (int i = 0; i < ordered.Count; i++)
+        return TakenByPool(candidates, hitDice, spaces, pool, origin, fallback);
+    }
+
+    /// <summary>
+    /// The same with the Hit Dice and the spaces the creatures are taken to have, each list in the order of <paramref name="candidates"/>: the
+    /// AI's aim, which knows no more of them (AreaAimSearch.PoolTaken; batch 17 step 21). Pure.
+    /// </summary>
+    public static HashSet<CharacterController> TakenByPool(IList<CharacterController> candidates, IList<int> hitDice, IList<CreatureLineOfEffect.Space> spaces,
+        int pool, GridIntersection? origin, Vector2Int fallback)
+    {
+        var set = new HashSet<CharacterController>();
+        int n = candidates != null ? candidates.Count : 0;
+        var costs = new List<int>(n);
+        var counts = new List<int>(n);
+        var anchors = new List<Vector2Int>(n);
+        for (int i = 0; i < n; i++)
+        {
+            costs.Add(PoolCost(hitDice[i]));
+            counts.Add(CountFromOrigin(DND35.AI.Knowledge.KnownPlace.SquaresOf(spaces[i]), origin, fallback));
+            anchors.Add(spaces[i].Base);
+        }
+        bool[] taken = Taken(costs, Order(costs, counts, anchors), pool, out _);
+        for (int i = 0; i < n; i++)
             if (taken[i])
-                set.Add(ordered[i]);
+                set.Add(candidates[i]);
         return set;
     }
 }

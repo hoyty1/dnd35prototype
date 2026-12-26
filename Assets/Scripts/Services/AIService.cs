@@ -3117,7 +3117,7 @@ public class AIService : MonoBehaviour
         }
         var breathOutcome = new ActionOutcome();
         yield return _gameManager.StartCoroutine(
-            _gameManager.NPCExecuteBreathWeaponForAI(npc, fire.Value.AimTarget, breathOutcome, bp.Mode));
+            _gameManager.NPCExecuteBreathWeaponForAI(npc, fire.Value.AimTarget, breathOutcome, bp.Mode, fire.Value.Aim));
         outcome.Breathed = breathOutcome.Performed;
         if (CombatEnded() || npc.Stats == null || !npc.CanTakeTurnActions())
         {
@@ -3285,6 +3285,7 @@ public class AIService : MonoBehaviour
 
         ActionContext ctx = ActionContext.For(ActionIds.SonicAttack, npc, ActorSource.AI, p.Aim);
         ctx.Variant = p.Variant;
+        ctx.Aim = p.Cone;
         var sonicOutcome = new ActionOutcome();
         yield return _gameManager.StartCoroutine(_gameManager.RunAIAction(ctx, sonicOutcome));
         outcome.UsedSonic = sonicOutcome.Performed;
@@ -3719,7 +3720,7 @@ public class AIService : MonoBehaviour
 
                 var breathOutcome = new ActionOutcome();
                 yield return _gameManager.StartCoroutine(
-                    _gameManager.NPCExecuteBreathWeaponForAI(npc, fire.Value.AimTarget, breathOutcome, bp.Mode));
+                    _gameManager.NPCExecuteBreathWeaponForAI(npc, fire.Value.AimTarget, breathOutcome, bp.Mode, fire.Value.Aim));
                 if (CombatEnded()) yield break; // the breath ran the combat-end check
                 // A refused breath spends nothing: the turn goes on to the melee priorities (batch 13 step 18 review).
                 bool breathed = breathOutcome.Performed;

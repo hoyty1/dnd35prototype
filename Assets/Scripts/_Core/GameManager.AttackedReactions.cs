@@ -145,7 +145,8 @@ public partial class GameManager
     /// <summary>One reactor's reaction to <paramref name="trigger"/>: the acid spray, when it can spray, has an aim and its decider says so.</summary>
     private IEnumerator RunAttackedReaction(CharacterController reactor, CharacterController trigger, IAttackDecider decider)
     {
-        if (!CanUseAcidSprayNow(reactor) || AimAcidSpray(reactor, trigger) == null)
+        AreaAim aim = CanUseAcidSprayNow(reactor) ? AimAcidSpray(reactor, trigger) : null; // the aim that is chosen is the one that is fired
+        if (aim == null)
             yield break;
 
         bool use = false;
@@ -161,7 +162,7 @@ public partial class GameManager
             // IsControllable read.
             if (CombatPresentation.Holding && !AttackDeciders.For(reactor).IsSynchronous)
                 CombatPresentation.MarkStop(StopKind.AutomaticReaction, reactor);
-            ResolveAcidSpray(reactor, trigger);
+            ResolveAcidSpray(reactor, trigger, aim);
         }
     }
 
@@ -188,7 +189,7 @@ public partial class GameManager
     /// The spray's 10-ft cone (MM p.285) from a corner of the beetle's square: the best aim that covers
     /// <paramref name="trigger"/> (AoESystem.BestDirectedAimAt: most foes less allies), else, when no aim reaches the
     /// trigger, the best aim at any foe (D1: the cone includes the trigger if any legal aim does). Null when no foe is in
-    /// reach.
+    /// reach. The beetle aims by what it knows (KnownSpaces; batch 17 step 21).
     /// </summary>
     private AreaAim AimAcidSpray(CharacterController beetle, CharacterController trigger)
     {
@@ -198,10 +199,11 @@ public partial class GameManager
         using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Action, beetle);
         int rangeSquares = Mathf.Max(1, spray.RangeFeet / 5);
         AoEShape shape = spray.Shape == BreathWeaponShape.Line ? AoEShape.Line : AoEShape.Cone;
+        var spaces = new KnownSpaces(beetle);
 
         if (trigger != null && trigger.Stats != null && !trigger.Stats.IsDead)
         {
-            AreaAim atTrigger = AoESystem.BestDirectedAimAt(beetle, beetle.GridPosition, shape, rangeSquares, trigger, Grid);
+            AreaAim atTrigger = AoESystem.BestDirectedAimAt(beetle, beetle.GridPosition, shape, rangeSquares, trigger, Grid, spaces);
             if (atTrigger != null && atTrigger.Cells != null && atTrigger.Cells.Count > 0)
                 return atTrigger;
         }
@@ -214,10 +216,10 @@ public partial class GameManager
             CharacterController foe = known[i];
             if (foe == null || foe == beetle || foe.Stats == null || foe.Stats.IsDead || !TeamUtility.IsEnemy(beetle, foe))
                 continue;
-            AreaAim aim = AoESystem.BestDirectedAimAt(beetle, beetle.GridPosition, shape, rangeSquares, foe, Grid);
+            AreaAim aim = AoESystem.BestDirectedAimAt(beetle, beetle.GridPosition, shape, rangeSquares, foe, Grid, spaces);
             if (aim == null || aim.Cells == null || aim.Cells.Count == 0)
                 continue;
-            int score = CountSprayFoesLessAllies(beetle, aim);
+            int score = CountSprayFoesLessAllies(beetle, aim, spaces);
             if (score > bestScore)
             {
                 bestScore = score;
@@ -227,12 +229,14 @@ public partial class GameManager
         return best;
     }
 
-    /// <summary>The foes less the allies that <paramref name="beetle"/> sees in <paramref name="aim"/> (the beetle not counted).</summary>
-    private int CountSprayFoesLessAllies(CharacterController beetle, AreaAim aim)
+    /// <summary>The foes less the allies that <paramref name="beetle"/> has in <paramref name="aim"/> (the beetle not counted).</summary>
+    private int CountSprayFoesLessAllies(CharacterController beetle, AreaAim aim, KnownSpaces spaces)
     {
         int score = 0;
-        foreach (CharacterController c in KnowledgeService.SeenOf(beetle, SprayVictims(beetle, aim)))
+        foreach (CharacterController c in KnowledgeService.KnownTo(beetle))
         {
+            if (c == null || c == beetle || c.Stats == null || c.Stats.IsDead || !spaces.InArea(aim, c))
+                continue;
             if (TeamUtility.IsEnemy(beetle, c))
                 score++;
             else if (TeamUtility.IsAlly(beetle, c))
@@ -268,7 +272,7 @@ public partial class GameManager
         if (!string.Equals(reaction, AcidSprayReactionName, StringComparison.Ordinal) || !CanUseAcidSprayNow(reactor))
             return false;
         AreaAim aim = AimAcidSpray(reactor, trigger);
-        return aim != null && CountSprayFoesLessAllies(reactor, aim) > 0;
+        return aim != null && CountSprayFoesLessAllies(reactor, aim, new KnownSpaces(reactor)) > 0;
     }
 
     /// <summary>
@@ -279,12 +283,13 @@ public partial class GameManager
     {
         if (!ShouldUseAttackedReactionForAI(beetle, trigger, AcidSprayReactionName))
             return false;
-        return ResolveAcidSpray(beetle, trigger);
+        return ResolveAcidSpray(beetle, trigger, AimAcidSpray(beetle, trigger));
     }
 
     /// <summary>
     /// The giant bombardier beetle's Acid Spray (Ex), MM p.285, read from its breath definition (OncePerRound): a 10-ft cone
-    /// (<see cref="AimAcidSpray"/>), at most once per round, costing no action (D1). It counts as the beetle attacking, so
+    /// along <paramref name="sprayAim"/>, which the beetle chose (<see cref="AimAcidSpray"/>; whoever is there is hit, and nobody when
+    /// the foe has left it), at most once per round, costing no action (D1). It counts as the beetle attacking, so
     /// its own Sanctuary, Hide from Undead and invisibility end (PHB p.274, p.241, p.245). The cone is an area effect, so a
     /// creature's Sanctuary does not stop it (PHB p.274). Its damage (1d4+2 acid) is rolled once for the whole spray
     /// (AreaDamageRoll, decision D6 of batch 11, SPL-180), and each creature in the cone makes its own save (DC 13
@@ -292,15 +297,12 @@ public partial class GameManager
     /// negates. Acid from an extraordinary ability goes through DealDamage (immunity and resistance, no DR; MM p.307).
     /// True when it sprayed.
     /// </summary>
-    private bool ResolveAcidSpray(CharacterController beetle, CharacterController trigger)
+    private bool ResolveAcidSpray(CharacterController beetle, CharacterController trigger, AreaAim sprayAim)
     {
-        if (!CanUseAcidSprayNow(beetle))
+        if (sprayAim == null || !CanUseAcidSprayNow(beetle))
             return false;
         BreathWeaponDefinition spray = beetle.GetBreathWeaponDefinition();
-        AreaAim sprayAim = AimAcidSpray(beetle, trigger);
         List<CharacterController> victims = SprayVictims(beetle, sprayAim);
-        if (victims.Count == 0)
-            return false;
 
         beetle.SetAcidSprayUsedThisRound(true);
         _resolvingAttackedReaction = true;
