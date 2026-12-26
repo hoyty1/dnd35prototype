@@ -70,6 +70,7 @@ public static class SpellCaster
         result.Spell = spell;
         result.CasterName = casterStats.CharacterName;
         result.TargetName = targetStats.CharacterName;
+        result.Target = targetController;
         result.DamageType = spell.DamageType ?? "";
 
         var parsedSpellDamageTypes = DamageTextUtils.ParseDamageTypes(spell.DamageType);

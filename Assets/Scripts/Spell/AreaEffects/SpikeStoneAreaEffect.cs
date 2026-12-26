@@ -68,7 +68,7 @@ public class SpikeStoneAreaEffect : PersistentAreaEffect
             int hpAfter = character.Stats.CurrentHP;
 
             string saveStr = saved ? $"Reflex {reflexTotal} vs DC {ReflexDC} SAVED (half){reflexSave.NaturalSuffix}" : $"Reflex {reflexTotal} vs DC {ReflexDC} FAILED{reflexSave.NaturalSuffix}";
-            LogEffect($"💎 {character.Stats.CharacterName} steps on spike stones: 1d8={damage} → {dealt.FinalDamage} piercing ({saveStr}){GameManager.DescribeMitigation(dealt)} [{hpBefore}→{hpAfter} HP]");
+            LogEffect($"💎 {character.Stats.CharacterName} steps on spike stones: 1d8={damage} → {dealt.FinalDamage} piercing ({saveStr}){GameManager.DescribeMitigation(dealt)}{PartyLog.Hp(character, $" [{hpBefore}→{hpAfter} HP]")}");
 
             if (character.Stats.IsDead)
             {

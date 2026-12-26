@@ -1808,7 +1808,7 @@ public partial class GameManager
                     energyHarmedIt = dealt.FinalDamage > 0;
 
                     log.AppendLine($"  Damage: {dealt.FinalDamage} {bw.DamageType}{(saved && !bw.SaveNegates ? " (half)" : "")}{DescribeMitigation(dealt)}");
-                    log.AppendLine($"  {target.Stats.CharacterName}: {hpBefore} → {hpAfter} HP");
+                    log.AppendLine("  " + PartyLog.HpChange(target, target.Stats.CharacterName, hpBefore, hpAfter));
                 }
 
                 // The failed-save effect (batch 16 step 10, CRE-077, R4-R6): after the damage, on a creature that failed
@@ -1844,7 +1844,7 @@ public partial class GameManager
 
         CombatUI?.ShowCombatLog(log.ToString());
         if (LogAttacksToConsole)
-            Debug.Log(log.ToString());
+            Debug.Log(PartyLog.Plain(log.ToString()));
 
         // The reactions the breath triggered, after its log.
         FlushAttackedReactions();

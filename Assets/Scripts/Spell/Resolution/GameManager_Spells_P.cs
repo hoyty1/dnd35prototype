@@ -275,7 +275,7 @@ public partial class GameManager
             target.ApplyCondition(CombatConditionType.Shaken, 1, "Phantasmal Killer");
 
             CombatUI?.ShowCombatLog(CombatLogHelper.Warning("", $"   Fort save: {fortRollStr} → SUCCESS!"));
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("", $"   Takes {damage} damage ({hpBefore} → {hpAfter} HP) and is shaken for 1 round."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("", $"   Takes {damage} damage{PartyLog.Hp(target, $" ({hpBefore} → {hpAfter} HP)")} and is shaken for 1 round."));
 
             // Check if damage killed the target (dead at -10 or lower, PHB p.145; 0 or below is disabled or dying)
             if (target.Stats.IsDead)

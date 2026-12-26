@@ -63,7 +63,9 @@ public partial class GameManager
 
         if (packet != null)
             packet.RawDamage = Mathf.Max(0, rawDamage);
-        return target.Stats.ApplyIncomingDamage(rawDamage, packet);
+        DamageResolutionResult result = target.Stats.ApplyIncomingDamage(rawDamage, packet);
+        result.Target = target;
+        return result;
     }
 
     /// <summary>
@@ -87,7 +89,8 @@ public partial class GameManager
 
     /// <summary>
     /// A log suffix for mitigated damage: empty when nothing was prevented, otherwise
-    /// " (N rolled; Resist 10 ...)" from <see cref="DamageResolutionResult.GetMitigationSummary"/>.
+    /// " (N rolled; Resist 10 ...)" from <see cref="DamageResolutionResult.GetMitigationSummary"/>. For the combat log only: it is
+    /// tagged for <see cref="PartyLog"/>, which tells the player of a stranger's defenses only that some or all was prevented.
     /// </summary>
     public static string DescribeMitigation(DamageResolutionResult result)
     {
@@ -98,8 +101,10 @@ public partial class GameManager
         if (result.TotalPrevented <= 0 && string.IsNullOrEmpty(summary))
             return string.Empty;
 
-        return string.IsNullOrEmpty(summary)
-            ? $" ({result.RawDamage} rolled)"
-            : $" ({result.RawDamage} rolled; {summary})";
+        if (string.IsNullOrEmpty(summary))
+            return $" ({result.RawDamage} rolled)";
+        return result.TotalPrevented > 0
+            ? $" ({result.RawDamage} rolled; {PartyLog.Prevented(result.Target, summary, result.FinalDamage)})"
+            : PartyLog.Hide(result.Target, PartyLog.Kind.Defense, $" ({result.RawDamage} rolled; {summary})"); // a defense that did not count
     }
 }

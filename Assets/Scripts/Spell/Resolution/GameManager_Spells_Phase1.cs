@@ -90,7 +90,7 @@ public partial class GameManager
                 int hpAfter = target.Stats.CurrentHP;
 
                 sb.AppendLine($"  Damage: {dealt.FinalDamage} cold{DescribeMitigation(dealt)}");
-                sb.AppendLine($"  {target.Stats.CharacterName}: {hpBefore} → {hpAfter} HP");
+                sb.AppendLine("  " + PartyLog.HpChange(target, target.Stats.CharacterName, hpBefore, hpAfter));
 
                 if (target.Stats.IsDead)
                     sb.AppendLine($"  💀 {target.Stats.CharacterName} has been slain!");
@@ -182,7 +182,7 @@ public partial class GameManager
                 int hpAfter = target.Stats.CurrentHP;
 
                 sb.AppendLine($"  Damage: {dealt.FinalDamage} electricity{DescribeMitigation(dealt)}");
-                sb.AppendLine($"  {target.Stats.CharacterName}: {hpBefore} → {hpAfter} HP");
+                sb.AppendLine("  " + PartyLog.HpChange(target, target.Stats.CharacterName, hpBefore, hpAfter));
 
                 if (target.Stats.IsDead)
                     sb.AppendLine($"  💀 {target.Stats.CharacterName} has been slain!");
@@ -824,7 +824,7 @@ public partial class GameManager
                     // Woodland Stride passes through unhurt: delegated RAW reading 2026-10-14 (RULES_COVERAGE 4.1).
                     sb.AppendLine(target.Stats.HasWoodlandStride
                         ? $"  🌿 {target.Stats.CharacterName} moves through the thorns unhindered (Woodland Stride): no damage."
-                        : $"  🌿 {target.Stats.CharacterName} is caught in the thorns, but its AC {thornAc} (without Dexterity and dodge) is 25 or more: no damage.");
+                        : $"  🌿 {target.Stats.CharacterName} is caught in the thorns{PartyLog.Ac(target, $", but its AC {thornAc} (without Dexterity and dodge) is 25 or more")}: no damage.");
                     sb.AppendLine();
                     continue;
                 }
@@ -833,8 +833,8 @@ public partial class GameManager
                 DamageResolutionResult dealt = DealDamage(target, thornDmg, DamagePackets.Spell(spell.Name, DamageType.Slashing)); // slashing, PHB p.300
                 int hpAfter = target.Stats.CurrentHP;
 
-                sb.AppendLine($"  🌿 {target.Stats.CharacterName} caught in thorns! 25 - AC({thornAc}, without Dexterity and dodge) = {thornDmg} slashing damage{DescribeMitigation(dealt)}.");
-                sb.AppendLine($"  {target.Stats.CharacterName}: {hpBefore} → {hpAfter} HP");
+                sb.AppendLine($"  🌿 {target.Stats.CharacterName} caught in thorns!{PartyLog.Ac(target, $" 25 - AC({thornAc}, without Dexterity and dodge) =")} {thornDmg} slashing damage{DescribeMitigation(dealt)}.");
+                sb.AppendLine("  " + PartyLog.HpChange(target, target.Stats.CharacterName, hpBefore, hpAfter));
 
                 if (target.Stats.IsDead)
                     sb.AppendLine($"  💀 {target.Stats.CharacterName} has been slain!");

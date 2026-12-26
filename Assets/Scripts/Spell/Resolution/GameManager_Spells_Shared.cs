@@ -197,7 +197,7 @@ public partial class GameManager
                 int hpBefore = target.Stats.CurrentHP;
                 DamageResolutionResult dealt = DealDamage(target, damage, DamagePackets.Spell(spell.Name, DamageType.Untyped, save.Saved));
                 sb.AppendLine($"  Damage: {dealt.FinalDamage} {spec.Descriptor} ({(outsider ? "outsider, " : "")}{(half ? "half, neutral" : "full")}){DescribeMitigation(dealt)}");
-                sb.AppendLine($"  {targetName}: {hpBefore} → {target.Stats.CurrentHP} HP");
+                sb.AppendLine("  " + PartyLog.HpChange(target, targetName, hpBefore, target.Stats.CurrentHP));
 
                 if (target.Stats.IsDead)
                 {
@@ -334,7 +334,7 @@ public partial class GameManager
                 int hpAfter = target.Stats.CurrentHP;
 
                 sb.AppendLine($"  Damage: {dealt.FinalDamage} {damageType}{DescribeMitigation(dealt)}");
-                sb.AppendLine($"  {target.Stats.CharacterName}: {hpBefore} → {hpAfter} HP");
+                sb.AppendLine("  " + PartyLog.HpChange(target, target.Stats.CharacterName, hpBefore, hpAfter));
 
                 if (target.Stats.IsDead)
                     sb.AppendLine($"  💀 {target.Stats.CharacterName} has been slain!");

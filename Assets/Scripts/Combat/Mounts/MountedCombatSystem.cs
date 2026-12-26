@@ -170,15 +170,15 @@ public static class MountedCombatSystem
                 DamagePackets.CreatureAttack($"{mount.Data.Name} {hoof.Name}", NaturalAttackDamageType(hoof)));
             damage = hoofHit.FinalDamage;
             log = $"🐎 Trample: {mount.Data.Name} hoof attack hits {target.Stats.CharacterName}! " +
-                  $"(d20({roll})+{hoof.AttackBonus}+4(prone)={totalAttack} vs AC {targetAC}) for {damage} damage{GameManager.DescribeMitigation(hoofHit)}";
+                  $"(d20({roll})+{hoof.AttackBonus}+4(prone)={totalAttack}{PartyLog.Ac(target, $" vs AC {targetAC}")}) for {damage} damage{GameManager.DescribeMitigation(hoofHit)}";
         }
         else
         {
             log = $"🐎 Trample: {mount.Data.Name} hoof attack misses {target.Stats.CharacterName}. " +
-                  $"(d20({roll})+{hoof.AttackBonus}+4(prone)={totalAttack} vs AC {targetAC})";
+                  $"(d20({roll})+{hoof.AttackBonus}+4(prone)={totalAttack}{PartyLog.Ac(target, $" vs AC {targetAC}")})";
         }
 
-        Debug.Log($"[MountedCombat] {log}");
+        Debug.Log($"[MountedCombat] {PartyLog.Plain(log)}");
         return (hit, damage, log);
     }
 
@@ -252,11 +252,11 @@ public static class MountedCombatSystem
                     DamagePackets.CreatureAttack($"{mount.Data.Name} {attack.Name}", NaturalAttackDamageType(attack)));
                 int damage = mountHit.FinalDamage;
                 totalDamage += damage;
-                logs.Add($"{attack.Name} hits! (d20({roll})+{attack.AttackBonus}={totalAttack} vs AC {targetAC}) → {damage} dmg{GameManager.DescribeMitigation(mountHit)}");
+                logs.Add($"{attack.Name} hits! (d20({roll})+{attack.AttackBonus}={totalAttack}{PartyLog.Ac(target, $" vs AC {targetAC}")}) → {damage} dmg{GameManager.DescribeMitigation(mountHit)}");
             }
             else
             {
-                logs.Add($"{attack.Name} misses. (d20({roll})+{attack.AttackBonus}={totalAttack} vs AC {targetAC})");
+                logs.Add($"{attack.Name} misses. (d20({roll})+{attack.AttackBonus}={totalAttack}{PartyLog.Ac(target, $" vs AC {targetAC}")})");
             }
         }
 

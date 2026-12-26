@@ -478,7 +478,7 @@ public sealed class ConfusedBehaviorController
         DamageResolutionResult result = actor.Stats.ApplyIncomingDamage(raw, packet);
         int hpAfter = actor.Stats.CurrentHP;
 
-        gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Damage("🩸", $"{actor.Stats.CharacterName} hits itself for {result.FinalDamage} damage ({hpBefore} → {hpAfter} HP)."));
+        gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Damage("🩸", $"{actor.Stats.CharacterName} hits itself for {result.FinalDamage} damage{PartyLog.Hp(actor, $" ({hpBefore} → {hpAfter} HP)")}."));
 
         yield return CombatPacing.Wait(0.35f);
     }

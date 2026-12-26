@@ -79,7 +79,7 @@ public partial class GameManager
         result.TargetHPAfter = hpAfter;
         result.TargetKilled = target.Stats.IsDead;
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"🖤 {caster.Stats.CharacterName}'s Vampiric Touch deals {damage} negative energy damage to {target.Stats.CharacterName} ({hpBefore} → {hpAfter} HP)."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"🖤 {caster.Stats.CharacterName}'s Vampiric Touch deals {damage} negative energy damage to {target.Stats.CharacterName}{PartyLog.Hp(target, $" ({hpBefore} → {hpAfter} HP)")}."));
 
         // Concentration on damage is checked downstream in the touch pipeline (uses result.DamageDealt).
 

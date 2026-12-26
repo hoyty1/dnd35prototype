@@ -163,6 +163,8 @@ public class CombatResult
 
     private string PlainMissText()
         => $"{(Attacker != null && Attacker.Stats != null ? Attacker.Stats.CharacterName : "The attacker")} attacks {AimedAt}{(string.IsNullOrEmpty(WeaponName) ? string.Empty : $" with {WeaponName}")}: miss.";
+    /// <summary>" vs AC 15", tagged for the player's log (PartyLog).</summary>
+    private string VsAc => PartyLog.Ac(Defender, $" vs AC {TargetAC}");
     private string ConcealmentRollText => ConcealmentRerolledFrom > 0 ? $"{ConcealmentRerolledFrom}, Blind-Fight reroll {ConcealmentRoll}" : ConcealmentRoll.ToString();
     public string ConcealmentDescription = "";
 
@@ -454,8 +456,8 @@ public class CombatResult
         string summary = actorPrefix
             + string.Join(" ", pieces)
             + (MirrorImageFigure
-                ? $" = {AttackRollBreakdown.Total} vs image AC {AttackRollBreakdown.TargetArmorClass} - {(MirrorImageFigureHit ? "IMAGE STRUCK!" : "MISS!")}{critSuffix}"
-                : $" = {AttackRollBreakdown.Total} vs AC {AttackRollBreakdown.TargetArmorClass} - {(AttackRollBreakdown.Hit ? "HIT!" : "MISS!")}{critSuffix}");
+                ? $" = {AttackRollBreakdown.Total}{PartyLog.Ac(Defender, $" vs image AC {AttackRollBreakdown.TargetArmorClass}")} - {(MirrorImageFigureHit ? "IMAGE STRUCK!" : "MISS!")}{critSuffix}"
+                : $" = {AttackRollBreakdown.Total}{PartyLog.Ac(Defender, $" vs AC {AttackRollBreakdown.TargetArmorClass}")} - {(AttackRollBreakdown.Hit ? "HIT!" : "MISS!")}{critSuffix}");
         return summary.Trim();
     }
 
@@ -570,12 +572,12 @@ public class CombatResult
                 combined = string.IsNullOrEmpty(combined) ? damageText : $"{combined}/{damageText}";
             activeFeats.Add($"Weapon Enhancement ({combined})");
         }
-        if (CombatExpertisePenalty != 0) activeFeats.Add($"Combat Expertise ({CombatExpertisePenalty} atk/+{-CombatExpertisePenalty} AC)");
-        if (FightingDefensivelyAttackPenalty != 0) activeFeats.Add($"Fighting Defensively ({FightingDefensivelyAttackPenalty} atk/+{TotalDefenseRules.FightingDefensivelyDodgeBonus(Attacker != null ? Attacker.Stats : null)} AC)"); // +3 with 5 Tumble ranks (CMB-204)
+        if (CombatExpertisePenalty != 0) activeFeats.Add($"Combat Expertise ({CombatExpertisePenalty} atk{PartyLog.Ac(Attacker, $"/+{-CombatExpertisePenalty} AC")})");
+        if (FightingDefensivelyAttackPenalty != 0) activeFeats.Add($"Fighting Defensively ({FightingDefensivelyAttackPenalty} atk{PartyLog.Ac(Attacker, $"/+{TotalDefenseRules.FightingDefensivelyDodgeBonus(Attacker != null ? Attacker.Stats : null)} AC")})"); // +3 with 5 Tumble ranks (CMB-204)
         if (ShootingIntoMeleePenalty != 0) activeFeats.Add($"Shooting into melee ({ShootingIntoMeleePenalty} atk)");
         if (PreciseShotNegated) activeFeats.Add("Precise Shot (no shooting-into-melee penalty)");
         if (AidAnotherAttackBonus > 0) activeFeats.Add($"Aid Another (+{AidAnotherAttackBonus} atk)");
-        if (AidAnotherTargetAcBonus > 0) activeFeats.Add($"Target Aided (+{AidAnotherTargetAcBonus} AC)");
+        if (AidAnotherTargetAcBonus > 0) activeFeats.Add($"Target Aided{PartyLog.Ac(Defender, $" (+{AidAnotherTargetAcBonus} AC)")}");
         if (AttackDamageMode == AttackDamageMode.Nonlethal) activeFeats.Add("Nonlethal attack mode");
         if (activeFeats.Count > 0)
             sb.AppendLine($"  Active Feats: {string.Join(", ", activeFeats)}");
@@ -583,22 +585,22 @@ public class CombatResult
         if (IsFlanking)
             sb.AppendLine($"  Flanking: Yes (with {FlankingPartnerName}, +{FlankingBonus})");
         if (FightingDefensivelyACBonus != 0)
-            sb.AppendLine($"  Defender stance: Fighting Defensively (+{FightingDefensivelyACBonus} AC)");
+            sb.AppendLine($"  Defender stance: Fighting Defensively{PartyLog.Ac(Defender, $" (+{FightingDefensivelyACBonus} AC)")}");
         if (AidAnotherTargetAcBonus > 0)
-            sb.AppendLine($"  Defender aided: +{AidAnotherTargetAcBonus} AC vs this attack");
+            sb.AppendLine($"  Defender aided{PartyLog.Ac(Defender, $": +{AidAnotherTargetAcBonus} AC vs this attack")}");
         if (GrappleDexDeniedToAc > 0)
-            sb.AppendLine($"  Grapple: defender loses +{GrappleDexDeniedToAc} DEX bonus to AC vs non-grappled attacker");
+            sb.AppendLine($"  Grapple: defender loses {PartyLog.Ac(Defender, $"+{GrappleDexDeniedToAc} ")}DEX bonus to AC vs non-grappled attacker");
         else if (!string.IsNullOrEmpty(GrappleDexRuleNote))
             sb.AppendLine($"  Grapple: {GrappleDexRuleNote}");
         if (FeintDexDeniedToAc > 0)
-            sb.AppendLine($"  Feint: defender loses +{FeintDexDeniedToAc} DEX bonus to AC");
+            sb.AppendLine($"  Feint: defender loses {PartyLog.Ac(Defender, $"+{FeintDexDeniedToAc} ")}DEX bonus to AC");
         else if (!string.IsNullOrEmpty(FeintWindowNote))
             sb.AppendLine($"  Feint: {FeintWindowNote}");
         if (ProtectionDeflectionBonusToAc > 0)
         {
             string sourceName = string.IsNullOrEmpty(ProtectionSourceName) ? "Protection from Alignment" : ProtectionSourceName;
-            sb.AppendLine($"  {sourceName}: +{ProtectionDeflectionBonusToAc} deflection AC vs this attacker");
-            sb.AppendLine("  COMPARISON: A non-opposed attacker making the same roll would target the defender's normal AC.");
+            sb.AppendLine("  " + PartyLog.Ac(Defender, $"{sourceName}: +{ProtectionDeflectionBonusToAc} deflection AC vs this attacker"));
+            sb.AppendLine("  " + PartyLog.Ac(Defender, "COMPARISON: A non-opposed attacker making the same roll would target the defender's normal AC."));
         }
         if (ProtectionSummonedBarrierBlocked && !string.IsNullOrEmpty(ProtectionBarrierNote))
             sb.AppendLine($"  Barrier: {ProtectionBarrierNote}");
@@ -650,7 +652,7 @@ public class CombatResult
         }
 
         string critNote = NaturalTwenty ? " (NATURAL 20!)" : NaturalOne ? " (NATURAL 1!)" : "";
-        sb.AppendLine($"    = {TotalRoll} vs AC {TargetAC} - {(Hit ? "HIT!" : "MISS!")}{critNote}");
+        sb.AppendLine($"    = {TotalRoll}{VsAc} - {(Hit ? "HIT!" : "MISS!")}{critNote}");
 
         if (ConcealmentMissChance > 0)
         {
@@ -666,14 +668,14 @@ public class CombatResult
             string threatRange = CritThreatMin < 20 ? $"{CritThreatMin}-20" : "20";
             string confModStr = CharacterStats.FormatMod(ConfirmationTotal - ConfirmationRoll);
             if (CritImmunityPrevented)
-                sb.AppendLine($"  Confirmation: d20 = {ConfirmationRoll} {confModStr} = {ConfirmationTotal} vs AC {TargetAC} - "
+                sb.AppendLine($"  Confirmation: d20 = {ConfirmationRoll} {confModStr} = {ConfirmationTotal}{VsAc} - "
                     + (CritEffectsOnly
                         ? "confirmed, but the target is immune to critical hits: normal damage, critical-hit weapon effects only"
-                        : "not confirmed; the target is immune to critical hits: normal damage"));
+                        : "not confirmed" + PartyLog.Hide(Defender, PartyLog.Kind.Defense, "; the target is immune to critical hits: normal damage"))); // it did not show
             else if (CritConfirmed)
-                sb.AppendLine($"  Confirmation: d20 = {ConfirmationRoll} {confModStr} = {ConfirmationTotal} vs AC {TargetAC} - CONFIRMED! (×{CritMultiplier})");
+                sb.AppendLine($"  Confirmation: d20 = {ConfirmationRoll} {confModStr} = {ConfirmationTotal}{VsAc} - CONFIRMED! (×{CritMultiplier})");
             else
-                sb.AppendLine($"  Confirmation: d20 = {ConfirmationRoll} {confModStr} = {ConfirmationTotal} vs AC {TargetAC} - Not confirmed");
+                sb.AppendLine($"  Confirmation: d20 = {ConfirmationRoll} {confModStr} = {ConfirmationTotal}{VsAc} - Not confirmed");
         }
 
         if (Hit)
@@ -692,11 +694,11 @@ public class CombatResult
             }
             int rawSubtotal = RawTotalDamage > 0 ? RawTotalDamage : (Damage + SneakAttackDamage);
             sb.AppendLine($"    = {rawSubtotal} raw damage{(string.IsNullOrEmpty(DamageTypeSummary) ? "" : $" ({DamageTypeSummary})")}");
-            if (!string.IsNullOrEmpty(MitigationSummary)) sb.AppendLine($"    Mitigation: {MitigationSummary}");
+            if (!string.IsNullOrEmpty(MitigationSummary)) sb.AppendLine("    " + PartyLog.Mitigation(Defender, MitigationSummary, rawSubtotal, TotalDamage));
             sb.AppendLine($"    = {TotalDamage} final damage");
 
             if (DefenderHPBefore > 0 || DefenderHPAfter >= 0)
-                sb.AppendLine($"  {Defender.Stats.CharacterName}: {DefenderHPBefore} → {DefenderHPAfter} HP");
+                sb.AppendLine("  " + PartyLog.HpChange(Defender, Defender.Stats.CharacterName, DefenderHPBefore, DefenderHPAfter));
             if (TargetKilled)
                 sb.AppendLine($"  {Defender.Stats.CharacterName} has been slain!");
         }
@@ -715,13 +717,13 @@ public class CombatResult
         sb.AppendLine($"    Roll: d20 = {DieRoll}");
         sb.AppendLine($"      Damage mode: {(AttackDamageMode == AttackDamageMode.Nonlethal ? "Nonlethal" : "Lethal")}");
         if (GrappleDexDeniedToAc > 0)
-            sb.AppendLine($"      Defender grappled: -{GrappleDexDeniedToAc} DEX to AC vs this attacker");
+            sb.AppendLine($"      Defender grappled{PartyLog.Ac(Defender, $": -{GrappleDexDeniedToAc} DEX to AC vs this attacker")}");
         else if (!string.IsNullOrEmpty(GrappleDexRuleNote))
             sb.AppendLine($"      {GrappleDexRuleNote}");
         if (ProtectionDeflectionBonusToAc > 0)
         {
             string sourceName = string.IsNullOrEmpty(ProtectionSourceName) ? "Protection from Alignment" : ProtectionSourceName;
-            sb.AppendLine($"      {sourceName}: +{ProtectionDeflectionBonusToAc} deflection AC");
+            sb.AppendLine("      " + PartyLog.Ac(Defender, $"{sourceName}: +{ProtectionDeflectionBonusToAc} deflection AC"));
         }
         if (ProtectionSummonedBarrierBlocked && !string.IsNullOrEmpty(ProtectionBarrierNote))
             sb.AppendLine($"      Barrier: {ProtectionBarrierNote}");
@@ -767,7 +769,7 @@ public class CombatResult
         }
 
         string critNote = NaturalTwenty ? " (NATURAL 20!)" : NaturalOne ? " (NATURAL 1!)" : "";
-        sb.AppendLine($"      = {TotalRoll} vs AC {TargetAC} - {(Hit ? "HIT!" : "MISS!")}{critNote}");
+        sb.AppendLine($"      = {TotalRoll}{VsAc} - {(Hit ? "HIT!" : "MISS!")}{critNote}");
 
         if (ConcealmentMissChance > 0)
         {
@@ -791,7 +793,7 @@ public class CombatResult
 
             int rawSubtotal = RawTotalDamage > 0 ? RawTotalDamage : (Damage + SneakAttackDamage);
             sb.AppendLine($"      = {rawSubtotal} raw damage{(string.IsNullOrEmpty(DamageTypeSummary) ? "" : $" ({DamageTypeSummary})")}");
-            if (!string.IsNullOrEmpty(MitigationSummary)) sb.AppendLine($"      Mitigation: {MitigationSummary}");
+            if (!string.IsNullOrEmpty(MitigationSummary)) sb.AppendLine("      " + PartyLog.Mitigation(Defender, MitigationSummary, rawSubtotal, TotalDamage));
             sb.AppendLine($"      = {TotalDamage} final damage");
         }
 

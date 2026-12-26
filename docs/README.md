@@ -34,6 +34,7 @@ Developer references aimed at the project goal: battles by the 3.5e core rules (
 | [`systems/PARTY_MANAGEMENT.md`](systems/PARTY_MANAGEMENT.md) | You change the between-battle loop: loot, treasure, XP, level-up, rest and recovery, store, stash, spell preparation, crafting, and what persists between encounters, measured against PHB/DMG. |
 | [`systems/SPELLS_AND_METAMAGIC.md`](systems/SPELLS_AND_METAMAGIC.md) | You add or fix spells: spell inventory by class and level, placeholders, IDs and aliases, ranges, casting classes, metamagic, cleric domains, missing PHB spells. |
 | [`systems/CREATURES.md`](systems/CREATURES.md) | You add or fix monsters: creature inventory by type and CR, special abilities, templates, dragons, summoning, NPC classes, missing MM monsters. |
+| [`systems/UI.md`](systems/UI.md) | You write a combat-log line that prints a creature's armor class, hit points, saves or defenses: what fair information hides, and the list of lines that are tagged and that are not yet. |
 | [`systems/MAGIC_ITEMS.md`](systems/MAGIC_ITEMS.md) | You add or fix equipment: weapons, armor, materials, special abilities, consumables, rings, rods, staves, wondrous items, and how items are acquired, measured against PHB ch.7 and DMG ch.7. |
 
 ## Documentation policy

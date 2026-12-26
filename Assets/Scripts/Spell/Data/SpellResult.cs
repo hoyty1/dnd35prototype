@@ -11,6 +11,8 @@ public class SpellResult
     public SpellData Spell;
     public string CasterName;
     public string TargetName;
+    /// <summary>Who <see cref="TargetName"/> is, for the player's log (PartyLog); null when the cast was made without controllers.</summary>
+    public CharacterController Target;
 
     /// <summary>Whether the spell succeeded overall (e.g., touch attack hit).</summary>
     public bool Success = true;
@@ -323,7 +325,7 @@ public class SpellResult
         if (MagicMissileBlockedByShield)
         {
             sb.AppendLine("  Shield negates Magic Missile: all missiles are blocked.");
-            sb.AppendLine($"  {TargetName}: {TargetHPBefore} → {TargetHPAfter} HP");
+            sb.AppendLine("  " + PartyLog.HpChange(Target, TargetName, TargetHPBefore, TargetHPAfter));
             sb.Append($"═══════════════════════════════════");
             return sb.ToString();
         }
@@ -347,7 +349,7 @@ public class SpellResult
                 string dmgType = !string.IsNullOrEmpty(DamageTypeSummary) ? DamageTypeSummary : DamageType;
                 sb.AppendLine($"    = {DamageRolled} raw {dmgType} damage");
                 if (!string.IsNullOrEmpty(MitigationSummary))
-                    sb.AppendLine($"    Mitigation: {MitigationSummary}");
+                    sb.AppendLine("    " + PartyLog.Mitigation(Target, MitigationSummary, DamageRolled, DamageDealt));
                 sb.AppendLine($"    = {DamageDealt} final damage");
             }
             else if (DamageDealt > 0 || DamageRolled > 0)
@@ -384,7 +386,7 @@ public class SpellResult
                 string dmgType = !string.IsNullOrEmpty(DamageTypeSummary) ? DamageTypeSummary : DamageType;
                 sb.AppendLine($"    = {postSaveDamage} raw {dmgType} damage");
                 if (!string.IsNullOrEmpty(MitigationSummary))
-                    sb.AppendLine($"    Mitigation: {MitigationSummary}");
+                    sb.AppendLine("    " + PartyLog.Mitigation(Target, MitigationSummary, postSaveDamage, DamageDealt));
                 sb.AppendLine($"    = {DamageDealt} final damage");
             }
             else if (Spell.BonusDamage > 0 && Spell.DamageCount == 0)
@@ -392,11 +394,11 @@ public class SpellResult
                 string dmgType = !string.IsNullOrEmpty(DamageTypeSummary) ? DamageTypeSummary : DamageType;
                 sb.AppendLine($"  Damage: {DamageRolled} raw {dmgType}");
                 if (!string.IsNullOrEmpty(MitigationSummary))
-                    sb.AppendLine($"    Mitigation: {MitigationSummary}");
+                    sb.AppendLine("    " + PartyLog.Mitigation(Target, MitigationSummary, DamageRolled, DamageDealt));
                 sb.AppendLine($"    = {DamageDealt} final damage");
             }
 
-            sb.AppendLine($"  {TargetName}: {TargetHPBefore} → {TargetHPAfter} HP");
+            sb.AppendLine("  " + PartyLog.HpChange(Target, TargetName, TargetHPBefore, TargetHPAfter));
             if (TargetKilled)
                 sb.AppendLine($"  {TargetName} has been slain!");
         }
@@ -418,10 +420,11 @@ public class SpellResult
                 sb.AppendLine($"    + {DiceBonus}{(Spell.LevelBonusPerLevels > 0 ? " (caster level)" : "")}");
             if (EmpowerBonus > 0)
                 sb.AppendLine($"    Empower: +{EmpowerBonus} (×1.5)");
-            sb.AppendLine($"    = {HealingDone} HP restored");
+            // What was really restored tells how much was missing, so it goes with the hit points; the roll above stays.
+            sb.AppendLine(PartyLog.Hp(Target, $"    = {HealingDone} HP restored"));
             if (NonlethalHealed > 0)
-                sb.AppendLine($"    + {NonlethalHealed} nonlethal removed");
-            sb.AppendLine($"  {TargetName}: {TargetHPBefore} → {TargetHPAfter} HP");
+                sb.AppendLine(PartyLog.Hp(Target, $"    + {NonlethalHealed} nonlethal removed"));
+            sb.AppendLine("  " + PartyLog.HpChange(Target, TargetName, TargetHPBefore, TargetHPAfter));
         }
 
         // ========== BUFF ==========

@@ -1,0 +1,63 @@
+> Status (2026-12-26): written for batch 17 step 22b; covers only what the combat log tells of a creature's numbers. How the screen as a whole works: [architecture/ai-encounters-ui.md](../architecture/ai-encounters-ui.md); what the party may see on it: [architecture/combat-and-grid.md](../architecture/combat-and-grid.md#combat-log) and "The party's view" there. Lines read in the code, not in Play mode, except the tagged ones, which `Tests.UI.PartyLogTests` covers in part.
+
+# UI
+
+## Numbers in the combat log
+
+The owner's rule (Q4 of [designs/fair_sight_batch17.md](../designs/fair_sight_batch17.md)): under fair information the player is **not** told an enemy's armor class, hit points, save bonuses, resistances and special abilities that nobody has seen; he **is** told roll totals, hit or miss, the damage dealt, whether the enemy is wounded or down, and the names of monsters in view. The party's own side (`PartyView.IsOwn`) keeps its numbers. Under open information, the default, the log prints everything.
+
+**How:** whoever writes the line wraps the part with `PartyLog` (`UI/Combat/PartyLog.cs`); `CombatUI.ShowCombatLog` sends every line through `PartyLog.Filter` after the harness hook. Recipe: [DEVELOPMENT_RECIPES.md](../DEVELOPMENT_RECIPES.md#add-a-combat-log-message).
+
+**What each number is worth,** the rule by which the list below was made:
+
+| Printed | Fair information | Why |
+|---|---|---|
+| Armor class, touch AC, image AC, and what a feat, a ward or a lost Dexterity bonus adds to it | hidden | Q4 |
+| Hit points, before and after; temporary hit points; a hit point pool; what a healing really restored | hidden; the healing's roll stays | Q4; the points restored tell how many were missing |
+| Hit Dice | hidden | they stand for hit points and saves; the screen does not show them either (step 16) |
+| A save's or an opposed check's bonus **and its die** | hidden; the total stays | total less die is the bonus |
+| Spell resistance and what it is rolled against | the number hidden; the caster's own check and the outcome stay | Q4: a resistance; the caster sees the spell fail |
+| Damage reduction, energy resistance, an immunity, a ward against damage | "partly prevented" or "no effect" in place of its name and amount; nothing if it did not count. The coup de grace's line leaves the note out, since its two totals ("= 30; mitigated to 25") say it already | DMG p.292: a blow that does not bite shows; the kind and the amount do not |
+| Cover's bonus, a DC, a caster level, an attack bonus, damage dice, the number of rounds | shown | the ground, the party's own numbers, or what a roll total already tells |
+| Hit points and hardness of a wall, a web section or an object | shown | no creature |
+| A creature's fall, death, or how wounded it looks | shown | Q4 |
+
+A known limit: the damage dice and the damage that got through both stay in the line (Q4 shows them), so a player who subtracts them finds what was held back.
+
+### The list
+
+Every line that prints an armor class, a save bonus, spell resistance, a resistance, hit points or Hit Dice (F19), 755 candidates read on 5edd4ec0. **Done** means tagged in step 22b. **22c** is that step's work list: tick a row off there, or say why the line stays.
+
+| Done | Lines |
+|---|---|
+| 22b | `CombatResult`: the compact attack formula, `GetDetailedSummary`, `GetAttackBreakdown` (vs AC, vs image AC, the confirmation, Combat Expertise, Fighting Defensively, Target Aided, the defender's stance, aid, feint, grapple and Protection terms, the immunity to a critical hit that was not confirmed, Mitigation, hit points); `FullAttackResult.GetFullSummary` |
+| 22b | `CharacterController`, notes and damage lines: feint, brilliant energy, denied Dexterity, dodge lost and racial dodge, Snatch Arrows' counter-attack, the immunity to a critical hit; the grapple's weapon, unarmed, rake and hold damage; the coup de grace's damage line; the percentage of Fortification (three notes: that it turned the critical hit stays) |
+| 22b | `FeatAttackRules`: why a creature is immune to Stunning Fist (that it is stays) |
+| 22b | `GameManager.DescribeMitigation` and with it all its callers, about 30 (spells, breaths, walls, areas, Fire Shield, Demon Armor, the acid spray, engulf, swarms, the scroll mishap) |
+| 22b | `SpellResult`: Mitigation, the target's hit points (damage, healing, Shield against Magic Missile) and what a healing really restored; `GameManager.SpellCasting` (the area loop's "Healed"); `GameManager_Spells_Phase2` (Heal's "actual") |
+| 22b | hit points or AC on a damage line of their own: `ConfusedBehaviorController` (self-harm), `MountedCombatSystem` (hooves and the mount's attacks), `LionsShieldBehavior` (bite), `BleedingRules`, `BlackTentaclesAreaEffect`, `SpikeStoneAreaEffect`, `GameManager_DomainSpells` (Produce Flame; Heat Metal, never reached: SPL-109), `GameManager.SpellCasting` (the area loops), `GameManager_Spells_I` (Ice Storm), `_P` (Phantasmal Killer), `_Phase1` (Cone of Cold, Chain Lightning, Wall of Thorns), `_Phase2` (Disintegrate, Sunburst, Heal), `_S` (Shout, Sound Burst, Spiritual Weapon), `_Shared` (the alignment and scaled bursts), `_V` (Vampiric Touch), `GameManager_FlamingSphere`, `GameManager.NPCTurns` (breath), `MirrorImageRules` (weapon attacks) |
+
+| 22c | Hide |
+|---|---|
+| Touch attacks | touch AC: `SpellResult` ("vs Touch AC", "Defender stance", "Defender ward", "Touch AC incl."); `SpellCaster` ("The touch lands", two); `LayOnHandsRules`; `GameManager_DomainPowers` (Death Touch); `GameManager_DomainSpells` (the ranged touch); `GameManager_MirrorImage` (image AC, two); `CharacterController`: the trip's touch line and the grapple's ("Target touch AC", "Touch AC includes") |
+| Saves through a helper | the bonus and the die: `SpellSaveResolver` (`AppendLog`, `AppendHalfDamageLog`; most spells), `SpellResult` ("Roll:"), `CombatLogger.FormatSavingThrow` (from `SavingThrowResolver`) |
+| Saves printed by hand | `GameManager.SpellCasting` (`ResolveGenericAreaSpell`, `ResolveBaneAoE`, Fear), `GameManager_Spells_M` (the mass size changes), `_P` (Phantasmal Killer), `_R` (Rainbow Pattern), `_S` (Slow, Shout, Sound Burst), `_W` (Wall of Ice; the Resilient Sphere prints its total only), `GameManager_ConcealmentAreas` (Glitterdust), `GameManager_FlamingSphere`, `GameManager_Grease`, `GameManager_DomainSpells` (Calm Animals, Calm Emotions); areas: `EntangleAreaEffect`, `FireballAreaEffect`, `GreaseAreaEffect`, `GustOfWindEffect`, `StinkingCloudAreaEffect`, `WebAreaEffect`; creatures: `AuraTriggerRules` (two), `GameManager.MonsterTriggers` (Frightful Presence), `GazeRules`, `StenchRules`, `GameManager.NPCTurns` (breath), `GameManager.AttackedReactions` (acid spray), `CharacterController` (disease exposure and the daily disease save; a poison's initial and secondary save; coup de grace Fortitude; all but the last through `LogAbilityScoreMessage`); items: `DemonArmorBehavior`, `NineLivesStealerBehavior`, `SlayingArrowBehavior`, `SleepArrowBehavior`, `SunBladeBehavior` (die and total); `CreatureTrapSystem` |
+| Opposed checks | the opponent's bonus and die: `CharacterController` (grapple, trip, disarm, sunder, overrun, feint: `BuildD20Formula` and the result lines), `BlackTentaclesAreaEffect` (grapple), `GameManager_Spells_Phase1` (Telekinesis's bull rush, the defender's line: die, Strength, size, stability, other), `StandardManeuvers` (bull rush: totals only, stay) |
+| Ability and skill checks against a DC | the creature's bonus: Balance and Strength: `SleetStormAreaEffect`, `EntangleAreaEffect` and `WallOfIceAreaEffect` (breaking free, breaching), `GameManager.ActionCores` (`ActionCore_AttackWall`: "STR modifier"), `GameManager.cs` (escaping a rope or a web). Constitution, which stands for hit points and the Fortitude save: `RunRules` (running on, two), `ConcentrationManager` (`GetBonusBreakdown`: "(CON)", two), and the Concentration bonus in `GrappleSystem`, `GameManager.SpellCasting` (entangled casting, `Concentration [...]`) and `GameManager.ItemActions`. To weigh, no number of Q4: Ride (`MountedCombatSystem`, `MountSystem`), Use Magic Device (`ScrollValidator`, `WandValidator`, `StaffValidator`) |
+| Spell resistance | the number: `SpellResult`, `SpellSaveResolver` ("SR Check"), `GameManager.SpellCasting` (`FormatAreaSpellResistanceCheck` and `ResolveBaneAoE`), `GameManager_Spells_M` (the mass size changes), `_S` (Slow, Sound Burst), `GustOfWindEffect`, `BardicMusicRules` (two); `HolyAvengerBehavior.OnEquip` (the wielder's aura) |
+| Hit Dice | `GameManager.MonsterTriggers` (Frightful Presence), `GameManager.ClassAbilityActions` (Turn Undead), `GameManager_DomainPowers` (rebuking plants and elementals), `GameManager_DomainSpells` (Calm Animals, Command Plants), `GameManager.SpellCasting` (Hypnotism, Sleep, Deep Slumber, Scare), `GameManager_Spells_Phase1` (Circle of Death), `_R` (Rainbow Pattern), `SpellCaster.Cast` ("Immune (7+ HD)"), `AlignmentDetectionEffectData.GetDetectionSummary` with its names. A pool's remainder tells the Hit Dice too |
+| Hit points | `CharacterController`: regeneration, the state lines (`disabled`, `dying`, `stable`, unconscious), stabilizing, acting while disabled; `GameManager_DomainPowers` (Death Touch's comparison, destroyed elementals), `NineLivesStealerBehavior` ("too many HP"), `GameManager_Spells_D` (Death Knell, Divine Power), `BloodDrainRules`, `SwordOfLifeStealingBehavior` and `GameManager_Spells_V` (temporary hit points), `GameManager_Spells_Phase2` ("Restored to life! Full HP"), `RegenerationEffect`, `WildShapeRules`; what was really healed: `LayOnHandsRules`; the healing lines of items (`GameManager.cs`: potions, wands, staffs, `HealSelf` scrolls) and `GameManager.SpellCasting` (False Life, Spectral Hand, Bear's Endurance) |
+| Armor class outside an attack | `CharacterEquipment` (shield AC, three), `SupportActions` (aid another: gains, consumed, listed), `WildShapeRules`, `AlterSelfRules.Describe` (the whole armor class and the natural armor of the new form, which an enemy caster takes too), `WingedShieldBehavior`, `GameManager.SpellCasting` (Shield of Faith: the whole "gains +N deflection bonus to AC" and its notes "AC rises by only", "no AC gain"; Spectral Hand's AC), `GameManager_Spells_Phase1` (Barkskin). A ward whose bonus is printed in the spell's own text, seen cast, so weigh it against step 23: `SpellCaster` (Mage Armor's `BuffDescription`), `GameManager_Spells_S` (Shield Other), `_Phase2` (Shield of Law) |
+| Resistances and abilities outside a damage line | `GameManager.SpellCasting` (Resist Energy, Protection from Arrows, Stoneskin: a spell seen cast, so weigh it against step 23), "resists ... via Spell Resistance!" lines and `CreatureImmunityRules`' reasons in `NoEffectReason` (that nothing happened shows; the reason only if it shows by itself), `CharacterController` ("is immune to poison", "is immune to disease") |
+
+| Stays | Why |
+|---|---|
+| `CoverRules` (+N AC), charge, rage and Fighting Defensively declarations, Haste's end, Total Defense | printed rules of an act in view, not a creature's armor class |
+| `AIService`, `WardSaveLedger`, `FeatAttackRules`, `MaceOfTerrorBehavior`, `JavelinOfLightningBehavior`, `HidingRules`, `FallingRules`, `BardicMusicRules` (Will), `GreaseAreaEffect` (Balance), `TumbleRules`, `GameManager.ApplyPositiveEnergyToDrinker`, `GameManager_Spells_P` (Poison) | print a save's or a check's total and the DC only (`FeatAttackRules`: the save; its immunity is tagged) |
+| `CritEffectsOnly`, that Fortification turned a critical hit or a sneak attack (its percentage is hidden), Improved Evasion, "is immune to critical hits" on a confirmed threat | the ability has just been seen to work |
+| Walls, webs, objects, ropes (`WallOfIceAreaEffect`, `WebAreaEffect`, the "Wall HP" lines, sunder's durability) | no creature |
+| `EncounterAwareness`, `HidingRules`, `NoticeRules` | names and hearing checks: step 22d |
+| `GameManager.NPCSetup` ("Test Mode - Easy to Hit") | a test preset's line |
+| Dialogs, tooltips, the character sheet, item texts, the store, the F12 panel | not the log. The detect spells' report also stands in the status icon's tooltip, and `RefreshDetectionHighlights` marks squares: the tooltip goes through `PartyLog.Filter` in 22c, the squares are SPL-393's |
+
+**Never reached,** so left alone: `CombatLogHelper.DamageWithHP`, `Healing` and `SaveResult`, `CombatLogger`'s other `Format*` builders (CMB-049), `CombatLogPanel.LogAttack`, `LogSavingThrow` and `LogSkillCheck`, `CombatUI.LogAttack`; Heat Metal's round lines (SPL-109, tagged anyway); the detect spells' report until SPL-174 is fixed; `WishExecutor` (9th level, out of scope).

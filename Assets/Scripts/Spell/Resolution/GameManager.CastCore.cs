@@ -2773,7 +2773,7 @@ public partial class GameManager
             return;
         ctx.ResultLogShown = true;
         if (LogAttacksToConsole && ctx.Stage == CastStage.CombatEnd && ctx.ConsoleLogLabel != null)
-            Debug.Log(ctx.ConsoleLogLabel + ctx.ResultLog);
+            Debug.Log(ctx.ConsoleLogLabel + PartyLog.Plain(ctx.ResultLog));
         CombatUI?.ShowCombatLog(ctx.ResultLog);
     }
 

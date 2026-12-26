@@ -356,13 +356,15 @@ Pitfalls:
 
 ## Add a combat-log message
 
-1. Inside a GameManager partial: `CombatUI?.ShowCombatLog(CombatLogHelper.<Semantic>("<icon>", $"..."));` (about 1,200 call sites). `CombatUI.ShowCombatLog` (`UI/Combat/CombatUI.cs:279`) -> `CombatLogPanel.AddMessage` (`UI/Combat/CombatLogPanel.cs:146`; `MaxMessages = 500`).
+1. Inside a GameManager partial: `CombatUI?.ShowCombatLog(CombatLogHelper.<Semantic>("<icon>", $"..."));` (about 1,200 call sites). `CombatUI.ShowCombatLog` (`UI/Combat/CombatUI.cs`) -> the harness hook -> `PartyLog.Filter` -> `CombatLogPanel.AddMessage` (`UI/Combat/CombatLogPanel.cs:146`; `MaxMessages = 500`).
 2. Pick the helper by meaning from `Combat/Logging/CombatLogHelper.cs` (`:52-293`): `SpellEffect/BuffApplied`, `Buff`, `Damage/DamageWithHP`, `Failure/CriticalFailure`, `Success/Healing/SpellResisted`, `Info/NoEffect`, `Warning`, `Special`, `SaveResult(targetName, success, saveType, roll, dc)`, `ConditionApplied/ConditionFaded`, `Expired`, `Summon/SummonRaw`, `SpellResistance`, `Immune`, `Interrupted/InterruptedRaw`, `Debuff`, `Defensive`, `Curse`, `Death`, `Stub/StubRaw`, `StatusEnd`, `PaleBlue/IceBlue/RoyalBlue`, `Color(text, hex)` with the `Color*` constants. Most take `(icon, message)`; check the signature.
 3. Services use their provider (`private CombatUI CombatUI => _combatUIProvider?.Invoke();`, e.g. `Services/DispelMagicService.cs:48`). Static classes and components use `GameManager.Instance?.CombatUI?.ShowCombatLog(...)`. Pure rule services take an `Action<string>` callback (`EffectService.TickClericSpell2Durations`).
 4. Multi-line blocks: build a `StringBuilder` framed by `═══` lines and push once (`GameManager_Spells_MagicFang.cs:91-98`, `TryResolveConeOfColdSpell`). Spells resolved by `SpellCaster` already produce `SpellResult.GetFormattedLog()` with dice (8758492).
 5. Mirror important events with a tagged `Debug.Log("[System] ...")`; attack details also go to the Console when `GameManager.LogAttacksToConsole` is set. A new helper gets a test in `Tests/Services/CombatLogHelperTests.cs`.
 
-Files: `Combat/Logging/CombatLogHelper.cs`, `Tests/Services/CombatLogHelperTests.cs`. Examples: b16aee5, be1864a, 8c43782, f6da0e8, 71b869b, 2c94e7e.
+6. A creature's armor class, hit points or defenses go through `PartyLog` (batch 17 step 22b): `$"= {total}{PartyLog.Ac(target, $" vs AC {ac}")} - MISS!"`, `PartyLog.HpChange(target, name, before, after)`, `GameManager.DescribeMitigation(dealt)` for what held damage back. Wrap the phrase with its joining word, name the creature whose number it is, and never let the text itself depend on the information setting. What is hidden and what is shown: [systems/UI.md](systems/UI.md). A test that compares such a text reads `PartyLog.Plain(text)`.
+
+Files: `Combat/Logging/CombatLogHelper.cs`, `UI/Combat/PartyLog.cs`, `Tests/Services/CombatLogHelperTests.cs`, `Tests/UI/PartyLogTests.cs`. Examples: b16aee5, be1864a, 8c43782, f6da0e8, 71b869b, 2c94e7e.
 
 Pitfalls:
 - `CombatLogHelper.Hit/Miss` do not exist (71b869b); use `Damage/Failure`.

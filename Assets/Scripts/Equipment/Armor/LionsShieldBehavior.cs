@@ -144,7 +144,7 @@ public class LionsShieldBehavior : SpecificItemBehavior
 
         if (attackRoll == 1 || (attackRoll != 20 && totalAttack < targetAC))
         {
-            logNotes.Add($"{ShieldName} bite: d20({attackRoll})+{bab}={totalAttack} vs AC {targetAC} — MISS ({_bitesRemaining}/{MaxBitesPerDay} bites left)");
+            logNotes.Add($"{ShieldName} bite: d20({attackRoll})+{bab}={totalAttack}{PartyLog.Ac(target, $" vs AC {targetAC}")} — MISS ({_bitesRemaining}/{MaxBitesPerDay} bites left)");
             Log($"Bite misses {target.Stats.CharacterName} ({totalAttack} vs AC {targetAC})");
             return true;
         }
@@ -158,7 +158,7 @@ public class LionsShieldBehavior : SpecificItemBehavior
             ? $"{_biteDice}d{_biteDieSides}+{_biteFlatBonus}={damage}"
             : $"{_biteDice}d{_biteDieSides}={damage}";
 
-        logNotes.Add($"{ShieldName} bite: d20({attackRoll})+{bab}={totalAttack} vs AC {targetAC} — HIT for {damageStr} damage! ({_bitesRemaining}/{MaxBitesPerDay} bites left)");
+        logNotes.Add($"{ShieldName} bite: d20({attackRoll})+{bab}={totalAttack}{PartyLog.Ac(target, $" vs AC {targetAC}")} — HIT for {damageStr} damage! ({_bitesRemaining}/{MaxBitesPerDay} bites left)");
         Log($"Bite hits {target.Stats.CharacterName} for {damage} damage");
 
         // Apply damage with proper DamagePacket

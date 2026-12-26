@@ -393,7 +393,7 @@ public partial class GameManager
             int hpAfter = target.Stats.CurrentHP;
 
             sb.AppendLine($"<color=#FF4444>  Fire Damage: 1d6+{bonusDamage} = {damage}{(dealt.FinalDamage != damage ? $" → {dealt.FinalDamage}{DescribeMitigation(dealt)}" : "")}</color>");
-            sb.AppendLine($"<color=#FF4444>  {target.Stats.CharacterName}: {hpBefore} → {hpAfter} HP</color>");
+            sb.AppendLine($"<color=#FF4444>  {PartyLog.HpChange(target, target.Stats.CharacterName, hpBefore, hpAfter)}</color>");
 
             if (target.Stats.IsDead)
                 sb.AppendLine($"<color=#FF0000>  💀 {target.Stats.CharacterName} has been slain!</color>");
@@ -496,7 +496,7 @@ public partial class GameManager
         DamageResolutionResult dealt = DealDamage(target, totalDamage, DamagePackets.Spell("Heat Metal", DamageType.Fire));
         int hpAfter = target.Stats.CurrentHP;
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.CriticalFailure("🔥", $"Heat Metal on {target.Stats.CharacterName}: {phase} — {diceCount}d4 = {totalDamage} fire{(dealt.FinalDamage != totalDamage ? $" → {dealt.FinalDamage}{DescribeMitigation(dealt)}" : "")} [{hpBefore}→{hpAfter} HP]"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.CriticalFailure("🔥", $"Heat Metal on {target.Stats.CharacterName}: {phase} — {diceCount}d4 = {totalDamage} fire{(dealt.FinalDamage != totalDamage ? $" → {dealt.FinalDamage}{DescribeMitigation(dealt)}" : "")}{PartyLog.Hp(target, $" [{hpBefore}→{hpAfter} HP]")}"));
 
         if (target.Stats.IsDead)
             CombatUI?.ShowCombatLog(CombatLogHelper.Death("💀", $"{target.Stats.CharacterName} has been slain by Heat Metal!"));

@@ -1306,7 +1306,7 @@ public partial class GameManager
                     CombatUI?.ShowCombatLog(CombatLogHelper.Buff("⚔", failedLog));
                     UpdateAllStatsUI();
                     if (LogAttacksToConsole)
-                        Debug.Log("[Combat] " + failedLog);
+                        Debug.Log("[Combat] " + PartyLog.Plain(failedLog));
                     yield return CombatPacing.Wait(secondsAfterEachAoO);
                 }
                 outcome.StopMovement = true;
@@ -1398,7 +1398,7 @@ public partial class GameManager
             UpdateAllStatsUI();
 
             if (LogAttacksToConsole)
-                Debug.Log("[Combat] " + aooLog);
+                Debug.Log("[Combat] " + PartyLog.Plain(aooLog));
 
             if (ThreatSystem.ShouldStopMovementAfterAoO(mover, before, out string reason))
             {

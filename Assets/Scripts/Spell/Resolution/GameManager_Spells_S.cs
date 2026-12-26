@@ -416,7 +416,7 @@ public partial class GameManager
                 int hpAfter = target.Stats.CurrentHP;
 
                 sb.AppendLine($"  Damage: {dealt.FinalDamage} sonic{DescribeMitigation(dealt)}");
-                sb.AppendLine($"  {target.Stats.CharacterName}: {hpBefore} → {hpAfter} HP");
+                sb.AppendLine("  " + PartyLog.HpChange(target, target.Stats.CharacterName, hpBefore, hpAfter));
 
                 if (deafened && !target.Stats.IsDead)
                 {
@@ -591,7 +591,7 @@ public partial class GameManager
                 if (result.RequiredSave)
                     sb.AppendLine($"  {result.SaveType} save DC {result.SaveDC}: d20={result.SaveRoll}+{result.SaveMod}={result.SaveTotal} - {(result.SaveSucceeded ? "SAVED" : "FAILED")}{result.SaveNaturalSuffix}!");
                 sb.AppendLine($"  Damage: {result.DamageDealt} sonic");
-                sb.AppendLine($"  {targetName}: {result.TargetHPBefore} → {result.TargetHPAfter} HP");
+                sb.AppendLine("  " + PartyLog.HpChange(target, targetName, result.TargetHPBefore, result.TargetHPAfter));
                 if (result.DamageDealt > 0)
                     CheckConcentrationOnDamage(target, result.DamageDealt);
 
@@ -732,7 +732,7 @@ public partial class GameManager
         // a hit; the weapon stays either way.
         if (MirrorImageRules.TryStrikeImageWithEffectAttack(caster, target, bab + wisMod, "Spiritual Weapon attack", "Spiritual Weapon", out string imageNote))
         {
-            Debug.Log($"[SpiritualWeapon] {imageNote}");
+            Debug.Log($"[SpiritualWeapon] {PartyLog.Plain(imageNote)}");
             return $"  ⚔ {imageNote}";
         }
 
@@ -754,7 +754,7 @@ public partial class GameManager
             DamageResolutionResult dealt = DealDamage(target, damage, DamagePackets.Spell("Spiritual Weapon", DamageType.Force));
             damage = dealt.FinalDamage;
 
-            sb.Append($"  ⚔ Spiritual Weapon attacks {target.Stats.CharacterName}: {attackRoll}+{bab}+{wisMod}={totalAttack} vs AC {targetAC} — HIT for {damage} force damage{DescribeMitigation(dealt)}!");
+            sb.Append($"  ⚔ Spiritual Weapon attacks {target.Stats.CharacterName}: {attackRoll}+{bab}+{wisMod}={totalAttack}{PartyLog.Ac(target, $" vs AC {targetAC}")} — HIT for {damage} force damage{DescribeMitigation(dealt)}!");
             // A hit on the real figure of a Mirror Image creature shows who is real (decision D7 (6)).
             if (MirrorImageRules.HasImages(target))
                 MirrorImageRules.RevealRealFigure(target, caster);
@@ -764,7 +764,7 @@ public partial class GameManager
         }
         else
         {
-            sb.Append($"  ⚔ Spiritual Weapon attacks {target.Stats.CharacterName}: {attackRoll}+{bab}+{wisMod}={totalAttack} vs AC {targetAC} — MISS!");
+            sb.Append($"  ⚔ Spiritual Weapon attacks {target.Stats.CharacterName}: {attackRoll}+{bab}+{wisMod}={totalAttack}{PartyLog.Ac(target, $" vs AC {targetAC}")} — MISS!");
             Debug.Log($"[SpiritualWeapon] Miss {target.Stats.CharacterName}: roll={attackRoll}+BAB{bab}+WIS{wisMod}={totalAttack} vs AC{targetAC}");
         }
 

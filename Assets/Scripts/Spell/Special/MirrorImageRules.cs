@@ -271,8 +271,8 @@ public static class MirrorImageRules
         string attackerName = attacker.Stats.CharacterName;
         string casterName = caster.Stats != null ? caster.Stats.CharacterName : "the caster";
         string note = hit
-            ? $"Mirror Image: {attackerName}'s attack ({total} vs image AC {imageAc}) strikes an image of {casterName}, which vanishes."
-            : $"Mirror Image: {attackerName}'s attack ({total} vs image AC {imageAc}) misses an image of {casterName}.";
+            ? $"Mirror Image: {attackerName}'s attack ({total}{PartyLog.Ac(caster, $" vs image AC {imageAc}")}) strikes an image of {casterName}, which vanishes."
+            : $"Mirror Image: {attackerName}'s attack ({total}{PartyLog.Ac(caster, $" vs image AC {imageAc}")}) misses an image of {casterName}.";
         result.SpecialAttackNote = string.IsNullOrEmpty(result.SpecialAttackNote) ? note : $"{result.SpecialAttackNote} {note}";
 
         if (hit)
@@ -305,8 +305,8 @@ public static class MirrorImageRules
         string casterName = caster.Stats != null ? caster.Stats.CharacterName : "the caster";
         string sign = attackModifier >= 0 ? "+" : "";
         note = hit
-            ? $"{attackName} attacks an image of {casterName}: {roll}{sign}{attackModifier}={total} vs image AC {imageAc} - IMAGE STRUCK, it vanishes."
-            : $"{attackName} attacks an image of {casterName}: {roll}{sign}{attackModifier}={total} vs image AC {imageAc} - misses the image.";
+            ? $"{attackName} attacks an image of {casterName}: {roll}{sign}{attackModifier}={total}{PartyLog.Ac(caster, $" vs image AC {imageAc}")} - IMAGE STRUCK, it vanishes."
+            : $"{attackName} attacks an image of {casterName}: {roll}{sign}{attackModifier}={total}{PartyLog.Ac(caster, $" vs image AC {imageAc}")} - misses the image.";
         if (hit)
             DestroyImage(caster, $"struck by {attackName}");
         return true;

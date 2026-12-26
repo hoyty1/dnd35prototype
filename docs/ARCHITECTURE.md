@@ -317,7 +317,7 @@ Assets/Scripts/
                          Rods/ (5), Staves/ (3), Wondrous/ (4), SpecificItems/ (4), Enchantments/ (7),
                          Materials/ (1), SpellStorage/ (3), Effects/ (1), Store/ (3: StoreInventory, StoreUI, StoreSelling)
                          (no .md files remain under Assets/Scripts)
-  UI/                    Common/ (8), Combat/ (11), CharacterCreation/ (7), CharacterSheet/ (5),
+  UI/                    Common/ (8), Combat/ (12), CharacterCreation/ (7), CharacterSheet/ (5),
                          Inventory/ (3), Spells/ (6), Encounter/ (6), Crafting/ (1), Wish/ (1)
   Services/ (15)         see Service layer
   Encounters/ (14)       DMG dungeon tables, CSV parser, spawner, random encounter system,

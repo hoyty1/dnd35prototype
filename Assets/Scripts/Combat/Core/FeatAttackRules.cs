@@ -412,7 +412,7 @@ public static class StunningFistRules
         if (IsImmune(target, out string why))
         {
             o.Immune = true;
-            o.Note = $"Stunning Fist: {targetName} is immune ({why}; PHB p.101).";
+            o.Note = $"Stunning Fist: {targetName} is immune{PartyLog.Hide(target, PartyLog.Kind.Defense, $" ({why}; PHB p.101)")}.";
             return o;
         }
         SaveRoll save = SaveRollRules.Roll(target.Stats, SavingThrowType.Fortitude, o.Dc,

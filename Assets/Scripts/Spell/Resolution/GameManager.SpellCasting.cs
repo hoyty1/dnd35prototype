@@ -3263,7 +3263,7 @@ public partial class GameManager
                             logBuilder.AppendLine($"    Empower: +{result.EmpowerBonus} (×1.5)");
                         if (result.Metamagic != null && result.Metamagic.Has(MetamagicFeatId.MaximizeSpell))
                             logBuilder.AppendLine($"    Maximized (all dice set to max)");
-                        logBuilder.AppendLine($"  {target.Stats.CharacterName}: {result.TargetHPBefore} → {result.TargetHPAfter} HP");
+                        logBuilder.AppendLine("  " + PartyLog.HpChange(target, target.Stats.CharacterName, result.TargetHPBefore, result.TargetHPAfter));
 
                         // Check concentration for AoE spell damage
                         CheckConcentrationOnDamage(target, result.DamageDealt);
@@ -3286,12 +3286,12 @@ public partial class GameManager
                     if (ScenarioHooks.CastStage != null)
                         CastStageTrace.Mark(caster, spell, CastStageTrace.SpellCasterCast, (result.Success ? "success " : "failed ") + target.Stats.CharacterName);
 
-                    logBuilder.AppendLine($"  Healed: {result.HealingDone} HP");
+                    logBuilder.AppendLine($"  Healed{PartyLog.Hp(target, $": {result.HealingDone} HP")}");
                     if (result.EmpowerBonus > 0)
                         logBuilder.AppendLine($"    Empower: +{result.EmpowerBonus} (×1.5)");
                     if (result.Metamagic != null && result.Metamagic.Has(MetamagicFeatId.MaximizeSpell))
                         logBuilder.AppendLine($"    Maximized (all dice set to max)");
-                    logBuilder.AppendLine($"  {target.Stats.CharacterName}: {result.TargetHPBefore} → {result.TargetHPAfter} HP");
+                    logBuilder.AppendLine("  " + PartyLog.HpChange(target, target.Stats.CharacterName, result.TargetHPBefore, result.TargetHPAfter));
                 }
 
                 logBuilder.AppendLine();

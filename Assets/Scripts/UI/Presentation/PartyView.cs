@@ -78,8 +78,8 @@ public readonly struct PartyMark : IEquatable<PartyMark>
 /// <item>The dead are drawn here, since no knowledge answer has a square for them (DR23): a body somebody can see, or has seen. A foe
 /// that dies unseen keeps its "?" and its place on the strip: nothing told the party.</item>
 /// </list>
-/// Presentation only: no rule and no AI choice reads it, it rolls nothing and writes no rules state. Not covered here: the log
-/// (steps 22b to 22d).
+/// Presentation only: no rule and no AI choice reads it, it rolls nothing and writes no rules state. The combat log is
+/// <see cref="PartyLog"/>'s, which asks <see cref="IsOwn"/> (step 22b: attack and damage lines; the rest in steps 22c and 22d).
 /// </summary>
 public static class PartyView
 {

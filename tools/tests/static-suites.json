@@ -2773,6 +2773,17 @@
       "notes": "Added 2026-12-23 (UI-069, SPL-531, SPL-529, UI-003, CHR-116, CHR-215, CHR-203; PHB p.12, p.28, p.41, p.54, p.59, p.87, p.101). The feat and spell pickers on the suite's own canvas, driven through their buttons: no Cancel in the level-up flow (creation keeps it), a monk with both bonus feats goes on without a pick and one with one of them picks the other, Toughness raises current hit points (once, and twice for a wounded fighter), a sorcerer 4 and a bard 2 pick by each spell level's own number, a refused spell joins no list, a wizard who becomes a sorcerer and a cleric who becomes a wizard pick from the new class's own list, the creation picker asks for the table's numbers by Charisma, a wizard with nothing to learn is not held, and the creation feat step tests scores with one racial adjustment. 49/49 in the Play pass 20261224T010223Z-play."
     },
     {
+      "type": "Tests.UI.PartyLogTests",
+      "needs": "play",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 83,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Added 2026-12-26 (batch 17 step 22b, UI-054, Q4). The numbers in the combat log, PartyLog: under open information the drawn line is the line without its link tags, colours included; under fair information a stranger's armor class, hit points and defenses are left out, a line that held nothing else goes, the party's own stay; attack and full attack summaries, an immunity to critical hits that did not show, GameManager.DescribeMitigation, a spell's result and what a healing restored, why Stunning Fist cannot stun, a coup de grace against fortification and damage reduction, a real attack, and CombatUI.ShowCombatLog live and queued. The harness reads the same text under both."
+    },
+    {
       "type": "Tests.UI.PartyViewTests",
       "needs": "play",
       "skip": "",

@@ -112,7 +112,7 @@ public partial class GameManager
         bool disintegrated = dealt.FinalDamage > 0 && target.Stats.CurrentHP <= 0;
         if (disintegrated && !target.Stats.IsDead)
             target.Stats.CurrentHP = Mathf.Min(target.Stats.CurrentHP, -10);
-        sb.AppendLine($"  {target.Stats.CharacterName}: {hpBefore} → {target.Stats.CurrentHP} HP");
+        sb.AppendLine("  " + PartyLog.HpChange(target, target.Stats.CharacterName, hpBefore, target.Stats.CurrentHP));
         if (disintegrated)
             sb.AppendLine($"  💀 {target.Stats.CharacterName} is reduced to fine dust!");
 
@@ -198,7 +198,7 @@ public partial class GameManager
                 {
                     int hpBefore = target.Stats.CurrentHP;
                     DamageResolutionResult dealt = DealDamage(target, damage, DamagePackets.Spell(spell.Name, DamageType.Untyped, saveResult.Saved));
-                    sb.AppendLine($"    {target.Stats.CharacterName}: {hpBefore} → {target.Stats.CurrentHP} HP{DescribeMitigation(dealt)}");
+                    sb.AppendLine($"    {target.Stats.CharacterName}: {PartyLog.Hp(target, $"{hpBefore} → {target.Stats.CurrentHP} HP")}{DescribeMitigation(dealt)}");
                 }
 
                 // Blindness on failed save (permanent)
@@ -517,7 +517,7 @@ public partial class GameManager
 
             int hpBefore = target.Stats.CurrentHP;
             DamageResolutionResult dealt = ApplyDamagePacket(target, damage, DamagePackets.Spell(spell.Name, DamageType.Positive));
-            sb.AppendLine($"  Damage: {dealt.FinalDamage}{DescribeMitigation(dealt)} | {target.Stats.CharacterName}: {hpBefore} → {target.Stats.CurrentHP} HP");
+            sb.AppendLine($"  Damage: {dealt.FinalDamage}{DescribeMitigation(dealt)}{PartyLog.Hp(target, $" | {target.Stats.CharacterName}: {hpBefore} → {target.Stats.CurrentHP} HP")}");
             if (target.Stats.IsDead)
                 sb.AppendLine($"  💀 {target.Stats.CharacterName} destroyed by positive energy!");
 
@@ -529,8 +529,8 @@ public partial class GameManager
 
         int before = target.Stats.CurrentHP;
         int actualHealed = target.Stats.HealDamage(amount, out int nonlethalHealed);
-        sb.AppendLine($"  Heals: {amount} HP (CL {casterLevel}; actual: {actualHealed}{(nonlethalHealed > 0 ? $", {nonlethalHealed} nonlethal removed" : "")})");
-        sb.AppendLine($"  {target.Stats.CharacterName}: {before} → {target.Stats.CurrentHP} HP");
+        sb.AppendLine($"  Heals: {amount} HP (CL {casterLevel}{PartyLog.Hp(target, $"; actual: {actualHealed}{(nonlethalHealed > 0 ? $", {nonlethalHealed} nonlethal removed" : "")}")})");
+        sb.AppendLine("  " + PartyLog.HpChange(target, target.Stats.CharacterName, before, target.Stats.CurrentHP));
 
         var curedList = new List<string>();
         foreach (var cond in HealCuredConditions)

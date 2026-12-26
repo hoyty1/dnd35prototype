@@ -526,7 +526,8 @@ public class CharacterController : MonoBehaviour
     /// <summary>
     /// The running number of the creature in this controller (batch 17 step 14): every creature put into a reused slot gets a new
     /// one (<see cref="ResetForNewCreature"/>), so what others remember of the old creature is not said of the new one. It counts
-    /// on for the whole session: compare it, but never show, log or trace it.
+    /// on for the whole session: compare it, but never show, log or trace it. Only a link tag of <see cref="PartyLog"/> may hold it: the
+    /// tag never reaches the screen, and the harness strips it before it hashes a line.
     /// </summary>
     public int EncounterEntityId { get; private set; } = System.Threading.Interlocked.Increment(ref _lastEntityId);
 
@@ -8645,11 +8646,11 @@ public class CharacterController : MonoBehaviour
         deniedDexBonus = GetDexBonusAppliedToArmorClass(target);
         if (deniedDexBonus <= 0)
         {
-            note = "Feint window consumed: target has no positive DEX bonus to AC.";
+            note = $"Feint window consumed{PartyLog.Ac(target, ": target has no positive DEX bonus to AC")}.";
             return false;
         }
 
-        note = $"Feint: denied +{deniedDexBonus} DEX bonus to AC on this melee attack.";
+        note = $"Feint: denied {PartyLog.Ac(target, $"+{deniedDexBonus} ")}DEX bonus to AC on this melee attack.";
         return true;
     }
 
@@ -9352,7 +9353,7 @@ public class CharacterController : MonoBehaviour
             {
                 targetAC -= brilliantACReduction;
                 result.ArmorIgnoredByBrilliantEnergy = brilliantACReduction;
-                string beNote = $"Brilliant Energy: ignores armor/shield/natural armor (-{brilliantACReduction} AC).";
+                string beNote = $"Brilliant Energy: ignores armor/shield/natural armor{PartyLog.Ac(target, $" (-{brilliantACReduction} AC)")}.";
                 result.SpecialAttackNote = string.IsNullOrEmpty(result.SpecialAttackNote)
                     ? beNote
                     : $"{result.SpecialAttackNote} {beNote}";
@@ -9363,7 +9364,7 @@ public class CharacterController : MonoBehaviour
         if (dexDenied > 0)
         {
             targetAC -= dexDenied;
-            string note = $"{unseen.Label}: target denied DEX bonus to AC (-{dexDenied}).";
+            string note = $"{unseen.Label}: target denied DEX bonus to AC{PartyLog.Ac(target, $" (-{dexDenied})")}.";
             result.SpecialAttackNote = string.IsNullOrEmpty(result.SpecialAttackNote)
                 ? note
                 : $"{result.SpecialAttackNote} {note}";
@@ -9471,11 +9472,11 @@ public class CharacterController : MonoBehaviour
                 if (attackDeniesDex)
                 {
                     targetAC -= racialDodge + otherDodge;
-                    dodgeNote = $"Dodge +{racialDodge + otherDodge} AC lost with the DEX bonus.";
+                    dodgeNote = $"Dodge {PartyLog.Ac(target, $"+{racialDodge + otherDodge} AC ")}lost with the DEX bonus.";
                 }
                 else if (racialDodge > 0)
                 {
-                    dodgeNote = $"Racial dodge: +{racialDodge} AC against {(Stats != null ? Stats.CharacterName : name)}.";
+                    dodgeNote = $"Racial dodge{PartyLog.Ac(target, $": +{racialDodge} AC")} against {(Stats != null ? Stats.CharacterName : name)}.";
                 }
                 if (!string.IsNullOrEmpty(dodgeNote))
                     result.SpecialAttackNote = string.IsNullOrEmpty(result.SpecialAttackNote)
@@ -9716,11 +9717,11 @@ public class CharacterController : MonoBehaviour
                                 foreach (DamageType t in weapon.GetDamageTypes()) { snatchType = t; break; }
                             DamageResolutionResult snatchHit = GameManager.DealDamageFrom(this, snatchDamage,
                                 DamagePackets.Weapon("Snatch Arrows", snatchType, isRanged: true, sourceCreature: target));
-                            result.SpecialAttackNote += $" Counter-attack hits for {snatchHit.FinalDamage} damage{GameManager.DescribeMitigation(snatchHit)}! (roll {counterAttackRoll}+{counterAttackBonus}={counterTotal} vs AC {snatchTargetAC})";
+                            result.SpecialAttackNote += $" Counter-attack hits for {snatchHit.FinalDamage} damage{GameManager.DescribeMitigation(snatchHit)}! (roll {counterAttackRoll}+{counterAttackBonus}={counterTotal}{PartyLog.Ac(this, $" vs AC {snatchTargetAC}")})";
                         }
                         else
                         {
-                            result.SpecialAttackNote += $" Counter-attack misses. (roll {counterAttackRoll}+{counterAttackBonus}={counterTotal} vs AC {snatchTargetAC})";
+                            result.SpecialAttackNote += $" Counter-attack misses. (roll {counterAttackRoll}+{counterAttackBonus}={counterTotal}{PartyLog.Ac(this, $" vs AC {snatchTargetAC}")})";
                         }
                     }
                 }
@@ -9779,7 +9780,7 @@ public class CharacterController : MonoBehaviour
                     result.CritEffectsOnly = confirmed;
                     string immuneNote = confirmed
                         ? $"{target.Stats.CharacterName} is immune to critical hits: normal damage, critical-hit weapon effects only."
-                        : $"{target.Stats.CharacterName} is immune to critical hits: normal damage.";
+                        : PartyLog.Hide(target, PartyLog.Kind.Defense, $"{target.Stats.CharacterName} is immune to critical hits: normal damage."); // the threat was not confirmed, so nobody saw it
                     result.SpecialAttackNote = string.IsNullOrEmpty(result.SpecialAttackNote)
                         ? immuneNote
                         : $"{result.SpecialAttackNote} {immuneNote}";
@@ -9839,8 +9840,8 @@ public class CharacterController : MonoBehaviour
                     result.CritConfirmed = false;
                     result.CritEffectsOnly = false;
                     result.SpecialAttackNote = string.IsNullOrEmpty(result.SpecialAttackNote)
-                        ? $"Fortification ({fortPercent}%): crit negated"
-                        : $"{result.SpecialAttackNote} Fortification ({fortPercent}%): crit negated";
+                        ? $"Fortification{PartyLog.Hide(target, PartyLog.Kind.Defense, $" ({fortPercent}%)")}: crit negated"
+                        : $"{result.SpecialAttackNote} Fortification{PartyLog.Hide(target, PartyLog.Kind.Defense, $" ({fortPercent}%)")}: crit negated";
                 }
 
                 if (sneakAttackEligible)
@@ -9848,8 +9849,8 @@ public class CharacterController : MonoBehaviour
                     sneakAttackEligible = false;
                     result.SneakAttackTriggerReason = $"negated by Fortification ({fortPercent}%)";
                     result.SpecialAttackNote = string.IsNullOrEmpty(result.SpecialAttackNote)
-                        ? $"Fortification ({fortPercent}%): sneak attack negated"
-                        : $"{result.SpecialAttackNote} Fortification ({fortPercent}%): sneak attack negated";
+                        ? $"Fortification{PartyLog.Hide(target, PartyLog.Kind.Defense, $" ({fortPercent}%)")}: sneak attack negated"
+                        : $"{result.SpecialAttackNote} Fortification{PartyLog.Hide(target, PartyLog.Kind.Defense, $" ({fortPercent}%)")}: sneak attack negated";
                 }
             }
 
@@ -13056,7 +13057,7 @@ public class CharacterController : MonoBehaviour
         string mode = nonlethal ? "nonlethal" : "lethal";
         string line = $"Improved Grab: the successful grapple check also deals the {establishingAttack.Name}'s damage (MM p.310): "
             + $"{roll.DiceCount}d{roll.DiceSides} + [{roll.Bonus.Describe()}] = {roll.Raw} {mode} ({opponent.Stats.CharacterName} takes {roll.Final}) [Rolls: {string.Join(", ", roll.Rolls)}]. "
-            + $"HP: {hpBefore} -> {opponent.Stats.CurrentHP}";
+            + PartyLog.Hp(opponent, $"HP: {hpBefore} -> {opponent.Stats.CurrentHP}");
         result.Log = string.IsNullOrEmpty(result.Log) ? line : result.Log + "\n\n" + line;
     }
 
@@ -13816,7 +13817,7 @@ public class CharacterController : MonoBehaviour
             if (FlurryAttackRollPenalty != 0)
                 logLines.Add($"Flurry of blows penalty applied: {CharacterStats.FormatMod(FlurryAttackRollPenalty)}.");
             logLines.Add(BuildD20Formula("Attack roll", attackResult.DieRoll, attackMod, attackResult.TotalRoll)
-                + $" vs AC {attackResult.TargetAC} => {(attackResult.Hit ? "HIT" : "MISS")}");
+                + $"{PartyLog.Ac(opponent, $" vs AC {attackResult.TargetAC}")} => {(attackResult.Hit ? "HIT" : "MISS")}");
             if (attackResult.Hit)
             {
                 logLines.Add(BuildDamageFormula(
@@ -13826,7 +13827,7 @@ public class CharacterController : MonoBehaviour
                     attackDamageStaticModifier,
                     attackDamageRaw,
                     finalDamageDealt));
-                logLines.Add($"Target HP: {attackResult.DefenderHPBefore} -> {attackResult.DefenderHPAfter}");
+                logLines.Add(PartyLog.Hp(opponent, $"Target HP: {attackResult.DefenderHPBefore} -> {attackResult.DefenderHPAfter}"));
             }
             else
             {
@@ -14081,7 +14082,7 @@ public class CharacterController : MonoBehaviour
         {
             $"{Stats.CharacterName} attacks {opponent.Stats.CharacterName} with {weaponLabel} while grappling.",
             BuildD20Formula("Attack roll", attackResult.DieRoll, attackMod, attackResult.TotalRoll)
-                + $" vs AC {attackResult.TargetAC} => {(attackResult.Hit ? "HIT" : "MISS")}",
+                + $"{PartyLog.Ac(opponent, $" vs AC {attackResult.TargetAC}")} => {(attackResult.Hit ? "HIT" : "MISS")}",
             "Includes -4 grapple attack penalty.",
             FlurryAttackRollPenalty != 0
                 ? $"Flurry of blows penalty applied: {CharacterStats.FormatMod(FlurryAttackRollPenalty)}."
@@ -14099,7 +14100,7 @@ public class CharacterController : MonoBehaviour
                     attackResult.FinalDamageDealt)
                 : "Damage roll: not rolled (attack missed).",
             attackResult.Hit
-                ? $"Target HP: {attackResult.DefenderHPBefore} -> {attackResult.DefenderHPAfter}."
+                ? PartyLog.Hp(opponent, $"Target HP: {attackResult.DefenderHPBefore} -> {attackResult.DefenderHPAfter}.")
                 : "Damage dealt: 0 (attack missed)."
         };
         logLines.RemoveAll(string.IsNullOrEmpty);
@@ -14431,7 +14432,7 @@ public class CharacterController : MonoBehaviour
         {
             $"{Stats.CharacterName} attacks {opponent.Stats.CharacterName} with its {naturalName} while grappling: one natural attack in place of an attack (PHB p.156; MM p.314).",
             attack.GetAttackBreakdown(label),
-            $"Target HP: {targetHpBefore} -> {opponent.Stats.CurrentHP}"
+            PartyLog.Hp(opponent, $"Target HP: {targetHpBefore} -> {opponent.Stats.CurrentHP}")
         };
 
         return new SpecialAttackResult
@@ -14571,7 +14572,7 @@ public class CharacterController : MonoBehaviour
             logLines.Add(rakeAttack.GetAttackBreakdown(rakeLabel));
         }
 
-        logLines.Add($"Target HP: {targetHpBefore} -> {opponent.Stats.CurrentHP}");
+        logLines.Add(PartyLog.Hp(opponent, $"Target HP: {targetHpBefore} -> {opponent.Stats.CurrentHP}"));
 
         return new SpecialAttackResult
         {
@@ -16354,7 +16355,7 @@ public class CharacterController : MonoBehaviour
         result.DamageDealt = hold.Final;
         result.TargetKilled = target.Stats.IsDead;
         sections.Add($"Hold damage (unarmed strike, PHB p.156): {hold.DiceCount}d{hold.DiceSides} + [{hold.Bonus.Describe()}] = {hold.Raw} {(nonlethal ? "nonlethal" : "lethal")} "
-            + $"({target.Stats.CharacterName} takes {hold.Final}) [Rolls: {string.Join(", ", hold.Rolls)}]. HP: {hpBefore} -> {target.Stats.CurrentHP}");
+            + $"({target.Stats.CharacterName} takes {hold.Final}) [Rolls: {string.Join(", ", hold.Rolls)}].{PartyLog.Hp(target, $" HP: {hpBefore} -> {target.Stats.CurrentHP}")}");
 
         // Step 4: into the target's space (PHB p.156; CMB-294).
         if (!target.Stats.IsDead)
@@ -17526,7 +17527,7 @@ public class CharacterController : MonoBehaviour
         bool sneakEligible = Stats.IsRogue && !IsTargetImmuneToSneakAttackDamage(target) && noSneakAttack == null;
         bool critNegated = RollDefenderFortification(target, out int fortPercent);
         if (critNegated)
-            cdgNotes.Add($"Fortification ({fortPercent}%): critical hit{(sneakEligible ? " and sneak attack" : string.Empty)} negated, damage rolled normally.");
+            cdgNotes.Add($"Fortification{PartyLog.Hide(target, PartyLog.Kind.Defense, $" ({fortPercent}%)")}: critical hit{(sneakEligible ? " and sneak attack" : string.Empty)} negated, damage rolled normally.");
 
         WeaponDamageRoll cdgRoll = WeaponDamageRoll.Roll(damageCount, damageDice, cdgDamage.Total, critNegated ? 1 : critMultiplier);
         int weaponDamage = cdgRoll.Total;
@@ -17640,8 +17641,8 @@ public class CharacterController : MonoBehaviour
             Log = $"{Stats.CharacterName} performs Coup de Grace on helpless {target.Stats.CharacterName} with {damageSource}: "
                 + $"{rollSegment} (modifier per roll: {cdgDamage.Describe()}){specificSegment}{sneakSegment}{riderSegment} = {rawCriticalDamage}; "
                 + notesSegment
-                + $"mitigated to {finalDamage} ({hpBefore} → {target.Stats.CurrentHP}). "
-                + (string.IsNullOrEmpty(mitigationSummary) ? string.Empty : mitigationSummary + " ")
+                + $"mitigated to {finalDamage}{PartyLog.Hp(target, $" ({hpBefore} → {target.Stats.CurrentHP})")}. "
+                + (string.IsNullOrEmpty(mitigationSummary) ? string.Empty : PartyLog.Hide(target, PartyLog.Kind.Defense, mitigationSummary + " "))
                 + saveLine + " " + deathLine
         };
     }

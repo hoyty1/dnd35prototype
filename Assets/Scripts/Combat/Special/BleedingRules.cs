@@ -49,7 +49,7 @@ public static class BleedingRules
             return;
         int before = creature.Stats.CurrentHP;
         gm.DealDamage(creature, HitPointsPerRound, DamagePackets.Bleeding());
-        gm.CombatUI?.ShowCombatLog(CombatLogHelper.Damage("🩸", $"{creature.Stats.CharacterName} bleeds ({before} → {creature.Stats.CurrentHP} HP)."));
+        gm.CombatUI?.ShowCombatLog(CombatLogHelper.Damage("🩸", $"{creature.Stats.CharacterName} bleeds{PartyLog.Hp(creature, $" ({before} → {creature.Stats.CurrentHP} HP)")}."));
     }
 
     /// <summary>Healing magic reached <paramref name="creature"/> (null for stats with no creature): its bleeding stops.</summary>

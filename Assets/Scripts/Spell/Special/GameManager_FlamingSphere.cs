@@ -424,7 +424,7 @@ public partial class GameManager
                     impactLog.AppendLine($"    Reflex d20({impactResult.SaveRoll}) + {impactResult.SaveMod} = {impactResult.SaveTotal} vs DC {impactResult.SaveDC} → {saveOutcome}");
                 }
                 impactLog.AppendLine($"    Damage: {impactResult.DamageDealt} fire");
-                impactLog.AppendLine($"    HP: {impactResult.TargetHPBefore} → {impactResult.TargetHPAfter}");
+                impactLog.AppendLine("    " + PartyLog.Hp(occupant, $"HP: {impactResult.TargetHPBefore} → {impactResult.TargetHPAfter}"));
             }
 
             if (TryGetInitialFlamingSphereAdjacentCellClosestToCaster(caster, targetCell, out Vector2Int adjacentCell))
@@ -815,7 +815,7 @@ public partial class GameManager
 
             if (result.DamageDealt > 0)
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   {target.Stats.CharacterName} takes {result.DamageDealt} fire damage ({result.TargetHPBefore} → {result.TargetHPAfter} HP)."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   {target.Stats.CharacterName} takes {result.DamageDealt} fire damage{PartyLog.Hp(target, $" ({result.TargetHPBefore} → {result.TargetHPAfter} HP)")}."));
                 CheckConcentrationOnDamage(target, result.DamageDealt);
             }
 

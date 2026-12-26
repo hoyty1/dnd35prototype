@@ -477,7 +477,7 @@ public class CombatFlowService : MonoBehaviour
             _gameManager.CombatUI?.ShowCombatLog(attackLog);
 
             if (GameManager.LogAttacksToConsole)
-                Debug.Log("[Combat] " + attackLog);
+                Debug.Log("[Combat] " + PartyLog.Plain(attackLog));
 
             _gameManager.Combat_UpdateAllStatsUI();
             _gameManager.Combat_ClearHighlights();

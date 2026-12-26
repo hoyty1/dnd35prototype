@@ -1068,7 +1068,7 @@ public abstract class PersistentAreaEffect : MonoBehaviour
         if (gameManager != null && gameManager.CombatUI != null)
             gameManager.CombatUI.ShowCombatLog(CombatLogHelper.Info("", $"<color=#66E0FF>[{EffectName}]</color> {message}"));
         else
-            Debug.Log($"[{EffectName}] {message}");
+            Debug.Log($"[{EffectName}] {PartyLog.Plain(message)}");
     }
 
     /// <summary>

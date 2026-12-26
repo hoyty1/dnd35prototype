@@ -97,6 +97,8 @@ public class DamagePacket
 
 public class DamageResolutionResult
 {
+    /// <summary>Who took the damage, for the log (GameManager.DescribeMitigation); set by GameManager.ApplyDamagePacket, else null.</summary>
+    public CharacterController Target;
     public int RawDamage;
     public int DamageAfterImmunity;
     public int ProtectionFromEnergyAbsorbed;

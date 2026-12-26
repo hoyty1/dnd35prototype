@@ -780,7 +780,7 @@ public partial class GameManager
 
                 if (taken != totalDamage)
                     sb.AppendLine($"  Damage taken: {bludgeoningDealt.FinalDamage} bludgeoning{DescribeMitigation(bludgeoningDealt)} + {coldDealt.FinalDamage} cold{DescribeMitigation(coldDealt)} = {taken}");
-                sb.AppendLine($"  {target.Stats.CharacterName}: {hpBefore} → {hpAfter} HP");
+                sb.AppendLine("  " + PartyLog.HpChange(target, target.Stats.CharacterName, hpBefore, hpAfter));
 
                 if (target.Stats.IsDead)
                     sb.AppendLine($"  💀 {target.Stats.CharacterName} has been slain!");

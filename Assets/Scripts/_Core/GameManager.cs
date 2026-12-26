@@ -1150,6 +1150,7 @@ public partial class GameManager : MonoBehaviour
         // Nor its light (batch 17 step 5): the next fight starts bright, with no light source.
         LightField.Clear();
         PartyView.Clear(); // nor the bodies the party saw (batch 17 step 16)
+        PartyLog.Clear(); // nor whose numbers its log lines printed (batch 17 step 22b)
 
         // Nor an item retrieved into a hand (D7, batch 13 step 14): the next fight starts with it stowed.
         // Nor an AI damage memory (batch 14 step 2): it names creatures of the fight that ended.
