@@ -6338,7 +6338,7 @@ public class AIService : MonoBehaviour
                 continue;
             if (c == preferred)
                 return c;
-            int distance = CasterLevelRules.DistanceToTarget(caster, c);
+            int distance = KnownPlace.CastDistance(caster, c);
             if (distance < bestDistance)
             {
                 bestDistance = distance;
@@ -6407,7 +6407,7 @@ public class AIService : MonoBehaviour
             {
                 if (a == preferred) return -1;
                 if (b == preferred) return 1;
-                return CasterLevelRules.DistanceToTarget(npc, a).CompareTo(CasterLevelRules.DistanceToTarget(npc, b));
+                return KnownPlace.CastDistance(npc, a).CompareTo(KnownPlace.CastDistance(npc, b));
             });
             for (int i = 0; i < reachable.Count && target == null; i++)
             {

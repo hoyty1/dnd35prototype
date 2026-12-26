@@ -6215,6 +6215,7 @@ namespace Tests.Scenarios
             return Ready17(ui ? "rules/cb-ready-counterspell-ai-ui" : "rules/cb-ready-counterspell-ai",
                     (ui ? "A Ui hero's" : "A Scripted hero's") + " magic missile is countered by the counterspell the AI mage readied (D3, SPL-047; PHB p.170)")
                 .Covers("SPL-047", "PHB p.170")
+                .Information(InformationMode.Open) // under fair information it must have seen the hero cast first: rules/fs-ai-counterspell-after-cast
                 .MaxRounds(1)
                 .Pc("hero", ActorSource.Stats(() => Wizard("Hero", 9)), 5, 10, ui ? Control.Ui : Control.Scripted)
                 .Npc("mage", "neutral_mage_test", 12, 10, Control.Ai)

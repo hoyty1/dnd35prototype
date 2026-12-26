@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using DND35.AI.Valuation;
 using UnityEngine;
 
 namespace DND35.AI.Profiles
@@ -162,12 +163,12 @@ namespace DND35.AI.Profiles
             {
                 int casterLevel = caster != null && caster.Stats != null ? caster.Stats.Level : 1;
                 bool targetIsHighThreat = primaryTarget != null && primaryTarget.Stats != null
-                    && (primaryTarget.Stats.IsWizard || primaryTarget.Stats.IsCleric || primaryTarget.Stats.Level >= casterLevel);
+                    && (IsWizardOrCleric(caster, primaryTarget) || TargetNumbers.LevelOf(caster, primaryTarget) >= casterLevel);
                 score += SpellScoreTerms.Note("conserve", targetIsHighThreat ? -1f : -4f, "conserves 3rd-level and higher spells");
             }
 
             if (SpellSelection.CounterEnemySpells && primaryTarget != null && primaryTarget.Stats != null
-                && (primaryTarget.Stats.IsWizard || primaryTarget.Stats.IsCleric)
+                && IsWizardOrCleric(caster, primaryTarget)
                 && (spell.EffectType == SpellEffectType.Debuff || spell.EffectType == SpellEffectType.Control))
             {
                 counter = 2f;
@@ -192,6 +193,10 @@ namespace DND35.AI.Profiles
 
             return score;
         }
+
+        /// <summary>As far as <paramref name="observer"/> knows (batch 17 step 20).</summary>
+        protected static bool IsWizardOrCleric(CharacterController observer, CharacterController c)
+            => TargetNumbers.KnownAs(observer, c, "Wizard") || TargetNumbers.KnownAs(observer, c, "Cleric");
 
         /// <summary>
         /// How the best area cast of <paramref name="spell"/> would land (batch 11 step 25): the best of the aims the caster

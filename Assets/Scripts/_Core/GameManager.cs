@@ -3730,9 +3730,6 @@ public partial class GameManager : MonoBehaviour
         string orderStr = _turnService != null ? _turnService.GetInitiativeOrderString() : "No combatants";
         Debug.Log($"[Initiative] Combat begins! Initiative order:\n{orderStr}");
 
-        // Reset AI spellcasting state for new encounter
-        AISpellcastingStrategist.ResetCombatState();
-
         // Publish combat started event
         GameEventSystem.Instance.Publish(new CombatStartedEvent
         {

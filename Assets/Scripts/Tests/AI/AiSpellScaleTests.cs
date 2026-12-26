@@ -7,7 +7,7 @@ using UnityEngine;
 namespace Tests.AI
 {
 /// <summary>
-/// Batch 15 step 12 (docs/designs/npc_spellcasting_batch15.md, b15-ai-spell-scale; AI-022, AI-082, AI-069, AI-011): the
+/// Batch 15 step 12 (docs/designs/npc_spellcasting_batch15.md, b15-ai-spell-scale; AI-022, AI-082, AI-069): the
 /// AI's spell scores on the attack scale, expected hit points.
 /// <list type="bullet">
 /// <item>The school term is bounded 0-12 (AISpellcastingStrategist.SchoolTerm; an Evoker's Evocation 12, its Abjuration
@@ -21,7 +21,8 @@ namespace Tests.AI
 /// day left, not its distinct known spells; the reserve takes at most half the effect.</item>
 /// <item>Placeholders and spells with no combat effect are no AI candidates (HasNoModelledCombatEffect, AI-069); a spell
 /// whose valued effect is 0 scores no more than doing nothing, and a profile's preferences do not lift it.</item>
-/// <item>No flat setup bonus for plain buffs (AI-011 narrowed); a registered plan's follow-up still scores.</item>
+/// <item>No setup bonus for a plain buff: outside a fight's first rounds its score is its effect and the slot it costs (the
+/// multi-round plan that nothing registered was deleted in batch 17 step 20, AI-011).</item>
 /// <item>Every term is reported with its value and reason (SpellScoreTerms), and the terms sum to the score.</item>
 /// <item>The step 12 review: ability buffs valued by ability (PHB p.8-9), energy immunity read through the damage
 /// pipeline's getters, AC bonuses of one type not stacked (PHB p.171), Magic Missile's missiles by caster level (PHB
@@ -46,7 +47,7 @@ public static class AiSpellScaleTests
         ItemDatabase.Init();
         SpellDatabase.Init();
 
-        Debug.Log("====== AI SPELL SCALE TESTS (batch 15 step 12, AI-022, AI-082, AI-069, AI-011) ======");
+        Debug.Log("====== AI SPELL SCALE TESTS (batch 15 step 12, AI-022, AI-082, AI-069) ======");
 
         TestSchoolTermRange();
         TestNoCombatEffectSpells();
@@ -346,24 +347,22 @@ public static class AiSpellScaleTests
 
     private static void TestNoSetupBonus()
     {
-        CharacterController wiz = null;
+        CharacterController wiz = null, foe = null;
         try
         {
             wiz = CreateCaster("Sorcerer", 1, 10, 10, 16, new List<string> { SpellNames.MAGE_ARMOR });
+            foe = CreateFoe("Far Foe", 30, new Vector2Int(18, 10));
             SpellData armor = SpellDatabase.GetSpell(SpellNames.MAGE_ARMOR);
-            Assert(Near(AISpellcastingStrategist.GetMultiRoundPlanScore(wiz, armor, 1), 0f)
-                    && Near(AISpellcastingStrategist.GetMultiRoundPlanScore(wiz, armor, 2), 0f),
-                "AI-011/AI-022: a plain buff gets no flat setup bonus in rounds 1-2");
-#pragma warning disable CS0618 // the strategist keys its plans by GetInstanceID
-            AISpellcastingStrategist.RegisterPlan(wiz.GetInstanceID(), SpellNames.MAGE_ARMOR, 3);
-#pragma warning restore CS0618
-            Assert(AISpellcastingStrategist.GetMultiRoundPlanScore(wiz, armor, 3) > 0f, "A registered plan's follow-up still scores");
-            Assert(Near(AISpellcastingStrategist.GetMultiRoundPlanScore(wiz, armor, 3), 0f), "and only once");
+            SpellScoreTerms terms = SpellScoreTerms.Begin();
+            try { AISpellcastingStrategist.ScoreSpellComprehensive(armor, wiz, wiz, new List<CharacterController> { wiz, foe }, null); }
+            finally { SpellScoreTerms.End(); }
+            Assert(terms.ValueOf("effect") > 0f && Near(terms.Total, terms.ValueOf("effect") + terms.ValueOf("resource")),
+                "AI-022: a plain buff gets no flat setup bonus", terms.Describe());
         }
         finally
         {
-            AISpellcastingStrategist.ResetCombatState();
             Cleanup(wiz);
+            Cleanup(foe);
         }
     }
 

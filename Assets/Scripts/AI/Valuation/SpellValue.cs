@@ -194,20 +194,54 @@ namespace DND35.AI.Valuation
                 return 0f;
             int casterLevel = DiceCasterLevel(caster, spell);
             SpellDice damage = CustomSpellDice.TryDamageEstimate(spell, casterLevel, out SpellDice custom) ? custom : SpellDiceRules.Damage(spell, casterLevel);
-            float diceAverage = damage.Average;
-            float missileAverage = 0f;
+            int missiles = 0;
             if (spell.AutoHit && spell.MissileCount > 0)
             {
                 // The caster's own missiles (PHB p.251: 1 + 1 per two caster levels above 1st, at most 5; SpellCaster.MissileCountFor,
                 // the count the cast resolves; batch 15 step 12 review), each 1d4+1 on average 3.5.
                 // A spell-like candidate's at its ability's caster level (MM p.315), as the cast core's open request gives it
                 // (batch 16 step 16 review): MissileCountFor reads the class level or Hit Dice while no cast is open.
-                int missiles = AiSpellLikeCandidates.IsSpellLikeCandidate(spell)
-                    ? Mathf.Clamp(1 + (casterLevel - 1) / 2, 1, 5)
+                missiles = AiSpellLikeCandidates.IsSpellLikeCandidate(spell)
+                    ? MissilesAt(casterLevel)
                     : caster != null ? SpellCaster.MissileCountFor(caster, caster.Stats, spell) : spell.MissileCount;
-                missileAverage = missiles * ((spell.DamageDice + 1) / 2f + spell.BonusDamage);
             }
-            return Mathf.Max(diceAverage, missileAverage);
+            return Mathf.Max(damage.Average, missiles * ((spell.DamageDice + 1) / 2f + spell.BonusDamage));
+        }
+
+        private static int MissilesAt(int casterLevel) => Mathf.Clamp(1 + (casterLevel - 1) / 2, 1, 5);
+
+        /// <summary>
+        /// What a foe's <paramref name="spell"/> is taken to be worth to it when all that is known is the spell and a guess at the
+        /// caster level (batch 17 step 20; <see cref="EstimatedNumbers"/>): its dice, three quarters of them for damage that a save
+        /// may halve; for the rest the plain value of its level. The same effect types as <see cref="Effect"/> values, 0 for the others.
+        /// </summary>
+        public static float WorthToExpect(SpellData spell, int casterLevel)
+        {
+            if (spell == null || ConcealmentValue.ValuesZone(spell) || ConcealmentValue.ValuesOutline(spell))
+                return 0f;
+            switch (spell.EffectType)
+            {
+                case SpellEffectType.Damage:
+                {
+                    SpellDice dice = CustomSpellDice.TryDamageEstimate(spell, casterLevel, out SpellDice custom) ? custom : SpellDiceRules.Damage(spell, casterLevel);
+                    int missiles = spell.AutoHit && spell.MissileCount > 0 ? MissilesAt(casterLevel) : 0;
+                    float average = Mathf.Max(dice.Average, missiles * ((spell.DamageDice + 1) / 2f + spell.BonusDamage));
+                    return spell.AllowsSavingThrow ? 0.75f * average : average;
+                }
+                case SpellEffectType.Healing:
+                    return SpellDiceRules.Healing(spell, casterLevel).Average;
+                case SpellEffectType.Summon:
+                    return (HorizonRounds - 1) * SummonRoundDamage(Mathf.Max(1, spell.SpellLevel));
+                case SpellEffectType.Control: // a creature of its level held for the horizon, half the time
+                    return 0.5f * HorizonRounds * SummonRoundDamage(spell.SpellLevel);
+                case SpellEffectType.Debuff:
+                    return DebuffShare * 0.5f * HorizonRounds * SummonRoundDamage(spell.SpellLevel);
+                case SpellEffectType.Buff:
+                case SpellEffectType.Illusion:
+                    return UnmodelledBuffValue(spell.SpellLevel);
+                default:
+                    return 0f;
+            }
         }
 
         /// <summary>

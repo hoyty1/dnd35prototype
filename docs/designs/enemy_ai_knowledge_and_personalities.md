@@ -107,7 +107,7 @@ What does exist is 19 profile classes:
 - **The player is also omniscient.** `CharacterInfoPanel.UpdateCharacterStats` (145-240) shows exact HP, the AC breakdown, BAB and six ability scores. The hover tooltip shows SR and immunities. The combat log prints "vs AC N" and "HP before -> after".
 - **Partial, mostly dead knowledge pieces.**
   - `LastKnownPositionTracker` stores positions, and since batch 17 step 6 (2026-12-24) the mere presence or direction of an unseen foe; `NoticeRules` fills it by the DCs of DMG p.295 at each turn's start. Since batch 13 step 7 it is the only position store (AI-021, fixed 2026-10-29).
-  - The strategist's learning memory has writers with no callers (AI-011).
+  - The strategist's learning memory has writers with no callers (AI-011; deleted 2026-12-26, batch 17 step 20: `CreatureMemory` does its work).
   - `RollSpellcraftIdentification` (`CharacterController.cs:12416`) exists and is used only for counterspelling.
   - Events such as `AttackResolvedEvent`, `SpellCastEvent` and `DamageTakenEvent` are declared but never published.
   - **NPCs have few skills.** `InitializeSkills` runs only on PC paths; since combat basics steps 10b and 10c (2026-12-19) every in-scope MM creature and the true dragons have their MM Listen, Spot, Hide and Move Silently ranks, but every trained-only check still fails for monsters (CHR-067).
@@ -434,7 +434,7 @@ That difference, shown in the trace, is the demonstration of fairness.
 | | **ENC-021** | DMG casters have no spells, so the Healer and Caster traits cannot act. |
 | Before Inc 2 | **AI-051** | Routines path to the true square of unseen targets (`AIService.cs:531, 882, 1188`). |
 | | **AI-036** | The Mirror Image override bypasses all scoring (fixed 2026-10-16: removed in batch 11 step 26). |
-| | **AI-011** | Becomes the outcome-fact writers. |
+| | **AI-011** (fixed 2026-12-26) | Its stores were deleted; `OutcomeRecorder` writes the outcomes into `CreatureMemory` (batch 17 steps 14 and 20). |
 | Before Phase 4 | NPC skills (no issue exists yet; file one) | `NPCDefinition` has no skills field and `InitializeSkills` never runs for NPCs, so trained-only checks always fail for monsters. |
 | | **ENC-015** | The DMG `SpawnResult` is dropped at `EncounterSelectionUI.cs:676`, so DMG encounters carry no intel context. |
 | | **CORE-002** | `OnCombatEnded` is skipped on victory. Combat end goes through `GameManager.EvaluateCombatEnd` (`_Core/GameManager.CombatEnd.cs`), which calls `HandleCombatVictoryDetected`. |

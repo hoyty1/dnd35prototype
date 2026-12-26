@@ -15170,14 +15170,15 @@ public class CharacterController : MonoBehaviour
     /// attack rule, TouchAttackRules.Attack; combat basics step 7, CMB-172, CMB-081, CMB-249): the target-free terms of
     /// <see cref="GetManeuverMeleeTouchAttackModifier"/> plus the racial attack bonus against the target's kind (CHR-019),
     /// higher ground (DR14), flanking (PHB p.153), +4 against a helpless target (DMG p.301) and the unseen attacker's +2
-    /// (PHB p.151; read now: the resolvers pass the state captured before their invisibility break). The one formula the
+    /// (PHB p.151; read now, unless <paramref name="unseen"/> gives it: the resolvers pass the state captured before their
+    /// invisibility break, an AI estimate what its creature knows). The one formula the
     /// resolvers and the AI's odds (DND35.AI.Valuation.ManeuverOdds, TargetNumbers) read.
     /// </summary>
-    public int GetManeuverTouchAttackModifierAgainst(CharacterController target, int? baseAttackBonusOverride = null)
+    public int GetManeuverTouchAttackModifierAgainst(CharacterController target, int? baseAttackBonusOverride = null, UnseenAttacker? unseen = null)
     {
         if (Stats == null)
             return 0;
-        return TouchAttackRules.Attack(this, Stats, target, target != null ? target.Stats : null, isRanged: false, baseAttackBonusOverride).Total;
+        return TouchAttackRules.Attack(this, Stats, target, target != null ? target.Stats : null, isRanged: false, baseAttackBonusOverride, unseen: unseen).Total;
     }
 
     /// <summary>

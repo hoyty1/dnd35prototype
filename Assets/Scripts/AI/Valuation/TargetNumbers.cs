@@ -378,6 +378,30 @@ namespace DND35.AI.Valuation
         public static int EnergyResistance(CharacterController observer, CharacterController target, DamageType type)
             => Of(observer, target).EnergyResistance(type);
 
+        /// <summary>
+        /// The same by the stat block's two lists alone (batch 17 step 20): -1 when CharacterStats.DamageImmunities names
+        /// <paramref name="type"/>, else the first of its DamageResistances against it, 0 without one or without a creature. The area
+        /// aim and a target's score read it; it does not know an immunity that is only a flag, nor Resist Energy (AI-130).
+        /// </summary>
+        public static int ListedResistance(CharacterController observer, CharacterController target, DamageType type)
+            => Of(observer, target).ListedResistance(type);
+
+        /// <summary><paramref name="target"/> withstood <paramref name="observer"/>'s own <paramref name="spell"/> before and the observer was told (R22; PHB p.177). False under open information, where nobody keeps count.</summary>
+        public static bool Withstood(CharacterController observer, SpellData spell, CharacterController target)
+            => Of(observer, target).Withstood(spell);
+
+        /// <summary><paramref name="target"/> is of the creature type <paramref name="creatureType"/> ("Undead"), as CharacterStats.CreatureType writes it, any case; false without stats.</summary>
+        public static bool OfCreatureType(CharacterController observer, CharacterController target, string creatureType)
+            => Of(observer, target).OfCreatureType(creatureType);
+
+        /// <summary>How many spell effects are on <paramref name="target"/> (StatusEffectManager.ActiveEffectCount); 0 without a creature.</summary>
+        public static int SpellEffectCount(CharacterController observer, CharacterController target)
+            => Of(observer, target).SpellEffectCount;
+
+        /// <summary><paramref name="spellId"/> is in force on <paramref name="target"/> (StatusEffectManager.HasEffect).</summary>
+        public static bool HasSpellEffect(CharacterController observer, CharacterController target, string spellId)
+            => Of(observer, target).HasSpellEffect(spellId);
+
         /// <summary><paramref name="target"/> is immune to mind-affecting effects (SpellUtilities.IsImmuneToMindAffecting: undead, constructs, mindless creatures and the like), read true; false without a creature.</summary>
         public static bool ImmuneToMindAffecting(CharacterController observer, CharacterController target)
             => Of(observer, target).ImmuneToMindAffecting;
@@ -426,6 +450,24 @@ namespace DND35.AI.Valuation
         /// </summary>
         public static int? SaveBonusAgainst(CharacterController observer, CharacterController target, string savingThrowType)
             => Of(observer, target).SaveBonusAgainst(savingThrowType);
+
+        // ── A foe as a caster (AiReadyChoice.ChooseCounterspell, batch 17 step 20) ──
+
+        /// <summary>The spells <paramref name="target"/> could cast now (SpellcastingComponent.GetCastablePreparedSpells); null when it is no spellcaster or can cast none.</summary>
+        public static List<SpellData> SpellsToExpect(CharacterController observer, CharacterController target)
+            => Of(observer, target).SpellsToExpect();
+
+        /// <summary><paramref name="target"/>'s caster level (CharacterStats.GetCasterLevel), at least 1.</summary>
+        public static int CasterLevelOf(CharacterController observer, CharacterController target)
+            => Of(observer, target).CasterLevel();
+
+        /// <summary>What <paramref name="spell"/> would be worth to its caster <paramref name="target"/>, in expected hit points (SpellValue.Effect among <paramref name="all"/>).</summary>
+        public static float WorthOfItsSpell(CharacterController observer, CharacterController target, SpellData spell, List<CharacterController> all)
+            => Of(observer, target).WorthOfItsSpell(spell, all);
+
+        /// <summary>The energy damage of <paramref name="target"/>'s attacks (its breath, its natural attacks, the weapon in its hand), average dice; empty without a creature.</summary>
+        public static List<KeyValuePair<DamageType, float>> EnergyAttacksOf(CharacterController observer, CharacterController target)
+            => Of(observer, target).EnergyAttacks();
 
         /// <summary><paramref name="target"/>'s spell resistance, read true (0 without a creature).</summary>
         public static int SpellResistanceOf(CharacterController observer, CharacterController target)

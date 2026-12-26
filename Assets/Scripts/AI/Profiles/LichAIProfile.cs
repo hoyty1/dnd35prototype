@@ -165,7 +165,7 @@ namespace DND35.AI.Profiles
 
             // ── Dispel effects against enemy casters ──
             if (spellLower.Contains("dispel") && primaryTarget != null && primaryTarget.Stats != null
-                && (primaryTarget.Stats.IsWizard || primaryTarget.Stats.IsCleric))
+                && IsWizardOrCleric(caster, primaryTarget))
             {
                 score += 6f;
             }

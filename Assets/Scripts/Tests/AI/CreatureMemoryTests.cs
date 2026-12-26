@@ -433,10 +433,12 @@ public static class CreatureMemoryTests
         Assert(lostOnIt?.Result != null && lostOnIt.Result.LanguageNotUnderstood && caster.Memory.About(foe).TimesOwnSpellFailed(SpellNames.COMMAND) == 2
                && caster.Memory.About(foe).OwnWordsFailed(SpellNames.COMMAND, LanguageDependentRules.ReasonNoLanguage)
                && !caster.Memory.About(foe).OwnWordsFailed(SpellNames.COMMAND, LanguageDependentRules.ReasonDeafened), "Its caster learns that a foe has no language", lostOnIt?.Result?.NoEffectReason);
+        Assert(!caster.Memory.About(foe).MindImmunitySeen, "Neither a save nor words that are lost on it tell of a mind that no spell touches");
         foe.Stats.IsMindless = true;
         Cast(gm, caster, foe, SpellNames.SUGGESTION, out CastOutcome onMindless);
         Assert(onMindless?.Result != null && onMindless.Result.MindAffectingImmunityBlocked && caster.Memory.About(foe).OwnWordsFailed(SpellNames.SUGGESTION, LanguageDependentRules.ReasonNoLanguage),
             "And that a mindless one has none, though its immunity stops the spell first", onMindless?.Result?.NoEffectReason);
+        Assert(caster.Memory.About(foe).MindImmunitySeen && watcher.Memory.About(foe)?.MindImmunitySeen != true, "Its caster learns that no spell touches its mind, the onlooker does not");
         foe.Stats.IsMindless = false;
         foe.Stats.INT = wits;
 

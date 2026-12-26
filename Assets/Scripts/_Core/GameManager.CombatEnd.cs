@@ -443,7 +443,6 @@ public partial class GameManager
         ResetPostCombatLootCollectionState(context);
         AIService.ClearAuraSaveImmunities();
         FrightfulPresenceLedger.Clear();
-        AISpellcastingStrategist.ResetCombatState();
         ClearAllMirrorImageEffects(context);
         MeleeReactionService.ClearAll();
         CurseTracker.ClearAll();

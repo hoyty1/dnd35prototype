@@ -219,20 +219,23 @@ internal static class OutcomeRecorder
     }
 
     /// <summary>
-    /// Why a language-dependent spell did nothing (LanguageDependentRules), for a caster that was told of the failure
-    /// (<see cref="NoteFailedSpell"/>). A mindless target shows that it has no language by shrugging off the spell as mindless
-    /// creatures do, before the words are looked at (SpellCaster.Cast).
+    /// Why the spell did nothing, for a caster that was told of the failure (<see cref="NoteFailedSpell"/>): no spell touches the
+    /// target's mind, or a language-dependent one was not understood (LanguageDependentRules). A mindless target shows that it has
+    /// no language by shrugging off the spell as mindless creatures do, before the words are looked at (SpellCaster.Cast).
     /// </summary>
-    private static void NoteWordsNotUnderstood(CastContext cast, CharacterController target)
+    private static void NoteWhyItFailed(CastContext cast, CharacterController target)
     {
         SpellResult r = cast.Result;
         if (r == null || cast.KnownToHaveFailedAgainst == null || !cast.KnownToHaveFailedAgainst.Contains(target))
             return;
+        SubjectMemory memory = cast.Request.Caster.Memory.Open(target);
+        if (r.MindAffectingImmunityBlocked)
+            memory.NoteMindImmunity();
         SpellData spell = cast.Request.Spell;
         string reason = r.LanguageProblem;
         if (reason == null && r.MindAffectingImmunityBlocked && target.Stats != null && target.Stats.IsMindless && LanguageDependentRules.IsLanguageDependent(spell))
             reason = LanguageDependentRules.ReasonNoLanguage;
-        cast.Request.Caster.Memory.Open(target).NoteOwnWordsFailed(spell.SpellId, reason);
+        memory.NoteOwnWordsFailed(spell.SpellId, reason);
     }
 
     // ── Spells somebody casts ──
@@ -277,7 +280,7 @@ internal static class OutcomeRecorder
         if (cast.Request.Aim?.Target != null && HadNoEffect(cast, outcome))
         {
             NoteFailedSpell(cast, cast.Request.Aim.Target);
-            NoteWordsNotUnderstood(cast, cast.Request.Aim.Target);
+            NoteWhyItFailed(cast, cast.Request.Aim.Target);
         }
 
         if (cast.Watchers == null) // no casting: a held charge delivered, or a spell lost before it went off

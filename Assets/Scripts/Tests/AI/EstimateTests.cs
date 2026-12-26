@@ -178,7 +178,52 @@ public static class EstimateTests
         Expect("Of acid it knows nothing", Now().EnergyResistance(DamageType.Acid), 0);
         Expect("Evasion once seen", Now().HasEvasion, true);
         Expect("The sword hit once damage reduction 5 was seen", Now().HitAfterMitigation(watcher, 1, 8, 2, sword, false), AttackValue.ExpectedHitAfterReduction(1, 8, 2, 5));
+        SpellData fireball = SpellDatabase.GetSpell(SpellNames.FIREBALL);
+        Expect("The lists of its stat block, as far as they were seen: fire, cold, acid",
+            Now().ListedResistance(DamageType.Fire) + " " + Now().ListedResistance(DamageType.Cold) + " " + Now().ListedResistance(DamageType.Acid), "10 -1 0");
+        Expect("Whether it withstood a Fireball", Now().Withstood(fireball), false);
+        watcher.Memory.Open(foe).NoteOwnSpellFailed(SpellNames.FIREBALL);
+        Expect("Once told so", Now().Withstood(fireball), true);
+
+        // A mind that no spell touches: known once a spell was lost to it, and only while it lasts; of some kinds it shows (MM p.307-317).
+        foe.Stats.Immunities.immuneToMindAffecting = true;
         Expect("Whether spells that touch the mind can hold it is not known", Now().ImmuneToMindAffecting, false);
+        watcher.Memory.Open(foe).NoteMindImmunity();
+        Expect("Until one was lost to it", Now().ImmuneToMindAffecting, true);
+        foe.Stats.Immunities.immuneToMindAffecting = false;
+        Expect("Whatever gave it that is gone", Now().ImmuneToMindAffecting, false);
+        string human = foe.Stats.CreatureType;
+        foreach (string kind in new[] { "Undead", "Construct", "Ooze", "Plant", "Vermin", "Animal", "Outsider" })
+        {
+            foe.Stats.CreatureType = kind;
+            Expect("Of the " + kind + " kind, immune by its looks", Now().ImmuneToMindAffecting + " " + Now().OfCreatureType(kind.ToLowerInvariant()), (kind != "Animal" && kind != "Outsider") + " True");
+        }
+        foe.Stats.CreatureType = human;
+
+        // It as a caster: what it cast from its own slots.
+        Expect("The spells to expect of a foe that cast none", Now().SpellsToExpect(), null);
+        Expect("Its caster level by its Hit Dice", Now().CasterLevel(), Mathf.Max(1, Now().HitDice));
+        void Casts(string id, int level, CastSourceKind source)
+            => watcher.Memory.Open(foe).NoteSpell(new SpellSeen(id, level, source, false, false, 1, new[] { foe.EncounterEntityId }));
+        Casts(SpellNames.HOLD_PERSON, 3, CastSourceKind.Scroll);
+        Expect("A scroll tells nothing of it", Now().SpellsToExpect(), null);
+        Casts(SpellNames.FIREBALL, 3, CastSourceKind.PreparedSlot);
+        Casts(SpellNames.FIREBALL, 3, CastSourceKind.PreparedSlot);
+        System.Collections.Generic.List<SpellData> expected = Now().SpellsToExpect();
+        Expect("The one it cast", expected != null ? expected.Count + " " + expected[0].SpellId : "none", "1 " + SpellNames.FIREBALL);
+        Casts(SpellNames.CONE_OF_COLD, 5, CastSourceKind.PreparedSlot);
+        Expect("The caster of a 5th-level spell is of 9th level at least", Now().CasterLevel(), Mathf.Max(9, Now().HitDice));
+        Expect("A Fireball of its is worth 9d6, some of it saved", Now().WorthOfItsSpell(fireball, null), 0.75f * 9 * 3.5f);
+        Expect("A hold and a cure are worth something, no spell nothing", SpellValue.WorthToExpect(SpellDatabase.GetSpell(SpellNames.HOLD_PERSON), 9) > 0f
+            && SpellValue.WorthToExpect(SpellDatabase.GetSpell(SpellNames.CURE_LIGHT_WOUNDS), 9) > 0f && SpellValue.WorthToExpect(null, 9) == 0f, true);
+
+        // What is on it: a ward that shows, and one that was seen cast.
+        foe.StatusEffectManager.AddEffect(SpellDatabase.GetSpell(SpellNames.CATS_GRACE).Clone(), foe.Stats.CharacterName, 5);
+        Expect("Spells on it that nobody saw cast", Now().SpellEffectCount + " " + Now().HasSpellEffect(SpellNames.CATS_GRACE), "0 False");
+        foe.StatusEffectManager.AddEffect(SpellDatabase.GetSpell(SpellNames.MIRROR_IMAGE).Clone(), foe.Stats.CharacterName, 5);
+        Expect("Its images show", Now().SpellEffectCount + " " + Now().HasSpellEffect(SpellNames.MIRROR_IMAGE), "1 True");
+        Casts(SpellNames.CATS_GRACE, 2, CastSourceKind.PreparedSlot);
+        Expect("And a ward that was seen cast", Now().SpellEffectCount, 2);
     }
 
     private static void TestAsAttacker()

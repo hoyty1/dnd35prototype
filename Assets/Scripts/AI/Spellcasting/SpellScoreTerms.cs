@@ -56,7 +56,7 @@ public sealed class SpellScoreTerms
     /// (AISpellcastingStrategist.ScoreSpellComprehensive). They rank one spell against another for a caster; they are no
     /// hit points gained or avoided, so a choice that weighs a spell against something that is not a spell (a potion's
     /// healing; AiConsumableChooser) leaves them out (<see cref="OutcomeValue"/>). Every other term (effect, allies,
-    /// finish, selfheal, prebuff, threatened, item, resource, dispel, summon, plan, combo, area, casualties, escape,
+    /// finish, selfheal, prebuff, threatened, item, resource, dispel, summon, combo, area, casualties, escape,
     /// enemytype, noeffect, metamagic, untraced) is an outcome.
     /// </summary>
     public static bool IsPreference(string name)

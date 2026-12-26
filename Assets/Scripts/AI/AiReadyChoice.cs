@@ -14,11 +14,11 @@ using UnityEngine;
 ///   reaches from no square) and has no ranged means readies an attack for when one comes in reach (T1, the 3D threat test);
 /// - <see cref="ChooseCounterspell"/>: a readied counterspell (PHB p.170) when its expected worth (batch 15's spell values,
 ///   in expected hit points: the chance to counter times the best spell the enemy caster could cast) is above the
-///   caster's own best cast.
+///   caster's own best cast. Which spells those are, and how strong, is what the creature knows (batch 17 step 20): under fair
+///   information the ones it saw that caster cast from its own slots.
 /// The AI never delays (D3). The set-against-charge choice is not repeated on the turn after a readied action lapsed
 /// unfired (CharacterController.ReadiedActionLapsedRound), so two such creatures do not wait on each other forever. An AI
-/// choice, not a rule; the enemy's prepared spells are read as the older AI code read them (omniscient until batch 17's
-/// fair sight).
+/// choice, not a rule.
 /// </summary>
 public static class AiReadyChoice
 {
@@ -99,8 +99,8 @@ public static class AiReadyChoice
     /// it could counter now (CounterspellRange.CanCounter, the rule DispelMagicService.TryResolveCounterspell uses) is the
     /// chance to counter (identify with Spellcraft, trained only, DC 15 + the spell's level, then its designated counter
     /// or the same spell, as TryResolveCounterspell tries them; else dispel magic, d20 + caster level (max +10) against
-    /// 11 + the enemy's caster level; PHB p.170, p.223) times the best spell that caster could cast (SpellValue.Effect, in
-    /// expected hit points). No dice are rolled here. Never while grappling (ReadyRules.StartRefusal, PHB p.156). Null
+    /// 11 + the enemy's caster level; PHB p.170, p.223) times the best spell that caster could cast (TargetNumbers.SpellsToExpect,
+    /// WorthOfItsSpell, CasterLevelOf: as this creature knows it), in expected hit points. No dice are rolled here. Never while grappling (ReadyRules.StartRefusal, PHB p.156). Null
     /// when no counterspell is worth more.
     /// </summary>
     public static ReadiedAction ChooseCounterspell(GameManager gm, CharacterController npc, System.Func<float> ownBestValue, out float worth)
@@ -124,15 +124,11 @@ public static class AiReadyChoice
         float bestWorth = 0f;
         foreach (CharacterController e in LivingEnemies(npc))
         {
-            SpellcastingComponent theirs = e.Spellcasting;
-            if (e.Stats == null || !e.Stats.IsSpellcaster || theirs == null || !theirs.CanCastSpells)
+            // Knowledge first: a foe that is no caster costs no line of effect.
+            List<SpellData> castable = TargetNumbers.SpellsToExpect(npc, e);
+            if (castable == null || castable.Count == 0 || !DND35.Magic.CounterspellRange.CanCounter(npc, e))
                 continue;
-            if (!DND35.Magic.CounterspellRange.CanCounter(npc, e))
-                continue;
-            List<SpellData> castable = theirs.GetCastablePreparedSpells();
-            if (castable == null || castable.Count == 0)
-                continue;
-            int enemyLevel = Mathf.Max(1, e.Stats.GetCasterLevel());
+            int enemyLevel = TargetNumbers.CasterLevelOf(npc, e);
             float pDispel = hasDispel ? ChanceAtLeast(11 + enemyLevel - Mathf.Min(casterLevel, 10)) : 0f;
             float top = 0f;
             float pCounterAtTop = 0f;
@@ -141,7 +137,7 @@ public static class AiReadyChoice
             {
                 if (spell == null || string.IsNullOrEmpty(spell.SpellId) || !seen.Add(spell.SpellId))
                     continue;
-                float value = SpellValue.Effect(spell, e, null, all, null, out string _);
+                float value = TargetNumbers.WorthOfItsSpell(npc, e, spell, all);
                 if (value <= top)
                     continue;
                 float pId = ranks > 0 && CastComponentRules.CanBeIdentifiedBy(npc, e, spell, null, null) ? ChanceAtLeast(15 + spell.SpellLevel - spellcraft) : 0f;

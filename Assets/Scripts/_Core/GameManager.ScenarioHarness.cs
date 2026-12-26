@@ -280,7 +280,6 @@ public partial class GameManager
         Step("ResetPostCombatLootCollectionState", () => ResetPostCombatLootCollectionState(context));
         Step("AIService.ClearAuraSaveImmunities", AIService.ClearAuraSaveImmunities);
         Step("FrightfulPresenceLedger.Clear", FrightfulPresenceLedger.Clear);
-        Step("AISpellcastingStrategist.ResetCombatState", AISpellcastingStrategist.ResetCombatState);
         Step("ClearAllMirrorImageEffects", () => ClearAllMirrorImageEffects(context));
         Step("ClearAllActiveGreaseEffects", ClearAllActiveGreaseEffects);
         // A scenario's test seams for heights (batch 16 step 5 review): the PC aim's height and the room's ceiling go back

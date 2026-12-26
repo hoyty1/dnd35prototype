@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using DND35e.Identifiers;
 
 namespace DND35.AI.Knowledge
 {
@@ -89,5 +90,14 @@ namespace DND35.AI.Knowledge
             }
             return false;
         }
+
+        /// <summary>
+        /// <see cref="KnowsSpellOn"/>, or the spell is there for all to see whoever cast it: the images of Mirror Image (PHB p.254), the
+        /// wavering outline of Blur and the winking in and out of Blink (PHB p.206), the flames of Fire Shield (PHB p.230). The caller tests that the subject is seen.
+        /// </summary>
+        public static bool KnowsOfSpellOn(CharacterController observer, CharacterController subject, string spellId)
+            => KnowsSpellOn(observer, subject, spellId)
+               || ((spellId == SpellNames.MIRROR_IMAGE || spellId == SpellNames.BLUR || spellId == SpellNames.BLINK || spellId == SpellNames.FIRE_SHIELD)
+                   && subject != null && subject.StatusEffectManager != null && subject.StatusEffectManager.HasEffect(spellId));
     }
 }

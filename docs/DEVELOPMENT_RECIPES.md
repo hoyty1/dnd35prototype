@@ -324,7 +324,7 @@ Pitfalls:
 
 ## Write a fair scorer
 
-Use for any AI choice that compares creatures: a profile's `ScoreTarget`, a target picker, an estimate, a "should I" hook. The setting (`GameSettings.information`) chooses what the chooser is told; the scorer is written once and never asks which setting is on ([AI.md 6.6](systems/AI.md), batch 17 steps 13 to 19).
+Use for any AI choice that compares creatures: a profile's `ScoreTarget`, a target picker, an estimate, a "should I" hook. The setting (`GameSettings.information`) chooses what the chooser is told; the scorer is written once and never asks which setting is on ([AI.md 6.6](systems/AI.md), batch 17 steps 13 to 20).
 
 1. **Start from whom it knows.** Take the list from `KnowledgeService.KnownTo(self)`; use `RulesRoster(self)` or `SeenOf(self, list)` when you hand creatures to a flanking, reach or threat function. `GameManager.GetCombatantsForRules()` is for rules only.
 2. **Ask `TargetNumbers.X(self, target, ...)`** (`AI/Valuation/TargetNumbers.cs`) for everything about the other creature: hit points, armor class, saves, level, class, ability modifiers, immunities, whether it lies unconscious. Never `target.Stats.X`, `target.HasFeat` or `target.IsUnconscious`. `KnownArmorClass` returns null when the chooser has no armor class to go by: leave the term out. The chooser's own numbers stay direct reads (name it `self`, or another name of the lint's list).
@@ -346,7 +346,8 @@ Use for any AI choice that compares creatures: a profile's `ScoreTarget`, a targ
 Files: `AI/Knowledge/SubjectNumbers.cs`, `EstimatedNumbers.cs`, `CreatureMemory.cs`, `Combat/Core/OutcomeRecorder.cs`, `AI/Valuation/TargetNumbers.cs`, `Tests/AI/FairTwinTests.cs`. Example: `AIProfile.ScoreTarget`; a fact learned by failure: `EstimatedNumbers.HarmedBySwarm`.
 
 Pitfalls:
-- `FrameCheck` compares every argument-less member of `SubjectNumbers` in a `probe=on` run: a member that rolls or changes something breaks it.
+- `FrameCheck` compares every property of `SubjectNumbers` in a `probe=on` run: a property that rolls or changes something breaks it. Make an answer that is a list, or that costs a search, a method.
+- A number about two creatures can leak the other one's hidden half: `MissChanceFrom(attacker)` told what the attacker's eyes see through. Ask who of the two is the stranger; a twin with the hidden fact on each side finds it (batch 17 step 20).
 - A player's character run by the AI (`Control.Ai`) gets the profile of its class; in a scenario `.Profile("hero", () => null)` gives the default choice (`GetTargetPriority`), the only one that weighs armor class.
 - `CharacterController.BuildAttackBonus(target, ...)` reads the target's true state, and no lint sees it: ask `TargetNumbers.MeleeModifierAgainst(observer, attacker, target)`. The flurry, Rapid Shot and two-weapon choices still call it.
 

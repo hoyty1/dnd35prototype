@@ -17,7 +17,7 @@ namespace Tests.AI
 /// Net 3 of batch 17 (docs/designs/fair_sight_batch17.md "Nets"; step 15b): two boards that differ only in something the observer cannot
 /// know must give it the same answers, facts, numbers, considerations and maneuver scores alike. Each twin has its control: under open
 /// information the same change must show, or the twin would prove nothing. Step 17 added the choices that take a list of creatures, step 17b whom a spell may be aimed at; step 18 where it is taken to be; step 19 whom to fight (<see cref="TestWhomToFight"/>);
-/// steps 19b to 21 add the choices they convert as rows
+/// step 20 which spell; steps 20b and 21 add the choices they convert as rows
 /// of <see cref="ReadAll"/> and the hidden facts they concern as twins. Play mode only.
 /// </summary>
 public static class FairTwinTests
@@ -51,6 +51,8 @@ public static class FairTwinTests
         TestReachOfALargeCaster();
         TestSpellThatFails();
         TestWordsKnownToFail();
+        TestImmunityOnceSeen();
+        TestGlobeAroundAFoeOutOfSight();
         TestWhomToFight();
         TestWhatShowsWhomToFight();
         TestControls();
@@ -149,11 +151,41 @@ public static class FairTwinTests
             Add("Smitten by " + smite, n.SmittenBy(smite));
         Add("Ward", AttackLegality.WardTargetScoreAdjustment(watcher, foe));
         Add("Prey of a swarm", n.HarmedBySwarm(watcher));
+        // Which spell (step 20): each score and what goes into it.
+        foreach (string id in new[] { SpellNames.HOLD_PERSON, SpellNames.CHARM_PERSON, SpellNames.FIREBALL, SpellNames.MAGIC_MISSILE, SpellNames.SCORCHING_RAY, SpellNames.DISPEL_MAGIC,
+            SpellNames.SUGGESTION, SpellNames.BLUR, SpellNames.INVISIBILITY, SpellNames.INFLICT_LIGHT_WOUNDS })
+        {
+            SpellData spell = SpellDatabase.GetSpell(id);
+            Add("Spell score of " + id, AISpellcastingStrategist.ScoreSpellComprehensive(spell, watcher, foe, known, null));
+            Add("Target score for " + id, AISpellcastingStrategist.ScoreEnemyTarget(watcher, foe, spell, null));
+            Add("In its area " + id, AreaAimSearch.WouldAffect(spell, foe, watcher));
+            Add("Withstood " + id, n.Withstood(spell));
+            Add("On it " + id, n.HasSpellEffect(id));
+        }
+        foreach (string cls in new[] { "Spellcaster", "Lich" })
+        {
+            SpellcasterAIProfile role = cls == "Lich" ? AIProfile.CreateRuntime<LichAIProfile>() : AIProfile.CreateRuntime<SpellcasterAIProfile>();
+            role.SpellSelection.CounterEnemySpells = true;
+            foreach (string id in new[] { SpellNames.DISPEL_MAGIC, SpellNames.HOLD_PERSON, SpellNames.FIREBALL })
+                Add(cls + "'s score of " + id, role.ScoreSpell(SpellDatabase.GetSpell(id), watcher, foe, known, null));
+            UnityEngine.Object.DestroyImmediate(role);
+        }
+        foreach (DamageType type in Enum.GetValues(typeof(DamageType)))
+            Add("Listed resistance " + type, n.ListedResistance(type));
+        List<SpellData> expected = n.SpellsToExpect();
+        Add("Spells to expect", expected == null ? "none" : string.Join(",", expected.ConvertAll(s => s.SpellId + " " + FrameCheck.Text(n.WorthOfItsSpell(s, known)))));
+        Add("Caster level", n.CasterLevel());
+        Add("Kind", n.OfCreatureType("Undead") + " " + n.OfCreatureType("Animal"));
+        Add("Energy attacks", string.Join(",", n.EnergyAttacks()));
+        Add("Energy to guard against", AiCastChoiceHeuristics.ChooseProtectionEnergy(watcher, watcher, known));
+
         Add("Riders", NaturalAttackChoice.CountRidersThatMatter(watcher, foe, PoisonousClaw));
 
         // The observer's own numbers, where a question takes in the foe as well.
         SubjectNumbers own = KnowledgeService.Numbers(watcher, watcher);
         Add("Its hit on the watcher", TurnOptionValue.AverageHitOn(watcher, foe, watcher));
+        Add("The watcher's cover from it", own.MissChanceFrom(foe, false) + " " + own.MissChanceFrom(foe, true) + " " + own.MissChanceIfOutlinedFrom(foe, true) + " " + own.MissChanceWithoutMagicalDarknessFrom(foe, true));
+        Add("The watcher's blow at it", own.MeleeModifierAgainst(foe));
         Add("The watcher's opportunity attack", own.AoOHitChance(foe) + " " + own.ExpectedAoODamage(foe));
         foreach (AuraAbilityDefinition howl in Howls)
             Add("Reached by " + howl.Name, own.SonicAttackSubjects(howl, null, new List<CharacterController> { watcher, foe }, null));
@@ -258,6 +290,24 @@ public static class FairTwinTests
             (watcher, foe) => watcher.Memory.Open(foe).NoteOwnSpellFailed(SpellNames.SUGGESTION));
         Twin("that it stands in a Silence since", f => Silence(f, f),
             (watcher, foe) => watcher.Memory.Open(foe).NoteOwnSpellFailed(SpellNames.SUGGESTION));
+        // Which spell (step 20).
+        Twin("a bonus on its Will saves", f => f.Stats.AddFeat("Iron Will"));
+        Twin("that fire does not harm it", f => f.Stats.DamageImmunities.Add(DamageType.Fire));
+        Twin("that no spell touches its mind", f => f.Stats.Immunities.immuneToMindAffecting = true);
+        Twin("its class, level and spells", f =>
+        {
+            f.Stats.ClassLevels.Clear();
+            f.Stats.ClassLevels.Add(new ClassLevelEntry("Wizard", 9));
+            f.Stats.InvalidateClassLevelCache();
+            f.Stats.INT = 18;
+        }, (watcher, foe) => watcher.Memory.Open(foe).NoteSpell(new SpellSeen(SpellNames.FIREBALL, 3, CastSourceKind.PreparedSlot, false, false, 1, new[] { watcher.EncounterEntityId })));
+        Twin("that its claws burn", f => f.Stats.SetNaturalAttacks(new[] { new NaturalAttackDefinition { Name = "Claw", DamageDice = 4, Count = 2, PhysicalDamageTypes = DamageBypassTag.Slashing,
+            BonusElementalDamageCount = 1, BonusElementalDamageDice = 6, BonusElementalDamageType = DamageType.Cold } }), (watcher, foe) => foe.Stats.SetNaturalAttacks(new[] { Claw(4) }));
+        void Hidden(CharacterController watcher, CharacterController foe) => FairBoard.Vanish(watcher);
+        void SeesTheUnseen(CharacterController f) => f.StatusEffectManager.AddEffect(SpellDatabase.GetSpell(SpellNames.SEE_INVISIBILITY).Clone(), f.Stats.CharacterName, 10);
+        Twin("that a foe sees its invisible attacker", SeesTheUnseen, Hidden);
+        Twin("that a foe under True Seeing sees through a blur", f => f.StatusEffectManager.AddEffect(SpellDatabase.GetSpell(SpellNames.TRUE_SEEING).Clone(), f.Stats.CharacterName, 10),
+            (watcher, foe) => watcher.StatusEffectManager.AddEffect(SpellDatabase.GetSpell(SpellNames.BLUR).Clone(), watcher.Stats.CharacterName, 10));
         Twin("that a dying foe has become stable", f => f.Stats.CurrentHP = -4, (watcher, foe) => foe.Stats.CurrentHP = -5);
     }
 
@@ -551,7 +601,100 @@ public static class FairTwinTests
             KnowledgeService.Provider = board.Provider;
         }
         Fails("that a swarm is immune to a magic missile", SpellNames.MAGIC_MISSILE, f => f.Stats.IsSwarm = true);
+        Fails("that a swarm is immune to a scorching ray", SpellNames.SCORCHING_RAY, f => f.Stats.IsSwarm = true);
         Fails("that a foe cannot understand a command", SpellNames.COMMAND, f => f.Stats.INT = 2, LanguageDependentRules.ReasonNoLanguage);
+    }
+
+    /// <summary>
+    /// What a spell that failed teaches of the next one (step 20): the score falls once, by the immunity itself or by what was
+    /// withstood, and with it the reason to cast.
+    /// </summary>
+    private static void TestImmunityOnceSeen()
+    {
+        void Learns(string what, string spellId, Action<CharacterController> hidden, Action<CharacterController, CharacterController> tried, bool affects)
+        {
+            using var board = new FairBoard();
+            CharacterController watcher = board.Add("Watcher", CharacterTeam.Player, 60, cls: "Wizard", intelligence: 16), foe = board.Foe(62);
+            SpellData spell = SpellDatabase.GetSpell(spellId);
+            float Score() => AISpellcastingStrategist.ScoreSpellComprehensive(spell, watcher, foe, KnowledgeService.KnownTo(watcher), null)
+                + AISpellcastingStrategist.ScoreEnemyTarget(watcher, foe, spell, null);
+            float plain = Score();
+            hidden(foe);
+            float before = Score();
+            Assert(before == plain && AreaAimSearch.WouldAffect(spell, foe, watcher), "Not told before it tries: " + what, plain + " -> " + before);
+            tried(watcher, foe);
+            Assert(Score() < before && AreaAimSearch.WouldAffect(spell, foe, watcher) == affects, "Told once it was tried: " + what, before + " -> " + Score());
+        }
+        Learns("that fire does not harm a foe", SpellNames.FIREBALL, f => f.Stats.DamageImmunities.Add(DamageType.Fire),
+            (w, f) => FairBoard.Hit(f, 20, DamageType.Fire, AttackSource.Spell, DamageBypassTag.None), affects: false);
+        Learns("that no spell touches its mind", SpellNames.CHARM_PERSON, f => f.Stats.Immunities.immuneToMindAffecting = true,
+            (w, f) => w.Memory.Open(f).NoteMindImmunity(), affects: false);
+        Learns("that a foe withstands a hold", SpellNames.HOLD_PERSON, f => f.Stats.AddFeat("Iron Will"),
+            (w, f) => w.Memory.Open(f).NoteOwnSpellFailed(SpellNames.HOLD_PERSON), affects: true);
+
+        // A resistance: the blow that shows it wounds the foe as well, so the term alone is compared.
+        using var field = new FairBoard();
+        CharacterController caster = field.Add("Watcher", CharacterTeam.Player, 60, cls: "Wizard", intelligence: 16), resistant = field.Foe(62);
+        resistant.Stats.DamageResistances.Add(new DamageResistanceEntry { Type = DamageType.Fire, Amount = 10 });
+        SpellData fireball = SpellDatabase.GetSpell(SpellNames.FIREBALL);
+        float unknown = AISpellcastingStrategist.GetResistancePenalty(caster, resistant, fireball);
+        FairBoard.Hit(resistant, 20, DamageType.Fire, AttackSource.Spell, DamageBypassTag.None);
+        Assert(unknown == 0f && AISpellcastingStrategist.GetResistancePenalty(caster, resistant, fireball) < 0f, "Told once it was tried: that a foe resists fire", unknown.ToString(CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>
+    /// A ray goes to the square a caster remembers (step 20): whether a globe stops it there is asked of that square, not of the one the
+    /// foe has gone to since. A ray refused, or allowed again, would tell where it went.
+    /// </summary>
+    private static void TestGlobeAroundAFoeOutOfSight()
+    {
+        void Moves(string what, int believedY, int trueY)
+        {
+            using var board = new FairBoard();
+            CharacterController caster = board.Add("Watcher", CharacterTeam.Player, 60, cls: "Wizard", level: 9, intelligence: 18), foe = board.Foe(62);
+            TestHelpers.SetGridPosition(foe, 62, believedY);
+            var globe = new GameObject("FairTwinTests_Globe").AddComponent<LesserGlobeOfInvulnerabilityAreaEffect>();
+            try
+            {
+                for (int x = 61; x <= 63; x++)
+                    for (int y = 64; y <= 66; y++)
+                        globe.AffectedCells.Add(new Vector2Int(x, y));
+                AreaEffectManager.Instance.RegisterAreaEffect(globe);
+                SpellData ray = SpellDatabase.GetSpell(SpellNames.SCORCHING_RAY);
+                SpellData heightened = SpellDatabase.GetSpell(SpellNames.HOLD_PERSON).Clone();
+                var heighten = new MetamagicData { HeightenToLevel = 4 };
+                heighten.Toggle(MetamagicFeatId.HeightenSpell);
+                heightened = AiMetamagicPlanner.CandidateFor(heightened, heighten);
+                var open = new OmniscientKnowledgeProvider(() => new List<CharacterController>(board.Creatures));
+                string Choice(IKnowledgeProvider provider)
+                {
+                    KnowledgeService.Provider = provider;
+                    string chosen = (AISpellcastingStrategist.SelectBestSpellTarget(caster, ray, null, KnowledgeService.KnownTo(caster), null) == foe) + " "
+                        + AISpellcastingStrategist.IsWorthwhileSpellTarget(caster, ray, foe, null) + " " + AreaAimSearch.WouldAffect(ray, foe, caster) + " "
+                        + FrameCheck.Text(AiMetamagicPlanner.Value(caster, heightened, foe, board.Creatures, null));
+                    KnowledgeService.Provider = board.Provider;
+                    return chosen;
+                }
+
+                string seen = Choice(board.Provider);
+                Assert(seen == Choice(open) && seen.StartsWith(believedY < 64 ? "True True True" : "False False False", StringComparison.Ordinal),
+                    "A foe in view is a target for a ray unless a globe holds it: " + what, seen);
+                FairBoard.Saw(caster, foe);
+                FairBoard.Vanish(foe);
+                string fairOne = Choice(board.Provider), openOne = Choice(open);
+                TestHelpers.SetGridPosition(foe, 62, trueY);
+                string fairTwo = Choice(board.Provider), openTwo = Choice(open);
+                Assert(fairOne == seen && fairTwo == fairOne, "Not told: " + what, seen + " -> " + fairOne + " -> " + fairTwo);
+                Assert(openOne != openTwo, "And open information tells: " + what, openOne + " -> " + openTwo);
+            }
+            finally
+            {
+                AreaEffectManager.Instance.UnregisterAreaEffect(globe);
+                UnityEngine.Object.DestroyImmediate(globe.gameObject);
+            }
+        }
+        Moves("that a foe out of sight has gone into a globe", 60, 65);
+        Moves("that a foe out of sight has come out of a globe", 65, 60);
     }
 
     private static void Sanctify(CharacterController c)
@@ -747,6 +890,9 @@ public static class FairTwinTests
         Shown("that it wears plate", f => FairBoard.Wear(f, ItemID.ArmorPlate, EquipSlot.Armor));
         Shown("that it has moved", f => TestHelpers.SetGridPosition(f, 64, 60));
         Shown("that it vanishes", FairBoard.Vanish);
+        Shown("that its sword burns", f => f.GetEquippedMainWeapon().Enchantment = new ItemEnchantmentData { Abilities = new List<EnchantmentType> { EnchantmentType.Flaming } });
+        Shown("that it is of the undead", f => f.Stats.CreatureType = "Undead");
+        Shown("that images surround it", f => f.StatusEffectManager.AddEffect(SpellDatabase.GetSpell(SpellNames.MIRROR_IMAGE).Clone(), f.Stats.CharacterName, 5));
         Shown("that a blow misses it", f => FairBoard.Attack(f, 19, hit: false));
     }
 }

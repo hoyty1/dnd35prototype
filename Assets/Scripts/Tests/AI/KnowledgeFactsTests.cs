@@ -394,11 +394,6 @@ public static class KnowledgeFactsTests
     /// </summary>
     private static void TestMindAffectingImmunityScore(List<CharacterController> made)
     {
-        System.Reflection.MethodInfo score = typeof(AISpellcastingStrategist).GetMethod("GetEnemyTypeScore",
-            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
-        Assert(score != null, "AISpellcastingStrategist.GetEnemyTypeScore exists (reflection)");
-        if (score == null)
-            return;
         CharacterController caster = TestHelpers.CreateCharacter(name: "Knowledge Caster", characterClass: "Wizard", level: 3);
         CharacterController plant = TestHelpers.CreateCharacter(name: "Knowledge Plant", characterClass: "Fighter", level: 3, intelligence: 12);
         CharacterController human = TestHelpers.CreateCharacter(name: "Knowledge Human", characterClass: "Fighter", level: 3);
@@ -408,8 +403,8 @@ public static class KnowledgeFactsTests
         plant.Stats.CreatureType = "Plant";
         plant.Stats.IsMindless = false;
         var charm = new SpellData { Name = "Test Charm", IsMindAffecting = true, EffectType = SpellEffectType.Debuff };
-        float plantScore = (float)score.Invoke(null, new object[] { caster, plant, charm });
-        float humanScore = (float)score.Invoke(null, new object[] { caster, human, charm });
+        float plantScore = AISpellcastingStrategist.GetEnemyTypeScore(caster, plant, charm);
+        float humanScore = AISpellcastingStrategist.GetEnemyTypeScore(caster, human, charm);
         Assert(plantScore <= -50f && humanScore == 0f, "a mind-affecting spell scores -50 against an intelligent plant, 0 against a humanoid",
             "plant " + plantScore + " humanoid " + humanScore);
     }

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using DND35.AI.Valuation;
 using UnityEngine;
 
 /// <summary>
@@ -297,8 +298,8 @@ public static class AiMetamagicPlanner
             if (spell.AllowsSavingThrow && AISpellcastingStrategist.IsEnemyTargetedSpell(spell))
                 value += HeightenDcValue * dcGain * Mathf.Max(1, Reach(spell, placement));
             if (placement == null && target != null && TeamUtility.IsEnemy(caster, target)
-                && LesserGlobeOfInvulnerabilityAreaEffect.DoesAnyGlobeBlockSpell(PlainOf(spell), target)
-                && !LesserGlobeOfInvulnerabilityAreaEffect.DoesAnyGlobeBlockSpell(spell, target))
+                && AISpellcastingStrategist.GlobeStops(caster, PlainOf(spell), target)
+                && !AISpellcastingStrategist.GlobeStops(caster, spell, target))
                 value += GlobePenetrationValue;
         }
 
@@ -363,9 +364,12 @@ public static class AiMetamagicPlanner
 
         float value = EffectPointValue * delta * Reach(spell, placement);
         // The strategist's finishing blow, for the metamagic alone: the boosted average drops the target, the plain one does not.
-        if (placement == null && target != null && target.Stats != null && TeamUtility.IsEnemy(caster, target)
-            && target.Stats.CurrentHP > 0 && plain < target.Stats.CurrentHP && boosted >= target.Stats.CurrentHP)
-            value += FinishingBlowValue;
+        if (placement == null && target != null && target.Stats != null && TeamUtility.IsEnemy(caster, target))
+        {
+            int hitPoints = TargetNumbers.CurrentHitPoints(caster, target); // as the caster knows them (batch 17 step 20)
+            if (hitPoints > 0 && plain < hitPoints && boosted >= hitPoints)
+                value += FinishingBlowValue;
+        }
         return value;
     }
 
@@ -469,7 +473,7 @@ public static class AiMetamagicPlanner
                 continue;
             if (forAllies ? !TeamUtility.IsAlly(caster, c) : !TeamUtility.IsEnemy(caster, c))
                 continue;
-            int distance = CasterLevelRules.DistanceToTarget(caster, c);
+            int distance = DND35.AI.Knowledge.KnownPlace.CastDistance(caster, c);
             if (distance > plainRange && distance <= enlargedRange)
                 return true;
         }

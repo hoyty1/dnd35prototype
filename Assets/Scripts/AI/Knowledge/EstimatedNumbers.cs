@@ -152,8 +152,13 @@ namespace DND35.AI.Knowledge
 
         public override bool HasImprovedEvasion => _memory != null && _memory.ImprovedEvasionSeen;
 
-        /// <summary>Not known before it was tried: step 20 lets a spell that failed teach it.</summary>
-        public override bool ImmuneToMindAffecting => false;
+        /// <summary>
+        /// The kinds that have the immunity show (MM p.307-317). Of any other creature it knows once its own spell at it was lost to that;
+        /// one failure teaches it for every such spell, as a flame that does nothing does for fire. A save teaches nothing here.
+        /// </summary>
+        public override bool ImmuneToMindAffecting
+            => LooksLike(CreatureTypeId.Undead) || LooksLike(CreatureTypeId.Construct) || LooksLike(CreatureTypeId.Ooze) || LooksLike(CreatureTypeId.Plant)
+                || LooksLike(CreatureTypeId.Vermin) || (_memory != null && _memory.MindImmunitySeen && _truth.ImmuneToMindAffecting);
 
         public override bool FightsAtRangeOnly => KnowledgeFacts.IsRangedWeapon(_look.MainWeapon) && !HoldsMelee;
 
@@ -178,14 +183,13 @@ namespace DND35.AI.Knowledge
         internal static bool SawCast(SubjectMemory memory, Predicate<SpellSeen> like = null)
         {
             for (int i = 0; memory != null && i < memory.SpellsSeen.Count; i++)
-            {
-                SpellSeen spell = memory.SpellsSeen[i];
-                if (spell.Source != CastSourceKind.Scroll && spell.Source != CastSourceKind.Wand && spell.Source != CastSourceKind.SpellLike
-                    && (like == null || like(spell)))
+                if (IsItsOwn(memory.SpellsSeen[i]) && (like == null || like(memory.SpellsSeen[i])))
                     return true;
-            }
             return false;
         }
+
+        private static bool IsItsOwn(SpellSeen spell)
+            => spell.Source != CastSourceKind.Scroll && spell.Source != CastSourceKind.Wand && spell.Source != CastSourceKind.SpellLike;
 
         public override bool Spellcaster => SawCast(_memory);
 
@@ -203,6 +207,41 @@ namespace DND35.AI.Knowledge
 
         private static bool IsDivine(SpellSeen seen)
             => seen.Healed || (SpellDatabase.GetSpell(seen.SpellId) is SpellData spell && spell.GetSpellLevelFor("Wizard") < 0);
+
+        public override bool OfCreatureType(string creatureType) => _known != null && string.Equals(_look.CreatureType, creatureType, StringComparison.OrdinalIgnoreCase);
+
+        // ── It as a caster ──
+
+        /// <summary>What it cast before it may cast again; whether it has another in store does not show.</summary>
+        public override List<SpellData> SpellsToExpect()
+        {
+            var spells = new List<SpellData>();
+            for (int i = 0; _memory != null && i < _memory.SpellsSeen.Count; i++)
+                if (IsItsOwn(_memory.SpellsSeen[i]) && SpellDatabase.GetSpell(_memory.SpellsSeen[i].SpellId) is SpellData spell && !spells.Contains(spell))
+                    spells.Add(spell);
+            return spells.Count > 0 ? spells : null;
+        }
+
+        /// <summary>Its Hit Dice, and at least what the highest spell it cast asks of a wizard or a cleric.</summary>
+        public override int CasterLevel()
+        {
+            int level = Mathf.Max(1, HitDice);
+            for (int i = 0; _memory != null && i < _memory.SpellsSeen.Count; i++)
+                if (IsItsOwn(_memory.SpellsSeen[i]))
+                    level = Mathf.Max(level, 2 * _memory.SpellsSeen[i].SpellLevel - 1);
+            return level;
+        }
+
+        public override float WorthOfItsSpell(SpellData spell, List<CharacterController> all) => SpellValue.WorthToExpect(spell, CasterLevel());
+
+        /// <summary>A weapon of fire, frost or lightning shows it (DMG p.224-225). A breath and a burning bite do not, nor are they learned
+        /// when they are used: no memory keeps which energy a creature dealt (AI-131).</summary>
+        public override List<KeyValuePair<DamageType, float>> EnergyAttacks()
+        {
+            var attacks = new List<KeyValuePair<DamageType, float>>();
+            TrueNumbers.AddWeaponEnergy(attacks, _look.MainWeapon);
+            return attacks;
+        }
 
         /// <summary>The mindless kinds show (the Mindless fact); a mindless creature of another kind does not.</summary>
         public override bool WithoutMind => LooksLike(CreatureTypeId.Ooze) || LooksLike(CreatureTypeId.Vermin) || LooksLike(CreatureTypeId.Construct);
@@ -295,6 +334,29 @@ namespace DND35.AI.Knowledge
         public override int EnergyResistance(DamageType type)
             => _memory == null ? 0 : _memory.ImmuneTo(type) ? -1 : _memory.ReductionSeenAgainst(type);
 
+        public override int ListedResistance(DamageType type) => EnergyResistance(type);
+
+        public override bool Withstood(SpellData spell) => LearnedByFailure(spell);
+
+        // Of the spells on it, those the observer knows of: a Dispel Magic is not aimed at a ward that nobody noticed.
+
+        public override int SpellEffectCount
+        {
+            get
+            {
+                int count = 0;
+                List<ActiveSpellEffect> effects = EffectsInView;
+                for (int i = 0; effects != null && i < effects.Count; i++)
+                    if (effects[i]?.Spell != null && ConditionVisibility.KnowsOfSpellOn(Observer, Subject, effects[i].Spell.SpellId))
+                        count++;
+                return count;
+            }
+        }
+
+        public override bool HasSpellEffect(string spellId) => _seen && ConditionVisibility.KnowsOfSpellOn(Observer, Subject, spellId);
+
+        private List<ActiveSpellEffect> EffectsInView => _seen && Subject.StatusEffectManager != null ? Subject.StatusEffectManager.ActiveEffects : null;
+
         /// <summary>Whether a cure or an inflict spell heals or harms goes by the creature type (PHB p.215), which shows.</summary>
         public override bool HarmedBy(SpellData spell)
             => _known != null ? SpellDiceRules.HarmsType(spell, _look.CreatureType) : spell == null || spell.EffectType == SpellEffectType.Damage;
@@ -353,13 +415,23 @@ namespace DND35.AI.Knowledge
 
         // ── It under a weapon attack ──
 
-        /// <summary>What the attacker's eyes and hands meet; an unseen foe has total concealment (PHB p.152).</summary>
-        public override int MissChanceFrom(CharacterController attacker, bool ranged) => _seen ? _truth.MissChanceFrom(attacker, ranged) : 50;
+        /// <summary>
+        /// What the eyes and hands of an attacker of its own side meet, or those of anybody else, whose senses it does not know; an unseen
+        /// foe has total concealment (PHB p.152).
+        /// </summary>
+        public override int MissChanceFrom(CharacterController attacker, bool ranged) => _seen ? _truth.MissChanceFrom(KnownSenses(attacker), ranged) : 50;
 
-        public override int MissChanceIfOutlinedFrom(CharacterController attacker, bool ranged) => _seen ? _truth.MissChanceIfOutlinedFrom(attacker, ranged) : 0;
+        public override int MissChanceIfOutlinedFrom(CharacterController attacker, bool ranged) => _seen ? _truth.MissChanceIfOutlinedFrom(KnownSenses(attacker), ranged) : 0;
 
         public override int MissChanceWithoutMagicalDarknessFrom(CharacterController attacker, bool ranged)
-            => _seen ? _truth.MissChanceWithoutMagicalDarknessFrom(attacker, ranged) : 50;
+            => _seen ? _truth.MissChanceWithoutMagicalDarknessFrom(KnownSenses(attacker), ranged) : 50;
+
+        /// <summary>
+        /// Null, for the rules anybody with ordinary eyes, in place of a stranger; also of one that the observer saw put under True Seeing
+        /// or See Invisibility: the rules would answer with its darkvision and its blindsight as well, which do not show.
+        /// </summary>
+        private CharacterController KnownSenses(CharacterController attacker)
+            => attacker != null && PerceivedKnowledgeProvider.OwnSide(Observer, attacker) ? attacker : null;
 
         public override float HitAfterMitigation(CharacterController attacker, int count, int sides, int bonus, ItemData weapon,
             bool isRangedAttack, NaturalAttackDefinition natural = null)
@@ -396,7 +468,7 @@ namespace DND35.AI.Knowledge
 
         private bool KnowsOfProtection()
         {
-            List<ActiveSpellEffect> effects = _seen && Subject.StatusEffectManager != null ? Subject.StatusEffectManager.ActiveEffects : null;
+            List<ActiveSpellEffect> effects = EffectsInView;
             return effects != null && effects.Exists(e => e != null && e.Spell != null && AlignmentProtectionRules.WardTypeOf(e) != AlignmentProtectionType.None
                 && ConditionVisibility.KnowsSpellOn(Observer, Subject, e.Spell.SpellId));
         }
@@ -406,9 +478,19 @@ namespace DND35.AI.Knowledge
         /// <summary>A skill does not show.</summary>
         public override int FeintResistModifier => EstimateTable.BaseAttackBonus(HitDice);
 
-        /// <summary>The attacker's own modifier; what the target adds to it (its kind, a helpless foe) shows.</summary>
+        /// <summary>
+        /// The attacker's own modifier; what the target adds to it (its kind, a helpless foe) shows. An unseen attacker counts on its +2 (PHB
+        /// p.151) but against a foe that is visibly blind or has no eyes: that this one sees the invisible does not show.
+        /// </summary>
         public override int TouchAttackModifierOf(CharacterController self, int? bab)
-            => self != null ? self.GetManeuverTouchAttackModifierAgainst(_seen ? Subject : null, bab) : 0;
+        {
+            if (self == null)
+                return 0;
+            if (!_seen)
+                return self.GetManeuverTouchAttackModifierAgainst(null, bab);
+            bool eyeless = Shows(CombatConditionType.Blinded) || OtherSenses.LacksSight(Subject);
+            return self.GetManeuverTouchAttackModifierAgainst(Subject, bab, eyeless ? default(UnseenAttacker) : UnseenAttacker.Capture(self, null));
+        }
 
         public override int TouchArmorClassAgainst(CharacterController self) => TouchArmorClass + (Shows(CombatConditionType.Prone) ? CombatCalculationService.ProneACModifier(false) : 0);
 
@@ -562,7 +644,9 @@ namespace DND35.AI.Knowledge
         /// <summary>A feat does not show.</summary>
         public override bool RerollsConcealment(CharacterController target) => false;
 
-        public override bool MeetsMagicalDarkness => _seen && _truth.MeetsMagicalDarkness;
+        /// <summary>All but a devil, whose kind it is to see in it (MM p.51), and one known to be under True Seeing.</summary>
+        public override bool MeetsMagicalDarkness
+            => _seen && !SenseRules.Of(Subject).SeesInMagicalDarkness && !ConditionVisibility.KnowsOfSpellOn(Observer, Subject, SpellNames.TRUE_SEEING);
 
         public override List<CharacterController> SonicAttackSubjects(AuraAbilityDefinition mode, CharacterController aim, IList<CharacterController> all, GameManager gm)
             => _seen ? _provider.SonicSubjects(Observer, Subject, mode, aim, all, gm) : new List<CharacterController>();

@@ -225,22 +225,22 @@ public static class OmniscienceLintTests
     // The four tables start at the counts of batch 17 step 13 (2026-12-25) and may only fall: Census() prints them. Step 13b
     // added the weapon in hand, the reach and the move of this turn to the numbers (9 reads). Step 15b took
     // out the four fallbacks to a target's true armor class, step 17b the swarm a spell cannot affect, step 18 the 29 places that a move or a
-    // range went by.
+    // range went by, step 20 the 47 of the choice of a spell.
 
     /// <summary>Another creature's hit points, armor class, saves, defenses and other hidden numbers, or its whole CharacterStats handed on: ask KnowledgeService.Numbers.</summary>
     private static readonly Dictionary<string, int> NumberReads = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
     {
         { "AI/AIProfile.cs", 3 },
-        { "AI/AISpellcastingStrategist.cs", 36 },
+        { "AI/AISpellcastingStrategist.cs", 14 }, // its own side, and who is dead
         { "AI/AiAttackGuard.cs", 4 }, // its attacker is the chooser, and a foe where the AI asks whether that foe can shoot
         { "AI/AiHeightChoice.cs", 3 },
         { "AI/AiTargetFilter.cs", 2 },
         { "AI/Consumables/AiConsumableChooser.cs", 1 },
         { "AI/Profiles/HealerAIProfile.cs", 7 },
         { "AI/Profiles/SpellcasterAIProfile.cs", 6 },
-        { "AI/Spellcasting/AiCastChoiceHeuristics.cs", 4 },
-        { "AI/Spellcasting/AiMetamagicPlanner.cs", 5 },
-        { "AI/Spellcasting/AreaAimSearch.cs", 5 },
+        { "AI/Spellcasting/AiCastChoiceHeuristics.cs", 2 },
+        { "AI/Spellcasting/AiMetamagicPlanner.cs", 2 },
+        { "AI/Spellcasting/AreaAimSearch.cs", 2 },
         { "Combat/Behaviors/CharmedBehaviorController.cs", 5 },
         { "Combat/Maneuvers/GrappleSystem.cs", 2 },
         { "Services/AIService.cs", 15 },
@@ -252,7 +252,7 @@ public static class OmniscienceLintTests
     private static readonly Dictionary<string, int> PositionReads = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
     {
         { "AI/AIProfile.cs", 2 },
-        { "AI/AISpellcastingStrategist.cs", 3 },
+        { "AI/AISpellcastingStrategist.cs", 2 },
         { "AI/AiHeightChoice.cs", 2 }, // the attacker's own height
         { "AI/AiReadyChoice.cs", 1 }, // the height of a Sighting
         { "AI/LastKnownPositionTracker.cs", 6 }, // the sighting store itself: it records the square of what is seen
@@ -279,11 +279,8 @@ public static class OmniscienceLintTests
     /// <summary>Another creature's class, class level, feats and class-like abilities: they are known once seen in use.</summary>
     private static readonly Dictionary<string, int> ClassReads = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
     {
-        { "AI/AISpellcastingStrategist.cs", 10 },
-        { "AI/AiReadyChoice.cs", 3 },
+        { "AI/AISpellcastingStrategist.cs", 4 },
         { "AI/NPCTemplateAIConfigurator.cs", 5 },
-        { "AI/Profiles/LichAIProfile.cs", 2 },
-        { "AI/Profiles/SpellcasterAIProfile.cs", 5 },
     };
 
     /// <summary>

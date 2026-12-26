@@ -940,7 +940,9 @@ public static class AreaAimSearch
     /// immune to its damage, not cured by it (an inflict area on an undead), and within the spell's own creature limits
     /// (Sleep and Deep Slumber: a creature their Hit Dice pool can take, not immune to sleep effects,
     /// SleepRules.IsPoolCandidate, PHB p.280, p.217; Halt Undead: undead the caster sees, PHB p.238, p.175; Calm Animals: animals, PHB p.207).
-    /// Saves and spell resistance are chances, not exclusions. A language-dependent spell (Mass Suggestion) also needs a
+    /// Saves and spell resistance are chances, not exclusions. Immunities, the creature's kind and its languages are what
+    /// <paramref name="caster"/> knows of it (TargetNumbers, as the spell's score reads them; the truth without a caster; batch 17
+    /// step 20); sleep immunity and the Hit Dice pool are still the truth (step 21). A language-dependent spell (Mass Suggestion) also needs a
     /// creature that understands <paramref name="caster"/> (LanguageDependentRules: the listener's side, and the caster's
     /// own Silence when the caster is given, as the cast reads it).
     /// </summary>
@@ -948,23 +950,23 @@ public static class AreaAimSearch
     {
         if (spell == null || c == null || c.Stats == null)
             return false;
-        if (AISpellcastingStrategist.IsWastedOnGlobe(spell, c))
+        if (AISpellcastingStrategist.IsWastedOnGlobe(caster, spell, c))
             return false;
-        if (spell.IsMindAffecting && SpellUtilities.IsImmuneToMindAffecting(c))
+        if (spell.IsMindAffecting && TargetNumbers.ImmuneToMindAffecting(caster, c))
             return false;
         // A language-dependent spell (Mass Suggestion) does nothing to a creature that cannot understand its caster (PHB
         // p.174; batch 16 step 8c): Int 2 or less, deafened, in a Silence, or a caster in a Silence (the same call as the
         // Mass Suggestion handler's).
-        if (LanguageDependentRules.SpellProblem(spell, caster, c) != null)
+        if (TargetNumbers.LanguageProblem(caster, spell, caster, c) != null)
             return false;
         if (spell.EffectType == SpellEffectType.Damage)
         {
-            if (spell.Energy != SpellEnergy.None && !SpellDiceRules.Harms(spell, c.Stats))
+            if (spell.Energy != SpellEnergy.None && !TargetNumbers.HarmedBy(caster, spell, c))
                 return false;
-            if (!string.IsNullOrEmpty(spell.DamageType) && c.Stats.DamageImmunities != null)
+            if (!string.IsNullOrEmpty(spell.DamageType))
             {
                 DamageType type = DamageTextUtils.ParseSingleDamageType(spell.DamageType);
-                if (type != DamageType.Untyped && c.Stats.DamageImmunities.Contains(type))
+                if (type != DamageType.Untyped && TargetNumbers.ListedResistance(caster, c, type) < 0)
                     return false;
             }
         }
@@ -973,10 +975,10 @@ public static class AreaAimSearch
         // test; PHB p.280, p.217).
         if (SpellCaster.IsSleepEffect(spell) && !SleepRules.IsPoolCandidate(c, SleepRules.HitDicePoolFor(spell)))
             return false;
-        if (spell.SpellId == SpellNames.HALT_UNDEAD && (!string.Equals(c.Stats.CreatureType, "Undead", StringComparison.OrdinalIgnoreCase)
+        if (spell.SpellId == SpellNames.HALT_UNDEAD && (!TargetNumbers.OfCreatureType(caster, c, "Undead")
             || (caster != null && !SpellTargetingService.CanSeeOrTouch(caster, c, spell))))
             return false;
-        if (spell.SpellId == SpellNames.CALM_ANIMALS && !string.Equals(c.Stats.CreatureType, "Animal", StringComparison.OrdinalIgnoreCase))
+        if (spell.SpellId == SpellNames.CALM_ANIMALS && !TargetNumbers.OfCreatureType(caster, c, "Animal"))
             return false;
         return true;
     }

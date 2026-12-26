@@ -144,6 +144,9 @@ namespace Tests.Scenarios
     /// spell (R22, MM p.316).</item>
     /// <item>rules/fs-ai-language-costs-spell-once (step 17b; pinned to fair information): the same for a wolf that understands no Suggestion
     /// (PHB p.174).</item>
+    /// <item>rules/fs-ai-fireball-immune-once and -open (step 20; pinned): an AI wizard learns from one lost Fireball that fire does not harm
+    /// a foe; under open information it knows and casts none.</item>
+    /// <item>rules/fs-ai-counterspell-after-cast and -before-cast (step 20; pinned to fair): a mage readies a counterspell only against a wizard it saw cast.</item>
     /// <item>rules/fs-ai-goes-to-last-square (step 18; pinned to fair information): an AI creature walks to where it last saw a foe.</item>
     /// <item>rules/fs-ai-no-flank-on-unseen and -open (step 18; pinned to fair and to open information): it takes no flanking square
     /// against a foe it does not see.</item>
@@ -309,6 +312,10 @@ namespace Tests.Scenarios
             yield return S("fs-ai-loses-invisible-pc-open", () => LosesInvisiblePc(fair: false));
             yield return S("fs-ai-swarm-costs-spell-once", SwarmCostsSpellOnce);
             yield return S("fs-ai-language-costs-spell-once", LanguageCostsSpellOnce);
+            yield return S("fs-ai-fireball-immune-once", () => FireballImmuneOnce(fair: true));
+            yield return S("fs-ai-fireball-immune-once-open", () => FireballImmuneOnce(fair: false));
+            yield return S("fs-ai-counterspell-after-cast", () => CounterspellAfterCast(cast: true));
+            yield return S("fs-ai-counterspell-before-cast", () => CounterspellAfterCast(cast: false));
             yield return S("fs-ai-goes-to-last-square", GoesToLastSquare);
             yield return S("fs-ai-no-flank-on-unseen", () => FlankOnUnseen(fair: true));
             yield return S("fs-ai-no-flank-on-unseen-open", () => FlankOnUnseen(fair: false));
@@ -3924,6 +3931,69 @@ namespace Tests.Scenarios
                 .Build();
         }
 
+        /// <summary>
+        /// An AI-run wizard with two Fireballs and nothing else meets an orc that fire does not harm, which does not show. It casts one, sees
+        /// the flames do nothing, and keeps the other.
+        /// </summary>
+        private static ScenarioDef FireballImmuneOnce(bool fair)
+        {
+            return Squares("rules/fs-ai-fireball-immune-once" + (fair ? "" : "-open"),
+                    fair ? "Under fair information an AI wizard learns from one lost Fireball that fire does not harm its foe" : "Under open information it knows that and casts none", "batch 17 step 20", "AI-011", "R22")
+                .Information(fair ? InformationMode.Fair : InformationMode.Open)
+                .MaxRounds(3)
+                .Pc("wizard", ActorSource.Stats(() => NpcCasterScenarios.SwarmWizard("Fire Wizard", 5)), 3, 10, Control.Ai)
+                .Tweak("wizard", c =>
+                {
+                    CastPipelineScenarios.AddWizardSlot(c, 3, SpellNames.FIREBALL);
+                    CastPipelineScenarios.AddWizardSlot(c, 3, SpellNames.FIREBALL);
+                    CastPipelineScenarios.SpendAllBut(c, SpellNames.FIREBALL, SpellNames.FIREBALL);
+                    Sturdy(c);
+                })
+                .Npc("orc", "orc_warrior", 14, 10, Control.Scripted)
+                .Tweak("orc", c => { Sturdy(c); c.Stats.DamageImmunities.Add(DamageType.Fire); })
+                .Initiative("wizard", "orc")
+                .Turn("orc", 1, Step.Pass()).Turn("orc", 2, Step.Pass()).Turn("orc", 3, Step.Pass())
+                .Expect("The wizard's turns are AI turns", Expect.Controller("wizard", "ai"))
+                .Expect(fair ? "One Fireball, in round 1" : "No Fireball", fair
+                    ? Expect.All(Expect.Count("cast", e => e.Str("by") == "wizard", 1, 1), Expect.Count("cast", e => e.Str("by") == "wizard" && e.Round == 1 && e.Str("spell") == SpellNames.FIREBALL, 1, 1))
+                    : Expect.Count("cast", e => e.Str("by") == "wizard", 0, 0))
+                .Build();
+        }
+
+        /// <summary>
+        /// The mage of rules/cb-ready-counterspell-ai under fair information, with a Fireball that its
+        /// profile would not spend on one foe. It saw the hero cast his and readies a counterspell against the next. When he has done
+        /// nothing yet he is a man in a robe, and it readies none, but does once he has cast.
+        /// </summary>
+        private static ScenarioDef CounterspellAfterCast(bool cast)
+        {
+            return Squares("rules/fs-ai-counterspell-" + (cast ? "after" : "before") + "-cast",
+                    cast ? "Under fair information an AI mage readies a counterspell against a caster it saw cast" : "And none against one that has cast nothing yet", "batch 17 step 20", "PHB p.170")
+                .Information(InformationMode.Fair)
+                .MaxRounds(2)
+                .Pc("hero", ActorSource.Stats(() => CastPipelineScenarios.Wizard("Hero", 9)), 5, 10, Control.Scripted)
+                .Tweak("hero", c => { Sturdy(c); Only(c, 3, SpellNames.FIREBALL); CastPipelineScenarios.AddWizardSlot(c, 3, SpellNames.FIREBALL); })
+                .Npc("mage", "neutral_mage_test", 12, 10, Control.Ai)
+                .Tweak("mage", c =>
+                {
+                    Sturdy(c);
+                    foreach (SpellSlot slot in c.Spellcasting.SpellSlots)
+                        if (slot != null)
+                            slot.PreparedSpell = null;
+                    CastPipelineScenarios.AddWizardSlot(c, 3, SpellNames.FIREBALL);
+                    CombatBasicsScenarios.GiveSpellcraft(c, 10);
+                })
+                .Initiative("hero", "mage")
+                .Force(20, 20, "Counterspell Spellcraft check", -1)
+                .Turn("hero", 1, cast ? Step.Cast(SpellNames.FIREBALL, "mage") : Step.Pass(), Step.EndTurn())
+                .Turn("hero", 2, Notes("readied", ctx => Note(ctx, "readied", ctx.Get("mage").ReadiedAction?.Kind.ToString())), Step.Cast(SpellNames.FIREBALL, "mage"), Step.EndTurn())
+                .Expect("The mage's turns are AI turns", Expect.Controller("mage", "ai"))
+                .Expect(cast ? "It readies a counterspell, which stops his second" : "It readies none in round 1, and one in round 2, after his Fireball", cast
+                    ? Expect.All(Fact("readied", "Counterspell"), LogCount("readied counterspell triggers", 1))
+                    : Expect.All(Fact("readied", ""), LogCount("readies an action: counterspell", 1)))
+                .Build();
+        }
+
         private static Func<TraceView, ExpectResult> EndsMoveAt(string who, int round, string what, Func<Vector2Int, bool> there) => v =>
         {
             TraceEvent move = v.Moves(who, round).LastOrDefault();
@@ -4174,6 +4244,7 @@ namespace Tests.Scenarios
         private static ScenarioDef CounterspellNeedsSightAi()
         {
             return Rules("rules/fs-counterspell-needs-sight-ai", "An AI mage readies no counterspell against a caster it does not see (PHB p.170, p.175)", "batch 17 step 8", "DR31", "SPL-171", "SPL-047")
+                .Information(InformationMode.Open) // under fair information it must have seen the hero cast first: rules/fs-ai-counterspell-after-cast
                 .MaxRounds(2)
                 .Pc("hero", ActorSource.Stats(() => CastPipelineScenarios.Wizard("Hero", 9)), 5, 10, Control.Scripted)
                 .Tweak("hero", c => { Only(c, 1, SpellNames.MAGIC_MISSILE); Invisible(c); })

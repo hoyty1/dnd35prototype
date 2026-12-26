@@ -111,6 +111,9 @@ namespace DND35.AI.Knowledge
         /// <summary>The memory's owner, a swarm, lay on it at the end of its move and did nothing to it (batch 17 step 19).</summary>
         public bool SwarmAttackFailed { get; private set; }
 
+        /// <summary>The memory's owner saw its own mind-affecting spell do nothing to it because it is immune to all of them (batch 17 step 20).</summary>
+        public bool MindImmunitySeen { get; private set; }
+
         private object _sanctuary;
 
         /// <summary>
@@ -202,6 +205,8 @@ namespace DND35.AI.Knowledge
         internal void NoteSanctuaryHeld(object casting) => _sanctuary = casting;
 
         internal void NoteSwarmAttack(bool failed) => SwarmAttackFailed = failed;
+
+        internal void NoteMindImmunity() => MindImmunitySeen = true;
 
         internal void NoteOwnSpellFailed(string spellId)
         {

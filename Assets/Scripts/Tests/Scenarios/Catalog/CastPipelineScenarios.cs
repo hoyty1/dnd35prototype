@@ -2731,7 +2731,8 @@ namespace Tests.Scenarios
                 // The caster picks the energy (PHB p.272): the Ui caster picks cold, and the AI picks the energy of the
                 // visible enemy's breath, the anchor's cold (batch 11 step 22, SPL-112).
                 AnchorTweak = c => c.ConfigureBreathWeapon(new BreathWeaponDefinition { DamageType = global::DamageType.Cold, DamageCount = 2, DamageDice = 6 }),
-                SharedPins = b => b.Expect("Both casters resist cold: the Ui pick and the AI's pick against the visible cold breath (SPL-112)",
+                // Pinned to open: under fair information a breath is not known before it is breathed (batch 17 step 20).
+                SharedPins = b => b.Information(InformationMode.Open).Expect("Both casters resist cold: the Ui pick and the AI's pick against the visible cold breath (SPL-112)",
                     v =>
                     {
                         string ui = FactOf(v, "ui"), ai = FactOf(v, "scripted");
@@ -3587,6 +3588,7 @@ namespace Tests.Scenarios
         {
             return Rules(id, "An NPC caster's Resist Energy guards against the " + dragonName + "'s visible breath: " + expected + " (SPL-112)")
                 .Covers("SPL-112", "PHB p.272", "batch 11 step 22")
+                .Information(InformationMode.Open) // under fair information a breath is not known before it is breathed (batch 17 step 20)
                 .MaxRounds(1)
                 .Pc("wizard", ActorSource.Stats(() => Wizard("Scripted Wizard", 5)), 3, 10, Control.Scripted)
                 .Npc("dragon", dragonId, 10, 10, Control.Idle)

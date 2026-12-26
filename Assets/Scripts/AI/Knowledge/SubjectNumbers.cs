@@ -57,6 +57,8 @@ namespace DND35.AI.Knowledge
         public abstract bool ActsCharmed { get; }
 
         // What it is (batch 17 step 19).
+        /// <summary>Of the creature type <paramref name="creatureType"/> ("Undead"), as it is written in the stat block.</summary>
+        public abstract bool OfCreatureType(string creatureType);
         /// <summary>Of the humanoid type, or not known to be of another.</summary>
         public abstract bool Humanoid { get; }
         public abstract bool Spellcaster { get; }
@@ -82,6 +84,13 @@ namespace DND35.AI.Knowledge
         // It against a spell.
         public abstract int? SaveBonusAgainst(string savingThrowType);
         public abstract int EnergyResistance(DamageType type);
+        /// <summary>
+        /// The same by the two lists of its stat block alone: -1 when DamageImmunities names <paramref name="type"/>, else its first
+        /// resistance to it. What an aim and a target's score have always read; it misses an immunity that is only a flag (AI-130).
+        /// </summary>
+        public abstract int ListedResistance(DamageType type);
+        /// <summary>The observer knows that it withstood this very spell of the observer's before (R22); under open information nobody counts that.</summary>
+        public abstract bool Withstood(SpellData spell);
         public abstract bool HarmedBy(SpellData spell);
         public abstract bool HealedBy(SpellData spell);
         public abstract bool SwarmImmuneTo(SpellData spell);
@@ -90,6 +99,19 @@ namespace DND35.AI.Knowledge
         public abstract int CharmThreatBonus(CharacterController charmer);
         public abstract float SizeStepHitChange(int sizeShift);
         public abstract int ArmorClassGain(int armor, int shield, int deflection, int naturalEnhancement);
+        /// <summary>How many spell effects are on it (what a Dispel Magic could end).</summary>
+        public abstract int SpellEffectCount { get; }
+        public abstract bool HasSpellEffect(string spellId);
+
+        // It as a caster (batch 17 step 20). Methods: a counterspell alone asks, and the lists are made anew.
+        /// <summary>The spells it could cast now; null when it is no spellcaster or can cast none.</summary>
+        public abstract List<SpellData> SpellsToExpect();
+        /// <summary>Its caster level, at least 1.</summary>
+        public abstract int CasterLevel();
+        /// <summary>What <paramref name="spell"/> would be worth to it, in expected hit points (SpellValue).</summary>
+        public abstract float WorthOfItsSpell(SpellData spell, List<CharacterController> all);
+        /// <summary>The energy damage of its attacks, one entry for each: its breath, its natural attacks and its weapon; average dice.</summary>
+        public abstract List<KeyValuePair<DamageType, float>> EnergyAttacks();
 
         // It against a gaze or an aura.
         public abstract GazeStance GazeStance { get; }
@@ -224,6 +246,9 @@ namespace DND35.AI.Knowledge
 
         public override bool ActsCharmed => CharmRules.HasUnsuppressedCharm(Subject);
 
+        public override bool OfCreatureType(string creatureType)
+            => Subject != null && Subject.Stats != null && string.Equals(Subject.Stats.CreatureType, creatureType, System.StringComparison.OrdinalIgnoreCase);
+
         public override bool Humanoid => TeamUtility.IsHumanoid(Subject);
 
         public override bool Spellcaster => Subject != null && Subject.Stats != null && Subject.Stats.IsSpellcaster;
@@ -276,6 +301,19 @@ namespace DND35.AI.Knowledge
             return System.Math.Max(0, Subject.Stats.GetResistanceAgainst(types, out _, out _, out _));
         }
 
+        public override int ListedResistance(DamageType type)
+        {
+            CharacterStats s = Subject != null ? Subject.Stats : null;
+            if (s == null)
+                return 0;
+            if (s.DamageImmunities != null && s.DamageImmunities.Contains(type))
+                return -1;
+            DamageResistanceEntry entry = s.DamageResistances?.Find(e => e != null && e.Type == type && e.Amount > 0);
+            return entry != null ? entry.Amount : 0;
+        }
+
+        public override bool Withstood(SpellData spell) => false;
+
         public override bool HarmedBy(SpellData spell)
             => Subject == null || Subject.Stats == null || SpellDiceRules.Harms(spell, Subject.Stats);
 
@@ -327,6 +365,49 @@ namespace DND35.AI.Knowledge
                 gain += System.Math.Max(0, naturalEnhancement - s.NaturalArmorEnhancementBonus);
             return gain;
         }
+
+        public override int SpellEffectCount => Subject != null && Subject.StatusEffectManager != null ? Subject.StatusEffectManager.ActiveEffectCount : 0;
+
+        public override bool HasSpellEffect(string spellId)
+            => Subject != null && Subject.StatusEffectManager != null && Subject.StatusEffectManager.HasEffect(spellId);
+
+        public override List<SpellData> SpellsToExpect()
+            => Spellcaster && Subject.Spellcasting != null && Subject.Spellcasting.CanCastSpells ? Subject.Spellcasting.GetCastablePreparedSpells() : null;
+
+        public override int CasterLevel() => Subject != null && Subject.Stats != null ? System.Math.Max(1, Subject.Stats.GetCasterLevel()) : 1;
+
+        public override float WorthOfItsSpell(SpellData spell, List<CharacterController> all) => SpellValue.Effect(spell, Subject, null, all, null, out _);
+
+        public override List<KeyValuePair<DamageType, float>> EnergyAttacks()
+        {
+            var attacks = new List<KeyValuePair<DamageType, float>>();
+            if (Subject == null || Subject.Stats == null)
+                return attacks;
+            BreathWeaponDefinition breath = Subject.GetBreathWeaponDefinition();
+            if (breath != null)
+                attacks.Add(new KeyValuePair<DamageType, float>(breath.DamageType, AverageOfDice(breath.DamageCount, breath.DamageDice) + breath.DamageBonus));
+            foreach (NaturalAttackDefinition natural in Subject.Stats.GetValidNaturalAttacks())
+                if (natural != null)
+                    attacks.Add(new KeyValuePair<DamageType, float>(natural.BonusElementalDamageType,
+                        AverageOfDice(natural.BonusElementalDamageCount, natural.BonusElementalDamageDice) * System.Math.Max(1, natural.Count)));
+            AddWeaponEnergy(attacks, Subject.GetEquippedMainWeapon());
+            return attacks;
+        }
+
+        /// <summary>The energy enchantments of <paramref name="weapon"/>.</summary>
+        internal static void AddWeaponEnergy(List<KeyValuePair<DamageType, float>> attacks, ItemData weapon)
+        {
+            if (weapon == null || !weapon.IsWeapon || weapon.Enchantment == null || weapon.Enchantment.Abilities == null)
+                return;
+            for (int i = 0; i < weapon.Enchantment.Abilities.Count; i++)
+            {
+                EnchantmentStats stats = EnchantmentProperties.Get(weapon.Enchantment.Abilities[i]);
+                if (stats != null)
+                    attacks.Add(new KeyValuePair<DamageType, float>(stats.ExtraDamageType, AverageOfDice(stats.ExtraDamageDice, stats.ExtraDamageDieSides)));
+            }
+        }
+
+        private static float AverageOfDice(int count, int sides) => count <= 0 || sides <= 0 ? 0f : count * (sides + 1) / 2f;
 
         public override GazeStance GazeStance
             => Subject != null && Subject.Stats != null ? Subject.GazeStance : global::GazeStance.Normal;

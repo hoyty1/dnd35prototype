@@ -4,6 +4,7 @@ using System.Linq;
 using DND35.AI;
 using DND35.AI.Knowledge;
 using DND35.AI.Profiles;
+using DND35.AI.Valuation;
 using DND35.Magic;
 using DND35e.Identifiers;
 using UnityEngine;
@@ -19,8 +20,8 @@ using Random = UnityEngine.Random;
 /// Tiers implemented:
 ///   T1: Ally targeting, pre-buff, defensive casting, save exploit, resistance awareness
 ///   T2: Expanded spell categories, resource management, dispel, summoning
-///   T3: Multi-round planning, spell combos, area denial, enhanced counterspell, metamagic
-///   T4: Wizard prep strategy, cleric domains, bard music, druid features, pattern learning
+///   T3: Spell combos, area denial, enhanced counterspell, metamagic
+///   T4: Wizard prep strategy, cleric domains, bard music, druid features, what withstood a spell before
 /// </summary>
 public static class AISpellcastingStrategist
 {
@@ -64,6 +65,8 @@ public static class AISpellcastingStrategist
     private const float MED_RESIST_PENALTY = -15f;
     private const float LOW_RESIST_PENALTY = -5f;
     private const float FORCE_DAMAGE_BONUS = 5f;
+    /// <summary>Off the score of a foe that withstood the same spell before, as its caster knows it: about the bonus of one weak save.</summary>
+    private const float WITHSTOOD_PENALTY = 12f;
 
     // T2.2: Resource management, as shares of the spell's own effect value (batch 15 step 12, AI-082)
     public const float LOW_RESOURCE_THRESHOLD = 0.30f;
@@ -81,8 +84,8 @@ public static class AISpellcastingStrategist
     private const float SUMMON_OUTNUMBERED_BONUS = 15f;
     private const float SUMMON_ALONE_BONUS = 20f;
 
-    // T3.1: Multi-round planning: only a registered plan's follow-up scores (RegisterPlan has no caller, AI-011); the flat
-    // setup bonus every Buff got in rounds 1-2 was dropped in batch 15 step 12 (AI-022, AI-011 narrowed).
+    // T3.1 (multi-round planning) and the strategist's own notes on what failed are gone (batch 17 step 20, AI-011): nothing filled
+    // them. What a caster learned of a foe is in CharacterController.Memory, and TargetNumbers gives it.
 
     /// <summary>
     /// Doing nothing is worth 0 (batch 15 step 12, AI-069): the AI casts a spell only when its score is above this
@@ -98,7 +101,6 @@ public static class AISpellcastingStrategist
     public const float COMBO_SUMMON_SHARE = 0.25f;
     /// <summary>Web or Grease: a tenth of its effect more for each ranged ally that shoots the held foes (batch 15 step 12; was +3 each).</summary>
     public const float COMBO_RANGED_ALLY_SHARE = 0.1f;
-    private const float COMBO_FOLLOWUP_BONUS = 15f;
 
     // T3.3: Area denial
     private const float WALL_SPLIT_BONUS = 20f;
@@ -109,125 +111,8 @@ public static class AISpellcastingStrategist
     private const float DOMAIN_SPELL_BONUS = 6f;
 
     // ═══════════════════════════════════════════════════════════════════════
-    //  COMBAT STATE TRACKING (per-encounter)
-    // ═══════════════════════════════════════════════════════════════════════
-
-    /// <summary>Tracks multi-round AI plan per NPC (instanceId → plan).</summary>
-    private static readonly Dictionary<int, AISpellPlan> _activePlans = new Dictionary<int, AISpellPlan>();
-
-    /// <summary>Tracks what damage types failed against each target (targetId → set of ineffective types).</summary>
-    private static readonly Dictionary<int, HashSet<DamageType>> _ineffectiveDamageTypes = new Dictionary<int, HashSet<DamageType>>();
-
-    /// <summary>Tracks spells that failed (save succeeded) against specific targets.</summary>
-    private static readonly Dictionary<int, HashSet<string>> _failedSpellsPerTarget = new Dictionary<int, HashSet<string>>();
-
-    /// <summary>Clear all tracking data (call at combat start).</summary>
-    public static void ResetCombatState()
-    {
-        _activePlans.Clear();
-        _ineffectiveDamageTypes.Clear();
-        _failedSpellsPerTarget.Clear();
-    }
-
-    /// <summary>
-    /// Drops the plan of the character with this instance id and what was learned against it as a target. Used when
-    /// the controller is reused for a different creature (CRE-046).
-    /// </summary>
-    public static void ForgetCharacter(int instanceId)
-    {
-        _activePlans.Remove(instanceId);
-        _ineffectiveDamageTypes.Remove(instanceId);
-        _failedSpellsPerTarget.Remove(instanceId);
-    }
-
-    /// <summary>Record that a damage type was ineffective against a target.</summary>
-    public static void RecordIneffectiveDamage(int targetId, DamageType type)
-    {
-        if (!_ineffectiveDamageTypes.TryGetValue(targetId, out var set))
-        {
-            set = new HashSet<DamageType>();
-            _ineffectiveDamageTypes[targetId] = set;
-        }
-        set.Add(type);
-    }
-
-    /// <summary>Record that a spell's save was made by the target.</summary>
-    public static void RecordSpellSaveSuccess(int targetId, string spellId)
-    {
-        if (string.IsNullOrEmpty(spellId)) return;
-        if (!_failedSpellsPerTarget.TryGetValue(targetId, out var set))
-        {
-            set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            _failedSpellsPerTarget[targetId] = set;
-        }
-        set.Add(spellId);
-    }
-
-    // ═══════════════════════════════════════════════════════════════════════
     //  T1.1: ALLY/ENEMY TARGET SELECTION
     // ═══════════════════════════════════════════════════════════════════════
-
-    /// <summary>
-    /// Get valid targets for a spell based on its effect type and target type.
-    /// Fixes the critical bug where SelectBestSpellTarget only returned enemies.
-    /// </summary>
-    public static List<CharacterController> GetValidSpellTargets(
-        SpellData spell, CharacterController caster,
-        List<CharacterController> allCombatants, GameManager gm)
-    {
-        var targets = new List<CharacterController>();
-        if (spell == null || caster == null || allCombatants == null || gm == null)
-            return targets;
-
-        // Self-only spells
-        if (spell.TargetType == SpellTargetType.Self)
-        {
-            targets.Add(caster);
-            return targets;
-        }
-
-        bool isAllySpell = IsAllyTargetedSpell(spell);
-        bool isEnemySpell = IsEnemyTargetedSpell(spell);
-
-        int rangeSquares = AiMetamagicPlanner.RangeSquaresFor(caster, spell); // an Enlarged candidate's doubled range (batch 11 step 28 review)
-        if (rangeSquares <= 0) rangeSquares = 1;
-
-        for (int i = 0; i < allCombatants.Count; i++)
-        {
-            CharacterController candidate = allCombatants[i];
-            if (candidate == null || candidate.Stats == null || candidate.Stats.IsDead)
-                continue;
-
-            bool isAlly = candidate == caster || TeamUtility.IsAlly(caster, candidate);
-            bool isEnemy = TeamUtility.IsEnemy(caster, candidate);
-
-            // Filter by spell target type
-            if (isAllySpell && !isAlly) continue;
-            if (isEnemySpell && !isEnemy) continue;
-
-            // Touch spells allow both — use effect type to determine
-            if (spell.TargetType == SpellTargetType.Touch)
-            {
-                if (spell.EffectType == SpellEffectType.Healing || spell.EffectType == SpellEffectType.Buff)
-                {
-                    if (!isAlly) continue;
-                }
-                else
-                {
-                    if (!isEnemy) continue;
-                }
-            }
-
-            // Range check
-            int distance = CasterLevelRules.DistanceToTarget(caster, candidate);
-            if (distance > rangeSquares)
-                continue;
-
-            targets.Add(candidate);
-        }
-
-        return targets;
-    }
 
     /// <summary>
     /// True when <paramref name="spell"/> is a buff or illusion still active on <paramref name="caster"/> with more than
@@ -366,7 +251,7 @@ public static class AISpellcastingStrategist
 
         // Self-targeting spells (none when a globe around the caster would stop the spell, PHB p.236)
         if (spell.TargetType == SpellTargetType.Self)
-            return IsWastedOnGlobe(spell, caster) || IsWastedOnSwarm(caster, spell, caster) || !IsLegalSpellTarget(gm, caster, spell, caster, int.MaxValue) ? null : caster;
+            return IsWastedOnGlobe(caster, spell, caster) || IsWastedOnSwarm(caster, spell, caster) || !IsLegalSpellTarget(gm, caster, spell, caster, int.MaxValue) ? null : caster;
 
         // An inflict spell for a wounded undead ally the caller named, the healer's patient (PHB p.244: negative energy
         // cures an undead; batch 15 step 13, AI-062): the healer turn passes its patient as the fallback. The spell is for
@@ -402,7 +287,7 @@ public static class AISpellcastingStrategist
     {
         if (!IsUndeadPatient(caster, spell, patient))
             return false;
-        if (IsWastedOnGlobe(spell, patient) || IsWastedOnSwarm(caster, spell, patient))
+        if (IsWastedOnGlobe(caster, spell, patient) || IsWastedOnSwarm(caster, spell, patient))
             return false;
         int rangeSquares = Mathf.Max(1, AiMetamagicPlanner.RangeSquaresFor(caster, spell));
         return IsLegalSpellTarget(gm, caster, spell, patient, rangeSquares);
@@ -446,7 +331,7 @@ public static class AISpellcastingStrategist
 
             int distance = CasterLevelRules.DistanceToTarget(caster, candidate);
             if (distance > rangeSquares) continue;
-            if (IsWastedOnGlobe(spell, candidate)) continue;
+            if (IsWastedOnGlobe(caster, spell, candidate)) continue;
             if (IsWastedOnSwarm(caster, spell, candidate)) continue; // an allied swarm (MM p.316; AI-059)
             // Magic Weapon, Greater Magic Weapon and Keen Edge need a wielded weapon the spell can enchant (the AI's
             // weapon choice, AiCastDecider; SPL-113): an ally without one is no target.
@@ -465,7 +350,7 @@ public static class AISpellcastingStrategist
         // wasted cure on the caster (SPL-005).
         if (bestTarget == null && spell.EffectType == SpellEffectType.Healing)
             return null;
-        if (bestTarget == null && (IsWastedOnGlobe(spell, caster) || IsWastedOnSwarm(caster, spell, caster)))
+        if (bestTarget == null && (IsWastedOnGlobe(caster, spell, caster) || IsWastedOnSwarm(caster, spell, caster)))
             return null;
         if (bestTarget == null && AiCastChoiceHeuristics.IsWeaponChoiceSpell(spell))
             return null;
@@ -575,13 +460,13 @@ public static class AISpellcastingStrategist
 
             // A ray or a touch at a foe it does not see is measured to the square it goes to, by the legality below (batch 17 step 9).
             bool atSquare = SpellAimRules.GoesAtSquares(spell) && !SightRules.Sees(caster, candidate);
-            if (!atSquare && CasterLevelRules.DistanceToTarget(caster, candidate) > rangeSquares) continue;
+            if (!atSquare && KnownPlace.CastDistance(caster, candidate) > rangeSquares) continue;
 
             // Sight of the enemy, or for a touch the square it stands in, with or without a GameManager (PHB p.175; the
             // cast core's own test, and what this caster can know).
             if (NeedsSpellTargetFound(spell) && !CanFindSpellTarget(caster, candidate, spell))
                 continue;
-            if (IsWastedOnGlobe(spell, candidate))
+            if (IsWastedOnGlobe(caster, spell, candidate))
                 continue;
             // A swarm is immune to a spell that targets creatures (MM p.316; batch 15 step 13, AI-059): an area takes it.
             if (IsWastedOnSwarm(caster, spell, candidate))
@@ -611,13 +496,13 @@ public static class AISpellcastingStrategist
             return null;
         // An inflict spell cures an undead and does nothing to a construct (SpellDiceRules, SPL-005): no such fallback.
         if (bestTarget == null && fallbackTarget != null && spell.EffectType == SpellEffectType.Damage
-            && spell.Energy != SpellEnergy.None && !SpellDiceRules.Harms(spell, fallbackTarget.Stats))
+            && spell.Energy != SpellEnergy.None && !TargetNumbers.HarmedBy(caster, spell, fallbackTarget))
             return null;
         // A cure on a foe it does not harm (a living one: it would heal it) is no fallback either (AI-062).
         if (bestTarget == null && fallbackTarget != null && spell.EffectType == SpellEffectType.Healing
-            && !SpellDiceRules.Harms(spell, fallbackTarget.Stats))
+            && !TargetNumbers.HarmedBy(caster, spell, fallbackTarget))
             return null;
-        if (bestTarget == null && (IsWastedOnGlobe(spell, fallbackTarget) || IsWastedOnSwarm(caster, spell, fallbackTarget)))
+        if (bestTarget == null && (IsWastedOnGlobe(caster, spell, fallbackTarget) || IsWastedOnSwarm(caster, spell, fallbackTarget)))
             return null;
         // Nor a foe that cannot understand a language-dependent spell, or one already following a suggestion from this
         // caster's side (batch 16 step 8c review; ScoreEnemyTarget's refusals).
@@ -656,7 +541,7 @@ public static class AISpellcastingStrategist
     /// target-worth tests the single-target choice applies (<see cref="SelectBestEnemyTarget"/>,
     /// <see cref="SelectBestAllyTarget"/>), without range or legality: not a creature a globe shields from it
     /// (<see cref="IsWastedOnGlobe"/>); for a foe, a spell that harms it (an inflict spell cures an undead and does nothing
-    /// to a construct, SpellDiceRules.Harms; ScoreEnemyTarget); for the caster or an ally, a spell that helps it (a cure
+    /// to a construct, TargetNumbers.HarmedBy; ScoreEnemyTarget); for the caster or an ally, a spell that helps it (a cure
     /// that heals it and has damage to heal, a buff it lacks; ScoreAllyTarget) and, for a weapon spell, a weapon to
     /// enchant. The held-charge choices (AIService.SelectHoldChargeTarget, TryDeliverHeldChargeTurn) use it.
     /// </summary>
@@ -664,7 +549,7 @@ public static class AISpellcastingStrategist
     {
         if (caster == null || spell == null || target == null || target.Stats == null || target.Stats.IsDead)
             return false;
-        if (IsWastedOnGlobe(spell, target) || IsWastedOnSwarm(caster, spell, target))
+        if (IsWastedOnGlobe(caster, spell, target) || IsWastedOnSwarm(caster, spell, target))
             return false;
         if (TeamUtility.IsEnemy(caster, target))
             return !float.IsNegativeInfinity(ScoreEnemyTarget(caster, target, spell, gm));
@@ -680,15 +565,29 @@ public static class AISpellcastingStrategist
     /// affecting it (PHB p.236), so the cast would spend its slot and action for nothing; the AI does not pick that target.
     /// A targeted Dispel Magic (which can bring the globe down) and Prayer and Invisibility Purge (whose burst leaves only
     /// the globe out) are still allowed, as the cast core lets them through (GameManager.CastStageGlobe; batch 11 step 11,
-    /// SPL-141). The same globe test as the cast's, so the AI picks only among legal, effective casts.
+    /// SPL-141). For a target it sees, the same globe test as the cast's, so the AI picks only among legal, effective casts;
+    /// for another, <see cref="GlobeStops"/>.
     /// </summary>
-    public static bool IsWastedOnGlobe(SpellData spell, CharacterController target)
+    public static bool IsWastedOnGlobe(CharacterController caster, SpellData spell, CharacterController target)
     {
         if (spell == null || target == null)
             return false;
         if (spell.SpellId == SpellNames.DISPEL_MAGIC || GameManager.CutsGlobeOutOfOwnBurst(spell))
             return false;
-        return LesserGlobeOfInvulnerabilityAreaEffect.DoesAnyGlobeBlockSpell(spell, target);
+        return GlobeStops(caster, spell, target);
+    }
+
+    /// <summary>
+    /// Whether a globe stops <paramref name="spell"/> at <paramref name="target"/> as far as <paramref name="caster"/> knows: where it
+    /// sees the target, or at the square and height it has for it (KnownPlace.TrySpace; batch 17 step 20). Without a square it
+    /// knows of no globe around it: the true answer would tell that an unseen foe went into one, or came out.
+    /// </summary>
+    internal static bool GlobeStops(CharacterController caster, SpellData spell, CharacterController target)
+    {
+        if (KnownPlace.IsSeen(caster, target))
+            return LesserGlobeOfInvulnerabilityAreaEffect.DoesAnyGlobeBlockSpell(spell, target);
+        return KnownPlace.TrySpace(caster, target, out CreatureLineOfEffect.Space space)
+            && LesserGlobeOfInvulnerabilityAreaEffect.DoesAnyGlobeBlockSpell(spell, space);
     }
 
     /// <summary>
@@ -701,7 +600,7 @@ public static class AISpellcastingStrategist
     /// While this read the rule and the score a guess, a wizard found every spell worth casting and none castable, and did nothing.
     /// </summary>
     public static bool IsWastedOnSwarm(CharacterController caster, SpellData spell, CharacterController target)
-        => spell != null && target != null && DND35.AI.Valuation.TargetNumbers.SwarmImmuneTo(caster, spell, target);
+        => spell != null && target != null && TargetNumbers.SwarmImmuneTo(caster, spell, target);
 
     /// <summary>
     /// True when, for all <paramref name="caster"/> knows, <paramref name="spell"/> would do nothing to <paramref name="target"/>: a
@@ -713,22 +612,26 @@ public static class AISpellcastingStrategist
     {
         if (spell == null || target == null)
             return false;
-        if (DND35.AI.Valuation.TargetNumbers.LanguageProblem(caster, spell, caster, target) != null)
+        if (TargetNumbers.LanguageProblem(caster, spell, caster, target) != null)
             return true;
-        return spell.SpellId == SpellNames.SUGGESTION && DND35.AI.Valuation.TargetNumbers.SuggestedBySide(caster, target, caster);
+        return spell.SpellId == SpellNames.SUGGESTION && TargetNumbers.SuggestedBySide(caster, target, caster);
     }
 
-    /// <summary>Score an enemy as a target for offensive spells (incorporates save/resistance analysis).</summary>
-    private static float ScoreEnemyTarget(CharacterController caster, CharacterController enemy, SpellData spell, GameManager gm)
+    /// <summary>
+    /// Score an enemy as a target for offensive spells (incorporates save/resistance analysis). Everything it weighs is what
+    /// <paramref name="caster"/> knows of the enemy (TargetNumbers; batch 17 step 20): an immunity, a resistance or spell
+    /// resistance that it does not know counts once it was seen to work.
+    /// </summary>
+    internal static float ScoreEnemyTarget(CharacterController caster, CharacterController enemy, SpellData spell, GameManager gm)
     {
         float score = 10f;
         if (enemy == null || enemy.Stats == null) return float.NegativeInfinity;
 
         // An inflict spell would cure an undead enemy and does nothing to a construct (SpellDiceRules, SPL-005).
-        if (spell.EffectType == SpellEffectType.Damage && spell.Energy != SpellEnergy.None && !SpellDiceRules.Harms(spell, enemy.Stats))
+        if (spell.EffectType == SpellEffectType.Damage && spell.Energy != SpellEnergy.None && !TargetNumbers.HarmedBy(caster, spell, enemy))
             return float.NegativeInfinity;
         // A cure is aimed at a foe only when it harms it: an undead (PHB p.215; batch 15 step 13, AI-062).
-        if (spell.EffectType == SpellEffectType.Healing && !SpellDiceRules.Harms(spell, enemy.Stats))
+        if (spell.EffectType == SpellEffectType.Healing && !TargetNumbers.HarmedBy(caster, spell, enemy))
             return float.NegativeInfinity;
         // A swarm is immune to a spell that targets creatures (MM p.316; AI-059).
         if (IsWastedOnSwarm(caster, spell, enemy))
@@ -740,46 +643,43 @@ public static class AISpellcastingStrategist
             return float.NegativeInfinity;
 
         // Base priority scoring
-        float hpPct = enemy.Stats.TotalMaxHP > 0
-            ? (float)enemy.Stats.CurrentHP / enemy.Stats.TotalMaxHP : 1f;
+        float hpPct = TargetNumbers.HitPointFraction(caster, enemy);
 
         // Prioritize wounded targets
         if (hpPct <= 0.35f) score += 8f;
         else if (hpPct <= 0.65f) score += 3f;
 
         // Prioritize spellcasters
-        if (enemy.Stats.IsSpellcaster) score += 5f;
-        if (enemy.Stats.IsWizard || enemy.Stats.IsCleric) score += 3f;
+        if (TargetNumbers.Spellcaster(caster, enemy)) score += 5f;
+        if (TargetNumbers.KnownAs(caster, enemy, "Wizard") || TargetNumbers.KnownAs(caster, enemy, "Cleric")) score += 3f;
 
         // T1.4: Save exploitation — prefer targets with weak saves
-        score += GetSaveExploitScore(enemy, spell);
+        score += GetSaveExploitScore(caster, enemy, spell);
 
         // T1.5: Resistance penalty — avoid immune/resistant targets
-        score += GetResistancePenalty(enemy, spell);
+        score += GetResistancePenalty(caster, enemy, spell);
 
-        // T4.5: Pattern learning — avoid spells that previously failed
-        int enemyId = enemy.GetInstanceID();
-        if (_failedSpellsPerTarget.TryGetValue(enemyId, out var failedSet))
-        {
-            if (failedSet.Contains(spell.SpellId))
-                score -= 12f; // Previously saved against this spell
-        }
+        // T4.5: a foe known to have withstood this very spell before (a save told its caster, R22; PHB p.177): another first.
+        if (TargetNumbers.Withstood(caster, spell, enemy))
+            score -= WITHSTOOD_PENALTY;
 
         // "Finishing blow" logic — if damage will kill, prefer this target
         if (spell.EffectType == SpellEffectType.Damage && spell.DamageCount > 0)
         {
             float estDamage = EstimateAverageDamage(spell, caster);
-            if (estDamage >= enemy.Stats.CurrentHP && enemy.Stats.CurrentHP > 0)
+            int hitPoints = TargetNumbers.CurrentHitPoints(caster, enemy);
+            if (estDamage >= hitPoints && hitPoints > 0)
                 score += 15f; // This spell will likely kill the target
         }
 
         // Spell resistance penalty
-        if (spell.SpellResistanceApplies && enemy.Stats.SpellResistance > 0)
+        int resistance = spell.SpellResistanceApplies ? TargetNumbers.SpellResistanceOf(caster, enemy) : 0;
+        if (resistance > 0)
         {
             int casterLevel = AiItemCastCandidates.CasterLevelFor(caster, spell); // an item's own caster level (DMG p.238, p.245)
             int srPenBonus = FeatManager.GetSpellPenetrationBonus(caster.Stats);
             int effectiveCL = casterLevel + srPenBonus;
-            float srChance = SpellResistanceSuccessChance(effectiveCL, enemy.Stats.SpellResistance);
+            float srChance = SpellResistanceSuccessChance(effectiveCL, resistance);
             if (srChance < 0.5f) score -= 15f;
             else if (srChance < 0.75f) score -= 5f;
         }
@@ -898,27 +798,19 @@ public static class AISpellcastingStrategist
     //  T1.4: SAVE-TYPE EXPLOITATION
     // ═══════════════════════════════════════════════════════════════════════
 
-    /// <summary>Score bonus/penalty based on targeting an enemy's save weaknesses.</summary>
-    public static float GetSaveExploitScore(CharacterController enemy, SpellData spell)
+    /// <summary>Score bonus/penalty based on targeting an enemy's save weaknesses, by the save bonuses <paramref name="caster"/> goes by.</summary>
+    public static float GetSaveExploitScore(CharacterController caster, CharacterController enemy, SpellData spell)
     {
         if (enemy == null || enemy.Stats == null || spell == null) return 0f;
         if (!spell.AllowsSavingThrow || string.IsNullOrEmpty(spell.SavingThrowType))
             return NO_SAVE_BONUS; // No save = guaranteed effect
 
-        int fort = enemy.Stats.FortitudeSave;
-        int reflex = enemy.Stats.ReflexSave;
-        int will = enemy.Stats.WillSave;
-
-        // Determine which save this spell targets
-        int targetedSave;
-        if (spell.SavingThrowType.IndexOf("Fort", StringComparison.OrdinalIgnoreCase) >= 0)
-            targetedSave = fort;
-        else if (spell.SavingThrowType.IndexOf("Ref", StringComparison.OrdinalIgnoreCase) >= 0)
-            targetedSave = reflex;
-        else if (spell.SavingThrowType.IndexOf("Will", StringComparison.OrdinalIgnoreCase) >= 0)
-            targetedSave = will;
-        else
+        // The save this spell targets
+        if (!(TargetNumbers.SaveBonusAgainst(caster, enemy, spell.SavingThrowType) is int targetedSave))
             return 0f;
+        int fort = TargetNumbers.SaveBonusAgainst(caster, enemy, "Fortitude") ?? 0;
+        int reflex = TargetNumbers.SaveBonusAgainst(caster, enemy, "Reflex") ?? 0;
+        int will = TargetNumbers.SaveBonusAgainst(caster, enemy, "Will") ?? 0;
 
         // Find weakest and strongest saves
         int minSave = Mathf.Min(fort, Mathf.Min(reflex, will));
@@ -937,8 +829,8 @@ public static class AISpellcastingStrategist
     //  T1.5: RESISTANCE AWARENESS
     // ═══════════════════════════════════════════════════════════════════════
 
-    /// <summary>Score penalty for spells against resistant/immune targets.</summary>
-    public static float GetResistancePenalty(CharacterController enemy, SpellData spell)
+    /// <summary>Score penalty for spells against targets that <paramref name="caster"/> knows to be resistant or immune.</summary>
+    public static float GetResistancePenalty(CharacterController caster, CharacterController enemy, SpellData spell)
     {
         if (enemy == null || enemy.Stats == null || spell == null) return 0f;
         if (spell.DamageCount <= 0 && spell.MissileCount <= 0) return 0f;
@@ -950,32 +842,9 @@ public static class AISpellcastingStrategist
         // Force damage bonus — always works
         if (damageType == DamageType.Force) return FORCE_DAMAGE_BONUS;
 
-        // Check immunity
-        if (enemy.Stats.DamageImmunities != null && enemy.Stats.DamageImmunities.Contains(damageType))
-            return IMMUNE_PENALTY;
-
-        // Check resistance
-        if (enemy.Stats.DamageResistances != null)
-        {
-            for (int i = 0; i < enemy.Stats.DamageResistances.Count; i++)
-            {
-                var entry = enemy.Stats.DamageResistances[i];
-                if (entry != null && entry.Type == damageType && entry.Amount > 0)
-                {
-                    if (entry.Amount >= 20) return HIGH_RESIST_PENALTY;
-                    if (entry.Amount >= 10) return MED_RESIST_PENALTY;
-                    return LOW_RESIST_PENALTY;
-                }
-            }
-        }
-
-        // Check learned ineffectiveness from combat history
-        int enemyId = enemy.GetInstanceID();
-        if (_ineffectiveDamageTypes.TryGetValue(enemyId, out var ineffective) &&
-            ineffective.Contains(damageType))
-            return MED_RESIST_PENALTY;
-
-        return 0f;
+        int resistance = TargetNumbers.ListedResistance(caster, enemy, damageType);
+        return resistance < 0 ? IMMUNE_PENALTY : resistance >= 20 ? HIGH_RESIST_PENALTY : resistance >= 10 ? MED_RESIST_PENALTY
+            : resistance > 0 ? LOW_RESIST_PENALTY : 0f;
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -1239,7 +1108,7 @@ public static class AISpellcastingStrategist
     //  T2.3: DISPEL MAGIC LOGIC
     // ═══════════════════════════════════════════════════════════════════════
 
-    /// <summary>Score bonus for Dispel Magic/Remove Curse based on enemy buffs.</summary>
+    /// <summary>Score bonus for Dispel Magic/Remove Curse based on the enemy buffs <paramref name="caster"/> knows of.</summary>
     public static float GetDispelScore(
         CharacterController caster, CharacterController enemy, SpellData spell,
         GameManager gm)
@@ -1247,21 +1116,18 @@ public static class AISpellcastingStrategist
         if (spell == null || enemy == null) return 0f;
         if (spell.EffectType != SpellEffectType.Dispel) return 0f;
 
-        StatusEffectManager enemyStatus = enemy.StatusEffectManager;
-        if (enemyStatus == null) return -20f; // No buffs to dispel
-
-        int activeBuffCount = enemyStatus.ActiveEffectCount;
-        if (activeBuffCount <= 0) return -20f;
+        int activeBuffCount = TargetNumbers.SpellEffectCount(caster, enemy);
+        if (activeBuffCount <= 0) return -20f; // No buffs to dispel
 
         float score = activeBuffCount * DISPEL_PER_BUFF_BONUS;
 
         // Check for game-changing buffs
-        if (enemyStatus.HasEffect(SpellNames.HASTE)) score += DISPEL_GAME_CHANGING_BONUS;
-        if (enemyStatus.HasEffect(SpellNames.DISPLACEMENT)) score += DISPEL_GAME_CHANGING_BONUS;
-        if (enemyStatus.HasEffect(SpellNames.MIRROR_IMAGE)) score += 15f;
-        if (enemyStatus.HasEffect(SpellNames.INVISIBILITY)) score += 15f;
-        if (enemyStatus.HasEffect(SpellNames.MAGE_ARMOR)) score += 5f;
-        if (enemyStatus.HasEffect(SpellNames.SHIELD)) score += 5f;
+        if (TargetNumbers.HasSpellEffect(caster, enemy, SpellNames.HASTE)) score += DISPEL_GAME_CHANGING_BONUS;
+        if (TargetNumbers.HasSpellEffect(caster, enemy, SpellNames.DISPLACEMENT)) score += DISPEL_GAME_CHANGING_BONUS;
+        if (TargetNumbers.HasSpellEffect(caster, enemy, SpellNames.MIRROR_IMAGE)) score += 15f;
+        if (TargetNumbers.HasSpellEffect(caster, enemy, SpellNames.INVISIBILITY)) score += 15f;
+        if (TargetNumbers.HasSpellEffect(caster, enemy, SpellNames.MAGE_ARMOR)) score += 5f;
+        if (TargetNumbers.HasSpellEffect(caster, enemy, SpellNames.SHIELD)) score += 5f;
 
         // If 3+ buffs, strongly prefer dispel
         if (activeBuffCount >= 3) score += 15f;
@@ -1305,70 +1171,6 @@ public static class AISpellcastingStrategist
         // The summon's level is valued by its effect (SpellValue.Effect, batch 15 step 12), no longer here.
 
         return score;
-    }
-
-    // ═══════════════════════════════════════════════════════════════════════
-    //  T3.1: MULTI-ROUND PLANNING
-    // ═══════════════════════════════════════════════════════════════════════
-
-    /// <summary>Simple multi-round plan for AI spellcasters.</summary>
-    public struct AISpellPlan
-    {
-        public string PlannedSpellId;      // Spell planned for next round
-        public int PlannedRound;           // What round this plan is for
-        public SpellEffectType PlanPhase;  // What phase the plan is in (Buff → Damage)
-        public bool IsSetupComplete;       // Whether the setup spell was cast
-    }
-
-    /// <summary>Get score bonus for spells that fit into a multi-round plan.</summary>
-    public static float GetMultiRoundPlanScore(
-        CharacterController caster, SpellData spell, GameManager gm)
-    {
-        if (spell == null || caster == null || gm == null) return 0f;
-        return GetMultiRoundPlanScore(caster, spell, gm.CurrentRound);
-    }
-
-    /// <summary>
-    /// The follow-up bonus of a registered plan (<see cref="RegisterPlan"/>, which nothing calls yet: AI-011) in round
-    /// <paramref name="currentRound"/>. A plain Buff no longer gets a flat setup bonus in rounds 1-2 (batch 15 step 12,
-    /// AI-022 and AI-011 narrowed): its value is its effect (SpellValue.BuffValue) and the pre-buff term.
-    /// </summary>
-    public static float GetMultiRoundPlanScore(CharacterController caster, SpellData spell, int currentRound)
-    {
-        if (spell == null || caster == null) return 0f;
-
-        int casterId = caster.GetInstanceID();
-
-        // Check if there's an active plan
-        if (_activePlans.TryGetValue(casterId, out var plan))
-        {
-            if (plan.PlannedRound == currentRound && !string.IsNullOrEmpty(plan.PlannedSpellId))
-            {
-                // This round should execute the follow-up
-                if (string.Equals(spell.SpellId, plan.PlannedSpellId, StringComparison.OrdinalIgnoreCase))
-                {
-                    _activePlans.Remove(casterId);
-                    return COMBO_FOLLOWUP_BONUS;
-                }
-            }
-
-            // Plan expired
-            if (plan.PlannedRound < currentRound)
-                _activePlans.Remove(casterId);
-        }
-
-        return 0f;
-    }
-
-    /// <summary>Register a planned follow-up spell for next round.</summary>
-    public static void RegisterPlan(int casterId, string followUpSpellId, int nextRound)
-    {
-        _activePlans[casterId] = new AISpellPlan
-        {
-            PlannedSpellId = followUpSpellId,
-            PlannedRound = nextRound,
-            IsSetupComplete = true
-        };
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -1494,7 +1296,7 @@ public static class AISpellcastingStrategist
                 var c = allCombatants[i];
                 if (c == null || c.Stats == null || c.Stats.IsDead) continue;
                 if (!TeamUtility.IsEnemy(caster, c)) continue;
-                if (c.Stats.IsSpellcaster) enemyCasters++;
+                if (TargetNumbers.Spellcaster(caster, c)) enemyCasters++;
             }
         }
 
@@ -1666,7 +1468,7 @@ public static class AISpellcastingStrategist
     /// <item>finish (+15, a foe the damage likely drops), selfheal (+20 or +10 for a cure when the caster is at 25% or
     /// 40% of its hit points), prebuff (GetPreBuffBonus: a share of a buff's effect while no foe is close), threatened (the effect lost to a
     /// failed defensive cast: -(1 - success) x effect), resource (GetResourceManagementScore, AI-082), dispel, summon,
-    /// plan, combo, area, counter, components, domain, bard, druid, escape and enemytype (immunities and undead), as
+    /// combo, area, counter, components, domain, bard, druid, escape and enemytype (immunities and undead), as
     /// their methods.</item>
     /// </list>
     /// The save-weakness and resistance bonuses (GetSaveExploitScore, GetResistancePenalty) and the Spell Focus bonus are
@@ -1711,8 +1513,9 @@ public static class AISpellcastingStrategist
             && caster != null && TeamUtility.IsEnemy(caster, primaryTarget))
         {
             float estDamage = EstimateAverageDamage(spell, caster);
-            if (estDamage >= primaryTarget.Stats.CurrentHP && primaryTarget.Stats.CurrentHP > 0)
-                score += SpellScoreTerms.Note("finish", FINISHING_BLOW_VALUE, "average " + DND35.AI.Valuation.SpellValue.Fmt(estDamage) + " drops " + primaryTarget.Stats.CharacterName);
+            int hitPoints = TargetNumbers.CurrentHitPoints(caster, primaryTarget);
+            if (estDamage >= hitPoints && hitPoints > 0)
+                score += SpellScoreTerms.Note("finish", FINISHING_BLOW_VALUE, "average " + DND35.AI.Valuation.SpellValue.Fmt(estDamage) + " drops " + TargetNumbers.NameOf(caster, primaryTarget));
         }
 
         // ── A cure when the caster itself is low ──
@@ -1760,9 +1563,6 @@ public static class AISpellcastingStrategist
 
         // ── T2.4: Summoning tactics ──
         score += SpellScoreTerms.Note("summon", GetSummonScore(caster, spell, allCombatants), "alone or outnumbered");
-
-        // ── T3.1: Multi-round planning (a registered plan's follow-up only) ──
-        score += SpellScoreTerms.Note("plan", GetMultiRoundPlanScore(caster, spell, gm), "planned follow-up");
 
         // ── T3.2: Spell combos ──
         score += SpellScoreTerms.Note("combo", GetComboScore(caster, spell, allCombatants, gm, effect), "combo");
@@ -1834,8 +1634,8 @@ public static class AISpellcastingStrategist
     //  ENEMY TYPE RECOGNITION (T3.6 / T4.5)
     // ═══════════════════════════════════════════════════════════════════════
 
-    /// <summary>Score modifier based on enemy creature type.</summary>
-    private static float GetEnemyTypeScore(CharacterController caster, CharacterController enemy, SpellData spell)
+    /// <summary>Score modifier by what <paramref name="caster"/> knows of the enemy's kind.</summary>
+    internal static float GetEnemyTypeScore(CharacterController caster, CharacterController enemy, SpellData spell)
     {
         if (enemy == null || enemy.Stats == null || spell == null) return 0f;
         // Not the healer's patient: an undead ally the inflict spell cures (AI-062) takes no undead penalty.
@@ -1846,15 +1646,15 @@ public static class AISpellcastingStrategist
         // Immune to mind-affecting effects: the one shared rule the spell resolver applies (CharacterStats.IsImmuneToMindAffecting:
         // undead, constructs, oozes, plants and vermin by type, any mindless creature, an explicit immunity; MM p.313, which
         // gives plants the immunity whatever their Intelligence). Until batch 13 step 7 the AI kept its own per-type list,
-        // which missed plants and counted a mindless creature as undead. It reads the truth, as the omniscient provider does;
-        // batch 17 can expose it as a knowledge fact.
-        if (spell.IsMindAffecting && SpellUtilities.IsImmuneToMindAffecting(enemy))
+        // which missed plants and counted a mindless creature as undead. Under fair information the kinds show, and of any other
+        // creature the caster knows it once it lost a spell to it (batch 17 step 20).
+        if (spell.IsMindAffecting && TargetNumbers.ImmuneToMindAffecting(caster, enemy))
             score -= 50f;
 
         if (IsCreatureType(caster, enemy, "Undead"))
         {
             // An inflict spell cures an undead (PHB p.244; SPL-005)
-            if (SpellDiceRules.OutcomeFor(spell, enemy.Stats) == SpellEnergyOutcome.HealsUndead) score -= 100f;
+            if (spell.Energy != SpellEnergy.None && TargetNumbers.HealedBy(caster, spell, enemy)) score -= 100f;
             // Positive energy heals are damage to undead — bonus
             if (spell.EffectType == SpellEffectType.Damage &&
                 !string.IsNullOrEmpty(spell.DamageType) &&
@@ -1869,41 +1669,6 @@ public static class AISpellcastingStrategist
         }
 
         return score;
-    }
-
-    // ═══════════════════════════════════════════════════════════════════════
-    //  ENCOUNTER DIFFICULTY ESTIMATION (T2.2)
-    // ═══════════════════════════════════════════════════════════════════════
-
-    /// <summary>
-    /// Estimate encounter difficulty relative to caster level.
-    /// Returns 0=easy, 1=medium, 2=hard, 3=boss.
-    /// </summary>
-    public static int EstimateEncounterDifficulty(
-        CharacterController caster, List<CharacterController> allCombatants)
-    {
-        if (caster == null || caster.Stats == null || allCombatants == null) return 1;
-
-        int casterLevel = caster.Stats.Level;
-        int maxEnemyLevel = 0;
-        int enemyCount = 0;
-
-        for (int i = 0; i < allCombatants.Count; i++)
-        {
-            var c = allCombatants[i];
-            if (c == null || c.Stats == null || c.Stats.IsDead) continue;
-            if (!TeamUtility.IsEnemy(caster, c)) continue;
-            enemyCount++;
-            if (c.Stats.Level > maxEnemyLevel) maxEnemyLevel = c.Stats.Level;
-        }
-
-        if (enemyCount == 0) return 0;
-
-        int levelDiff = maxEnemyLevel - casterLevel;
-        if (levelDiff >= 4 || enemyCount >= 6) return 3; // Boss
-        if (levelDiff >= 2 || enemyCount >= 4) return 2; // Hard
-        if (levelDiff >= 0 || enemyCount >= 2) return 1; // Medium
-        return 0; // Easy
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -1953,7 +1718,7 @@ public static class AISpellcastingStrategist
             var c = allCombatants[i];
             if (c == null || c.Stats == null || c.Stats.IsDead) continue;
             if (!TeamUtility.IsEnemy(caster, c)) continue;
-            int dist = SquareGridUtils.GetDistance(caster.GridPosition, c.GridPosition);
+            int dist = KnownPlace.AnchorDistance(caster, c); // where the caster has it; far off without a square
             if (dist < minDist) minDist = dist;
         }
         return minDist;

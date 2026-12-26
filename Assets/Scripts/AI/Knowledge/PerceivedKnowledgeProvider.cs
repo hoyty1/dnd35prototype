@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using DND35.AI.Valuation;
+using DND35e.Identifiers;
 using UnityEngine;
 
 namespace DND35.AI.Knowledge
@@ -415,6 +416,36 @@ namespace DND35.AI.Knowledge
         public override float ExpectedAoODamage(CharacterController victim)
             => !IsStranger(victim) ? base.ExpectedAoODamage(victim)
                 : MainHitDice(out int count, out int sides, out int bonus) ? AoOHitChance(victim) * AttackValue.AverageOfDice(count, sides, bonus) : 0f;
+
+        /// <summary>Against a stranger out of sight, nothing that its place or its kind adds.</summary>
+        public override int MeleeModifierAgainst(CharacterController target)
+            => base.MeleeModifierAgainst(IsStranger(target) && !KnownPlace.IsSeen(Observer, target) ? null : target);
+
+        // The cover of its own side against a stranger (batch 17 step 20). What the stranger's senses are is not known: it is taken to have
+        // ordinary eyes (GetMissChance without an attacker), unless it is seen to be blind (PHB p.152).
+
+        public override int MissChanceFrom(CharacterController attacker, bool ranged)
+            => IsStranger(attacker) ? Against(attacker, base.MissChanceFrom(null, ranged)) : base.MissChanceFrom(attacker, ranged);
+
+        public override int MissChanceIfOutlinedFrom(CharacterController attacker, bool ranged)
+            => IsStranger(attacker) ? Against(attacker, base.MissChanceIfOutlinedFrom(null, ranged)) : base.MissChanceIfOutlinedFrom(attacker, ranged);
+
+        public override int MissChanceWithoutMagicalDarknessFrom(CharacterController attacker, bool ranged)
+            => IsStranger(attacker) ? Against(attacker, base.MissChanceWithoutMagicalDarknessFrom(null, ranged)) : base.MissChanceWithoutMagicalDarknessFrom(attacker, ranged);
+
+        /// <summary>A touch or a disarm by the stranger; that it blinks shows, a feat for blind fighting does not.</summary>
+        public override float TouchNotConcealedChance(CharacterController self, bool ranged, bool targetHasAttacked = false)
+        {
+            if (!IsStranger(self) || Subject == null || Subject.Stats == null)
+                return base.TouchNotConcealedChance(self, ranged, targetHasAttacked);
+            int concealment = targetHasAttacked ? Subject.GetConcealmentMissChanceAfterAttacking(null, ranged) : Subject.GetConcealmentMissChance(null, ranged);
+            float miss = MissChanceRoll.ExpectedMissShare(null, Subject, ranged, Against(self, concealment), Subject.GetNonConcealmentMissChance(null, ranged));
+            return (1f - miss) * (_provider.NumbersFor(Observer, self).HasSpellEffect(SpellNames.BLINK) ? 1f - Mathf.Clamp01(self.GetBlinkAttackerMissChance() / 100f) : 1f);
+        }
+
+        private int Against(CharacterController stranger, int missChance)
+            => _provider.NumbersFor(Observer, stranger).Suffers(CombatConditionType.Blinded)
+                ? Mathf.Max(missChance, CombatCalculationService.TotalConcealmentMissChance) : missChance;
 
         public override bool HeldByAura(CharacterController bearer, AuraAbilityDefinition aura) => AuraEffectRules.HeldByOnRecord(Subject, bearer, aura);
 

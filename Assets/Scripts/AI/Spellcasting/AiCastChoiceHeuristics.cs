@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using DND35.AI.Valuation;
 using DND35e.Identifiers;
 
 /// <summary>
@@ -52,7 +53,7 @@ public static class AiCastChoiceHeuristics
     /// <summary>
     /// The expected energy damage per type of the known attacks of every living enemy the caster can see
     /// (TeamUtility.IsEnemy, SightRules.Sees): a breath weapon's dice and bonus (the bombardier beetle's acid spray counts too, MM p.285), each natural attack's bonus energy dice
-    /// times its count, and the energy enchantments of the weapons in its hands. Average dice, no hit chance.
+    /// times its count, and the energy enchantments of its main weapon (SubjectNumbers.EnergyAttacks). Average dice, no hit chance.
     /// </summary>
     public static Dictionary<global::DamageType, float> VisibleEnemyEnergyThreat(CharacterController caster, IList<CharacterController> all)
     {
@@ -68,38 +69,13 @@ public static class AiCastChoiceHeuristics
             if (!TeamUtility.IsEnemy(caster, enemy) || !SightRules.Sees(caster, enemy))
                 continue;
 
-            BreathWeaponDefinition breath = enemy.GetBreathWeaponDefinition();
-            if (breath != null)
-                Add(threat, breath.DamageType, Average(breath.DamageCount, breath.DamageDice) + breath.DamageBonus);
-
-            List<NaturalAttackDefinition> natural = enemy.Stats.GetValidNaturalAttacks();
-            for (int n = 0; n < natural.Count; n++)
-            {
-                NaturalAttackDefinition attack = natural[n];
-                if (attack != null && attack.BonusElementalDamageCount > 0 && attack.BonusElementalDamageDice > 0)
-                    Add(threat, attack.BonusElementalDamageType,
-                        Average(attack.BonusElementalDamageCount, attack.BonusElementalDamageDice) * System.Math.Max(1, attack.Count));
-            }
-
-            AddWeaponEnergy(threat, enemy.GetEquippedMainWeapon());
+            // What the caster knows of them (batch 17 step 20): under fair information the weapon that burns in the foe's hand.
+            foreach (KeyValuePair<global::DamageType, float> attack in TargetNumbers.EnergyAttacksOf(caster, enemy))
+                Add(threat, attack.Key, attack.Value);
         }
 
         return threat;
     }
-
-    private static void AddWeaponEnergy(Dictionary<global::DamageType, float> threat, ItemData weapon)
-    {
-        if (weapon == null || !weapon.IsWeapon || weapon.Enchantment == null || weapon.Enchantment.Abilities == null)
-            return;
-        for (int i = 0; i < weapon.Enchantment.Abilities.Count; i++)
-        {
-            EnchantmentStats stats = EnchantmentProperties.Get(weapon.Enchantment.Abilities[i]);
-            if (stats != null && stats.ExtraDamageDice > 0 && stats.ExtraDamageDieSides > 0)
-                Add(threat, stats.ExtraDamageType, Average(stats.ExtraDamageDice, stats.ExtraDamageDieSides));
-        }
-    }
-
-    private static float Average(int count, int sides) => count <= 0 || sides <= 0 ? 0f : count * (sides + 1) / 2f;
 
     private static void Add(Dictionary<global::DamageType, float> threat, global::DamageType type, float amount)
     {
