@@ -15,7 +15,7 @@ namespace Tests.AI
 /// <summary>
 /// Net 3 of batch 17 (docs/designs/fair_sight_batch17.md "Nets"; step 15b): two boards that differ only in something the observer cannot
 /// know must give it the same answers, facts, numbers, considerations and maneuver scores alike. Each twin has its control: under open
-/// information the same change must show, or the twin would prove nothing. Step 17 added the choices that take a list of creatures, step 17b whom a spell may be aimed at; steps 18 to 19b add the choices they convert as rows
+/// information the same change must show, or the twin would prove nothing. Step 17 added the choices that take a list of creatures, step 17b whom a spell may be aimed at; step 18 where it is taken to be; steps 19 to 19b add the choices they convert as rows
 /// of <see cref="ReadAll"/> and the hidden facts they concern as twins. Play mode only.
 /// </summary>
 public static class FairTwinTests
@@ -46,6 +46,7 @@ public static class FairTwinTests
         TestFoeOutOfSight();
         TestOwnSideAgainstTheFoe();
         TestChoicesOfTheGameManager();
+        TestReachOfALargeCaster();
         TestSpellThatFails();
         TestWordsKnownToFail();
         TestControls();
@@ -114,6 +115,14 @@ public static class FairTwinTests
         Add("A foe in reach", AIProfile.HasOtherEnemyInReach(watcher, null, known));
         Add("Nearest foe", AIService.FindClosestAliveEnemy(watcher, known) != null);
         Add("Escape square", AIProfile.DefaultChooseGrappleEscapeSquare(watcher, new List<Vector2Int> { new Vector2Int(61, 61), new Vector2Int(59, 59) }, null, known));
+
+        // Where the choices of step 18 take it to be.
+        Add("Steps to it", KnownPlace.Distance(watcher, foe) + " " + KnownPlace.Distance(watcher, foe, chebyshev: false) + " " + KnownPlace.AnchorDistance(watcher, foe)
+            + " " + KnownPlace.DistanceFrom(watcher, new Vector2Int(62, 62), 10, foe, chebyshev: true) + " " + KnownPlace.CastDistance(watcher, foe));
+        Add("In reach", KnownPlace.InWeaponRange(watcher, foe) + " " + AiHeightChoice.CanEverReachInMelee(watcher, foe));
+        Add("Place to go", AIService.PlaceToGo(watcher, foe));
+        var heights = new AiHeightChoice(watcher, foe, known, hasRangedOption: false, budgetSquares: 6);
+        Add("Heights", heights.OutOfReachFeet + " " + heights.AttackReachesFrom(watcher.GridPosition, 5) + " " + AiHeightChoice.Describe(heights.Options(watcher.GridPosition, null)));
 
         // Whom a spell may be aimed at (step 17b): the same answers as its score's, above.
         foreach (string id in new[] { SpellNames.MAGIC_MISSILE, SpellNames.COMMAND, SpellNames.SUGGESTION })
@@ -217,6 +226,7 @@ public static class FairTwinTests
     {
         void Hide(CharacterController watcher, CharacterController foe) => FairBoard.Vanish(foe);
         Twin("where an unnoticed foe is", f => TestHelpers.SetGridPosition(f, 75, 71), Hide);
+        Twin("that an unnoticed foe has flown up", f => f.SetElevation(20, "twin"), Hide);
         Twin("that an unnoticed foe is as good as dead", f => f.Stats.CurrentHP = 1, Hide);
         Twin("what an unnoticed foe holds", f => FairBoard.Wear(f, ItemID.WeaponLongbow, EquipSlot.RightHand), Hide);
         Twin("that an unnoticed foe lies on the ground", f => f.ApplyCondition(CombatConditionType.Prone, 5, "Test"), Hide);
@@ -230,6 +240,7 @@ public static class FairTwinTests
             FairBoard.Vanish(foe);
         }
         Twin("that a foe out of sight has left its square", f => TestHelpers.SetGridPosition(f, 75, 71), Lose);
+        Twin("that it has flown up", f => f.SetElevation(20, "twin"), Lose);
         Twin("that it is healed", f => f.Stats.CurrentHP = f.Stats.TotalMaxHP, Lose);
         Twin("that it lies on the ground", f => f.ApplyCondition(CombatConditionType.Prone, 5, "Test"), Lose);
         Twin("that it has taken its armor off", f =>
@@ -317,6 +328,48 @@ public static class FairTwinTests
             Assert(fairOne.HasValue && fairOne == fairTwo, "Not told: where a remembered foe has gone, by the place a Dimension Door leads to", fairOne + " -> " + fairTwo);
             Assert(openOne.HasValue && openOne != openTwo, "And open information tells: where a Dimension Door leads to", openOne + " -> " + openTwo);
 
+            // Where to walk (step 18): an unseen foe beside the way, or far from it.
+            AIService ai = GameManager.Instance != null ? GameManager.Instance.GetComponent<AIService>() : null;
+            Vector2Int? Walk(IKnowledgeProvider provider, Vector2Int foeAt)
+            {
+                TestHelpers.SetGridPosition(foe, foeAt.x, foeAt.y);
+                KnowledgeService.Provider = provider;
+                SquareCell to = ai?.EvaluateMovementOptions(watcher, new Vector2Int(18, 10), retreat: false, rejectProvokingPaths: true);
+                KnowledgeService.Provider = board.Provider;
+                return to != null ? to.Coords : (Vector2Int?)null;
+            }
+            FairBoard.Wear(foe, ItemID.WeaponLongsword, EquipSlot.RightHand); // it threatens the squares about it
+            Vector2Int beside = new Vector2Int(13, 8), away = new Vector2Int(2, 2);
+            Vector2Int? fairBeside = Walk(board.Provider, beside), fairAway = Walk(board.Provider, away);
+            Assert(ai != null && fairBeside.HasValue && fairBeside == fairAway, "Not told: that an unseen foe threatens the way it goes", fairBeside + " -> " + fairAway);
+            Vector2Int? openBeside = Walk(open, beside), openAway = Walk(open, away);
+            Assert(openAway.HasValue && openBeside != openAway, "And open information tells: that a foe threatens the way", openBeside + " -> " + openAway);
+
+            CharacterController mark = board.Add("Mark", CharacterTeam.Enemy, 10, 13);
+            gm.NPCs.Add(mark);
+            // A confused creature in the dark, and a foe it has no square for: it strikes blindly at best, and walks nowhere.
+            TestHelpers.InLight(LightLevel.Dark, () =>
+            {
+                Vector2Int? Stumble(IKnowledgeProvider provider, Vector2Int markAt)
+                {
+                    TestHelpers.SetGridPosition(mark, markAt.x, markAt.y);
+                    KnowledgeService.Provider = provider;
+                    SquareCell to = ConfusedBehaviorController.ApproachCell(gm, watcher, mark);
+                    KnowledgeService.Provider = board.Provider;
+                    return to != null ? to.Coords : (Vector2Int?)null;
+                }
+                Vector2Int north = new Vector2Int(10, 17), east = new Vector2Int(17, 10);
+                Assert(AiTargetFilter.Notices(watcher, mark) && AIService.PlaceToGo(watcher, mark) == null, "In the dark a foe may be struck at, though nobody knows its square");
+                Assert(Stumble(board.Provider, north) == null && Stumble(board.Provider, east) == null, "Not told: where a foe in the dark is, by the way a confused creature walks");
+                Vector2Int? openNorth = Stumble(open, north), openEast = Stumble(open, east);
+                Assert(openNorth.HasValue && openNorth != openEast, "And open information tells: where a confused creature walks", openNorth + " -> " + openEast);
+                Assert(ai != null && ai.EvaluateMovementOptions(watcher, AIService.PlaceToGo(watcher, mark), retreat: false) == null
+                    && ai.EvaluateMovementOptions(watcher, KnownPlace.SquareOf(watcher, mark), retreat: true) == null
+                    && ai.EvaluateWithdrawRetreatDestination(watcher, KnownPlace.SquareOf(watcher, mark)) == null,
+                    "Without a square for the foe there is no move toward it, away from it or to withdraw to");
+            });
+            gm.NPCs.Remove(mark);
+
             TestHelpers.SetGridPosition(foe, 11, 10);
             foe.Stats.CurrentHP = -3;
             Assert(gm.GetAdjacentHelplessEnemiesForCoupDeGrace(watcher).Contains(foe) && KnowledgeService.KnownTo(watcher).Contains(foe),
@@ -334,6 +387,21 @@ public static class FairTwinTests
                 UnityEngine.Object.DestroyImmediate(gridObject);
             UnityEngine.Object.DestroyImmediate(gmObject);
         }
+    }
+
+    /// <summary>A spell's range counts from one square of the caster (CasterLevelRules.DistanceToTarget), whether it sees its target or remembers it.</summary>
+    private static void TestReachOfALargeCaster()
+    {
+        using var board = new FairBoard();
+        CharacterController watcher = board.Watcher(), foe = board.Foe(65);
+        watcher.Stats.TryShiftCurrentSize(1);
+        Assert(watcher.GetOccupiedSquares().Count == 4, "Fixture: a Large caster");
+        int seen = KnownPlace.CastDistance(watcher, foe), seenFrom = KnownPlace.CastDistanceFrom(watcher, new Vector2Int(61, 63), foe);
+        FairBoard.Saw(watcher, foe);
+        FairBoard.Vanish(foe);
+        int believed = KnownPlace.CastDistance(watcher, foe), believedFrom = KnownPlace.CastDistanceFrom(watcher, new Vector2Int(61, 63), foe);
+        Assert(!KnownPlace.IsSeen(watcher, foe) && seen == 5 && believed == seen && believedFrom == seenFrom, "A Large caster is as far from a foe it remembers as from one it sees",
+            seen + "/" + seenFrom + " -> " + believed + "/" + believedFrom);
     }
 
     /// <summary>

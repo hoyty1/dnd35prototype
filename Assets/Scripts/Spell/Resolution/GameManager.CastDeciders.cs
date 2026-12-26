@@ -245,14 +245,14 @@ public partial class GameManager
         {
             if (c == null || c == caster || c.Stats == null || c.Stats.IsDead || !TeamUtility.IsEnemy(caster, c))
                 continue;
-            int d = CasterLevelRules.DistanceToTarget(caster, c);
+            int d = KnownPlace.CastDistance(caster, c);
             if (d < nearest)
             {
                 nearest = d;
                 nearestFoe = c;
             }
         }
-        Vector2Int preferred = nearestFoe != null ? nearestFoe.GridPosition : caster.GridPosition;
+        Vector2Int preferred = KnownPlace.SquareOf(caster, nearestFoe) ?? caster.GridPosition;
         SquareCell cell = FindBestAdditionalSummonCell(caster, preferred, def.SizeCategory.GetSpaceWidthSquares(), rangeSquares);
         return cell != null ? cell.Coords : (Vector2Int?)null;
     }
@@ -262,7 +262,8 @@ public partial class GameManager
     /// step 27, SPL-115; AiCastDecider.TouchDeliveryFor and the AI's held-charge delivery): a free square within its
     /// current move range, reached by a path (FindPath, no threat avoidance, as the AI's movement search,
     /// AIService.EvaluateMovementOptions), from which the target's nearest square is adjacent (the touch's reach,
-    /// CasterLevelRules.InRange); the one with the shortest path, then the fewest attacks of opportunity. Null without a
+    /// CasterLevelRules.InRange); the one with the shortest path, then the fewest attacks of opportunity, counted from the
+    /// creatures the caster sees, as the target is where the caster has it (batch 17 step 18). Null without a
     /// move action or such a square.
     /// <paramref name="maxProvokedAoOs"/> refuses a path that provokes more attacks of opportunity (the healer's approach,
     /// batch 14 step 12, Q8: 0 when its AoO price forbids provoking); <paramref name="aooPricePerProvoker"/> adds that many
@@ -288,14 +289,14 @@ public partial class GameManager
         float bestCost = float.MaxValue;
         int bestAoOs = int.MaxValue;
         bool bestPreferred = false;
-        MoveSearch moves = OpenMoveSearch(caster, avoidThreats: false, maxRangeOverride: moveRange);
+        MoveSearch moves = OpenMoveSearch(caster, avoidThreats: false, maxRangeOverride: moveRange, attackers: KnowledgeService.RulesRoster(caster));
         foreach (SquareCell cell in Grid.GetCellsInRange(caster.GridPosition, moveRange))
         {
             if (cell == null || cell.Coords == caster.GridPosition)
                 continue;
             // The cast core's own range measure from the square (the target's nearest square, with DR10's vertical term
             // across heights; batch 16 step 4), so the AI never walks to a square from which the touch is refused.
-            int reach = CasterLevelRules.DistanceToTargetFrom(caster, cell.Coords, target);
+            int reach = KnownPlace.CastDistanceFrom(caster, cell.Coords, target);
             if (reach > 1)
                 continue;
             if (!Grid.CanPlaceCreature(cell.Coords, size, caster))

@@ -210,7 +210,7 @@ public static class AiOutOfReach
                 {
                     if (focus == null || focus.Stats == null || npc.Actions == null)
                         break; // the withdraw entry's legality (MovementService.CanStartMovement of the withdraw kind) was read above
-                    SquareCell cell = ai.EvaluateWithdrawRetreatDestination(npc, focus.GridPosition);
+                    SquareCell cell = ai.EvaluateWithdrawRetreatDestination(npc, KnownPlace.SquareOf(npc, focus));
                     if (cell == null || cell.Coords == npc.GridPosition)
                         break;
                     ActionContext withdrawCtx = ActionContext.For(ActionIds.Withdraw, npc, ActorSource.AI);

@@ -38,6 +38,11 @@ public sealed class MoveAttackMoveRequest
     /// <summary>Ui: the per-step walker and the PC's wording; AI: the segment walker (MoveQuirk.AiSegmentLoop).</summary>
     public ActorSource Source = ActorSource.AI;
     public float SecondsPerStep = 0.08f;
+    /// <summary>
+    /// The creatures whose reach the legs go round: for an AI choice those the mover sees (batch 17 step 18); null: every enemy.
+    /// The attacks of opportunity that the legs provoke are everybody's either way.
+    /// </summary>
+    public List<CharacterController> Attackers;
 
     // ── Results (written by GameManager.ActionCore_MoveAttackMove) ──
     /// <summary>The run was refused before anything was spent (see <see cref="Refusal"/>).</summary>

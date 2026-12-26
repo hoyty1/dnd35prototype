@@ -11986,9 +11986,9 @@ public partial class GameManager : MonoBehaviour
             ? _movementService.FindPath(mover, destination, avoidThreats, maxRangeOverride, allowThroughAllies, allowThroughEnemies, suppressFirstSquareAoO)
             : new AoOPathResult();
     /// <summary>The search behind <see cref="FindPath(CharacterController, Vector2Int, bool, int?, bool, bool, bool)"/>, for a decision that weighs many squares (<see cref="MovementService.OpenMoveSearch"/>).</summary>
-    public MoveSearch OpenMoveSearch(CharacterController mover, bool avoidThreats = true, int? maxRangeOverride = null, bool allowThroughAllies = true, bool allowThroughEnemies = false, bool suppressFirstSquareAoO = false)
+    public MoveSearch OpenMoveSearch(CharacterController mover, bool avoidThreats = true, int? maxRangeOverride = null, bool allowThroughAllies = true, bool allowThroughEnemies = false, bool suppressFirstSquareAoO = false, List<CharacterController> attackers = null)
         => _movementService != null
-            ? _movementService.OpenMoveSearch(mover, avoidThreats, maxRangeOverride, allowThroughAllies, allowThroughEnemies, suppressFirstSquareAoO)
+            ? _movementService.OpenMoveSearch(mover, avoidThreats, maxRangeOverride, allowThroughAllies, allowThroughEnemies, suppressFirstSquareAoO, attackers)
             : MoveSearch.None;
     public AoOPathResult FindPath(CharacterController mover, Vector2Int destination, HashSet<Vector2Int> threatenedSquares, int maxRangeOverride, bool allowThroughAllies = true, bool allowThroughEnemies = false, bool suppressFirstSquareAoO = false)
         => _movementService != null
@@ -11996,10 +11996,10 @@ public partial class GameManager : MonoBehaviour
             : new AoOPathResult();
     /// <summary>The run's straight line to <paramref name="destination"/> within <paramref name="maxRange"/> squares
     /// (<see cref="MovementService.FindRunPath"/>; combat basics step 13, R5). Null path: refused, with <paramref name="refusal"/>.</summary>
-    public AoOPathResult FindRunPath(CharacterController mover, Vector2Int destination, int maxRange, out string refusal)
+    public AoOPathResult FindRunPath(CharacterController mover, Vector2Int destination, int maxRange, out string refusal, List<CharacterController> attackers = null)
     {
         refusal = "no movement service";
-        return _movementService != null ? _movementService.FindRunPath(mover, destination, maxRange, out refusal) : new AoOPathResult();
+        return _movementService != null ? _movementService.FindRunPath(mover, destination, maxRange, out refusal, attackers) : new AoOPathResult();
     }
     /// <summary>The run's budget in squares (<see cref="RunRules.BudgetSquares"/>: one move's budget times the run multiplier).</summary>
     public int GetRunMoveRangeSquares(CharacterController character) => RunRules.BudgetSquares(character);

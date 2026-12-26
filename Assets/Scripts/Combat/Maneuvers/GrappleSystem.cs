@@ -2935,7 +2935,7 @@ public partial class GameManager
                 continue;
 
             hasAbleAlly = true;
-            if (other.GetMinimumDistanceToTarget(target, chebyshev: true) <= 1)
+            if (KnownPlace.DistanceBetween(npc, other, target, chebyshev: true) <= 1)
                 allyAdjacentToTarget = true;
         }
 

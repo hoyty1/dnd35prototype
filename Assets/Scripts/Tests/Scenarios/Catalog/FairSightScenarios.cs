@@ -144,6 +144,11 @@ namespace Tests.Scenarios
     /// spell (R22, MM p.316).</item>
     /// <item>rules/fs-ai-language-costs-spell-once (step 17b; pinned to fair information): the same for a wolf that understands no Suggestion
     /// (PHB p.174).</item>
+    /// <item>rules/fs-ai-goes-to-last-square (step 18; pinned to fair information): an AI creature walks to where it last saw a foe.</item>
+    /// <item>rules/fs-ai-no-flank-on-unseen and -open (step 18; pinned to fair and to open information): it takes no flanking square
+    /// against a foe it does not see.</item>
+    /// <item>rules/fs-ai-walks-past-unseen and -open (step 18; pinned): it plans no way round a foe it has not noticed, which strikes at it.</item>
+    /// <item>rules/fs-ai-spring-attack-past-unseen and -open (step 18; pinned): the same for the legs of its Spring Attack.</item>
     /// <item>rules/fs-dark-random-square-ui: blinded by the dark, a click goes astray, but at a square where it believes a foe to be
     /// (DMG p.302, CMB-094).</item>
     /// <item>rules/fs-spring-attack-at-square-ui: a Spring Attack at an unseen foe goes to the square the character believes it to be in.</item>
@@ -300,6 +305,13 @@ namespace Tests.Scenarios
             yield return S("fs-ai-loses-invisible-pc-open", () => LosesInvisiblePc(fair: false));
             yield return S("fs-ai-swarm-costs-spell-once", SwarmCostsSpellOnce);
             yield return S("fs-ai-language-costs-spell-once", LanguageCostsSpellOnce);
+            yield return S("fs-ai-goes-to-last-square", GoesToLastSquare);
+            yield return S("fs-ai-no-flank-on-unseen", () => FlankOnUnseen(fair: true));
+            yield return S("fs-ai-no-flank-on-unseen-open", () => FlankOnUnseen(fair: false));
+            yield return S("fs-ai-walks-past-unseen", () => WalksPastUnseen(fair: true));
+            yield return S("fs-ai-walks-past-unseen-open", () => WalksPastUnseen(fair: false));
+            yield return S("fs-ai-spring-attack-past-unseen", () => SpringsPastUnseen(fair: true));
+            yield return S("fs-ai-spring-attack-past-unseen-open", () => SpringsPastUnseen(fair: false));
             yield return S("fs-ready-ignores-unseen-mover-ui", () => ReadyIgnoresUnseen(ui: true));
             yield return S("fs-ready-ignores-unseen-mover-ai", () => ReadyIgnoresUnseen(ui: false));
             yield return S("fs-counterspell-needs-sight-ui", CounterspellNeedsSightUi);
@@ -3900,6 +3912,117 @@ namespace Tests.Scenarios
                 .Expect("One Suggestion, in round 1", Expect.All(Expect.Count("cast", e => e.Str("by") == "wizard", 1, 1),
                     Expect.Count("cast", e => e.Str("by") == "wizard" && e.Round == 1 && e.Str("spell") == SpellNames.SUGGESTION && e.Str("target") == "wolf", 1, 1)))
                 .Expect("The wolf does not understand it", LogCount("cannot understand the words", 1))
+                .Build();
+        }
+
+        private static Func<TraceView, ExpectResult> EndsMoveAt(string who, int round, string what, Func<Vector2Int, bool> there) => v =>
+        {
+            TraceEvent move = v.Moves(who, round).LastOrDefault();
+            if (move == null)
+                return ExpectResult.Fail("no move in round " + round);
+            Vector2Int to = move.Get("to") is Vector2Int cell ? cell : new Vector2Int(-1, -1);
+            return there(to) ? ExpectResult.Pass(to + ": " + what, move.Seq) : ExpectResult.Fail(to + " is not " + what, move.Seq);
+        };
+
+        /// <summary>A fighter vanishes 30 ft. from a dull AI-run orc and walks off. The orc goes to where it saw him last, not to where he is.</summary>
+        private static ScenarioDef GoesToLastSquare()
+        {
+            return Squares("rules/fs-ai-goes-to-last-square", "Under fair information an AI creature goes where it last saw its foe", "batch 17 step 18", "AI-051")
+                .Information(InformationMode.Fair)
+                .MaxRounds(1)
+                .Pc("sneak", Fighter("Sneak", 5), 5, 10, Control.Scripted)
+                .Tweak("sneak", c => { Sturdy(c); c.Stats.CanMakeAttacksOfOpportunity = false; })
+                .Npc("orc", "orc_warrior", 12, 10, Control.Ai)
+                .Tweak("orc", Dull)
+                .Initiative("sneak", "orc")
+                .Turn("sneak", 1, Vanishes("sneak").Concat(new[] { Step.Move(7, 15) }).ToArray())
+                .Expect("The orc's turn is an AI turn", Expect.Controller("orc", "ai"))
+                .Expect("It walks to the square beside the one it remembers", EndsMoveAt("orc", 1, "beside (5, 10)", q => SquareGridUtils.GetChebyshevDistance(q, new Vector2Int(5, 10)) <= 1))
+                .Build();
+        }
+
+        /// <summary>
+        /// A dull AI-run orc walks up to a fighter who has vanished and stands where he stood, an ally of the orc beside him. Under open
+        /// information it takes the square that flanks him; under fair information it does not count on flanking whom it cannot see.
+        /// </summary>
+        private static ScenarioDef FlankOnUnseen(bool fair)
+        {
+            return Squares(fair ? "rules/fs-ai-no-flank-on-unseen" : "rules/fs-ai-no-flank-on-unseen-open",
+                    fair ? "Under fair information an AI creature takes no flanking square against an unseen foe" : "Under open information it does", "batch 17 step 18", "AI-051")
+                .Information(fair ? InformationMode.Fair : InformationMode.Open)
+                .MaxRounds(1)
+                .Pc("sneak", Fighter("Sneak", 5), 10, 10, Control.Scripted)
+                .Tweak("sneak", c => { Sturdy(c); c.Stats.CanMakeAttacksOfOpportunity = false; })
+                .Npc("friend", "orc_warrior", 9, 10, Control.Idle)
+                .Tweak("friend", Dull)
+                .Npc("orc", "orc_warrior", 10, 4, Control.Ai)
+                .Tweak("orc", Dull)
+                .Initiative("sneak", "orc", "friend")
+                .Force(20, 5, null, -1)
+                .Turn("sneak", 1, Vanishes("sneak"))
+                .Expect("The orc's turn is an AI turn", Expect.Controller("orc", "ai"))
+                .Expect("It walks up to him", EndsMoveAt("orc", 1, "beside him", q => SquareGridUtils.GetChebyshevDistance(q, new Vector2Int(10, 10)) == 1))
+                .Expect(fair ? "from the near side" : "and flanks him", v => v.Attacks("orc", "sneak", false, 1).FirstOrDefault() is TraceEvent a
+                    ? (a.Bool("flank") == !fair ? ExpectResult.Pass("flank " + a.Bool("flank"), a.Seq) : ExpectResult.Fail("flank " + a.Bool("flank"), a.Seq)) : ExpectResult.Fail("no attack"))
+                .Build();
+        }
+
+        /// <summary>
+        /// A dull AI-run orc makes for a fighter far off, past a second one that nobody has noticed. Under open information it goes round
+        /// him; under fair information it walks past him and draws his attack of opportunity.
+        /// </summary>
+        private static ScenarioDef WalksPastUnseen(bool fair)
+        {
+            return Squares(fair ? "rules/fs-ai-walks-past-unseen" : "rules/fs-ai-walks-past-unseen-open",
+                    fair ? "Under fair information an unnoticed foe strikes at the AI creature that walks past it" : "Under open information the AI creature goes round it", "batch 17 step 18", "AI-051", "PHB p.137")
+                .Information(fair ? InformationMode.Fair : InformationMode.Open)
+                .MaxRounds(1)
+                .Pc("hero", Fighter("Hero", 5), 18, 10, Control.Idle)
+                .Tweak("hero", Sturdy)
+                .Pc("sneak", Fighter("Sneak", 5), 5, 10, Control.Idle)
+                .Tweak("sneak", Invisible)
+                .Npc("orc", "orc_warrior", 3, 10, Control.Ai)
+                .Tweak("orc", Dull)
+                .Initiative("sneak", "orc", "hero") // no longer flat-footed when the orc walks
+                .Force(20, 5, null, -1)
+                .Expect("The orc's turn is an AI turn", Expect.Controller("orc", "ai"))
+                .Expect("It walks", v => v.Moves("orc", 1).Count > 0 ? ExpectResult.Pass("moved") : ExpectResult.Fail("no move"))
+                .Expect(fair ? "The unnoticed fighter strikes at it" : "Nobody strikes at it", v => (v.AoOs("sneak", "orc").Count > 0) == fair
+                    ? ExpectResult.Pass(v.AoOs("sneak", "orc").Count + " attack(s)") : ExpectResult.Fail(v.AoOs("sneak", "orc").Count + " attack(s) of opportunity"))
+                .Build();
+        }
+
+        /// <summary>
+        /// A dull, fast AI-run orc with Spring Attack strikes at an entangled fighter and goes where he cannot follow. An unnoticed one stands
+        /// in the way: under open information its legs go round his reach (PHB p.100: only the target may not strike), under fair they do not.
+        /// </summary>
+        private static ScenarioDef SpringsPastUnseen(bool fair)
+        {
+            return Squares(fair ? "rules/fs-ai-spring-attack-past-unseen" : "rules/fs-ai-spring-attack-past-unseen-open",
+                    fair ? "Under fair information an unnoticed foe strikes at the AI creature that Spring Attacks past it" : "Under open information the AI creature's Spring Attack goes round it", "batch 17 step 18", "AI-051", "PHB p.100")
+                .Information(fair ? InformationMode.Fair : InformationMode.Open)
+                .MaxRounds(1)
+                .Pc("hero", Fighter("Hero", 5), 6, 10, Control.Idle)
+                .Tweak("hero", c => { Sturdy(c); RulesScenarios.StripArmor(c); c.ApplyCondition(CombatConditionType.Entangled, 10, "Net"); })
+                .Pc("sneak", Fighter("Sneak", 5), 9, 10, Control.Idle)
+                .Tweak("sneak", Invisible)
+                .Npc("orc", "orc_warrior", 12, 10, Control.Ai)
+                .Tweak("orc", c =>
+                {
+                    Dull(c);
+                    c.Stats.BaseSpeed = 12;
+                    c.Stats.DEX = 13;
+                    c.Stats.BaseAttackBonusOverride = 4;
+                    foreach (string feat in new[] { "Dodge", "Mobility", "Spring Attack" })
+                        c.Stats.AddFeat(feat);
+                })
+                .Initiative("sneak", "orc", "hero")
+                .Force(20, 5, null, -1)
+                .Expect("The orc's turn is an AI turn", Expect.Controller("orc", "ai"))
+                .Expect("It strikes on the way and moves on", v => v.Attacks("orc", "hero", false, 1).FirstOrDefault() is TraceEvent blow
+                    && v.Moves("orc", 1).Any(m => m.Seq < blow.Seq) && v.Moves("orc", 1).Any(m => m.Seq > blow.Seq) ? ExpectResult.Pass("moved, struck, moved", blow.Seq) : ExpectResult.Fail("no Spring Attack"))
+                .Expect(fair ? "The unnoticed fighter strikes at it" : "Nobody strikes at it", v => (v.AoOs("sneak", "orc").Count > 0) == fair
+                    ? ExpectResult.Pass(v.AoOs("sneak", "orc").Count + " attack(s)") : ExpectResult.Fail(v.AoOs("sneak", "orc").Count + " attack(s) of opportunity"))
                 .Build();
         }
 

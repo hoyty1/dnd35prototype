@@ -1,3 +1,4 @@
+using DND35.AI.Knowledge;
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -741,7 +742,7 @@ namespace DND35.AI.Valuation
                 CharacterController c = all[i];
                 if (c == null || !TargetNumbers.Alive(caster, c) || !TeamUtility.IsEnemy(caster, c) || !where(c))
                     continue;
-                int d = TargetNumbers.SquaresApart(caster, c);
+                int d = KnownPlace.AnchorDistance(caster, c);
                 if (d < bestDistance)
                 {
                     best = c;
@@ -766,12 +767,13 @@ namespace DND35.AI.Valuation
                 return null;
             CharacterController best = null;
             int bestDistance = int.MaxValue;
+            UnityEngine.Vector2Int near = KnownPlace.SquareOf(side, from) ?? KnownPlace.Of(side, side).Square; // an ally out of sight has none
             for (int i = 0; i < all.Count; i++)
             {
                 CharacterController c = all[i];
                 if (c == null || !TargetNumbers.Alive(side, c) || !TeamUtility.IsEnemy(side, c))
                     continue;
-                int d = TargetNumbers.SquaresApart(from, c);
+                int d = KnownPlace.AnchorDistance(side, near, c);
                 if (d < bestDistance)
                 {
                     best = c;

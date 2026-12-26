@@ -79,7 +79,7 @@ public sealed class AiCastDecider : ICastDecider
     {
         if (caster == null || target == null)
             return CastTouchDelivery.CastNow;
-        if (CasterLevelRules.DistanceToTarget(caster, target) <= 1)
+        if (KnownPlace.CastDistance(caster, target) <= 1)
             return CastTouchDelivery.CastNow;
         // A spell whose charge cannot be held (Chill Touch, PHB p.176; SpellData.CanHoldCharge) is not cast out of reach.
         if (spell != null && !spell.CanHoldCharge())

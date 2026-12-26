@@ -215,13 +215,13 @@ namespace DND35.AI.Valuation
         /// <paramref name="subject"/>'s mitigation against its own damage types (CMB-140). 0 when it has none, and 0 against a
         /// <paramref name="subject"/> the weapon reaches from here but the natural reach does not (a reach weapon's foe at
         /// 10 ft.: the executor's natural step refuses it, CharacterController.IsTargetInUnarmedReach). A subject neither
-        /// reaches yet is valued as the weapon's steps are, as if the attacker closes in.
+        /// reaches yet, or a pair the observer does not see, is valued as the weapon's steps are, as if the attacker closes in.
         /// </summary>
         public static float ExpectedNaturalAttacksBesideWeapon(CharacterController attacker, int targetAC, CharacterController subject = null, CharacterController observer = null)
         {
             if (attacker == null || attacker.Stats == null)
                 return 0f;
-            if (subject != null && attacker.IsTargetInCurrentWeaponRange(subject) && !attacker.IsTargetInUnarmedReach(subject))
+            if (subject != null && KnownPlace.IsSeen(observer, attacker) && KnownPlace.IsSeen(observer, subject) && attacker.IsTargetInCurrentWeaponRange(subject) && !attacker.IsTargetInUnarmedReach(subject))
                 return 0f;
             SubjectNumbers st = KnowledgeService.Numbers(observer, attacker);
             List<NaturalAttackDefinition> beside = st.NaturalAttacksBesideWeapon;

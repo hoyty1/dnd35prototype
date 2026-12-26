@@ -220,7 +220,8 @@ public static class TruthProbe
     /// <summary>The files that answer: a read under one of them is the provider's own.</summary>
     private static bool IsProvider(string file)
         => file == "AI/Knowledge/KnowledgeService.cs" || file == "AI/Knowledge/SubjectNumbers.cs" || file == "AI/Knowledge/KnowledgeFrame.cs"
-           || file == "AI/Knowledge/PerceivedKnowledgeProvider.cs" || file == "AI/Knowledge/EstimatedNumbers.cs" || file == "AI/Knowledge/ConditionVisibility.cs";
+           || file == "AI/Knowledge/PerceivedKnowledgeProvider.cs" || file == "AI/Knowledge/EstimatedNumbers.cs" || file == "AI/Knowledge/ConditionVisibility.cs"
+           || file == "AI/Knowledge/KnownPlace.cs";
 
     /// <summary>AI files that only pass a question on for their caller, who is the one to name.</summary>
     private static bool PassesOn(string file)

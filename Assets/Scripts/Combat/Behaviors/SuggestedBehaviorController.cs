@@ -1,3 +1,4 @@
+using DND35.AI.Knowledge;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -145,7 +146,8 @@ public sealed class SuggestedBehaviorController
         SquareCell best = null;
         int bestDistance = currentDistance;
         int bestProvokes = int.MaxValue;
-        MoveSearch moves = gameManager.OpenMoveSearch(actor, avoidThreats: false, maxRangeOverride: maxRange, suppressFirstSquareAoO: withdraw);
+        MoveSearch moves = gameManager.OpenMoveSearch(actor, avoidThreats: false, maxRangeOverride: maxRange, suppressFirstSquareAoO: withdraw,
+            attackers: KnowledgeService.RulesRoster(actor)); // the creatures it sees (batch 17 step 18)
         for (int i = 0; i < candidates.Count; i++)
         {
             SquareCell cell = candidates[i];

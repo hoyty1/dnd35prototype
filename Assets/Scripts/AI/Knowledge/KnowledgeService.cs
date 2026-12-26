@@ -124,6 +124,9 @@ namespace DND35.AI.Knowledge
             }
         }
 
+        /// <summary>Whether everybody's place is the true one to every creature, so that <see cref="KnownPlace"/>, its only reader, need not look.</summary>
+        internal static bool ShowsTruePlaces => Provider is OmniscientKnowledgeProvider;
+
         /// <summary>The provider of one kind of information.</summary>
         public static IKnowledgeProvider For(InformationMode mode)
         {

@@ -1,3 +1,4 @@
+using DND35.AI.Knowledge;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -160,8 +161,8 @@ public partial class GameManager
             if (undead == null || undead.Stats == null || undead.Stats.IsDead || kvp.Value == null || kvp.Value.Turner != turner
                 || !undead.HasCondition(CombatConditionType.Turned))
                 continue;
-            // The turner's space at the cell (its current elevation) to the undead's, across heights (batch 16 step 4, DR10).
-            if (turner.GetMinimumDistanceToTargetFrom(cell, undead, chebyshev: true) <= TurnUndeadFearBreakDistanceSquares)
+            // The turner's space at the cell (its current elevation) to the undead's, across heights (batch 16 step 4, DR10), where the turner has it (batch 17 step 18).
+            if (KnownPlace.DistanceFrom(turner, cell, turner.ElevationFeet, undead, chebyshev: true) <= TurnUndeadFearBreakDistanceSquares)
                 return true;
         }
         return false;

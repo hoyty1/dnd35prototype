@@ -130,7 +130,7 @@ public partial class GameManager
         bool retreated = false;
         if (lowHP && _aiService != null && AiLegal.CanMoveNow(summon, this))
         {
-            SquareCell retreat = _aiService.EvaluateMovementOptions(summon, target.GridPosition, retreat: true);
+            SquareCell retreat = _aiService.EvaluateMovementOptions(summon, KnownPlace.SquareOf(summon, target), retreat: true);
             if (!_aiService.IsNoMove(summon, retreat))
             {
                 var retreatMove = new MoveAttempt();
@@ -933,8 +933,11 @@ public partial class GameManager
 
                 // With DR10's vertical term across heights (batch 16 step 4; 0 on the ground), so the AI never steps to
                 // attack a creature above its reach (owner rule 2026-10-29).
-                int distance = VerticalGeometry.CreatureDistanceSquares(attacker, candidate,
-                    SquareGridUtils.GetDistance(stepCell, candidate.GridPosition), chebyshev: false);
+                // One it does not see is as far as it believes (batch 17 step 18).
+                int distance = KnownPlace.IsSeen(attacker, candidate)
+                    ? VerticalGeometry.CreatureDistanceSquares(attacker, candidate,
+                        SquareGridUtils.GetDistance(stepCell, candidate.GridPosition), chebyshev: false)
+                    : KnownPlace.DistanceFrom(attacker, stepCell, attacker.ElevationFeet, candidate, chebyshev: false);
                 if (!attacker.CanMeleeAttackDistance(distance, attacker.GetEquippedMainWeapon()))
                     continue;
 
@@ -1434,12 +1437,12 @@ public partial class GameManager
             yield break;
 
         LastKnownPositionTracker tracker = npc.GetComponent<LastKnownPositionTracker>();
-        Vector2Int destinationHint = target.GridPosition;
+        Vector2Int? destinationHint = KnownPlace.SquareOf(npc, target);
         if (tracker != null)
         {
             Vector2Int? known = tracker.GetLastKnownPosition(target);
             if (known.HasValue)
-                destinationHint = known.Value;
+                destinationHint = known;
         }
 
         DND35.AI.AIProfile profile = npc.aiProfile;

@@ -398,16 +398,17 @@ namespace DND35.AI
             return Mathf.Max(0, budget - pool.MainHandStepsUsed - 1);
         }
 
-        /// <summary>The creature's allies (not itself) that can attack this round and threaten the target's space.</summary>
+        /// <summary>The creature's allies (not itself) that can attack this round and threaten the target's space, as far as it sees them and the target.</summary>
         private static int AlliesThreatening(CharacterController npc, CharacterController target, List<CharacterController> roster)
         {
             int count = 0;
-            if (roster == null)
+            if (roster == null || !KnownPlace.IsSeen(npc, target))
                 return 0;
             for (int k = 0; k < roster.Count; k++)
             {
                 CharacterController ally = roster[k];
-                if (ally == null || ally == npc || ally == target || ally.Stats == null || ally.Stats.IsDead || !TeamUtility.IsAlly(npc, ally))
+                if (ally == null || ally == npc || ally == target || ally.Stats == null || ally.Stats.IsDead || !TeamUtility.IsAlly(npc, ally)
+                    || !KnownPlace.IsSeen(npc, ally))
                     continue;
                 if (KnowledgeFacts.CanAttackThisRound(ally) && KnowledgeFacts.ThreatensSpaceOf(ally, target))
                     count++;

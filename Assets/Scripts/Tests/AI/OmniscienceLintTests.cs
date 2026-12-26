@@ -185,7 +185,8 @@ public static class OmniscienceLintTests
     private static readonly HashSet<string> ProviderFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         "AI/Knowledge/KnowledgeService.cs", "AI/Knowledge/KnowledgeFacts.cs", "AI/Knowledge/SubjectNumbers.cs", "AI/Knowledge/KnowledgeFrame.cs",
-        "AI/Knowledge/PerceivedKnowledgeProvider.cs", "AI/Knowledge/EstimatedNumbers.cs", "AI/Knowledge/ConditionVisibility.cs", "AI/Knowledge/SeenLook.cs"
+        "AI/Knowledge/PerceivedKnowledgeProvider.cs", "AI/Knowledge/EstimatedNumbers.cs", "AI/Knowledge/ConditionVisibility.cs", "AI/Knowledge/SeenLook.cs",
+        "AI/Knowledge/KnownPlace.cs"
     };
 
     /// <summary>
@@ -223,7 +224,8 @@ public static class OmniscienceLintTests
 
     // The four tables start at the counts of batch 17 step 13 (2026-12-25) and may only fall: Census() prints them. Step 13b
     // added the weapon in hand, the reach and the move of this turn to the numbers (9 reads). Step 15b took
-    // out the four fallbacks to a target's true armor class, step 17b the swarm a spell cannot affect.
+    // out the four fallbacks to a target's true armor class, step 17b the swarm a spell cannot affect, step 18 the 29 places that a move or a
+    // range went by.
 
     /// <summary>Another creature's hit points, armor class, saves, defenses and other hidden numbers, or its whole CharacterStats handed on: ask KnowledgeService.Numbers.</summary>
     private static readonly Dictionary<string, int> NumberReads = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
@@ -258,35 +260,32 @@ public static class OmniscienceLintTests
     /// <summary>Another creature's true square, space or height: ask KnowledgeService.Where.</summary>
     private static readonly Dictionary<string, int> PositionReads = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
     {
-        { "AI/AIProfile.cs", 4 },
+        { "AI/AIProfile.cs", 3 },
         { "AI/AISpellcastingStrategist.cs", 3 },
-        { "AI/AiHeightChoice.cs", 6 },
-        { "AI/AiOutOfReach.cs", 1 },
-        { "AI/AiReadyChoice.cs", 1 },
+        { "AI/AiHeightChoice.cs", 2 }, // the attacker's own height
+        { "AI/AiReadyChoice.cs", 1 }, // the height of a Sighting
         { "AI/LastKnownPositionTracker.cs", 6 }, // the sighting store itself: it records the square of what is seen
         { "AI/Profiles/AnimalAIProfile.cs", 3 },
         { "AI/Profiles/DragonAIProfile.cs", 2 },
         { "AI/Profiles/LichAIProfile.cs", 3 },
-        { "AI/Profiles/SwarmAI.cs", 2 },
         { "AI/Profiles/UndeadBruteAIProfile.cs", 3 },
         { "AI/Profiles/UndeadIncorporealAIProfile.cs", 3 },
         { "AI/Profiles/UndeadMindlessAIProfile.cs", 1 },
         { "AI/Profiles/UndeadTacticalAIProfile.cs", 3 },
         { "AI/Profiles/VampireAIProfile.cs", 1 },
         { "AI/Spellcasting/AreaAimSearch.cs", 15 },
-        { "AI/Valuation/TargetNumbers.cs", 4 }, // two of them behind LocatesTruly, which respects sight (F8)
+        { "AI/Valuation/TargetNumbers.cs", 2 }, // both behind LocatesTruly, which respects sight (F8)
         { "AI/Valuation/TurnOptionValue.cs", 2 },
         { "Combat/Actions/Executors/GameManager.ItemActions.cs", 2 },
-        { "Combat/Behaviors/CharmedBehaviorController.cs", 3 },
-        { "Combat/Behaviors/ConfusedBehaviorController.cs", 2 },
+        { "Combat/Behaviors/CharmedBehaviorController.cs", 2 },
+        { "Combat/Behaviors/ConfusedBehaviorController.cs", 1 },
         { "Combat/Behaviors/FlightRules.cs", 11 },
         { "Combat/Behaviors/FrightenedBehaviorController.cs", 4 },
         { "Combat/Behaviors/SuggestedBehaviorController.cs", 1 },
         { "Combat/Maneuvers/OverrunSystem.cs", 3 },
-        { "Services/AIService.cs", 26 },
-        { "Spell/Resolution/GameManager.CastDeciders.cs", 1 },
+        { "Services/AIService.cs", 10 }, // of a creature it sees, or the height of a Sighting
         { "Spell/Special/GameManager_FlamingSphere.cs", 4 },
-        { "_Core/GameManager.NPCTurns.cs", 4 },
+        { "_Core/GameManager.NPCTurns.cs", 2 },
     };
 
     /// <summary>Another creature's class, class level, feats and class-like abilities: they are known once seen in use.</summary>
@@ -332,7 +331,7 @@ public static class OmniscienceLintTests
     private static readonly HashSet<string> MayReadSetting = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         "_Core/GameSettings.cs", "Services/AIService.cs", "AI/Knowledge/KnowledgeService.cs", "AI/Knowledge/PerceivedKnowledgeProvider.cs",
-        "UI/Presentation/PartyView.cs"
+        "UI/Presentation/PartyView.cs", "AI/Knowledge/KnownPlace.cs"
     };
 
     /// <summary>Names that hold the creature that chooses (a leading underscore aside).</summary>
@@ -408,7 +407,7 @@ public static class OmniscienceLintTests
 
     /// <summary>The setting by name, the provider being set, or a test of which provider it is (the setting by the back door).</summary>
     private static readonly Regex SettingRead = new Regex(
-        @"\bInformationMode\b|\bGameSettings\s*\.\s*(?:Instance\s*[?!]?\s*\.\s*)?\w*Information\w*|\bKnowledgeService\s*\.\s*(?:Provider|InformationSource)\s*=(?!=)|\b(?:is|as)\s+(?:not\s+)?(?:\w+\s*\.\s*)*(?:\w+KnowledgeProvider|TrueNumbers|OwnSideNumbers|EstimatedNumbers)\b",
+        @"\bInformationMode\b|\bShowsTruePlaces\b|\bGameSettings\s*\.\s*(?:Instance\s*[?!]?\s*\.\s*)?\w*Information\w*|\bKnowledgeService\s*\.\s*(?:Provider|InformationSource)\s*=(?!=)|\b(?:is|as)\s+(?:not\s+)?(?:\w+\s*\.\s*)*(?:\w+KnowledgeProvider|TrueNumbers|OwnSideNumbers|EstimatedNumbers)\b",
         RegexOptions.Compiled);
 
     /// <summary>A file with none of these has no <see cref="SettingRead"/>.</summary>

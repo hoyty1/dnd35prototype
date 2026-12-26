@@ -282,10 +282,10 @@ public class MovementService : MonoBehaviour
     /// <paramref name="maxRange"/> at the flight's cost. The destination may be the mover's own square: a climb or dive in
     /// place (an empty route). The attacks of opportunity are those of the route at its heights (a climb or dive leaves the
     /// squares it held at the old height: <see cref="ThreatSystem.AnalyzePathForAoOs"/>). Null result path: refused, with
-    /// <paramref name="plan"/>'s <see cref="FlightPlan.Refusal"/> (or "no valid path").
+    /// <paramref name="plan"/>'s <see cref="FlightPlan.Refusal"/> (or "no valid path"). <paramref name="attackers"/> as for <see cref="OpenMoveSearch"/>.
     /// </summary>
     public AoOPathResult FindFlightPath(CharacterController mover, Vector2Int destination, int destinationFeet, int maxRange, bool avoidThreats,
-        bool suppressFirstSquareAoO, out FlightPlan plan)
+        bool suppressFirstSquareAoO, out FlightPlan plan, List<CharacterController> attackers = null)
     {
         plan = null;
         var result = new AoOPathResult();
@@ -293,7 +293,7 @@ public class MovementService : MonoBehaviour
             return result;
         int startFeet = mover.ElevationFeet;
         Vector2Int start = mover.GridPosition;
-        List<CharacterController> all = _allCharactersProvider != null ? _allCharactersProvider.Invoke() : new List<CharacterController>();
+        List<CharacterController> all = attackers ?? AllCharacters();
 
         if (destination == start)
         {
@@ -360,9 +360,9 @@ public class MovementService : MonoBehaviour
     /// open to it at its height (allies may be passed, PHB p.148) and the last one a legal end; and the line's cost
     /// (<see cref="AerialMovementRules.PlanFlight"/> at level height, the route's 5-10-5 count) must fit
     /// <paramref name="maxRange"/>. The attacks of opportunity are those of the line (a run provokes as movement, PHB p.137).
-    /// Null result path: refused, with <paramref name="refusal"/>.
+    /// Null result path: refused, with <paramref name="refusal"/>. <paramref name="attackers"/> as for <see cref="OpenMoveSearch"/>.
     /// </summary>
-    public AoOPathResult FindRunPath(CharacterController mover, Vector2Int destination, int maxRange, out string refusal)
+    public AoOPathResult FindRunPath(CharacterController mover, Vector2Int destination, int maxRange, out string refusal, List<CharacterController> attackers = null)
     {
         refusal = null;
         var result = new AoOPathResult();
@@ -438,7 +438,7 @@ public class MovementService : MonoBehaviour
             return result;
         }
 
-        List<CharacterController> all = _allCharactersProvider != null ? _allCharactersProvider.Invoke() : new List<CharacterController>();
+        List<CharacterController> all = attackers ?? AllCharacters();
         result.Path = line;
         result.ProvokedAoOs = ThreatSystem.AnalyzePathForAoOs(mover, line, all, false, null, feet > 0 ? plan.ElevationsFeet : null);
         return result;
@@ -468,6 +468,9 @@ public class MovementService : MonoBehaviour
     /// The one search behind <see cref="FindPath(CharacterController, Vector2Int, bool, int?, bool, bool, bool)"/>, for a
     /// decision that weighs many squares from where <paramref name="mover"/> stands (<see cref="MoveSearch"/>: the same
     /// answers, the board read once). Keep it inside the decision: it does not see a change made after it was opened.
+    /// <para><paramref name="attackers"/>: the creatures whose attacks of opportunity the paths report; null for everybody, as
+    /// the rules have it. A creature that weighs where to go hands over those it sees (KnowledgeService.RulesRoster): the move
+    /// itself finds its path again with everybody, so one left out here still strikes (batch 17 step 18).</para>
     /// </summary>
     public MoveSearch OpenMoveSearch(
         CharacterController mover,
@@ -475,7 +478,8 @@ public class MovementService : MonoBehaviour
         int? maxRangeOverride = null,
         bool allowThroughAllies = true,
         bool allowThroughEnemies = false,
-        bool suppressFirstSquareAoO = false)
+        bool suppressFirstSquareAoO = false,
+        List<CharacterController> attackers = null)
     {
         if (_grid == null || mover == null || mover.Stats == null)
             return MoveSearch.None;
@@ -487,7 +491,7 @@ public class MovementService : MonoBehaviour
         // path asks for it), and falls back to the direct route when the detour would stop short. Either way
         // the caller's range, the pass-through flags and the Withdraw first-square rule apply exactly as for
         // the AI movers, which pass avoidThreats: false (GRID-001).
-        List<CharacterController> all = AllCharacters();
+        List<CharacterController> all = attackers ?? AllCharacters();
         HashSet<Vector2Int> threatenedSquares = avoidThreats ? ThreatSystem.GetSquaresThreatenedByEnemies(mover, all) : null;
         return new MoveSearch(_grid, mover, threatenedSquares, maxRange, allowThroughAllies, allowThroughEnemies || moverIsSwarm,
             moverIsSwarm, suppressFirstSquareAoO, all);

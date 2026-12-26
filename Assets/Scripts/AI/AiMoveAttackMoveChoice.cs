@@ -21,8 +21,9 @@ using UnityEngine;
 /// and line of effect from the attack square) and the pick by the legal set
 /// (AiLegal.CanUse), then run through the catalog's entry (<see cref="Run"/>), the PC panel's own. Bounded: a few attack
 /// squares and end squares are planned per turn (timed in the Action bucket). The legs are level (a flier's split move with
-/// a climb or dive is not chosen yet). An AI choice, not a rule; the foes' threat and damage are read as the older AI
-/// code reads them (omniscient until batch 17's fair sight).
+/// a climb or dive is not chosen yet). An AI choice, not a rule: only a foe the creature
+/// sees counts as a threat to its legs, its shot or its end square, and the legs go round the reach of no other (batch 17
+/// step 18); one it left out still strikes. An unseen target is attacked where it is believed to be.
 /// </summary>
 public static class AiMoveAttackMoveChoice
 {
@@ -91,6 +92,7 @@ public static class AiMoveAttackMoveChoice
         }
 
         Choice best = null;
+        List<CharacterController> attackers = KnowledgeService.RulesRoster(npc);
         int speed = gm.GetCurrentMoveRangeSquares(npc);
         int taken = 0;
         for (int p = 0; p < pairs.Count && taken < MaxPairs; p++)
@@ -101,7 +103,7 @@ public static class AiMoveAttackMoveChoice
                 continue;
             taken++;
             float single = eval.Single(target);
-            var probe = new MoveAttackMoveRequest { Mover = npc, Kind = kind, Target = target, AttackSquare = a, EndSquare = a, Source = ActorSource.AI };
+            var probe = new MoveAttackMoveRequest { Mover = npc, Kind = kind, Target = target, AttackSquare = a, EndSquare = a, Source = ActorSource.AI, Attackers = attackers };
             List<Vector2Int> firstLeg = new List<Vector2Int>();
             int firstCost = 0;
             if (a != here)
@@ -138,7 +140,7 @@ public static class AiMoveAttackMoveChoice
                 var req = new MoveAttackMoveRequest
                 {
                     Mover = npc, Kind = kind, Target = target, AttackSquare = a, EndSquare = ranked[e].sq,
-                    Source = ActorSource.AI, SecondsPerStep = gm.GetPlayerMoveSecondsPerStepForAI(),
+                    Source = ActorSource.AI, SecondsPerStep = gm.GetPlayerMoveSecondsPerStepForAI(), Attackers = attackers,
                 };
                 planned++;
                 if (gm.PlanMoveAttackMove(req, out MoveAttackMovePlan plan) != null)
@@ -181,7 +183,7 @@ public static class AiMoveAttackMoveChoice
         yield return gm.RunAIAction(ctx, o);
     }
 
-    /// <summary>The per-turn reads: the living enemies, the foes' reach, and the cached values.</summary>
+    /// <summary>The per-turn reads: the living enemies, the reach of the foes it sees, and the cached values.</summary>
     private sealed class Evaluator
     {
         public readonly List<CharacterController> Enemies = new List<CharacterController>();
@@ -213,7 +215,8 @@ public static class AiMoveAttackMoveChoice
                     continue;
                 if (!gm.IsEnemyTeamForAI(npc, c))
                     continue;
-                _foes.Add(new TurnOptionValue.FoeReach(npc, c));
+                if (KnownPlace.IsSeen(npc, c))
+                    _foes.Add(new TurnOptionValue.FoeReach(npc, c));
                 // A target the attack could not be made on (a Resilient Sphere, the hold bar, a known failed ward save, the
                 // charm link: MoveAttackMoveRules.AttackGateRefusal, the plan's own gate) is no candidate (the owner's
                 // 2026-10-29 rule; step 18 review).

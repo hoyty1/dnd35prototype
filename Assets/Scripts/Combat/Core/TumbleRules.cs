@@ -1,3 +1,4 @@
+using DND35.AI.Knowledge;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -370,9 +371,13 @@ public static class AiTumbleChoice
 {
     public const float MinimumChance = 0.5f;
 
+    /// <summary>
+    /// The mode for this route, past the creatures of <paramref name="provoked"/> the mover sees (batch 17 step 18): it does not
+    /// tumble for one it does not see, which strikes all the same.
+    /// </summary>
     public static TumbleMode Choose(CharacterController mover, List<Vector2Int> path, IList<int> elevationsFeet, List<AoOThreatInfo> provoked,
         int moveBudgetSquares, int pathCostSquares)
-        => Evaluate(mover, path, elevationsFeet, provoked, moveBudgetSquares, pathCostSquares, out _);
+        => Evaluate(mover, path, elevationsFeet, provoked?.FindAll(a => a != null && KnownPlace.IsSeen(mover, a.Threatener)), moveBudgetSquares, pathCostSquares, out _);
 
     /// <summary>
     /// <see cref="Choose"/> and the expected number of attacks of opportunity the move draws in the mode chosen, from one pass

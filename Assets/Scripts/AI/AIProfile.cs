@@ -682,7 +682,7 @@ namespace DND35.AI
                     candidates.Sort((a, b) =>
                     {
                         int hd = TeamUtility.GetHitDice(b).CompareTo(TeamUtility.GetHitDice(a));
-                        return hd != 0 ? hd : self.GetMinimumDistanceToTarget(a, chebyshev: false).CompareTo(self.GetMinimumDistanceToTarget(b, chebyshev: false));
+                        return hd != 0 ? hd : Knowledge.KnownPlace.Distance(self, a, chebyshev: false).CompareTo(Knowledge.KnownPlace.Distance(self, b, chebyshev: false));
                     });
                     int cap = d.FascinateTargetCount;
                     if (candidates.Count > cap)
@@ -727,7 +727,8 @@ namespace DND35.AI
                 CharacterController c = combatants[i];
                 if (c == null || c.Stats == null || c.Stats.IsDead)
                     continue;
-                if (!LayOnHandsRules.IsValidTarget(self, c, out bool harms, out _))
+                // It touches whom it sees (batch 17 step 18).
+                if (!Knowledge.KnownPlace.IsSeen(self, c) || !LayOnHandsRules.IsValidTarget(self, c, out bool harms, out _))
                     continue;
                 if (harms)
                 {
@@ -771,13 +772,18 @@ namespace DND35.AI
             if (self.Stats.GetClassLevel("Cleric") > 0 && AlignmentHelper.IsEvil(self.Stats.CharacterAlignment))
                 return false;
             CharacterController nearest = null;
+            int nearestDistance = Knowledge.KnownPlace.NoIdea;
             List<CharacterController> known = Knowledge.KnowledgeService.KnownTo(self);
             foreach (CharacterController undead in gm.GetTurnUndeadCandidates(self, out _))
             {
                 if (gm.IsTurnedUndead(undead) || !known.Contains(undead))
                     continue;
+                // The candidates come nearest first; one it does not see is as near as it believes (batch 17 step 18).
+                int d = Knowledge.KnownPlace.Distance(self, undead, chebyshev: false);
+                if (d >= nearestDistance)
+                    continue;
                 nearest = undead;
-                break;
+                nearestDistance = d;
             }
             // The turning takes the nearest first, whatever its side (PHB p.159): no turning that would start on an ally.
             if (nearest == null || !TeamUtility.IsEnemy(self, nearest))
@@ -811,7 +817,8 @@ namespace DND35.AI
                 CharacterController foe = combatants[i];
                 if (foe == null || foe == self || foe.Stats == null || foe.Stats.IsDead || foe.IsUnconscious || !TeamUtility.IsEnemy(self, foe))
                     continue;
-                if (AttackLegality.IsInReachOrRange(self, foe, DirectAttackKind.Charge, null, out _) || self.GetMinimumDistanceToTarget(foe, chebyshev: false) <= chargeSquares)
+                if ((Knowledge.KnownPlace.IsSeen(self, foe) && AttackLegality.IsInReachOrRange(self, foe, DirectAttackKind.Charge, null, out _))
+                    || Knowledge.KnownPlace.Distance(self, foe, chebyshev: false) <= chargeSquares)
                     return true;
             }
             return false;
@@ -847,7 +854,7 @@ namespace DND35.AI
                 // Large foe touching the druid counts as adjacent.
                 if (c == null || c == self || c.Stats == null || c.IsDead || c.IsUnconscious || !TeamUtility.IsEnemy(self, c))
                     continue;
-                int d = self.GetMinimumDistanceToTarget(c, chebyshev: false);
+                int d = Knowledge.KnownPlace.Distance(self, c, chebyshev: false);
                 if (d < nearestDistance)
                 {
                     nearest = c;
@@ -1643,6 +1650,9 @@ namespace DND35.AI
                 return 0;
 
             List<CharacterController> all = Knowledge.KnowledgeService.RulesRoster(self);
+            Knowledge.Sighting targetAt = Knowledge.KnownPlace.Of(self, target);
+            if (!targetAt.HasSquare)
+                return 0;
 
             int count = 0;
             for (int i = 0; i < all.Count; i++)
@@ -1654,7 +1664,7 @@ namespace DND35.AI
                 if (gm.IsEnemyTeamForAI(c, target))
                     continue;
 
-                int dist = SquareGridUtils.GetDistance(c.GridPosition, target.GridPosition);
+                int dist = SquareGridUtils.GetDistance(c.GridPosition, targetAt.Square);
                 if (dist <= 1)
                     count++;
             }

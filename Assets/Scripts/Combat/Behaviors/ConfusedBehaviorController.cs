@@ -216,10 +216,10 @@ public sealed class ConfusedBehaviorController
                     bool approachRefused = false;
                     if (!SquareAttackRules.InWeaponRange(actor, target) && HasAnyMoveAction(actor))
                     {
-                        // Toward where it noticed it (batch 17 step 6b): the attack then finds it there or not.
-                        SquareCell approach = FindBestMovementCell(gameManager, actor,
-                            DND35.AI.Valuation.TargetNumbers.BelievedSquareOf(actor, target) ?? target.GridPosition, maximizeDistance: false);
-                        if (approach != null && approach.Coords != actor.GridPosition)
+                        SquareCell approach = ApproachCell(gameManager, actor, target);
+                        if (approach == null)
+                            approachRefused = !AIService.PlaceToGo(actor, target).HasValue;
+                        else if (approach.Coords != actor.GridPosition)
                         {
                             var approachMove = new MoveAttempt();
                             yield return gameManager.StartCoroutine(gameManager.MoveCharacterAlongComputedPathForAI(ConfusedMove(gameManager, actor, approach.Coords, approachMove)));
@@ -239,7 +239,7 @@ public sealed class ConfusedBehaviorController
                     }
                     else if (approachRefused)
                     {
-                        // No move line for a move that never started (batch 13 step 10).
+                        // No move line for a move that never started (batch 13 step 10), or one with nowhere to go.
                         gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌀", $"{actorName} cannot reach {target.Stats.CharacterName} this turn."));
                     }
                     else
@@ -368,6 +368,13 @@ public sealed class ConfusedBehaviorController
 
         return best;
     }
+
+    /// <summary>
+    /// The square <paramref name="actor"/> closes in to: toward where it noticed <paramref name="target"/> (batch 17 step 6b; the attack
+    /// then finds it there or not). Null when it has no idea where that is, as in the dark that blinds it (step 18).
+    /// </summary>
+    internal static SquareCell ApproachCell(GameManager gameManager, CharacterController actor, CharacterController target)
+        => AIService.PlaceToGo(actor, target) is Vector2Int place ? FindBestMovementCell(gameManager, actor, place, maximizeDistance: false) : null;
 
     private static SquareCell FindBestMovementCell(GameManager gameManager, CharacterController actor, Vector2Int anchor, bool maximizeDistance)
     {

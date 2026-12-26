@@ -195,6 +195,7 @@ namespace Tests.Scenarios
         {
             return Rules("rules/invisible-pinpoint-ai", "An AI creature pinpoints an invisible PC by Listen at turn start and attacks its square with a 50% miss chance (DMG p.295; CMB-094)")
                 .Covers("CMB-094", "DMG p.295", "PHB p.152", "PC_NPC_PARITY", "batch 12 step 8")
+                .Information(InformationMode.Open) // under fair information the goblin walks past the wizard, whose attack it cannot see coming (batch 17 step 18), and the invisibility ends
                 .MaxRounds(2)
                 .Pc("wizard", ActorSource.Stats(() => Wizard("Unseen Wizard", 3)), 5, 10, Control.Ui)
                 .Npc("goblin", "goblin", 8, 10, Control.Ai)

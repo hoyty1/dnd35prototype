@@ -436,7 +436,7 @@ public static class AiConsumableChooser
     public static bool IsAdjacentUnconsciousAlly(CharacterController self, CharacterController ally, GameManager gm)
         => self != null && ally != null && ally != self && ally.Stats != null && !ally.IsDead && UnconsciousByHitPoints(ally)
            && !ally.IsRemovedFromPlay && gm != null && !gm.IsEnemyTeamForAI(self, ally)
-           && self.GetMinimumDistanceToTarget(ally, chebyshev: true) <= 1;
+           && KnownPlace.Distance(self, ally, chebyshev: true) <= 1;
 
     /// <summary>True when <paramref name="c"/>'s hit-point state keeps it unconscious (Dying, Stable, or Unconscious from nonlethal damage).</summary>
     public static bool UnconsciousByHitPoints(CharacterController c)

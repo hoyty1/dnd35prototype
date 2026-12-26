@@ -424,7 +424,7 @@ public partial class GameManager
     /// A level leg's route from <paramref name="start"/> to <paramref name="destination"/> within <paramref name="budget"/>
     /// squares, for the PC's clicks, the AI and the core alike: the A* steered around the squares enemies threaten (the
     /// PC click path's rule, MovementService.FindPath; for Spring Attack not the target's, which gets no attack of
-    /// opportunity), the direct route when the detour would stop short (GRID-001). The legs' attacks of opportunity are
+    /// opportunity; of an AI choice only those of the enemies the mover sees, MoveAttackMoveRequest.Attackers), the direct route when the detour would stop short (GRID-001). The legs' attacks of opportunity are
     /// read after (GameManager.CheckForAoO).
     /// </summary>
     internal AoOPathResult MoveAttackMoveRoute(MoveAttackMoveRequest req, Vector2Int start, Vector2Int destination, int budget, int? moverBottomFeet, int? destinationBottomFeet, bool steer = true)
@@ -433,7 +433,7 @@ public partial class GameManager
         if (Grid == null || mover == null || mover.Stats == null)
             return new AoOPathResult();
         var others = new List<CharacterController>();
-        List<CharacterController> all = GetAllCharacters();
+        List<CharacterController> all = req.Attackers ?? GetAllCharacters();
         if (all != null)
             for (int i = 0; i < all.Count; i++)
                 if (all[i] != null && !(req.Kind == MoveAttackMoveKind.SpringAttack && ReferenceEquals(all[i], req.Target)))

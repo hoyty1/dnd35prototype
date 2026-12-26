@@ -260,8 +260,8 @@ public class AIService : MonoBehaviour
             _gameManager.WouldBreakTurningAtForAI(npc, c)
                 || (seen != null && _gameManager.CheckForAoO(npc, new List<Vector2Int> { c }).Exists(a => seen.Contains(a.Threatener)))
                 ? float.NegativeInfinity
-                : -MoveAttackMoveRules.DistanceFrom(npc, c, npc.ElevationFeet, focus, chebyshev: false),
-            -npc.GetMinimumDistanceToTarget(focus, chebyshev: false));
+                : -KnownPlace.DistanceFrom(npc, c, npc.ElevationFeet, focus, chebyshev: false),
+            -KnownPlace.Distance(npc, focus, chebyshev: false));
     }
 
     /// <summary>
@@ -1300,9 +1300,9 @@ public class AIService : MonoBehaviour
         for (int i = 0; i < all.Count; i++)
         {
             CharacterController foe = all[i];
-            if (foe == null || foe == npc || foe.Stats == null || foe.IsDead || !foe.CanTakeTurnActions() || !_gameManager.IsEnemyTeamForAI(npc, foe))
+            if (foe == null || foe == npc || foe.Stats == null || foe.IsDead || !_gameManager.IsEnemyTeamForAI(npc, foe) || (KnownPlace.IsSeen(npc, foe) && !foe.CanTakeTurnActions()))
                 continue;
-            int d = SquareGridUtils.GetDistance(npc.GridPosition, foe.GridPosition);
+            int d = KnownPlace.AnchorDistance(npc, foe);
             if (d < nearest)
             {
                 nearest = d;
@@ -1492,8 +1492,8 @@ public class AIService : MonoBehaviour
                     yield break;
                 }
                 SquareCell cell = approach
-                    ? EvaluateMovementOptions(npc, from.GridPosition, retreat: false, from, profile, AiOutOfReach.ApproachRangeSquares(npc), breaksTurning)
-                    : EvaluateMovementOptions(npc, from.GridPosition, retreat: true, profile: profile, rejectCell: breaksTurning);
+                    ? EvaluateMovementOptions(npc, KnownPlace.SquareOf(npc, from), retreat: false, from, profile, AiOutOfReach.ApproachRangeSquares(npc), breaksTurning)
+                    : EvaluateMovementOptions(npc, KnownPlace.SquareOf(npc, from), retreat: true, profile: profile, rejectCell: breaksTurning);
                 if (IsNoMove(npc, cell))
                     yield break;
                 ActionContext moveCtx = ActionContext.For(ActionIds.Move, npc, ActorSource.AI);
@@ -1533,7 +1533,7 @@ public class AIService : MonoBehaviour
                 yield break;
             MovementService movement = _gameManager.GetComponent<MovementService>();
             AoOPathResult flight = movement != null
-                ? movement.FindFlightPath(npc, npc.GridPosition, best.Feet, budget, avoidThreats: false, suppressFirstSquareAoO: false, out FlightPlan plan)
+                ? movement.FindFlightPath(npc, npc.GridPosition, best.Feet, budget, avoidThreats: false, suppressFirstSquareAoO: false, out FlightPlan plan, KnowledgeService.RulesRoster(npc))
                 : null;
             if (flight == null || flight.Path == null || flight.ProvokesAoOs)
                 yield break;
@@ -1600,7 +1600,7 @@ public class AIService : MonoBehaviour
                 continue;
             if (ThreatSystem.IsSquareThreatened(candidate, npc, all))
                 continue;
-            int d = SquareGridUtils.GetDistance(candidate, from.GridPosition);
+            int d = KnownPlace.AnchorDistance(npc, candidate, from);
             if (d > bestDist)
             {
                 bestDist = d;
@@ -1881,7 +1881,7 @@ public class AIService : MonoBehaviour
         if (npc == null || npc.Stats == null || npc.Actions == null || npc.Stats.ChosenDomains == null || _gameManager == null)
             return ctx;
         bool targetInReach = target != null && target.Stats != null && !target.Stats.IsDead
-                             && !npc.IsEquippedWeaponRanged() && npc.IsTargetInCurrentWeaponRange(target);
+                             && !npc.IsEquippedWeaponRanged() && KnownPlace.InWeaponRange(npc, target);
         int clericLevel = Mathf.Max(1, npc.Stats.GetClassLevel("Cleric"));
 
         switch (site)
@@ -2041,7 +2041,7 @@ public class AIService : MonoBehaviour
         for (int i = 0; i < foes.Count; i++)
         {
             CharacterController foe = foes[i].Foe;
-            int d = npc.GetMinimumDistanceToTarget(foe, chebyshev: false);
+            int d = KnownPlace.Distance(npc, foe, chebyshev: false);
             if (d < nearestDistance)
             {
                 nearestDistance = d;
@@ -2083,7 +2083,7 @@ public class AIService : MonoBehaviour
                     safe = !foes[i].CouldThreatenNextTurn(mine[s] + delta);
             if (!safe)
                 continue;
-            int d = nearest != null ? SquareGridUtils.GetDistance(cell, nearest.GridPosition) : 0;
+            int d = nearest != null ? KnownPlace.AnchorDistance(npc, cell, nearest) : 0;
             if (d > bestDistance)
             {
                 bestDistance = d;
@@ -2135,7 +2135,7 @@ public class AIService : MonoBehaviour
         }
         if (focus == null || !HasCastableRangedSpell(npc, focus))
             return false;
-        return GetBestAvailableSpellRangeInSquares(npc, focus) >= npc.GetMinimumDistanceToTarget(focus, chebyshev: false);
+        return GetBestAvailableSpellRangeInSquares(npc, focus) >= KnownPlace.Distance(npc, focus, chebyshev: false);
     }
 
     // ── The healer reaches its patient (batch 14 step 12, AI-047, AI-063; decision D1, design choice C8, owner question Q8) ──
@@ -2193,6 +2193,8 @@ public class AIService : MonoBehaviour
             || patient == null || patient == npc || patient.Stats == null || patient.Stats.IsDead)
             return ctx;
         using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Movement, npc);
+        if (!KnownPlace.IsSeen(npc, patient))
+            return ctx; // it has no square to go to
         ctx.HasPatient = true;
         ctx.Distance = CasterLevelRules.DistanceToTarget(npc, patient);
         ctx.PatientCritical = healer != null && healer.IsCriticallyWounded(patient);
@@ -2438,6 +2440,8 @@ public class AIService : MonoBehaviour
                 if (c != npc && !TeamUtility.IsAlly(npc, c))
                     continue;
                 bool dying = c != npc && c.CurrentHPState == HPState.Dying;
+                if (c != npc && !KnownPlace.IsSeen(npc, c))
+                    continue; // no square to go to
                 if (!dying && !(tendBleeding && BleedingRules.IsBleeding(c) && !BleedingRules.WoundWillReopen(c, all)))
                     continue;
                 patients.Add(c);
@@ -2680,7 +2684,7 @@ public class AIService : MonoBehaviour
         // The evaluator returns the best square to move to, even when staying is better: only a square nearer to the foe
         // (at the height the move ends at) is worth the standard action.
         int feet = _heightPlans.TryGetValue(npc, out HeightPlan plan) && plan.Cell == cell.Coords ? plan.Feet : npc.ElevationFeet;
-        if (MoveAttackMoveRules.DistanceFrom(npc, cell.Coords, feet, focus, chebyshev: false) >= npc.GetMinimumDistanceToTarget(focus, chebyshev: false))
+        if (KnownPlace.DistanceFrom(npc, cell.Coords, feet, focus, chebyshev: false) >= KnownPlace.Distance(npc, focus, chebyshev: false))
         {
             Debug.Log($"[AI][SecondMove] {npc.Stats.CharacterName} keeps its place: no square nearer to {focus.Stats.CharacterName}");
             yield break;
@@ -2739,7 +2743,7 @@ public class AIService : MonoBehaviour
             RangedSpecialAttackDefinition preMovAttack = npc.GetRangedSpecialAttackDefinition();
             if (preMovAttack != null && !preMovAttack.IsFreeAction)
             {
-                int distance = npc.GetMinimumDistanceToTarget(target, chebyshev: false);
+                int distance = KnownPlace.Distance(npc, target, chebyshev: false);
                 int rangeSquares = preMovAttack.RangeFeet / 5;
                 
                 if (distance <= rangeSquares)
@@ -2916,7 +2920,7 @@ public class AIService : MonoBehaviour
                 RangedSpecialAttackDefinition postMovAttack = npc.GetRangedSpecialAttackDefinition();
                 if (postMovAttack != null && !postMovAttack.IsFreeAction)
                 {
-                    int postMoveDistance = npc.GetMinimumDistanceToTarget(target, chebyshev: false);
+                    int postMoveDistance = KnownPlace.Distance(npc, target, chebyshev: false);
                     int rangeSquares = postMovAttack.RangeFeet / 5;
                     if (postMoveDistance <= rangeSquares)
                     {
@@ -3342,7 +3346,7 @@ public class AIService : MonoBehaviour
                 if (!shut && !SightRules.SeesWithEyes(npc, g))
                     continue;
                 int reach = Mathf.Max(1, gaze.RangeFeet / 5) + Mathf.Max(0, g.Stats.MoveRange);
-                if (g.GetMinimumDistanceToTarget(npc, chebyshev: false) > reach)
+                if (KnownPlace.Distance(npc, g, chebyshev: false) > reach)
                     continue;
                 float l = GazeValue.SelfLossPerSave(npc, g);
                 if (l <= 0f)
@@ -3417,7 +3421,7 @@ public class AIService : MonoBehaviour
                 if (c == null || c == npc || c.Stats == null || CombatEndRules.IsOutOfFight(c))
                     continue;
                 bool foe = TeamUtility.IsEnemy(npc, c);
-                int distance = npc.GetMinimumDistanceToTarget(c, chebyshev: false);
+                int distance = KnownPlace.Distance(npc, c, chebyshev: false);
                 if (distance > range + (foe ? Mathf.Max(0, npc.Stats.MoveRange) : 0) || (foe && !npc.CanVisuallyPerceive(c)))
                     continue;
                 float v = GazeValue.PassiveValue(npc, c);
@@ -3508,12 +3512,12 @@ public class AIService : MonoBehaviour
                     : DND35.AI.Valuation.AttackValue.ExpectedSingleAttackDamage(npc, ac, foe, npc);
                 how = fullRound ? "full attack" : "one attack";
             }
-            else if (canMove && npc.GetMinimumDistanceToTarget(foe, chebyshev: false) <= moveReach)
+            else if (canMove && KnownPlace.Distance(npc, foe, chebyshev: false) <= moveReach)
             {
                 v = DND35.AI.Valuation.AttackValue.ExpectedSingleAttackDamage(npc, ac, foe, npc);
                 how = "move and attack";
             }
-            else if (singleAction && !threatensFoe && gm.CanChargeTarget(npc, foe, logFailures: false))
+            else if (singleAction && !threatensFoe && KnownPlace.IsSeen(npc, foe) && gm.CanChargeTarget(npc, foe, logFailures: false))
             {
                 v = DND35.AI.Valuation.AttackValue.ExpectedSingleAttackDamage(npc, ac - 2, foe, npc);
                 how = "partial charge";
@@ -3731,10 +3735,10 @@ public class AIService : MonoBehaviour
                     CharacterController closestEnemy = SelectBestTarget(npc, allCombatants);
                     if (closestEnemy != null)
                     {
-                        int dist = SquareGridUtils.GetDistance(npc.GridPosition, closestEnemy.GridPosition);
+                        int dist = KnownPlace.AnchorDistance(npc, closestEnemy);
                         if (dist <= 1)
                         {
-                            SquareCell retreatCell = EvaluateMovementOptions(npc, closestEnemy.GridPosition, retreat: true, profile: dragonProfile);
+                            SquareCell retreatCell = EvaluateMovementOptions(npc, KnownPlace.SquareOf(npc, closestEnemy), retreat: true, profile: dragonProfile);
                             if (!IsNoMove(npc, retreatCell))
                             {
                                 var repositionMove = new MoveAttempt();
@@ -3770,7 +3774,7 @@ public class AIService : MonoBehaviour
         // p.154) makes that charge: a plain move would spend its only action and leave no attack (AI-102). The charge
         // core checks it again (CanCharge) and refuses it at no cost.
         if (meleeIsPartialCharge && meleeFoe != null && !meleeFoe.IsDead && npc.Actions != null && npc.Actions.SingleActionOnly
-            && _gameManager.CanChargeTarget(npc, meleeFoe, logFailures: false))
+            && KnownPlace.IsSeen(npc, meleeFoe) && _gameManager.CanChargeTarget(npc, meleeFoe, logFailures: false))
         {
             yield return _gameManager.StartCoroutine(_gameManager.NPCExecuteChargeForAI(npc, meleeFoe, false));
             yield break;
@@ -3994,7 +3998,7 @@ public class AIService : MonoBehaviour
             }
         }
 
-        int distToClosestPC = SquareGridUtils.GetDistance(npc.GridPosition, closestPC.GridPosition);
+        int distToClosestPC = KnownPlace.AnchorDistance(npc, closestPC);
         // No movement after a 5-foot step (PHB p.144): the shared legality refuses it (MovementService.CanStartMovement).
         bool canMoveNow = npc.Actions.HasMoveAction && MovementService.CanStartMovement(npc, MoveKind.Move).Ok;
         // The keep-away distance (2 squares), widened by the traits' range adjust (batch 14 step 6, C3: Cowardly +2); the
@@ -4015,7 +4019,7 @@ public class AIService : MonoBehaviour
 
         if (shouldRetreatForDistance || shouldRetreatForRisk)
         {
-            SquareCell retreatCell = EvaluateMovementOptions(npc, closestPC.GridPosition, retreat: true, profile: profile);
+            SquareCell retreatCell = EvaluateMovementOptions(npc, KnownPlace.SquareOf(npc, closestPC), retreat: true, profile: profile);
             if (retreatCell != null)
             {
                 var retreatMove = new MoveAttempt();
@@ -4227,6 +4231,9 @@ public class AIService : MonoBehaviour
             : 4;
         int maxRange = GetMaximumAttackRangeInSquares(npc);
         List<CharacterController> seen = KnowledgeService.SeenOf(npc, allCombatants);
+        Sighting targetAt = KnownPlace.Of(npc, target);
+        if (!targetAt.HasSquare)
+            return false;
 
         Vector2Int bestCell = npc.GridPosition;
         float bestScore = float.NegativeInfinity;
@@ -4239,7 +4246,7 @@ public class AIService : MonoBehaviour
             if (!_gameManager.CanTakeFiveFootStepToForAI(npc, candidate))
                 continue;
 
-            int distToTarget = SquareGridUtils.GetDistance(candidate, target.GridPosition);
+            int distToTarget = SquareGridUtils.GetDistance(candidate, targetAt.Square);
             if (distToTarget > maxRange)
                 continue;
 
@@ -4346,7 +4353,7 @@ public class AIService : MonoBehaviour
             Debug.Log($"[AI] {npc.Stats.CharacterName} withdraw refused: {withdrawLegality.Reason}");
         if (withdrawLegality.Ok)
         {
-            SquareCell withdrawCell = EvaluateWithdrawRetreatDestination(npc, target.GridPosition);
+            SquareCell withdrawCell = EvaluateWithdrawRetreatDestination(npc, KnownPlace.SquareOf(npc, target));
             if (withdrawCell != null && withdrawCell.Coords != npc.GridPosition)
             {
                 var withdrawAttempt = new MoveAttempt();
@@ -4603,14 +4610,22 @@ public class AIService : MonoBehaviour
     {
         feet = null;
         using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Movement, swarm);
-        Vector2Int at = target.GridPosition;
-        int targetFeet = target.ElevationFeet;
+        Sighting place = KnownPlace.Of(swarm, target);
+        Vector2Int at = place.Square;
+        int targetFeet = place.ElevationFeet;
         bool located = SwarmKnowsPlaceOf(swarm, target);
-        if (!located)
+        if (located)
         {
-            at = TargetNumbers.BelievedSquareOf(swarm, target) ?? at;
+            at = target.GridPosition;
+            targetFeet = target.ElevationFeet;
+        }
+        else if (TargetNumbers.BelievedSquareOf(swarm, target) is Vector2Int believed)
+        {
+            at = believed;
             targetFeet = TargetNumbers.BelievedElevationOf(swarm, target) ?? targetFeet;
         }
+        else if (!place.HasSquare)
+            return null;
         List<Vector2Int> targetSquares = target.GetOccupiedSquaresAt(at);
         bool sameHeight = VerticalGeometry.VerticalGapSquares(swarm.ElevationFeet, VerticalGeometry.HeightFeet(swarm), targetFeet, VerticalGeometry.HeightFeet(target)) == 0;
         bool covers = located ? swarm.IsTargetInCurrentWeaponRange(target) : sameHeight && swarm.GetOccupiedSquares().Exists(targetSquares.Contains);
@@ -5018,11 +5033,14 @@ public class AIService : MonoBehaviour
     /// </summary>
     internal bool ApproachCannotReach(CharacterController npc, CharacterController target)
     {
-        if (npc == null || target == null || target.ElevationFeet == 0 || AiHeightChoice.CanEverReachInMelee(npc, target))
+        if (npc == null || target == null)
+            return false;
+        Sighting at = KnownPlace.Of(npc, target);
+        if (!at.HasSquare || at.ElevationFeet == 0 || AiHeightChoice.CanEverReachInMelee(npc, target))
             return false;
         if (HasHeightIndependentAttack(npc, target))
             return false;
-        LogHeightOnce(npc, target, "approach", $"[AI][Height] {npc.Stats.CharacterName} does not approach {target.Stats.CharacterName}: {target.ElevationFeet} ft. up, out of its reach from every square.");
+        LogHeightOnce(npc, target, "approach", $"[AI][Height] {npc.Stats.CharacterName} does not approach {target.Stats.CharacterName}: {at.ElevationFeet} ft. up, out of its reach from every square.");
         return true;
     }
 
@@ -5098,9 +5116,10 @@ public class AIService : MonoBehaviour
 
     /// <summary>
     /// Where <paramref name="npc"/> goes to fight <paramref name="foe"/>: to the foe it sees, and for an unseen one to the square it will
-    /// attack, where it believes it to be (batch 17 step 8). Its true square when it has none in mind.
+    /// attack, where it believes it to be (batch 17 step 8). Null, nowhere, when it has none in mind; under open information
+    /// the foe's true square.
     /// </summary>
-    internal static Vector2Int PlaceToGo(CharacterController npc, CharacterController foe) => TargetNumbers.BelievedSquareOf(npc, foe) ?? foe.GridPosition;
+    internal static Vector2Int? PlaceToGo(CharacterController npc, CharacterController foe) => TargetNumbers.BelievedSquareOf(npc, foe) ?? KnownPlace.SquareOf(npc, foe);
 
     private CharacterController SelectBestTargetFromProfile(CharacterController npc, List<CharacterController> allCombatants, AIProfile profile)
     {
@@ -5235,7 +5254,7 @@ public class AIService : MonoBehaviour
             // weapon's 10-ft targets. The distance bonus measures footprint to footprint.
             if (!AiAttackGuard.Passes(npc, candidate))
                 continue;
-            int distance = npc.GetMinimumDistanceToTarget(candidate, chebyshev: false);
+            int distance = KnownPlace.Distance(npc, candidate, chebyshev: false);
 
             float armorScore = GetArmorPriorityScore(npc, candidate);
             float distanceBonus = Mathf.Max(0f, maxRange - distance) * 2f;
@@ -5360,7 +5379,7 @@ public class AIService : MonoBehaviour
         if (npc == null || target == null || target.Stats == null)
             return float.MinValue;
 
-        int distance = SquareGridUtils.GetDistance(npc.GridPosition, target.GridPosition);
+        int distance = KnownPlace.AnchorDistance(npc, target);
         float distanceScore = Mathf.Max(0f, 12f - distance) * 1.8f; // proximity
 
         float threatScore = CalculateThreat(npc, target) * 2.0f; // healers/casters/high offense
@@ -5411,24 +5430,32 @@ public class AIService : MonoBehaviour
     /// The best square within one move of <paramref name="mover"/>: farthest from <paramref name="targetPos"/> on a
     /// retreat, else closest to the preferred range (the profile's, AiRangeRules.ProfilePreferredRange, or
     /// <paramref name="preferredRangeOverride"/>: the approach to the weapon's reach or range, AiOutOfReach), with a bonus
-    /// for threatening and flanking <paramref name="targetCharacter"/> and a penalty for paths that provoke.
+    /// for threatening and flanking <paramref name="targetCharacter"/>, when the mover sees it, and a penalty for paths that
+    /// provoke from the creatures it sees (batch 17 step 18): one it does not see still strikes when it moves.
     /// <paramref name="rejectCell"/>, when given, rules a destination out (the move after a standard action refuses a
     /// square that would end a turning, batch 14 step 11). <paramref name="rejectProvokingPaths"/> rules out a destination
     /// whose path provokes (the healer's partial approach when its price forbids provoking, batch 14 step 12, Q8), tested
-    /// on the path the search computes anyway.
+    /// on the path the search computes anyway. Null too without a <paramref name="targetPos"/>: a creature that has no idea
+    /// where the other is moves neither toward it nor away from it.
     /// </summary>
-    public SquareCell EvaluateMovementOptions(CharacterController mover, Vector2Int targetPos, bool retreat, CharacterController targetCharacter = null, AIProfile profile = null, int? preferredRangeOverride = null, Func<Vector2Int, bool> rejectCell = null, bool rejectProvokingPaths = false)
+    public SquareCell EvaluateMovementOptions(CharacterController mover, Vector2Int? targetPos, bool retreat, CharacterController targetCharacter = null, AIProfile profile = null, int? preferredRangeOverride = null, Func<Vector2Int, bool> rejectCell = null, bool rejectProvokingPaths = false)
     {
         using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Movement, mover);
         if (mover == null || mover.Stats == null || _gameManager.Grid == null)
             return null;
+        if (!(targetPos is Vector2Int goal))
+        {
+            _heightPlans.Remove(mover);
+            return null;
+        }
 
         if (profile == null)
             profile = GetProfile(mover);
 
         int moverMoveRange = _gameManager.GetCurrentMoveRangeSquares(mover);
         List<SquareCell> moveCells = _gameManager.Grid.GetCellsInRange(mover.GridPosition, moverMoveRange);
-        List<CharacterController> seen = targetCharacter != null ? KnowledgeService.RulesRoster(mover) : null;
+        List<CharacterController> seen = KnowledgeService.RulesRoster(mover);
+        bool seesTarget = targetCharacter != null && KnownPlace.IsSeen(mover, targetCharacter);
 
         SquareCell bestCell = null;
         float bestScore = float.NegativeInfinity;
@@ -5475,7 +5502,7 @@ public class AIService : MonoBehaviour
         }
 
         // One search answers every square: nothing changes while the squares are weighed (MoveSearch).
-        MoveSearch moves = _gameManager.OpenMoveSearch(mover, avoidThreats: false, maxRangeOverride: moverMoveRange);
+        MoveSearch moves = _gameManager.OpenMoveSearch(mover, avoidThreats: false, maxRangeOverride: moverMoveRange, attackers: seen);
         for (int i = 0; i < moveCells.Count; i++)
         {
             SquareCell cell = moveCells[i];
@@ -5500,7 +5527,7 @@ public class AIService : MonoBehaviour
                 cellHeight = heights.Best(cellOptions);
                 if (cellHeight.Feet == mover.ElevationFeet)
                     continue;
-                pathResult = InPlaceFlight(mover, cellHeight.Feet, moverMoveRange);
+                pathResult = InPlaceFlight(mover, cellHeight.Feet, moverMoveRange, seen);
             }
             else
                 pathResult = moves.FindPath(cell.Coords);
@@ -5512,10 +5539,10 @@ public class AIService : MonoBehaviour
             if (rejectProvokingPaths && pathResult.ProvokesAoOs)
                 continue;
 
-            int dist = SquareGridUtils.GetDistance(cell.Coords, targetPos);
+            int dist = SquareGridUtils.GetDistance(cell.Coords, goal);
             bool canThreatenFromCell = false;
             bool wouldFlankFromCell = false;
-            if (targetCharacter != null)
+            if (seesTarget)
             {
                 canThreatenFromCell = CombatUtils.CanThreatenTargetFromPosition(mover, cell.Coords, targetCharacter);
                 if (canThreatenFromCell)
@@ -5560,10 +5587,10 @@ public class AIService : MonoBehaviour
                 // wins on a height its move cannot reach, or reaches only by provoking more than its scored path; it is then
                 // scored at its current height.
                 float aooPenalty = pathAoOPenalty;
-                bool strikeGain = !retreat && targetCharacter != null && !canThreatenFromCell;
+                bool strikeGain = !retreat && seesTarget && !canThreatenFromCell;
                 float withHeight = HeightAdjustedScore(score, retreat, heights, cellHeight, cellOptions[0], aooPenalty, strikeGain);
                 if (!ownSquare && withHeight > bestScore && cellHeight.Feet != mover.ElevationFeet
-                    && !FlightReachable(mover, cell.Coords, cellHeight.Feet, moverMoveRange, pathResult.ProvokesAoOs ? pathResult.ProvokedAoOs.Count : 0))
+                    && !FlightReachable(mover, cell.Coords, cellHeight.Feet, moverMoveRange, pathResult.ProvokesAoOs ? pathResult.ProvokedAoOs.Count : 0, seen))
                 {
                     cellHeight = cellOptions[0];
                     withHeight = HeightAdjustedScore(score, retreat, heights, cellHeight, cellOptions[0], aooPenalty, strikeGain);
@@ -5669,14 +5696,14 @@ public class AIService : MonoBehaviour
     /// The move executor's own flight search for a climb or dive in <paramref name="mover"/>'s square to <paramref name="feet"/>
     /// (MovementService.FindFlightPath, batch 16 step 8 review): its empty path and the attacks of opportunity it provokes
     /// (leaving the squares it held at its old height), or null when the height cannot be reached within
-    /// <paramref name="budget"/>.
+    /// <paramref name="budget"/>. <paramref name="seen"/>: the creatures whose attacks count, those the mover sees.
     /// </summary>
-    private AoOPathResult InPlaceFlight(CharacterController mover, int feet, int budget)
+    private AoOPathResult InPlaceFlight(CharacterController mover, int feet, int budget, List<CharacterController> seen)
     {
         MovementService movement = _gameManager != null ? _gameManager.GetComponent<MovementService>() : null;
         if (movement == null || budget <= 0)
             return null;
-        AoOPathResult flight = movement.FindFlightPath(mover, mover.GridPosition, feet, budget, avoidThreats: false, suppressFirstSquareAoO: false, out FlightPlan plan);
+        AoOPathResult flight = movement.FindFlightPath(mover, mover.GridPosition, feet, budget, avoidThreats: false, suppressFirstSquareAoO: false, out FlightPlan plan, seen);
         return flight != null && flight.Path != null && plan != null && plan.Ok ? flight : null;
     }
 
@@ -5714,14 +5741,15 @@ public class AIService : MonoBehaviour
     /// <summary>
     /// Whether the move executor's flight search reaches <paramref name="cell"/> at <paramref name="feet"/> within
     /// <paramref name="budget"/>, provoking no more attacks of opportunity than the path the square was scored by
-    /// (<paramref name="maxAoOs"/>): a climb into a foe's reach on the way is not priced by that path, so it is not taken.
+    /// (<paramref name="maxAoOs"/>): a climb into a foe's reach on the way is not priced by that path, so it is not taken. Of the
+    /// creatures in <paramref name="seen"/>, or of everybody without it.
     /// </summary>
-    private bool FlightReachable(CharacterController mover, Vector2Int cell, int feet, int budget, int maxAoOs)
+    private bool FlightReachable(CharacterController mover, Vector2Int cell, int feet, int budget, int maxAoOs, List<CharacterController> seen = null)
     {
         MovementService movement = _gameManager != null ? _gameManager.GetComponent<MovementService>() : null;
         if (movement == null)
             return false;
-        AoOPathResult flight = movement.FindFlightPath(mover, cell, feet, budget, avoidThreats: false, suppressFirstSquareAoO: false, out FlightPlan plan);
+        AoOPathResult flight = movement.FindFlightPath(mover, cell, feet, budget, avoidThreats: false, suppressFirstSquareAoO: false, out FlightPlan plan, seen);
         return flight != null && flight.Path != null && plan != null && plan.Ok
             && (!flight.ProvokesAoOs || flight.ProvokedAoOs.Count <= maxAoOs);
     }
@@ -5760,14 +5788,15 @@ public class AIService : MonoBehaviour
                  && plan.FromFeet == npc.ElevationFeet && plan.Feet != npc.ElevationFeet);
     }
 
-    internal SquareCell EvaluateWithdrawRetreatDestination(CharacterController mover, Vector2Int dangerSource)
+    /// <summary>The best square to withdraw to, away from <paramref name="dangerSource"/>; null too when the mover has no idea where the danger is.</summary>
+    internal SquareCell EvaluateWithdrawRetreatDestination(CharacterController mover, Vector2Int? dangerSource)
     {
-        if (mover == null || mover.Stats == null || _gameManager.Grid == null)
+        if (mover == null || mover.Stats == null || _gameManager.Grid == null || !(dangerSource is Vector2Int danger))
             return null;
 
         int withdrawRange = Mathf.Max(0, _gameManager.GetWithdrawMoveRangeSquares(mover)); // speed for a Restricted Withdraw (PHB p.144)
         List<SquareCell> moveCells = _gameManager.Grid.GetCellsInRange(mover.GridPosition, withdrawRange);
-        MoveSearch moves = _gameManager.OpenMoveSearch(mover, avoidThreats: false, maxRangeOverride: withdrawRange, suppressFirstSquareAoO: true);
+        MoveSearch moves = _gameManager.OpenMoveSearch(mover, avoidThreats: false, maxRangeOverride: withdrawRange, suppressFirstSquareAoO: true, attackers: KnowledgeService.RulesRoster(mover));
 
         SquareCell bestCell = null;
         float bestScore = float.NegativeInfinity;
@@ -5786,7 +5815,7 @@ public class AIService : MonoBehaviour
             if (pathResult == null || pathResult.Path == null || pathResult.Path.Count == 0)
                 continue;
 
-            int distance = SquareGridUtils.GetDistance(cell.Coords, dangerSource);
+            int distance = SquareGridUtils.GetDistance(cell.Coords, danger);
             int provokes = pathResult.ProvokedAoOs != null ? pathResult.ProvokedAoOs.Count : 0;
 
             float score = distance * 3f;
@@ -6861,7 +6890,7 @@ public class AIService : MonoBehaviour
             return AIActionType.Wait;
 
         float hpPercent = npc.Stats.TotalMaxHP > 0 ? (float)npc.Stats.CurrentHP / npc.Stats.TotalMaxHP : 1f;
-        int distance = SquareGridUtils.GetDistance(npc.GridPosition, target.GridPosition);
+        int distance = KnownPlace.AnchorDistance(npc, target);
         bool canCharge = _gameManager.ShouldNPCUseChargeForAI(npc, target);
 
         AIProfile profile = GetProfile(npc);
@@ -6980,7 +7009,7 @@ public class AIService : MonoBehaviour
             }
         }
         if (target != null && target.Stats != null && !target.Stats.IsDead && TeamUtility.IsEnemy(caster, target)
-            && caster.IsTargetInCurrentWeaponRange(target))
+            && KnownPlace.InWeaponRange(caster, target))
             best = Mathf.Max(best, AttackValue.ExpectedSingleAttackDamage(caster, TargetNumbers.ArmorClassOf(caster, target), target, caster));
         return best;
     }
@@ -7003,7 +7032,7 @@ public class AIService : MonoBehaviour
             yield break;
         }
 
-        Vector2Int targetPos = target != null ? target.GridPosition : npc.GridPosition;
+        Vector2Int targetPos = KnownPlace.SquareOf(npc, target) ?? npc.GridPosition;
         Vector2Int? bestWallCell = _gameManager.FindBestAdjacentWallCellForAI(npc, targetPos);
 
         if (!bestWallCell.HasValue)
@@ -7110,7 +7139,7 @@ public class AIService : MonoBehaviour
             if (!AttackLegality.Check(source, candidate, DirectAttackKind.Touch, null, AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm | AttackLegalityChecks.LineOfEffect).Ok)
                 continue;
 
-            int dist = SquareGridUtils.GetDistance(source.GridPosition, candidate.GridPosition);
+            int dist = KnownPlace.AnchorDistance(source, candidate);
             if (dist <= rangeSquares && dist < closestDist)
             {
                 closestDist = dist;
@@ -7226,7 +7255,8 @@ public class AIService : MonoBehaviour
             Debug.Log($"[AI Charge] {npc?.Stats?.CharacterName}: no melee weapon equipped, skipping charge.");
             return false;
         }
-        if (target.Stats == null || target.Stats.IsDead) return false;
+        // A charge needs a view of its target (PHB p.155).
+        if (target.Stats == null || target.Stats.IsDead || !KnownPlace.IsSeen(npc, target)) return false;
 
         int dist = npc.GetMinimumDistanceToTarget(target, chebyshev: true);
         // Already in melee range — charge not needed
@@ -7416,7 +7446,7 @@ public class AIService : MonoBehaviour
         // Space to space, the PHB p.147 count (a Large creature measures from its nearest square; batch 13 step 18 review).
         if (!RangedSpecialActionExecutor.IsInRange(npc, target, attack))
         {
-            Debug.Log($"[AI] {npc.Stats.CharacterName}'s target is too far ({npc.GetMinimumDistanceToTarget(target, chebyshev: false)} squares) for {attack.Name} (range {attack.RangeFeet} ft).");
+            Debug.Log($"[AI] {npc.Stats.CharacterName}'s target is out of range of {attack.Name} ({attack.RangeFeet} ft).");
             return false;
         }
 

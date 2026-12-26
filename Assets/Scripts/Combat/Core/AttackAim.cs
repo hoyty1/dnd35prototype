@@ -71,7 +71,7 @@ internal static class SquareAttackRules
     /// plays no part.</para>
     /// <para>The square answers for what lies between (sphere, line of effect, fog) and for reach or range
     /// (<see cref="AttackLegality.CheckSquare"/>); the rest of <paramref name="checks"/> stays with the creature the attacker means.
-    /// A random strike keeps the test of the foe's true place, as the AI's moves do until step 18.</para>
+    /// A random strike keeps the test of the foe's true place: whom the blow meets is a rule, not a choice.</para>
     /// </summary>
     /// <param name="chosen">The square of the believed space that the attacker picked (DMG p.295); without one, the nearest.</param>
     /// <param name="stepRange">Also the reach or range of the step's mode (GameManager.IsTargetInStepRange) for a target it sees.</param>

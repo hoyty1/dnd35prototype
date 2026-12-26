@@ -43,6 +43,7 @@ public static class PathSearchTests
             board.Create();
             TestRandomBoards(board, Boards);
             TestHelpers.InLight(LightLevel.Dark, () => TestRandomBoards(board, DarkBoards), new LightSource("Torch", 10, 20).LyingAt(new Vector2Int(5, 6)));
+            TestSomeAttackers(board);
             TestConsoleLines(board);
             TestBarrierKinds();
         }
@@ -228,7 +229,7 @@ public static class PathSearchTests
         }
 
         /// <summary>The shared search of the board.</summary>
-        public MoveSearch Open() => new MoveSearch(Grid, Mover, Threatened, MaxRange, true, ThroughEnemies, Mover.Stats.IsSwarm, Withdraw, All);
+        public MoveSearch Open(List<CharacterController> attackers = null) => new MoveSearch(Grid, Mover, Threatened, MaxRange, true, ThroughEnemies, Mover.Stats.IsSwarm, Withdraw, attackers ?? All);
 
         /// <summary>The plain answer: MovementService.FindPath as it was, a search and an analysis of its own.</summary>
         public AoOPathResult Plain(Vector2Int destination)
@@ -300,6 +301,37 @@ public static class PathSearchTests
         }
         Assert(boards < Boards || (provoking > 100 && trimmed > 100 && none > 100),
             $"The boards ask for something: of {paths} paths {provoking} provoke, {trimmed} stop short and {none} are empty");
+    }
+
+    /// <summary>
+    /// The AI's search counts the attacks of the creatures it is given alone (batch 17 step 18): the way stays the same, and what it
+    /// reports is the plain answer for those creatures.
+    /// </summary>
+    private static void TestSomeAttackers(Board board)
+    {
+        int fewer = 0;
+        string wrong = null;
+        Debug.unityLogger.filterLogType = LogType.Warning;
+        for (int seed = 201; seed <= 212 && wrong == null; seed++)
+        {
+            board.Deal(seed);
+            var some = new List<CharacterController>(board.All);
+            some.Remove(board.All[1]);
+            some.Remove(board.All[2]);
+            MoveSearch all = board.Open(), few = board.Open(some);
+            for (int x = 0; x < Width && wrong == null; x += 2)
+                for (int y = 0; y < Height && wrong == null; y += 2)
+                {
+                    var destination = new Vector2Int(x, y);
+                    AoOPathResult everybody = all.FindPath(destination), now = few.FindPath(destination);
+                    if (now.ProvokedAoOs.Count < everybody.ProvokedAoOs.Count)
+                        fewer++;
+                    everybody.ProvokedAoOs = everybody.Path.Count > 0 ? PlainThreats(board.Mover, everybody.Path, some, board.Withdraw) : new List<AoOThreatInfo>();
+                    wrong = Difference("a search with some attackers", destination, everybody, now);
+                }
+        }
+        Debug.unityLogger.filterLogType = LogType.Log;
+        Assert(wrong == null && fewer > 20, $"A search with some of the attackers finds the same ways and reports theirs alone ({fewer} ways with fewer){(wrong == null ? string.Empty : ": " + wrong)}");
     }
 
     /// <summary>Where Console lines are shown, a shared search writes for each square the lines the plain search wrote.</summary>

@@ -396,7 +396,8 @@ namespace DND35.AI.Valuation
 
         /// <summary>
         /// The squares from <paramref name="observer"/>'s anchor to where it believes <paramref name="target"/> is, heights counted
-        /// (batch 17 step 6b: the nearest creature it has noticed); its true place when it has no square of it to go by. With
+        /// (batch 17 step 6b: the nearest creature it has noticed); without a square of it to go by the true place under open
+        /// information and KnownPlace.NoIdea under fair (step 18). With
         /// <paramref name="from"/> the squares from that creature's anchor instead (a summon that guards its caster).
         /// </summary>
         public static int BelievedDistanceSquares(CharacterController observer, CharacterController target, CharacterController from = null)
@@ -405,7 +406,7 @@ namespace DND35.AI.Valuation
                 from = observer;
             if (!LocatesTruly(observer, target) && BelievedSquareOf(observer, target) is UnityEngine.Vector2Int square)
                 return VerticalGeometry.AnchorToCellDistanceSquares(from, square, BelievedElevationOf(observer, target) ?? 0);
-            return VerticalGeometry.AnchorDistanceSquares(from, target);
+            return KnownPlace.Of(observer, target).HasSquare ? VerticalGeometry.AnchorDistanceSquares(from, target) : KnownPlace.NoIdea;
         }
 
         /// <summary>
@@ -434,10 +435,5 @@ namespace DND35.AI.Valuation
         /// <summary>Whether <paramref name="target"/> holds only ranged weapons (CharacterController.IsRangedOnlyCombatLoadout), read true.</summary>
         public static bool FightsAtRangeOnly(CharacterController observer, CharacterController target)
             => Of(observer, target).FightsAtRangeOnly;
-
-        /// <summary>The squares between <paramref name="from"/> and <paramref name="target"/> (SquareGridUtils.GetDistance); int.MaxValue without both.</summary>
-        [KnowledgeLegacy("measures to the true square and names no observer; batch 17 step 18 asks where the observer places the target")]
-        public static int SquaresApart(CharacterController from, CharacterController target)
-            => from != null && target != null ? SquareGridUtils.GetDistance(from.GridPosition, target.GridPosition) : int.MaxValue;
     }
 }

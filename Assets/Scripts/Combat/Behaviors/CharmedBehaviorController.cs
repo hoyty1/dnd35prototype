@@ -312,7 +312,8 @@ public sealed class CharmedBehaviorController
             return false;
 
         // Toward where it noticed it (batch 17 step 6b): the attack then finds it there or not.
-        Vector2Int at = DND35.AI.Valuation.TargetNumbers.BelievedSquareOf(actor, target) ?? target.GridPosition;
+        if (!(AIService.PlaceToGo(actor, target) is Vector2Int at))
+            return false;
         Vector2Int best = actor.GridPosition;
         int bestDistance = SquareGridUtils.GetDistance(actor.GridPosition, at);
         MoveSearch moves = gameManager.OpenMoveSearch(actor, avoidThreats: false, maxRangeOverride: moveRange);

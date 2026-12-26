@@ -45,10 +45,13 @@ public static class AiReadyChoice
         CharacterController charger = null;
         foreach (CharacterController e in LivingEnemies(npc))
         {
-            int d = npc.GetMinimumDistanceToTarget(e);
+            Sighting at = KnownPlace.Of(npc, e);
+            if (!at.HasSquare)
+                continue;
+            int d = KnownPlace.Distance(npc, e);
             if (d - reachSquares <= moveSquares)
                 return null; // it can close and attack this turn: the routine's approach does
-            if (charger != null || e.ElevationFeet != 0 || !e.CanTakeTurnActions())
+            if (charger != null || at.ElevationFeet != 0 || (at.Kind == LocationKind.Seen && !e.CanTakeTurnActions()))
                 continue;
             ItemData theirs = e.GetEquippedMainWeapon();
             if (theirs != null && theirs.IsRangedWeapon)

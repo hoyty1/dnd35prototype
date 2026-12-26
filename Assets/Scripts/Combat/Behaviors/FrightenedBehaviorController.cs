@@ -1,3 +1,4 @@
+using DND35.AI.Knowledge;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -348,7 +349,9 @@ public sealed class FrightenedBehaviorController
         List<SquareCell> candidates = gameManager.Grid.GetCellsInRange(actor.GridPosition, maxRange);
         SquareCell best = null;
         int bestProvokes = int.MaxValue;
-        MoveSearch moves = gameManager.OpenMoveSearch(actor, avoidThreats: false, maxRangeOverride: maxRange, suppressFirstSquareAoO: withdraw);
+        // Between squares as far away it goes where the fewest creatures it sees strike at it (batch 17 step 18).
+        List<CharacterController> seen = KnowledgeService.RulesRoster(actor);
+        MoveSearch moves = gameManager.OpenMoveSearch(actor, avoidThreats: false, maxRangeOverride: maxRange, suppressFirstSquareAoO: withdraw, attackers: seen);
 
         for (int i = 0; i < candidates.Count; i++)
         {
@@ -366,7 +369,7 @@ public sealed class FrightenedBehaviorController
                 continue;
 
             AoOPathResult pathResult = running
-                ? gameManager.FindRunPath(actor, cell.Coords, maxRange, out _)
+                ? gameManager.FindRunPath(actor, cell.Coords, maxRange, out _, seen)
                 : moves.FindPath(cell.Coords);
 
             if (pathResult == null || pathResult.Path == null || pathResult.Path.Count == 0)

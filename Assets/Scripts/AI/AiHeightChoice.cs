@@ -73,6 +73,10 @@ public sealed class AiHeightChoice
     private readonly List<Foe> _foes = new List<Foe>();
     private readonly CharacterController _mover;
     private readonly CharacterController _focus;
+    /// <summary>The space the focus fills as far as the flier knows; null when it has no square of it (batch 17 step 18).</summary>
+    private readonly List<Vector2Int> _focusSquares;
+    private readonly int _focusFeet;
+    private readonly float _focusHeightFeet;
     private readonly float _ownSingle;
     private readonly int _budgetSquares;
     private readonly int _maxFeet;
@@ -114,6 +118,13 @@ public sealed class AiHeightChoice
         _minimumForwardFeet = AerialMovementRules.MinimumForwardFeet(mover.Stats);
         MeleeOnly = !hasRangedOption;
 
+        if (KnownPlace.TrySpace(mover, focus, out CreatureLineOfEffect.Space focusSpace))
+        {
+            _focusSquares = KnownPlace.SquaresOf(focusSpace);
+            _focusFeet = focusSpace.BottomFeet;
+            _focusHeightFeet = focusSpace.HeightFeet;
+        }
+
         int moverAc = TargetNumbers.ArmorClassOf(mover, mover);
         if (focus != null && focus.Stats != null && !focus.IsDead)
             _ownSingle = AttackValue.ExpectedSingleAttackDamage(mover, TargetNumbers.ArmorClassOf(mover, focus), focus, mover);
@@ -122,9 +133,12 @@ public sealed class AiHeightChoice
         for (int i = 0; all != null && i < all.Count; i++)
         {
             CharacterController foe = all[i];
-            if (foe == null || foe == mover || foe.Stats == null || foe.IsDead || !foe.CanTakeTurnActions())
+            if (foe == null || foe == mover || foe.Stats == null || foe.IsDead)
                 continue;
             if (!TeamUtility.IsEnemy(mover, foe))
+                continue;
+            // Where the flier has it (batch 17 step 18); one it does not see is taken to be able to fight.
+            if (!KnownPlace.TrySpace(mover, foe, out CreatureLineOfEffect.Space space) || (KnownPlace.IsSeen(mover, foe) && !foe.CanTakeTurnActions()))
                 continue;
             SubjectNumbers numbers = KnowledgeService.Numbers(mover, foe);
             ItemData weapon = numbers.MainWeapon;
@@ -139,9 +153,9 @@ public sealed class AiHeightChoice
                 MoveSquares = gm != null ? numbers.CurrentMoveSquares : 6,
                 RoundDamage = AttackValue.ExpectedRoundDamage(foe, moverAc, mover, mover),
                 SingleDamage = AttackValue.ExpectedSingleAttackDamage(foe, moverAc, mover, mover),
-                BottomFeet = foe.ElevationFeet,
-                HeightFeet = VerticalGeometry.HeightFeet(foe),
-                Squares = foe.GetOccupiedSquares()
+                BottomFeet = space.BottomFeet,
+                HeightFeet = space.HeightFeet,
+                Squares = KnownPlace.SquaresOf(space)
             });
         }
         _outOfReachFeet = LowestOutOfReachFeet();
@@ -179,10 +193,10 @@ public sealed class AiHeightChoice
     /// <summary>Whether the flier's melee attack reaches its focus from <paramref name="cell"/> at <paramref name="feet"/> (the shared reach test, DR10).</summary>
     public bool AttackReachesFrom(Vector2Int cell, int feet)
     {
-        if (_focus == null || _focus.Stats == null)
+        if (_focus == null || _focus.Stats == null || _focusSquares == null)
             return false;
         int d = VerticalGeometry.SpaceDistanceSquares(_mover.GetOccupiedSquaresAt(cell), feet, _moverHeightFeet,
-            _focus.GetOccupiedSquares(), _focus.ElevationFeet, VerticalGeometry.HeightFeet(_focus), chebyshev: true);
+            _focusSquares, _focusFeet, _focusHeightFeet, chebyshev: true);
         return _mover.CanMeleeAttackDistance(d);
     }
 
@@ -372,16 +386,17 @@ public sealed class AiHeightChoice
     /// <summary>
     /// Whether <paramref name="attacker"/>'s melee attack can ever reach <paramref name="target"/> from some square (batch 16
     /// step 8, DC10's ground creature): true when it can fly, when both are on the ground, or when the vertical gap between
-    /// their spaces (DR10) is within its reach from beneath; false for a flier held above its reach.
+    /// their spaces (DR10) is within its reach from beneath; false for a flier held above its reach. At the height where the
+    /// attacker has the target (batch 17 step 18); true when it has no idea.
     /// </summary>
     public static bool CanEverReachInMelee(CharacterController attacker, CharacterController target)
     {
         if (attacker == null || target == null || attacker.Stats == null || target.Stats == null)
             return false;
-        if (target.ElevationFeet == 0 && attacker.ElevationFeet == 0)
+        if (!KnownPlace.TrySpace(attacker, target, out CreatureLineOfEffect.Space space) || (space.BottomFeet == 0 && attacker.ElevationFeet == 0))
             return true;
         if (AerialMovementRules.CanFly(attacker.Stats))
             return true;
-        return VerticalGeometry.VerticalGapSquares(attacker, target) <= attacker.GetMeleeMaxAttackDistance();
+        return VerticalGeometry.VerticalGapSquares(attacker.ElevationFeet, VerticalGeometry.HeightFeet(attacker), space.BottomFeet, space.HeightFeet) <= attacker.GetMeleeMaxAttackDistance();
     }
 }

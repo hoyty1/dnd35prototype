@@ -57,7 +57,8 @@ namespace DND35.AI.Profiles
             if (swarm == null || target == null)
                 return false;
 
-            return SquareGridUtils.GetChebyshevDistance(swarm.GridPosition, target.GridPosition) == 0;
+            DND35.AI.Knowledge.Sighting at = DND35.AI.Knowledge.KnownPlace.Of(swarm, target);
+            return at.HasSquare && at.Square == swarm.GridPosition;
         }
 
         public override float ScoreTarget(CharacterController target, CharacterController self)
@@ -65,7 +66,7 @@ namespace DND35.AI.Profiles
             if (target == null || target.Stats == null || target.Stats.IsDead || self == null)
                 return float.MinValue;
 
-            int distance = SquareGridUtils.GetDistance(self.GridPosition, target.GridPosition);
+            int distance = DND35.AI.Knowledge.KnownPlace.AnchorDistance(self, target);
             return 100f - distance;
         }
 
