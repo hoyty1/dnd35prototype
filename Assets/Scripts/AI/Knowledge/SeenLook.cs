@@ -20,6 +20,8 @@ namespace DND35.AI.Knowledge
         public string Race { get; private set; }
         /// <summary>CharacterStats.CreatureType as written; KnowledgeFacts parses it.</summary>
         public string CreatureType { get; private set; }
+        /// <summary>It was fleeing from a turning.</summary>
+        public bool Turned { get; private set; }
 
         // Both lists are the creature's own at that moment: a new shape gets a new list (CharacterStats.SetNaturalAttacks).
         private List<NaturalAttackDefinition> _naturalAttacks;
@@ -58,6 +60,7 @@ namespace DND35.AI.Knowledge
             Race = creature.DisplayedRace;
             CharacterStats stats = creature.Stats;
             CreatureType = stats != null ? stats.CreatureType : null;
+            Turned = creature.HasConditionDirect(CombatConditionType.Turned);
             NaturalReachSquares = stats != null ? System.Math.Max(1, stats.NaturalReachSquares) : 1;
             _naturalAttacks = stats != null ? stats.NaturalAttacks : null;
             _baseSize = stats != null ? stats.BaseSizeCategory : SizeCategory.Medium;

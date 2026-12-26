@@ -65,17 +65,17 @@ namespace DND35.AI.Profiles
                 return float.MinValue;
 
             float score = 10f;
-            int distance = SquareGridUtils.GetDistance(self.GridPosition, target.GridPosition);
+            int distance = Knowledge.KnownPlace.AnchorDistance(self, target);
 
             // ── Proximity — always want to close distance ──
             score += Mathf.Max(0, 10 - distance) * 1.5f;
 
             // ── Helpless/frightened targets — easy kills or coup de grâce ──
-            bool isHelpless = target.HasCondition(CombatConditionType.Helpless)
-                           || target.HasCondition(CombatConditionType.Paralyzed);
-            bool isFrightened = target.HasCondition(CombatConditionType.Frightened)
-                             || target.HasCondition(CombatConditionType.Panicked)
-                             || target.HasCondition(CombatConditionType.Shaken);
+            bool isHelpless = Valuation.TargetNumbers.Suffers(self, target, CombatConditionType.Helpless)
+                           || Valuation.TargetNumbers.Suffers(self, target, CombatConditionType.Paralyzed);
+            bool isFrightened = Valuation.TargetNumbers.Suffers(self, target, CombatConditionType.Frightened)
+                             || Valuation.TargetNumbers.Suffers(self, target, CombatConditionType.Panicked)
+                             || Valuation.TargetNumbers.Suffers(self, target, CombatConditionType.Shaken);
 
             if (isHelpless && distance <= 1)
                 score += 20f; // coup de grâce opportunity
@@ -86,14 +86,11 @@ namespace DND35.AI.Profiles
                 score += 4f; // frightened targets have penalties, easier to kill
 
             // ── Wounded bonus — finish off weakened enemies ──
-            if (target.Stats.TotalMaxHP > 0)
-            {
-                float hpPct = Mathf.Clamp01((float)target.Stats.CurrentHP / target.Stats.TotalMaxHP);
-                score += (1f - hpPct) * 10f;
-            }
+            float hpPct = Mathf.Clamp01(Valuation.TargetNumbers.HitPointFraction(self, target));
+            score += (1f - hpPct) * 10f;
 
             // ── Cluster scoring — prefer targets near other enemies for aura coverage ──
-            int nearbyEnemies = CountNearbyEnemies(self, target.GridPosition, 6); // 30 ft aura
+            int nearbyEnemies = CountEnemiesNear(self, target, 6); // 30 ft aura
             score += nearbyEnemies * 2f;
 
             // ── Tag priorities ──
@@ -163,6 +160,9 @@ namespace DND35.AI.Profiles
         /// <summary>
         /// Count enemies near a position (for aura coverage scoring).
         /// </summary>
+        private static int CountEnemiesNear(CharacterController self, CharacterController target, int rangeSq)
+            => KnownPlace.SquareOf(self, target) is Vector2Int at ? CountNearbyEnemies(self, at, rangeSq) : 0;
+
         private static int CountNearbyEnemies(CharacterController self, Vector2Int position, int rangeSq)
         {
             GameManager gm = GameManager.Instance;

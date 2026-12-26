@@ -53,10 +53,10 @@ public static class AiReadyChoice
                 return null; // it can close and attack this turn: the routine's approach does
             if (charger != null || at.ElevationFeet != 0 || (at.Kind == LocationKind.Seen && !e.CanTakeTurnActions()))
                 continue;
-            ItemData theirs = e.GetEquippedMainWeapon();
+            ItemData theirs = TargetNumbers.MainWeaponOf(npc, e);
             if (theirs != null && theirs.IsRangedWeapon)
                 continue;
-            int theirSpeed = e.Stats != null ? Mathf.Max(0, e.Stats.MoveRange) : 0;
+            int theirSpeed = Mathf.Max(0, TargetNumbers.MoveSquares(npc, e));
             if (d >= 2 && d <= 2 * theirSpeed)
                 charger = e;
         }
@@ -198,7 +198,7 @@ public static class AiReadyChoice
         {
             if (c == null || c.Stats == null || c.Stats.IsDead || c.IsRemovedFromPlay || ReferenceEquals(c, npc))
                 continue;
-            if (CombatEndRules.IsOutOfFight(c) || !TeamUtility.IsEnemy(npc, c))
+            if (TargetNumbers.OutOfFight(npc, c) || !TeamUtility.IsEnemy(npc, c))
                 continue;
             yield return c;
         }

@@ -31,8 +31,22 @@ namespace DND35.AI.Knowledge
         public abstract bool Alive { get; }
         public abstract int CurrentHitPoints { get; }
         public abstract int HitPointsLost { get; }
+        public abstract int MaxHitPoints { get; }
+        /// <summary>The share of its hit points it has left: above 1 with extra ones, below 0 when it is dying; 1 without a creature.</summary>
+        public float HitPointFraction => MaxHitPoints > 0 ? (float)CurrentHitPoints / MaxHitPoints : 1f;
+        public abstract bool LiesUnconscious { get; }
+        /// <summary>Dead, down, petrified or asleep (CombatEndRules.IsOutOfFight); a missing creature is out.</summary>
+        public abstract bool OutOfFight { get; }
+        /// <summary>It is turned (GameManager.IsTurnedUndead). A method: the rule rebuilds the condition records, so only the choice to turn asks it.</summary>
+        public abstract bool HeldByTurning();
         public abstract int HitDice { get; }
+        public abstract int Level { get; }
         public abstract int ArmorClass { get; }
+        public abstract int TouchArmorClass { get; }
+        public abstract int StrengthModifier { get; }
+        public abstract int DexterityModifier { get; }
+        /// <summary>The points of Strength, Dexterity, Constitution, Wisdom and Charisma drained from it.</summary>
+        public abstract int AbilityDrain { get; }
         public abstract int SpellResistance { get; }
         public abstract bool HasEvasion { get; }
         public abstract bool HasImprovedEvasion { get; }
@@ -40,6 +54,23 @@ namespace DND35.AI.Knowledge
         public abstract bool FightsAtRangeOnly { get; }
         public abstract bool Suffers(CombatConditionType condition);
         public abstract int SlowAttackPenalty { get; }
+        public abstract bool ActsCharmed { get; }
+
+        // What it is (batch 17 step 19).
+        /// <summary>Of the humanoid type, or not known to be of another.</summary>
+        public abstract bool Humanoid { get; }
+        public abstract bool Spellcaster { get; }
+        /// <summary>It has levels in the class <paramref name="className"/> ("Wizard").</summary>
+        public abstract bool HasClass(string className);
+        /// <summary>A creature that a feint cannot take in: mindless, or without an Intelligence score (PHB p.155).</summary>
+        public abstract bool WithoutMind { get; }
+        /// <summary>Intelligence 1 or 2.</summary>
+        public abstract bool AnimalMind { get; }
+        /// <summary>Whether <paramref name="smite"/> would work on it (SmiteRules.IsSmiteFoe).</summary>
+        public abstract bool SmittenBy(SmiteSource smite);
+        public abstract bool ImmuneToPoison { get; }
+        public abstract bool ImmuneToDisease { get; }
+        public abstract bool ImmuneToStunningFist { get; }
 
         // Its next round.
         public abstract int MoveSquares { get; }
@@ -75,7 +106,13 @@ namespace DND35.AI.Knowledge
         public abstract float HitAfterMitigation(CharacterController attacker, int count, int sides, int bonus, ItemData weapon,
             bool isRangedAttack, NaturalAttackDefinition natural = null);
 
+        /// <summary>A Sanctuary on it asks <paramref name="attacker"/> for a save that is still to roll (WardSaveLedger.Predict).</summary>
+        public abstract bool WardSaveAwaits(CharacterController attacker);
+        public abstract bool HarmedBySwarm(CharacterController swarm);
+
         // It under a maneuver of self.
+        /// <summary>What it adds to its roll against a feint: Sense Motive and its base attack bonus (PHB p.155).</summary>
+        public abstract int FeintResistModifier { get; }
         public abstract int TouchAttackModifierOf(CharacterController self, int? bab);
         public abstract int TouchArmorClassAgainst(CharacterController self);
         public abstract float TouchNotConcealedChance(CharacterController self, bool ranged, bool targetHasAttacked = false);
@@ -146,9 +183,29 @@ namespace DND35.AI.Knowledge
         public override int HitPointsLost
             => Subject != null && Subject.Stats != null ? System.Math.Max(0, Subject.Stats.TotalMaxHP - Subject.Stats.CurrentHP) : 0;
 
+        public override int MaxHitPoints => Subject != null && Subject.Stats != null ? Subject.Stats.TotalMaxHP : 0;
+
+        public override bool LiesUnconscious => Subject != null && Subject.IsUnconscious;
+
+        public override bool OutOfFight => CombatEndRules.IsOutOfFight(Subject);
+
+        public override bool HeldByTurning() => GameManager.Instance != null && GameManager.Instance.IsTurnedUndead(Subject);
+
         public override int HitDice => Subject != null && Subject.Stats != null ? Subject.Stats.GetHitDice() : 0;
 
+        public override int Level => Subject != null && Subject.Stats != null ? Subject.Stats.Level : 0;
+
         public override int ArmorClass => Subject != null && Subject.Stats != null ? Subject.Stats.ArmorClass : 0;
+
+        public override int TouchArmorClass => Subject != null && Subject.Stats != null ? Subject.Stats.TouchArmorClass : 0;
+
+        public override int StrengthModifier => Subject != null && Subject.Stats != null ? Subject.Stats.STRMod : 0;
+
+        public override int DexterityModifier => Subject != null && Subject.Stats != null ? Subject.Stats.DEXMod : 0;
+
+        public override int AbilityDrain => Subject == null || Subject.Stats == null ? 0
+            : Subject.Stats.GetAbilityDrain(AbilityType.STR) + Subject.Stats.GetAbilityDrain(AbilityType.DEX) + Subject.Stats.GetAbilityDrain(AbilityType.CON)
+              + Subject.Stats.GetAbilityDrain(AbilityType.WIS) + Subject.Stats.GetAbilityDrain(AbilityType.CHA);
 
         public override int SpellResistance => Subject != null && Subject.Stats != null ? Subject.Stats.SpellResistance : 0;
 
@@ -164,6 +221,26 @@ namespace DND35.AI.Knowledge
             => Subject != null && Subject.Stats != null && Subject.HasCondition(condition);
 
         public override int SlowAttackPenalty => Subject != null && Subject.Stats != null ? Subject.Stats.SlowAttackPenalty : 0;
+
+        public override bool ActsCharmed => CharmRules.HasUnsuppressedCharm(Subject);
+
+        public override bool Humanoid => TeamUtility.IsHumanoid(Subject);
+
+        public override bool Spellcaster => Subject != null && Subject.Stats != null && Subject.Stats.IsSpellcaster;
+
+        public override bool HasClass(string className) => Subject != null && Subject.Stats != null && Subject.Stats.HasClass(className);
+
+        public override bool WithoutMind => Subject != null && Subject.Stats != null && (Subject.Stats.IsMindless || Subject.Stats.INT <= 0);
+
+        public override bool AnimalMind => Subject != null && Subject.Stats != null && !WithoutMind && Subject.Stats.INT <= 2;
+
+        public override bool SmittenBy(SmiteSource smite) => Subject != null && SmiteRules.IsSmiteFoe(smite, Subject.Stats);
+
+        public override bool ImmuneToPoison => Subject != null && Subject.Stats != null && Subject.Stats.IsImmuneToPoison();
+
+        public override bool ImmuneToDisease => Subject != null && Subject.Stats != null && Subject.Stats.IsImmuneToDisease();
+
+        public override bool ImmuneToStunningFist => StunningFistRules.IsImmune(Subject, out _);
 
         public override int MoveSquares => Subject != null && Subject.Stats != null ? Subject.Stats.MoveRange : 0;
 
@@ -295,6 +372,13 @@ namespace DND35.AI.Knowledge
             int reduction = Subject.Stats.FlatMitigationAgainst(packet);
             return reduction <= 0 ? raw : AttackValue.ExpectedHitAfterReduction(count, sides, bonus, reduction);
         }
+
+        public override bool WardSaveAwaits(CharacterController attacker) => WardSaveLedger.Predict(attacker, Subject).Risk == LegalityRisk.WardSaveUnrolled;
+
+        public override bool HarmedBySwarm(CharacterController swarm) => SwarmRules.CanHarm(swarm, Subject);
+
+        public override int FeintResistModifier
+            => Subject != null && Subject.Stats != null ? Subject.Stats.GetSkillBonus("Sense Motive") + Subject.Stats.BaseAttackBonus : 0;
 
         /// <summary>What the observer knows of a hit of <paramref name="attacker"/>: all of it.</summary>
         protected virtual DamagePacket AsKnown(CharacterController attacker, DamagePacket packet) => packet;

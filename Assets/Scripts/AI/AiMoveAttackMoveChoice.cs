@@ -211,7 +211,7 @@ public static class AiMoveAttackMoveChoice
             for (int i = 0; i < all.Count; i++)
             {
                 CharacterController c = all[i];
-                if (c == null || c == npc || c.Stats == null || c.Stats.IsDead || c.IsRemovedFromPlay || CombatEndRules.IsOutOfFight(c))
+                if (c == null || c == npc || c.Stats == null || c.Stats.IsDead || c.IsRemovedFromPlay || TargetNumbers.OutOfFight(npc, c))
                     continue;
                 if (!gm.IsEnemyTeamForAI(npc, c))
                     continue;

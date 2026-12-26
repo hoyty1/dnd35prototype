@@ -49,7 +49,7 @@ namespace DND35.AI.Knowledge
 
         private WornArmor Armor => KnowledgeFacts.WornArmorOf(_look.Body);
 
-        private bool Humanoid => !KnowledgeFacts.TryCreatureTypeOf(_look.CreatureType, out CreatureTypeId type) || type == CreatureTypeId.Humanoid;
+        public override bool Humanoid => !KnowledgeFacts.TryCreatureTypeOf(_look.CreatureType, out CreatureTypeId type) || type == CreatureTypeId.Humanoid;
 
         private CognitionTier Tier => CognitionTiers.Of(Observer.Stats);
 
@@ -90,7 +90,31 @@ namespace DND35.AI.Knowledge
 
         public override int HitPointsLost => Mathf.Max(0, FullHitPoints - CurrentHitPoints);
 
+        public override int MaxHitPoints => FullHitPoints;
+
+        public override bool LiesUnconscious => _seen && _truth.LiesUnconscious;
+
+        public override bool OutOfFight => !Alive || (_seen && _truth.OutOfFight);
+
+        /// <summary>
+        /// One out of sight is taken to be turned while it was fleeing from a turning when it was last seen, whatever became of that, or
+        /// while the observer's own turning holds it (what it did itself it knows, as in <see cref="ConditionVisibility.KnowsSpellOn"/>).
+        /// </summary>
+        public override bool HeldByTurning()
+            => _seen ? _truth.HeldByTurning() : _look.Turned
+                || (GameManager.Instance != null && GameManager.Instance.PeekCondition(Subject, CombatConditionType.Turned) is ConditionService.ActiveCondition own && own.Source == Observer);
+
         public override int HitDice => _hitDice ??= EstimateTable.HitDice(_provider.OwnSideHitDice(Observer), _look.Size);
+
+        /// <summary>A level does not show either.</summary>
+        public override int Level => HitDice;
+
+        public override int StrengthModifier => EstimateTable.Strength(_look.Size);
+
+        public override int DexterityModifier => EstimateTable.Dexterity;
+
+        /// <summary>A lost score does not show, and nobody is told how much it took.</summary>
+        public override int AbilityDrain => 0;
 
         public override int ArmorClass
         {
@@ -117,9 +141,7 @@ namespace DND35.AI.Knowledge
         internal bool ArmorClassFromRolls => Tier >= CognitionTier.Average && _memory != null
             && (_memory.ArmorClassAtLeast.HasValue || _memory.ArmorClassAtMost.HasValue);
 
-        internal int TouchArmorClass => EstimateTable.TouchArmorClass(_look.Size);
-
-        internal int FullHitPointsGuess => FullHitPoints;
+        public override int TouchArmorClass => EstimateTable.TouchArmorClass(_look.Size);
 
         private int ShieldThatShows()
             => Mathf.Max(KnowledgeFacts.IsShield(_look.LeftHand) ? _look.LeftHand.ShieldBonus : 0, KnowledgeFacts.IsShield(_look.RightHand) ? _look.RightHand.ShieldBonus : 0);
@@ -141,6 +163,88 @@ namespace DND35.AI.Knowledge
 
         /// <summary>A slowed creature is seen to move and strike slowly (PHB p.280).</summary>
         public override int SlowAttackPenalty => _seen ? _truth.SlowAttackPenalty : 0;
+
+        /// <summary>A charm has no sign: known to whoever cast it or saw it cast. That a ward holds it down shows in what the creature does (PHB p.266).</summary>
+        public override bool ActsCharmed => Shows(CombatConditionType.Charmed) && _truth.ActsCharmed;
+
+        // ── What it is ──
+
+        private bool LooksLike(CreatureTypeId kind) => _known != null && KnowledgeFacts.TryCreatureTypeOf(_look.CreatureType, out CreatureTypeId type) && type == kind;
+
+        /// <summary>
+        /// Whether <paramref name="memory"/> holds a spell that makes its subject a spellcaster, and is <paramref name="like"/> the one asked
+        /// for: not one from a scroll or a wand, nor a power of its kind.
+        /// </summary>
+        internal static bool SawCast(SubjectMemory memory, Predicate<SpellSeen> like = null)
+        {
+            for (int i = 0; memory != null && i < memory.SpellsSeen.Count; i++)
+            {
+                SpellSeen spell = memory.SpellsSeen[i];
+                if (spell.Source != CastSourceKind.Scroll && spell.Source != CastSourceKind.Wand && spell.Source != CastSourceKind.SpellLike
+                    && (like == null || like(spell)))
+                    return true;
+            }
+            return false;
+        }
+
+        public override bool Spellcaster => SawCast(_memory);
+
+        /// <summary>
+        /// The class its spells speak of: a cleric's once one of them healed or is on no wizard's list, else a wizard's. Any other
+        /// class has not been seen at work.
+        /// </summary>
+        public override bool HasClass(string className)
+        {
+            bool cleric = string.Equals(className, "Cleric", StringComparison.Ordinal);
+            if (!cleric && !string.Equals(className, "Wizard", StringComparison.Ordinal))
+                return false;
+            return cleric ? SawCast(_memory, IsDivine) : Spellcaster && !SawCast(_memory, IsDivine);
+        }
+
+        private static bool IsDivine(SpellSeen seen)
+            => seen.Healed || (SpellDatabase.GetSpell(seen.SpellId) is SpellData spell && spell.GetSpellLevelFor("Wizard") < 0);
+
+        /// <summary>The mindless kinds show (the Mindless fact); a mindless creature of another kind does not.</summary>
+        public override bool WithoutMind => LooksLike(CreatureTypeId.Ooze) || LooksLike(CreatureTypeId.Vermin) || LooksLike(CreatureTypeId.Construct);
+
+        public override bool AnimalMind => LooksLike(CreatureTypeId.Animal);
+
+        /// <summary>
+        /// Alignment does not show (the plan's table), so it goes by the signs: an undead is taken for evil, and so is a creature seen
+        /// to cast an evil spell; one seen to cast a good spell is taken for good.
+        /// </summary>
+        public override bool SmittenBy(SmiteSource smite)
+        {
+            switch (smite)
+            {
+                case SmiteSource.PaladinSmiteEvil:
+                case SmiteSource.TemplateSmiteEvil:
+                    return LooksLike(CreatureTypeId.Undead) || SawCast(_memory, s => HasDescriptor(s, SpellDescriptor.Evil));
+                case SmiteSource.TemplateSmiteGood:
+                    return SawCast(_memory, s => HasDescriptor(s, SpellDescriptor.Good));
+                default:
+                    return false;
+            }
+        }
+
+        private static bool HasDescriptor(SpellSeen seen, SpellDescriptor descriptor)
+            => SpellDatabase.GetSpell(seen.SpellId) is SpellData spell && spell.HasDescriptor(descriptor);
+
+        /// <summary>
+        /// Of the immunities to poison, disease and a stunning blow it knows those that come with the kind (MM p.307-317). An ooze and an
+        /// elemental are listed as immune to disease because CharacterStats.IsImmuneToDisease makes them so, against the MM (CRE-434):
+        /// when that is mended they leave <see cref="ImmuneToDisease"/> and stay immune to poison here.
+        /// </summary>
+        public override bool ImmuneToPoison => ImmuneToDisease || LooksLike(CreatureTypeId.Plant);
+
+        public override bool ImmuneToDisease
+            => LooksLike(CreatureTypeId.Undead) || LooksLike(CreatureTypeId.Construct) || LooksLike(CreatureTypeId.Ooze) || LooksLike(CreatureTypeId.Elemental);
+
+        public override bool ImmuneToStunningFist
+            => LooksLike(CreatureTypeId.Undead) || LooksLike(CreatureTypeId.Construct) || LooksLike(CreatureTypeId.Ooze) || LooksLike(CreatureTypeId.Plant)
+                || LooksLike(CreatureTypeId.Elemental) || LooksIncorporeal;
+
+        private bool LooksIncorporeal => _seen ? Subject.IsIncorporeal : _look.IsOfKind("Incorporeal");
 
         // ── Its next round ──
 
@@ -279,7 +383,28 @@ namespace DND35.AI.Knowledge
             return reduction <= 0 ? raw : AttackValue.ExpectedHitAfterReduction(count, sides, bonus, reduction);
         }
 
+        /// <summary>Once an attack on it was seen to be lost to the Sanctuary that is on it.</summary>
+        public override bool WardSaveAwaits(CharacterController attacker)
+            => _memory != null && _memory.SawSanctuaryHold(WardSaveLedger.SanctuaryCasting(Subject)) && _truth.WardSaveAwaits(attacker);
+
+        /// <summary>
+        /// All but a creature without a body, and one of which the observer learned that such an attack does nothing to it: it lay on it
+        /// for nothing or saw weapons fail, or it knows of the ward (PHB p.266). That the reason has ended is not hidden.
+        /// </summary>
+        public override bool HarmedBySwarm(CharacterController swarm)
+            => !LooksIncorporeal && (!((_memory != null && (_memory.SwarmAttackFailed || _memory.ImmuneToWeapons)) || KnowsOfProtection()) || _truth.HarmedBySwarm(swarm));
+
+        private bool KnowsOfProtection()
+        {
+            List<ActiveSpellEffect> effects = _seen && Subject.StatusEffectManager != null ? Subject.StatusEffectManager.ActiveEffects : null;
+            return effects != null && effects.Exists(e => e != null && e.Spell != null && AlignmentProtectionRules.WardTypeOf(e) != AlignmentProtectionType.None
+                && ConditionVisibility.KnowsSpellOn(Observer, Subject, e.Spell.SpellId));
+        }
+
         // ── It under a maneuver of self ──
+
+        /// <summary>A skill does not show.</summary>
+        public override int FeintResistModifier => EstimateTable.BaseAttackBonus(HitDice);
 
         /// <summary>The attacker's own modifier; what the target adds to it (its kind, a helpless foe) shows.</summary>
         public override int TouchAttackModifierOf(CharacterController self, int? bab)

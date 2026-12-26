@@ -1,3 +1,5 @@
+using DND35.AI.Knowledge;
+using DND35.AI.Valuation;
 using UnityEngine;
 
 namespace DND35.AI
@@ -107,11 +109,9 @@ namespace DND35.AI
             if (self == null || self.Stats == null || natural == null)
                 return 0;
 
-            CharacterStats targetStats = target != null ? target.Stats : null;
-            string targetType = targetStats != null && !string.IsNullOrWhiteSpace(targetStats.CreatureType)
-                ? targetStats.CreatureType.Trim().ToLowerInvariant()
-                : string.Empty;
-            bool targetIsUndeadOrConstruct = targetType == "undead" || targetType == "construct";
+            // What it knows of the target (batch 17 step 19): the kind shows, an immunity of its own does not.
+            ITargetView view = target != null && target.Stats != null ? KnowledgeService.ViewOf(self, target) : null;
+            bool targetIsUndeadOrConstruct = view != null && (view.Has(FactKey.CreatureType, "Undead") || view.Has(FactKey.CreatureType, "Construct"));
             int riders = 0;
 
             // Improved Grab: only the trigger attack starts the free grapple (same name match as
@@ -124,20 +124,20 @@ namespace DND35.AI
 
             // Trip (Ex): only the trigger attack (the bite; the cheetah's claw or bite) is followed by the free trip
             // (CharacterStats.IsTripTriggerAttack, the test GameManager.TryResolveFreeTripOnHit uses; CMB-125).
-            if (self.Stats.IsTripTriggerAttack(natural.Name) && (target == null || !target.HasCondition(CombatConditionType.Prone)))
+            if (self.Stats.IsTripTriggerAttack(natural.Name) && !TargetNumbers.Suffers(self, target, CombatConditionType.Prone))
                 riders++;
 
-            if (!string.IsNullOrWhiteSpace(natural.PoisonOnHitId) && (targetStats == null || !targetStats.IsImmuneToPoison()))
+            if (!string.IsNullOrWhiteSpace(natural.PoisonOnHitId) && !TargetNumbers.ImmuneToPoison(self, target))
                 riders++;
 
-            if (natural.HasDiseaseOnHit && (targetStats == null || !targetStats.IsImmuneToDisease()))
+            if (natural.HasDiseaseOnHit && !TargetNumbers.ImmuneToDisease(self, target))
                 riders++;
 
             if (natural.ParalysisOnHitDC > 0 && !targetIsUndeadOrConstruct
-                && (target == null || !target.HasCondition(CombatConditionType.Paralyzed)))
+                && !TargetNumbers.Suffers(self, target, CombatConditionType.Paralyzed))
                 riders++;
 
-            if (natural.PetrificationOnHitDC > 0 && (target == null || !target.HasCondition(CombatConditionType.Petrified)))
+            if (natural.PetrificationOnHitDC > 0 && !TargetNumbers.Suffers(self, target, CombatConditionType.Petrified))
                 riders++;
 
             // Energy drain and ability drain: undead and constructs are immune (MM p.317, p.307).

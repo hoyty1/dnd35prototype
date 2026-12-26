@@ -82,7 +82,7 @@ namespace DND35.AI.Profiles
             if (baseScore == float.MinValue || self == null || target == null)
                 return baseScore;
 
-            int distance = SquareGridUtils.GetDistance(self.GridPosition, target.GridPosition);
+            int distance = Knowledge.KnownPlace.AnchorDistance(self, target);
             float distanceBonus = Mathf.Max(0, 8 - distance) * DistanceWeight;
             float flankBonus = CanPackThreatenFlank(target, self) ? FlankOpportunityBonus : 0f;
 
@@ -98,7 +98,7 @@ namespace DND35.AI.Profiles
 
                 case AnimalSpecialty.Tripper:
                     // Prefer standing targets (trip value) over already-prone ones.
-                    if (!target.HasCondition(CombatConditionType.Prone))
+                    if (!Valuation.TargetNumbers.Suffers(self, target, CombatConditionType.Prone))
                         specialtyBonus += TripperStandingTargetBonus;
                     break;
 
@@ -127,7 +127,7 @@ namespace DND35.AI.Profiles
 
                 case AnimalSpecialty.Tripper:
                     // Trippers charge to fish for bite-hit free trip; avoid charging prone targets.
-                    return !target.HasCondition(CombatConditionType.Prone);
+                    return !Valuation.TargetNumbers.Suffers(self, target, CombatConditionType.Prone);
 
                 case AnimalSpecialty.PackHunter:
                     // Pack hunters charge mostly when still far enough away.
@@ -344,7 +344,7 @@ namespace DND35.AI.Profiles
                 if (!gm.IsEnemyTeamForAI(ally, target))
                     continue;
 
-                int allyDistance = SquareGridUtils.GetDistance(ally.GridPosition, target.GridPosition);
+                int allyDistance = KnownPlace.AnchorDistance(self, ally.GridPosition, target);
                 if (allyDistance <= 1)
                     return true;
             }

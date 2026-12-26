@@ -326,7 +326,7 @@ namespace DND35.AI.Knowledge
                     case FactKey.HpCurrent:
                         return Guess(n => n.CurrentHitPoints);
                     case FactKey.HpMax:
-                        return Guess(n => n.FullHitPointsGuess);
+                        return Guess(n => n.MaxHitPoints);
                     default:
                         return FactValue.Unknown; // Subtype and Condition hold several values: Has
                 }
@@ -339,13 +339,11 @@ namespace DND35.AI.Knowledge
             private bool SawCast(bool healing)
             {
                 SubjectMemory memory = Observer.Memory.About(Subject);
+                if (!healing)
+                    return EstimatedNumbers.SawCast(memory);
                 for (int i = 0; memory != null && i < memory.SpellsSeen.Count; i++)
-                {
-                    SpellSeen spell = memory.SpellsSeen[i];
-                    if (healing ? spell.Healed
-                            : spell.Source != CastSourceKind.Scroll && spell.Source != CastSourceKind.Wand && spell.Source != CastSourceKind.SpellLike)
+                    if (memory.SpellsSeen[i].Healed)
                         return true;
-                }
                 return false;
             }
 

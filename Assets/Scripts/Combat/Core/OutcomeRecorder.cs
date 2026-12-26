@@ -139,6 +139,27 @@ internal static class OutcomeRecorder
     internal static DamageBypassTag TagsOf(DamagePacket packet)
         => packet.IsRanged ? packet.AttackTags | DamageBypassTag.Ranged : packet.AttackTags;
 
+    /// <summary>
+    /// An attack on <paramref name="target"/> was lost to its Sanctuary (WardSaveLedger.Commit), which everybody who sees it notices.
+    /// A save that succeeds shows nobody that there was one (batch 17 step 19).
+    /// </summary>
+    public static void OnSanctuaryHeld(CharacterController target)
+    {
+        List<SubjectMemory> memories = MemoriesOf(target);
+        for (int i = 0; i < memories.Count; i++)
+            memories[i].NoteSanctuaryHeld(WardSaveLedger.SanctuaryCasting(target));
+    }
+
+    /// <summary>
+    /// <paramref name="swarm"/> has ended its move on <paramref name="victim"/> (AIService.ApplySwarmDamageToOccupants): it feels whether
+    /// its attack can do anything there, seen or not (batch 17 step 19).
+    /// </summary>
+    public static void OnSwarmAttack(CharacterController swarm, CharacterController victim, bool failed)
+    {
+        if (Field() != null && (failed || swarm.Memory.About(victim) != null))
+            swarm.Memory.Open(victim).NoteSwarmAttack(failed);
+    }
+
     // ── Spells against a creature ──
 
     /// <summary>A caster level check against <paramref name="target"/>'s spell resistance: only one that fails shows that it has any.</summary>

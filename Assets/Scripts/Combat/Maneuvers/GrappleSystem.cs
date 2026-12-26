@@ -2939,7 +2939,7 @@ public partial class GameManager
                 allyAdjacentToTarget = true;
         }
 
-        return hasAbleAlly && (target.Stats.IsSpellcaster || allyAdjacentToTarget);
+        return hasAbleAlly && (DND35.AI.Valuation.TargetNumbers.Spellcaster(npc, target) || allyAdjacentToTarget);
     }
 
     private static bool IsPredatoryAnimalGrapplerProfile(CharacterController npc, out AnimalAIProfile animalProfile)

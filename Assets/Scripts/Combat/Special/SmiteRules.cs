@@ -1,3 +1,4 @@
+using DND35.AI.Valuation;
 using UnityEngine;
 
 /// <summary>The smite a creature has declared or can declare (<see cref="SmiteRules"/>).</summary>
@@ -269,15 +270,15 @@ public static class SmiteRules
     }
 
     /// <summary>
-    /// The AI's belief that <paramref name="target"/> is a smite foe. Until the AI knowledge model exists (AI roadmap
-    /// step 2, tags v2) this is a placeholder that reads the target's true alignment, for paladins (whose detect evil is
-    /// not implemented, CHR-083) and for template creatures, which have no detection at all (AI-065). The AI never
-    /// declares a smite on a creature it does not believe is a smite foe.
+    /// The AI's belief that <paramref name="target"/> is a smite foe, from the knowledge provider (batch 17 step 19): under open
+    /// information its true alignment; under fair information, where nobody sees an alignment (a paladin's detect evil is not
+    /// built, CHR-083; a template creature has none, AI-065), what it saw of it: an undead, or a caster of evil or good spells
+    /// (EstimatedNumbers.SmittenBy). The AI never declares a smite on a creature it does not believe is a smite foe.
     /// </summary>
     public static bool AiBelievesSmiteFoe(CharacterController actor, CharacterController target)
     {
         if (actor == null || actor.Stats == null || target == null || target.Stats == null)
             return false;
-        return IsSmiteFoe(AvailableSource(actor.Stats), target.Stats);
+        return TargetNumbers.SmittenBy(actor, target, AvailableSource(actor.Stats));
     }
 }

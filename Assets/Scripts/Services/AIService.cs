@@ -1906,7 +1906,7 @@ public class AIService : MonoBehaviour
                 for (int i = 0; i < all.Count; i++)
                 {
                     CharacterController foe = all[i];
-                    if (foe == null || foe == npc || foe.Stats == null || foe.Stats.IsDead || foe.Stats.CurrentHP <= 0 || !_gameManager.IsEnemyTeamForAI(npc, foe))
+                    if (foe == null || foe == npc || foe.Stats == null || foe.Stats.IsDead || TargetNumbers.CurrentHitPoints(npc, foe) <= 0 || !_gameManager.IsEnemyTeamForAI(npc, foe))
                         continue;
                     if (!DomainPowerLegal(npc, "Death", foe))
                         continue;
@@ -4199,9 +4199,8 @@ public class AIService : MonoBehaviour
         // Accept slightly higher risk for kill opportunities/high-value enemy casters.
         if (target != null && target.Stats != null)
         {
-            bool targetNearDefeat = target.Stats.TotalMaxHP > 0
-                && ((float)target.Stats.CurrentHP / target.Stats.TotalMaxHP) <= 0.25f;
-            bool highValueTarget = target.Stats.IsWizard || target.Stats.IsCleric;
+            bool targetNearDefeat = TargetNumbers.HitPointFraction(npc, target) <= 0.25f;
+            bool highValueTarget = TargetNumbers.KnownAs(npc, target, "Wizard") || TargetNumbers.KnownAs(npc, target, "Cleric");
 
             if (targetNearDefeat || highValueTarget)
                 tolerancePercent += 0.05f;
@@ -4758,7 +4757,10 @@ public class AIService : MonoBehaviour
             for (int i = 0; i < allChars.Count; i++)
             {
                 CharacterController victim = allChars[i];
-                if (!SwarmRules.Covers(swarm, victim) || !SwarmRules.CanHurt(victim))
+                if (!SwarmRules.Covers(swarm, victim))
+                    continue;
+                OutcomeRecorder.OnSwarmAttack(swarm, victim, failed: !SwarmRules.CanHarm(swarm, victim));
+                if (!SwarmRules.CanHurt(victim))
                     continue;
 
                 // A ward against summoned creatures keeps a summoned swarm's attack off: no damage, distraction or rider
@@ -4860,9 +4862,9 @@ public class AIService : MonoBehaviour
                 continue;
             }
 
-            // One its attack cannot harm (SwarmRules.CanHarm) is no prey: it would lie on it for nothing. Summon Swarm's swarm
+            // One it knows its attack cannot harm (SwarmRules.CanHarm) is no prey: it would lie on it for nothing. Summon Swarm's swarm
             // goes for the nearest creature whatever it is (PHB p.289).
-            if (!indiscriminate && !SwarmRules.CanHarm(swarm, candidate))
+            if (!indiscriminate && !TargetNumbers.HarmedBySwarm(swarm, swarm, candidate))
                 continue;
 
             // One aloft that a swarm on the ground can never share space with is no prey (MM p.316; CRE-441).
@@ -5138,7 +5140,7 @@ public class AIService : MonoBehaviour
                 continue;
 
             enemyCandidates.Add(candidate);
-            if (!candidate.IsUnconscious)
+            if (!TargetNumbers.LiesUnconscious(npc, candidate))
                 hasConsciousEnemy = true;
         }
 
@@ -5155,7 +5157,7 @@ public class AIService : MonoBehaviour
         for (int i = 0; i < enemyCandidates.Count; i++)
         {
             CharacterController candidate = enemyCandidates[i];
-            if (ignoreUnconscious && candidate.IsUnconscious)
+            if (ignoreUnconscious && TargetNumbers.LiesUnconscious(npc, candidate))
                 continue;
 
             float roleScore = profile.ScoreTarget(candidate, npc);
@@ -5179,7 +5181,7 @@ public class AIService : MonoBehaviour
         if (best != null)
         {
             bool incomingIsRanged = npc.IsEquippedWeaponRanged();
-            int missChance = best.GetMissChance(npc, incomingIsRanged);
+            int missChance = TargetNumbers.MissChanceAgainst(npc, npc, best, incomingIsRanged);
             bool canSee = SightRules.Sees(npc, best);
             Debug.Log($"[AI][Profile:{profile.ProfileName}] {npc.Stats.CharacterName} targets {best.Stats.CharacterName} score={bestScore:F1} concealment={missChance}% ({GetConcealmentPriorityLabel(missChance, canSee)})");
         }
@@ -5226,7 +5228,7 @@ public class AIService : MonoBehaviour
         if (best != null)
         {
             bool incomingIsRanged = npc.IsEquippedWeaponRanged();
-            int missChance = best.GetMissChance(npc, incomingIsRanged);
+            int missChance = TargetNumbers.MissChanceAgainst(npc, npc, best, incomingIsRanged);
             bool canSee = SightRules.Sees(npc, best);
             Debug.Log($"[AI][Default] {npc.Stats.CharacterName} targets {best.Stats.CharacterName} score={bestScore:F1} concealment={missChance}% ({GetConcealmentPriorityLabel(missChance, canSee)})");
         }
@@ -5258,7 +5260,7 @@ public class AIService : MonoBehaviour
 
             float armorScore = GetArmorPriorityScore(npc, candidate);
             float distanceBonus = Mathf.Max(0f, maxRange - distance) * 2f;
-            float woundedBonus = Mathf.Clamp01(1f - ((float)candidate.Stats.CurrentHP / Mathf.Max(1f, candidate.Stats.TotalMaxHP))) * 1.5f;
+            float woundedBonus = Mathf.Clamp01(1f - ((float)TargetNumbers.CurrentHitPoints(npc, candidate) / Mathf.Max(1f, TargetNumbers.MaxHitPoints(npc, candidate)))) * 1.5f;
             float totalScore = armorScore + distanceBonus + woundedBonus;
             totalScore += GetPerceptionTargetingAdjustment(npc, candidate);
 
@@ -5316,7 +5318,7 @@ public class AIService : MonoBehaviour
         // The one position store (AI-021): a target seen or pinpointed before is tracked.
         LastKnownPositionTracker tracker = npc.GetComponent<LastKnownPositionTracker>();
 
-        int missChance = target.GetMissChance(npc, incomingIsRanged);
+        int missChance = TargetNumbers.MissChanceAgainst(npc, npc, target, incomingIsRanged);
         bool canSeeTarget = CanSeeTarget(npc, target);
         bool hasLastKnownPosition = tracker != null && tracker.HasLastKnownPosition(target);
 
@@ -5384,16 +5386,15 @@ public class AIService : MonoBehaviour
 
         float threatScore = CalculateThreat(npc, target) * 2.0f; // healers/casters/high offense
 
-        float hpRatio = target.Stats.TotalMaxHP > 0
-            ? Mathf.Clamp01((float)target.Stats.CurrentHP / target.Stats.TotalMaxHP)
-            : 1f;
+        float hpRatio = Mathf.Clamp01(TargetNumbers.HitPointFraction(npc, target));
         float woundedBonus = (1f - hpRatio) * 8f; // finish wounded enemies
 
-        float armorEase = Mathf.Clamp(26f - target.Stats.ArmorClass, -6f, 8f) * 0.7f; // easier AC is better
+        float armorEase = Mathf.Clamp(26f - TargetNumbers.ArmorClassOf(npc, target), -6f, 8f) * 0.7f; // easier AC is better
 
         // Flanking (PHB p.153): the creature and an ally threaten the target from opposite sides, where it stands now
         // (CombatUtils.IsAttackerFlanking, the attack's own test). Until batch 13 step 7 this term only tested threat (AI-053).
-        bool flanking = CombatUtils.IsAttackerFlanking(npc, target, KnowledgeService.RulesRoster(npc), out _);
+        // Of a target it does not see it cannot tell (FactKey.FlankingNow).
+        bool flanking = KnownPlace.IsSeen(npc, target) && CombatUtils.IsAttackerFlanking(npc, target, KnowledgeService.RulesRoster(npc), out _);
         float flankingBonus = flanking ? 2.5f : 0f;
 
         // The CreatureType fact through the knowledge provider (batch 13 step 7).
@@ -5412,15 +5413,15 @@ public class AIService : MonoBehaviour
 
         float score = 0f;
 
-        if (target.Stats.IsCleric || target.Stats.IsWizard)
+        if (TargetNumbers.KnownAs(observer, target, "Cleric") || TargetNumbers.KnownAs(observer, target, "Wizard"))
             score += 3f;
-        if (target.Stats.IsRogue)
+        if (TargetNumbers.KnownAs(observer, target, "Rogue"))
             score += 2f;
 
-        score += Mathf.Clamp(target.Stats.Level * 0.35f, 0f, 4f);
-        score += Mathf.Clamp(target.Stats.STRMod + target.Stats.DEXMod, -2f, 6f) * 0.35f;
+        score += Mathf.Clamp(TargetNumbers.LevelOf(observer, target) * 0.35f, 0f, 4f);
+        score += Mathf.Clamp(TargetNumbers.StrengthModifierOf(observer, target) + TargetNumbers.DexterityModifierOf(observer, target), -2f, 6f) * 0.35f;
 
-        if (target.HasCondition(CombatConditionType.Prone))
+        if (TargetNumbers.Suffers(observer, target, CombatConditionType.Prone))
             score -= 0.75f;
 
         return score;
@@ -6370,7 +6371,7 @@ public class AIService : MonoBehaviour
         {
             if (c == null || c.Stats == null || c.Stats.IsDead)
                 continue;
-            bool sideOk = hostile ? TeamUtility.IsEnemy(npc, c) : (c == npc || TeamUtility.IsAlly(npc, c)) && c.Stats.CurrentHP < c.Stats.TotalMaxHP;
+            bool sideOk = hostile ? TeamUtility.IsEnemy(npc, c) : (c == npc || TeamUtility.IsAlly(npc, c)) && TargetNumbers.CurrentHitPoints(npc, c) < TargetNumbers.MaxHitPoints(npc, c);
             if (!sideOk)
                 continue;
             // Only a creature the spell is worth landing on (an inflict spell not on an undead foe, a cure not on an undead
@@ -6388,10 +6389,10 @@ public class AIService : MonoBehaviour
                     target = c;
                     bestHp = int.MinValue;
                 }
-                else if (c.Stats.CurrentHP < bestHp)
+                else if (TargetNumbers.CurrentHitPoints(npc, c) < bestHp)
                 {
                     target = c;
-                    bestHp = c.Stats.CurrentHP;
+                    bestHp = TargetNumbers.CurrentHitPoints(npc, c);
                 }
             }
             else if (legality.Reason == "out-of-range")
@@ -6938,7 +6939,7 @@ public class AIService : MonoBehaviour
             if (!TeamUtility.IsEnemy(npc, candidate) || !AiTargetFilter.MayTarget(npc, candidate))
                 continue;
 
-            var rank = ((CanSeeTarget(npc, candidate) ? 0 : 2) + (candidate.IsUnconscious ? 1 : 0), candidate.Stats.CurrentHP);
+            var rank = ((CanSeeTarget(npc, candidate) ? 0 : 2) + (TargetNumbers.LiesUnconscious(npc, candidate) ? 1 : 0), TargetNumbers.CurrentHitPoints(npc, candidate));
             if (rank.CompareTo(lowest) < 0)
             {
                 lowest = rank;
@@ -7309,7 +7310,7 @@ public class AIService : MonoBehaviour
                 continue;
 
             enemies.Add(candidate);
-            if (!candidate.IsUnconscious)
+            if (!TargetNumbers.LiesUnconscious(attacker, candidate))
                 hasConsciousEnemy = true;
         }
 
@@ -7320,7 +7321,7 @@ public class AIService : MonoBehaviour
         for (int i = 0; i < enemies.Count; i++)
         {
             CharacterController candidate = enemies[i];
-            if (ignoreUnconscious && candidate.IsUnconscious)
+            if (ignoreUnconscious && TargetNumbers.LiesUnconscious(attacker, candidate))
                 continue;
 
             // In reach or range for the step's mode (a throw's thrown range; batch 12 step 17), else the weapon's reach or range.

@@ -99,12 +99,12 @@ namespace DND35.AI.Profiles
                 return score;
 
             // Distance: prefer closer targets
-            int distance = SquareGridUtils.GetDistance(self.GridPosition, target.GridPosition);
+            int distance = Knowledge.KnownPlace.AnchorDistance(self, target);
             float distanceBonus = Mathf.Max(0, 10 - distance) * DistanceWeight;
             score += distanceBonus;
 
             // Prioritize casters/healers (unless they're really far away)
-            if (IsCasterOrHealer(target))
+            if (IsCasterOrHealer(self, target))
             {
                 // Full bonus up to 6 squares away, reduced beyond that
                 float rangeFactor = distance <= 6 ? 1f : Mathf.Max(0f, 1f - (distance - 6) * 0.15f);
@@ -112,9 +112,7 @@ namespace DND35.AI.Profiles
             }
 
             // Wounded bonus
-            float hpPct = target.Stats.TotalMaxHP > 0
-                ? (float)target.Stats.CurrentHP / target.Stats.TotalMaxHP
-                : 1f;
+            float hpPct = Valuation.TargetNumbers.HitPointFraction(self, target);
             if (hpPct < 0.5f)
                 score += WoundedTargetBonus;
 
@@ -139,7 +137,7 @@ namespace DND35.AI.Profiles
                 if (!gameManager.IsEnemyTeamForAI(self, c))
                     continue;
 
-                int dist = SquareGridUtils.GetDistance(self.GridPosition, c.GridPosition);
+                int dist = Knowledge.KnownPlace.AnchorDistance(self, c);
                 if (dist <= 1) // Adjacent = melee range
                     meleeEnemies++;
             }
@@ -190,15 +188,15 @@ namespace DND35.AI.Profiles
 
         // ── Helpers ────────────────────────────────────────────────────
 
-        private static bool IsCasterOrHealer(CharacterController target)
+        private static bool IsCasterOrHealer(CharacterController self, CharacterController target)
         {
             if (target == null || target.Stats == null)
                 return false;
 
-            return target.Stats.IsWizard
-                || target.Stats.IsCleric
-                || target.Stats.HasClass("Sorcerer")
-                || target.Stats.HasClass("Druid");
+            return Valuation.TargetNumbers.KnownAs(self, target, "Wizard")
+                || Valuation.TargetNumbers.KnownAs(self, target, "Cleric")
+                || Valuation.TargetNumbers.KnownAs(self, target, "Sorcerer")
+                || Valuation.TargetNumbers.KnownAs(self, target, "Druid");
         }
     }
 }

@@ -25,7 +25,7 @@ Step-by-step procedures for the common changes in this project: which files to t
 ## Contents
 
 - Magic: [Add a spell (data)](#add-a-spell-data) · [Implement a single-target, touch or self spell effect](#implement-a-single-target-touch-or-self-spell-effect) · [Implement an area spell](#implement-an-area-spell) · [Make NPCs cast a spell, and test a spell](#make-npcs-cast-a-spell-and-test-a-spell) · [Add a metamagic feat](#add-a-metamagic-feat)
-- Combat and characters: [Add a condition](#add-a-condition) · [Add a feat with a combat effect](#add-a-feat-with-a-combat-effect) · [Add a class feature](#add-a-class-feature) · [Add a combat maneuver](#add-a-combat-maneuver) · [Add an action](#add-an-action) · [Add a trait](#add-a-trait) · [Add a combat-log message](#add-a-combat-log-message) · [Add a combat wait](#add-a-combat-wait) · [Add a combat visual or CombatUI method](#add-a-combat-visual-or-combatui-method)
+- Combat and characters: [Add a condition](#add-a-condition) · [Add a feat with a combat effect](#add-a-feat-with-a-combat-effect) · [Add a class feature](#add-a-class-feature) · [Add a combat maneuver](#add-a-combat-maneuver) · [Add an action](#add-an-action) · [Add a trait](#add-a-trait) · [Write a fair scorer](#write-a-fair-scorer) · [Add a combat-log message](#add-a-combat-log-message) · [Add a combat wait](#add-a-combat-wait) · [Add a combat visual or CombatUI method](#add-a-combat-visual-or-combatui-method)
 - Items and economy: [Add a mundane weapon, armor or shield](#add-a-mundane-weapon-armor-or-shield) · [Add a weapon or armor special ability](#add-a-weapon-or-armor-special-ability) · [Add a wondrous item](#add-a-wondrous-item) · [Add a ring](#add-a-ring) · [Add a rod](#add-a-rod) · [Add a staff](#add-a-staff) · [Add a scroll, potion or wand](#add-a-scroll-potion-or-wand) · [Add an item to the store](#add-an-item-to-the-store) · [Make an item craftable](#make-an-item-craftable)
 - Creatures and encounters: [Add a monster or NPC](#add-a-monster-or-npc) · [Add a creature template](#add-a-creature-template) · [Add creature token art](#add-creature-token-art) · [Add an encounter preset or test scenario](#add-an-encounter-preset-or-test-scenario) · [Add a combat scenario](#add-a-combat-scenario) · [Change dungeon, random or custom encounters](#change-dungeon-random-or-custom-encounters)
 - UI: [Add a combat action button](#add-a-combat-action-button) · [Add a UI panel](#add-a-ui-panel)
@@ -321,6 +321,34 @@ Pitfalls:
 - A trait with no RoleDesire and no opinion still moves targets; a trait whose weights do not sum to 1 skews the term. `TraitDatabaseTests` checks the sums.
 - Weights are the given ones (C2): `Smart:0.5` is Smart at half strength, and the quorum of .5 counts given weights, so a trait at .4 never vetoes alone.
 - No personality code reads `IsPC`, `IsControllable` or `ActivePC` (C12); an AI-run party member with a spec plays by the same rows.
+
+## Write a fair scorer
+
+Use for any AI choice that compares creatures: a profile's `ScoreTarget`, a target picker, an estimate, a "should I" hook. The setting (`GameSettings.information`) chooses what the chooser is told; the scorer is written once and never asks which setting is on ([AI.md 6.6](systems/AI.md), batch 17 steps 13 to 19).
+
+1. **Start from whom it knows.** Take the list from `KnowledgeService.KnownTo(self)`; use `RulesRoster(self)` or `SeenOf(self, list)` when you hand creatures to a flanking, reach or threat function. `GameManager.GetCombatantsForRules()` is for rules only.
+2. **Ask `TargetNumbers.X(self, target, ...)`** (`AI/Valuation/TargetNumbers.cs`) for everything about the other creature: hit points, armor class, saves, level, class, ability modifiers, immunities, whether it lies unconscious. Never `target.Stats.X`, `target.HasFeat` or `target.IsUnconscious`. `KnownArmorClass` returns null when the chooser has no armor class to go by: leave the term out. The chooser's own numbers stay direct reads (name it `self`, or another name of the lint's list).
+3. **Ask `KnownPlace`** for a distance (`Distance`, `DistanceFrom`, `AnchorDistance`, `InWeaponRange`), never `GridPosition`. `KnownPlace.NoIdea` means no square: compare with it, do not add to it.
+4. **Conditions and kinds** come from `KnowledgeService.ViewOf(self, target).Has(FactKey..., ...)`.
+5. **One question for the score and for the choice after it.** If the score asks the provider and the pick that follows reads the truth, the creature may do nothing (batch 17 step 17b: 22 rounds before a swarm).
+6. **A fact nobody asked for yet:**
+   - an abstract member of `SubjectNumbers` and its `TrueNumbers` line, which must read exactly what the scorer read before, so that no trace hash moves under open information;
+   - the fair answer in `EstimatedNumbers`: what shows, else what was witnessed (`CreatureMemory`), else a guess, whose number goes in `EstimateTable`. When a creature learned something by failure, answer with "learned it, and it still holds": that a reason ended is not hidden, that it exists is;
+   - the facade in `TargetNumbers`, where a null observer is the truth.
+   What is to be learned by watching is a field of `SubjectMemory`, written only by a method of `OutcomeRecorder` that the rule calls after the outcome; it rolls and logs nothing. Never answer with the truth because "it would show anyway" without a reason in the rules: record the reading in `docs/systems/RULES_COVERAGE.md` 4.1.
+7. **A rule never asks.** If the same method also decides what is legal or how much damage is dealt, split it: the rule keeps `.Stats`, the choice asks the provider.
+8. **Tests.**
+   - `FairTwinTests`: a row in `ReadAll` for the new choice (every twin then reads it) and, for a new hidden fact, a twin: two creatures that differ in it alone must get the same answer under fair information; the suite's controls show that open information tells them apart.
+   - `OmniscienceLintTests` fails over and under its counts: lower the file's count in the same change. `DistanceLintTests` likewise.
+   - A scenario in `Tests/Scenarios/Catalog/FairSightScenarios.cs` pinned to fair information, with an `-open` twin. A scenario that proves a choice made from a true number is pinned to open information, with the reason in a comment.
+   - `rules/*,smoke/*` 1-5 and the three soaks: every hash equal under open information ([TESTING.md 3.4-3.5](TESTING.md)); then `rules/*` seed 1 with `info=fair;probe=on`.
+
+Files: `AI/Knowledge/SubjectNumbers.cs`, `EstimatedNumbers.cs`, `CreatureMemory.cs`, `Combat/Core/OutcomeRecorder.cs`, `AI/Valuation/TargetNumbers.cs`, `Tests/AI/FairTwinTests.cs`. Example: `AIProfile.ScoreTarget`; a fact learned by failure: `EstimatedNumbers.HarmedBySwarm`.
+
+Pitfalls:
+- `FrameCheck` compares every argument-less member of `SubjectNumbers` in a `probe=on` run: a member that rolls or changes something breaks it.
+- A player's character run by the AI (`Control.Ai`) gets the profile of its class; in a scenario `.Profile("hero", () => null)` gives the default choice (`GetTargetPriority`), the only one that weighs armor class.
+- `CharacterController.BuildAttackBonus(target, ...)` reads the target's true state, and no lint sees it: ask `TargetNumbers.MeleeModifierAgainst(observer, attacker, target)`. The flurry, Rapid Shot and two-weapon choices still call it.
 
 ## Add a combat-log message
 

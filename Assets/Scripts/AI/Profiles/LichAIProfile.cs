@@ -103,18 +103,18 @@ namespace DND35.AI.Profiles
             // ── Enemy spellcasters are highest priority ──
             if (target.Stats != null)
             {
-                if (target.Stats.IsWizard)
+                if (Valuation.TargetNumbers.KnownAs(self, target, "Wizard"))
                     score += 8f; // rival arcane caster — primary threat
-                if (target.Stats.IsCleric)
+                if (Valuation.TargetNumbers.KnownAs(self, target, "Cleric"))
                     score += 6f; // divine caster — can turn undead
             }
 
             // ── Bonus for targets near other enemies (AoE value) ──
-            int nearbyEnemies = CountNearbyEnemies(self, target.GridPosition, 4);
+            int nearbyEnemies = CountEnemiesNear(self, target, 4);
             score += nearbyEnemies * 2.5f;
 
             // ── Prefer targets at casting range, not adjacent ──
-            int distance = SquareGridUtils.GetDistance(self.GridPosition, target.GridPosition);
+            int distance = Knowledge.KnownPlace.AnchorDistance(self, target);
             if (distance >= 3 && distance <= 10)
                 score += 3f;
             else if (distance <= 1)
@@ -222,6 +222,9 @@ namespace DND35.AI.Profiles
             TagPriorities.Add(new TagPriority("HP State: Staggered", 3f));
             TagPriorities.Add(new TagPriority("Armor: Unarmored", 2f));
         }
+
+        private static int CountEnemiesNear(CharacterController self, CharacterController target, int rangeSq)
+            => KnownPlace.SquareOf(self, target) is Vector2Int at ? CountNearbyEnemies(self, at, rangeSq) : 0;
 
         private static int CountNearbyEnemies(CharacterController self, Vector2Int position, int rangeSq)
         {

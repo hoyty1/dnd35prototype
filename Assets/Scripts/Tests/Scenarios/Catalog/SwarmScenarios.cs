@@ -239,6 +239,7 @@ namespace Tests.Scenarios
         private static ScenarioDef SkipsImmunePrey()
         {
             return Rules("rules/swarm-skips-immune-prey", "A swarm does not settle on prey its attack cannot harm (MM p.316)", "CRE-353", "MM p.316")
+                .Information(InformationMode.Open) // under fair information it learns this by trying: rules/fs-ai-swarm-learns-prey
                 .MaxRounds(1)
                 .Pc("foe", Fighter("Foe"), 12, 10, Control.Scripted)
                 .Pc("ghostly", Fighter("Ghostly"), 8, 13, Control.Scripted)

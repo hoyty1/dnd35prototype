@@ -902,7 +902,7 @@ public partial class GameManager
                 continue;
 
             enemies.Add(candidate);
-            if (!candidate.IsUnconscious)
+            if (!DND35.AI.Valuation.TargetNumbers.LiesUnconscious(attacker, candidate))
                 hasConsciousEnemy = true;
         }
 
@@ -928,7 +928,7 @@ public partial class GameManager
             for (int t = 0; t < enemies.Count; t++)
             {
                 CharacterController candidate = enemies[t];
-                if (ignoreUnconscious && candidate.IsUnconscious)
+                if (ignoreUnconscious && DND35.AI.Valuation.TargetNumbers.LiesUnconscious(attacker, candidate))
                     continue;
 
                 // With DR10's vertical term across heights (batch 16 step 4; 0 on the ground), so the AI never steps to

@@ -50,7 +50,7 @@ public static class AiFeatAttackChoice
         // The rule attacks every opponent within reach, a downed one too (PHB p.102); the choice counts and scores only those
         // still in the fight (CombatEndRules.IsOutOfFight), as the normal attack's target picker does (step 19 review).
         List<CharacterController> targets = WhirlwindAttackRules.Targets(npc, KnowledgeService.KnownTo(npc));
-        targets.RemoveAll(CombatEndRules.IsOutOfFight);
+        targets.RemoveAll(t => TargetNumbers.OutOfFight(npc, t));
         if (targets.Count < 2)
             return null;
         float value = 0f, alternative = 0f, bestSingle = 0f;
@@ -151,7 +151,7 @@ public static class AiFeatAttackChoice
         ItemData weapon = npc.GetEquippedMainWeapon();
         if (!StunningFistRules.IsUnarmedAttack(weapon, weapon == null && !npc.Stats.IsMonk && npc.Stats.HasNaturalAttacks, false))
             return false;
-        if (!SquareAttackRules.InWeaponRange(npc, target) || StunningFistRules.IsImmune(target, out _))
+        if (!SquareAttackRules.InWeaponRange(npc, target) || TargetNumbers.ImmuneToStunningFist(npc, target))
             return false;
         float value, margin;
         using (AiDecision.Open(AiTimeBucket.Action, npc))

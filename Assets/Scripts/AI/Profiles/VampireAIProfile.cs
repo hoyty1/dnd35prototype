@@ -90,12 +90,11 @@ namespace DND35.AI.Profiles
                 return float.MinValue;
 
             float score = base.ScoreTarget(target, self);
-            int distance = SquareGridUtils.GetDistance(self.GridPosition, target.GridPosition);
 
             // ── Low Will save → domination target ──
             if (target.Stats != null)
             {
-                int willSave = target.Stats.WillSave;
+                int willSave = Valuation.TargetNumbers.SaveBonusAgainst(self, target, "Will") ?? 0;
                 if (willSave <= 2)
                     score += 8f;
                 else if (willSave <= 5)
@@ -105,23 +104,19 @@ namespace DND35.AI.Profiles
             }
 
             // ── Wounded targets → blood drain opportunity ──
-            if (target.Stats != null && target.Stats.TotalMaxHP > 0)
-            {
-                float hpPct = Mathf.Clamp01((float)target.Stats.CurrentHP / target.Stats.TotalMaxHP);
-                if (hpPct < 0.3f)
-                    score += 6f; // near death — blood drain for the kill
-            }
+            if (Mathf.Clamp01(Valuation.TargetNumbers.HitPointFraction(self, target)) < 0.3f)
+                score += 6f; // near death — blood drain for the kill
 
             // ── Charmed/fascinated targets are already under control ──
             // A charm a ward suppresses (PHB p.266; R15) leaves the target acting freely.
-            if (CharmRules.HasUnsuppressedCharm(target)
-                || target.HasCondition(CombatConditionType.Fascinated))
+            if (Valuation.TargetNumbers.ActsCharmed(self, target)
+                || Valuation.TargetNumbers.Suffers(self, target, CombatConditionType.Fascinated))
             {
                 score -= 5f; // don't waste attacks on dominated targets
             }
 
             // ── High-value targets ──
-            if (target.Stats != null && target.Stats.Level >= 5)
+            if (Valuation.TargetNumbers.LevelOf(self, target) >= 5)
                 score += 2f;
 
             return score;
@@ -136,12 +131,12 @@ namespace DND35.AI.Profiles
                 return false;
 
             // Only grapple when we have clear strength advantage for blood drain
-            if (self.Stats.STRMod >= target.Stats.STRMod + 2)
+            if (self.Stats.STRMod >= Valuation.TargetNumbers.StrengthModifierOf(self, target) + 2)
                 return true;
 
             // Grapple helpless/paralysed targets for easy blood drain
-            if (target.HasCondition(CombatConditionType.Helpless)
-                || target.HasCondition(CombatConditionType.Paralyzed))
+            if (Valuation.TargetNumbers.Suffers(self, target, CombatConditionType.Helpless)
+                || Valuation.TargetNumbers.Suffers(self, target, CombatConditionType.Paralyzed))
                 return true;
 
             return false;

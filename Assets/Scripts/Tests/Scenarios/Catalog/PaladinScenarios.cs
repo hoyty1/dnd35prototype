@@ -82,6 +82,7 @@ namespace Tests.Scenarios
         {
             return Rules("rules/paladin-smite-ai", "The AI paladin 3 smites an evil foe: +2 attack, +3 damage, once a day (PHB p.44; CHR-020)")
                 .Covers("CHR-020", "PHB p.44", "PC_NPC_PARITY")
+                .Information(InformationMode.Open) // under fair information a fighter's alignment does not show (batch 17 step 19)
                 .MaxRounds(2)
                 .Pc("pal", ActorSource.Stats(() => Paladin("Paladin", 3)), 10, 10, Control.Scripted)
                 .Npc("dummy", "target_dummy", 11, 10, Control.Scripted)
@@ -144,6 +145,7 @@ namespace Tests.Scenarios
         {
             return Rules("rules/paladin-smite-npc", "An NPC paladin 3 smites an evil PC with paladin level to damage (PHB p.44; CHR-020)")
                 .Covers("CHR-020", "PHB p.44", "PC_NPC_PARITY")
+                .Information(InformationMode.Open) // under fair information a fighter's alignment does not show (batch 17 step 19)
                 .MaxRounds(1)
                 .Pc("foe", ActorSource.Stats(() => RulesScenarios.Fighter("Foe", 4)), 10, 10, Control.Scripted)
                 .Npc("pal", "human_paladin_3", 11, 10, Control.Scripted)

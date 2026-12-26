@@ -149,6 +149,10 @@ namespace Tests.Scenarios
     /// against a foe it does not see.</item>
     /// <item>rules/fs-ai-walks-past-unseen and -open (step 18; pinned): it plans no way round a foe it has not noticed, which strikes at it.</item>
     /// <item>rules/fs-ai-spring-attack-past-unseen and -open (step 18; pinned): the same for the legs of its Spring Attack.</item>
+    /// <item>rules/fs-ai-picks-without-hp and -open (step 19; pinned): of two wounded foes that look alike it does not know which is nearer
+    /// to its end.</item>
+    /// <item>rules/fs-ai-learns-ac and -open (step 19; pinned): it finds out by a miss that a foe is hard to hit, and takes the other.</item>
+    /// <item>rules/fs-ai-swarm-learns-prey (step 19; pinned to fair): a swarm lies on prey it cannot harm once, and then goes for the other.</item>
     /// <item>rules/fs-dark-random-square-ui: blinded by the dark, a click goes astray, but at a square where it believes a foe to be
     /// (DMG p.302, CMB-094).</item>
     /// <item>rules/fs-spring-attack-at-square-ui: a Spring Attack at an unseen foe goes to the square the character believes it to be in.</item>
@@ -312,6 +316,11 @@ namespace Tests.Scenarios
             yield return S("fs-ai-walks-past-unseen-open", () => WalksPastUnseen(fair: false));
             yield return S("fs-ai-spring-attack-past-unseen", () => SpringsPastUnseen(fair: true));
             yield return S("fs-ai-spring-attack-past-unseen-open", () => SpringsPastUnseen(fair: false));
+            yield return S("fs-ai-picks-without-hp", () => PicksWithoutHitPoints(fair: true));
+            yield return S("fs-ai-picks-without-hp-open", () => PicksWithoutHitPoints(fair: false));
+            yield return S("fs-ai-learns-ac", () => LearnsArmorClass(fair: true));
+            yield return S("fs-ai-learns-ac-open", () => LearnsArmorClass(fair: false));
+            yield return S("fs-ai-swarm-learns-prey", SwarmLearnsPrey);
             yield return S("fs-ready-ignores-unseen-mover-ui", () => ReadyIgnoresUnseen(ui: true));
             yield return S("fs-ready-ignores-unseen-mover-ai", () => ReadyIgnoresUnseen(ui: false));
             yield return S("fs-counterspell-needs-sight-ui", CounterspellNeedsSightUi);
@@ -4023,6 +4032,85 @@ namespace Tests.Scenarios
                     && v.Moves("orc", 1).Any(m => m.Seq < blow.Seq) && v.Moves("orc", 1).Any(m => m.Seq > blow.Seq) ? ExpectResult.Pass("moved, struck, moved", blow.Seq) : ExpectResult.Fail("no Spring Attack"))
                 .Expect(fair ? "The unnoticed fighter strikes at it" : "Nobody strikes at it", v => (v.AoOs("sneak", "orc").Count > 0) == fair
                     ? ExpectResult.Pass(v.AoOs("sneak", "orc").Count + " attack(s)") : ExpectResult.Fail(v.AoOs("sneak", "orc").Count + " attack(s) of opportunity"))
+                .Build();
+        }
+
+        private static Func<TraceView, ExpectResult> Strikes(int round, string whom) => Expect.All(
+            Expect.Count("attack", e => e.Str("attacker") == "hero" && e.Round == round && e.Str("target") == whom, 1),
+            Expect.None("attack", e => e.Str("attacker") == "hero" && e.Round == round && e.Str("target") != whom));
+
+        /// <summary>
+        /// An AI-run fighter between two wounded orcs. Both are bloodied; one has lost a tenth of its hit points and the other most of them.
+        /// Under open information it goes for the one that is nearly down; under fair information they look alike (PHB p.145, R16), and it
+        /// takes the first.
+        /// </summary>
+        private static ScenarioDef PicksWithoutHitPoints(bool fair)
+        {
+            return Squares(fair ? "rules/fs-ai-picks-without-hp" : "rules/fs-ai-picks-without-hp-open",
+                    fair ? "Under fair information an AI creature does not know which of two wounded foes is nearer to its end" : "Under open information it does", "batch 17 step 19", "R16", "PHB p.145")
+                .Information(fair ? InformationMode.Fair : InformationMode.Open)
+                .MaxRounds(1)
+                .Pc("hero", Fighter("Hero", 5), 10, 10, Control.Ai)
+                .Npc("fresh", "orc_warrior", 9, 10, Control.Idle)
+                .Tweak("fresh", c => { Dull(c); c.Stats.CurrentHP -= c.Stats.TotalMaxHP / 10; })
+                .Npc("spent", "orc_warrior", 11, 10, Control.Idle)
+                .Tweak("spent", c => { Dull(c); c.Stats.CurrentHP = c.Stats.TotalMaxHP / 5; })
+                .Initiative("hero", "fresh", "spent")
+                .Force(20, 5, null, -1)
+                .Expect("The hero's turn is an AI turn", Expect.Controller("hero", "ai"))
+                .Expect(fair ? "It takes the first" : "It takes the one that is nearly down", Strikes(1, fair ? "fresh" : "spent"))
+                .Build();
+        }
+
+        /// <summary>
+        /// A rat swarm near a bat swarm, immune to weapon damage, and a fighter farther off. Under fair information it goes over the bats,
+        /// its attack does nothing to them (MM p.316), and in round 2 it goes for the fighter. Under open information it never settles on
+        /// the bats: rules/swarm-skips-immune-prey.
+        /// </summary>
+        private static ScenarioDef SwarmLearnsPrey()
+        {
+            return Squares("rules/fs-ai-swarm-learns-prey", "Under fair information a swarm learns by trying that its attack cannot harm a creature", "batch 17 step 19", "MM p.316")
+                .Information(InformationMode.Fair)
+                .MaxRounds(2)
+                .Pc("foe", Fighter("Foe"), 13, 10, Control.Idle)
+                .Tweak("foe", Sturdy)
+                .Npc("bats", "bat_swarm", 8, 6, Control.Idle, CharacterTeam.Player)
+                .Tweak("bats", Sturdy)
+                .Npc("swarm", "rat_swarm", 7, 10, Control.Ai)
+                .Tweak("swarm", Sturdy)
+                .Initiative("swarm", "foe", "bats")
+                .Expect("The swarm's turns are AI turns", Expect.Controller("swarm", "ai"))
+                .Expect("It harms the fighter in round 2, nobody before", v =>
+                {
+                    List<TraceEvent> harm = v.Log("swarm damage: ");
+                    return harm.Count == 1 && harm[0].Round == 2 && harm[0].Str("text").Contains("damage to Foe") ? ExpectResult.Pass("round 2", harm[0].Seq)
+                        : ExpectResult.Fail(harm.Count + " line(s), the first in round " + (harm.Count > 0 ? harm[0].Round : 0));
+                })
+                .Build();
+        }
+
+        /// <summary>
+        /// An AI-run fighter between two orcs that look alike, one of them with a hide of 20 points that does not show. Under open information
+        /// it never strikes at that one; under fair information it does, misses with an 18 on the die, and turns to the other.
+        /// </summary>
+        private static ScenarioDef LearnsArmorClass(bool fair)
+        {
+            return Squares(fair ? "rules/fs-ai-learns-ac" : "rules/fs-ai-learns-ac-open",
+                    fair ? "Under fair information an AI creature learns from a miss that a foe is hard to hit" : "Under open information it knows that before", "batch 17 step 19", "DC7")
+                .Information(fair ? InformationMode.Fair : InformationMode.Open)
+                .MaxRounds(2)
+                .Pc("hero", Fighter("Hero", 5), 10, 10, Control.Ai)
+                .Profile("hero", () => null) // the default choice of a target weighs the armor class (AIService.GetTargetPriority)
+                .Npc("tough", "orc_warrior", 9, 10, Control.Idle)
+                .Tweak("tough", c => { Dull(c); c.Stats.NaturalArmorBonus += 20; })
+                .Npc("soft", "orc_warrior", 11, 10, Control.Idle)
+                .Tweak("soft", Dull)
+                .Initiative("hero", "tough", "soft")
+                .Force(20, 18, null, -1)
+                .Expect("The hero's turns are AI turns", Expect.Controller("hero", "ai"))
+                .Expect(fair ? "Round 1: the hard one, and it misses" : "Round 1: the soft one", fair
+                    ? Expect.All(Strikes(1, "tough"), Expect.None("attack", e => e.Str("attacker") == "hero" && e.Round == 1 && e.Bool("hit"))) : Strikes(1, "soft"))
+                .Expect("Round 2: the soft one", Strikes(2, "soft"))
                 .Build();
         }
 

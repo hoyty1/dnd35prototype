@@ -61,6 +61,26 @@ namespace DND35.AI.Valuation
         public static int CurrentHitPoints(CharacterController observer, CharacterController target)
             => Of(observer, target).CurrentHitPoints;
 
+        /// <summary><paramref name="target"/>'s full hit points (0 without a creature).</summary>
+        public static int MaxHitPoints(CharacterController observer, CharacterController target)
+            => Of(observer, target).MaxHitPoints;
+
+        /// <summary>The share of its hit points <paramref name="target"/> has left: above 1 with extra ones, below 0 when it is dying; 1 without a creature. For "how badly is it hurt".</summary>
+        public static float HitPointFraction(CharacterController observer, CharacterController target)
+            => Of(observer, target).HitPointFraction;
+
+        /// <summary><paramref name="target"/> lies unconscious (CharacterController.IsUnconscious); of a foe out of sight nobody is told.</summary>
+        public static bool LiesUnconscious(CharacterController observer, CharacterController target)
+            => Of(observer, target).LiesUnconscious;
+
+        /// <summary><paramref name="target"/> is out of the fight: dead, down, petrified or asleep (CombatEndRules.IsOutOfFight); of a foe out of sight only its death is told.</summary>
+        public static bool OutOfFight(CharacterController observer, CharacterController target)
+            => Of(observer, target).OutOfFight;
+
+        /// <summary><paramref name="target"/> is turned (GameManager.IsTurnedUndead), read true; one out of sight as it was last seen.</summary>
+        public static bool HeldByTurning(CharacterController observer, CharacterController target)
+            => Of(observer, target).HeldByTurning();
+
         /// <summary>
         /// <paramref name="target"/> is a living creature: it has stats and is not dead (CharacterStats.IsDead), read true
         /// (false without a creature). The foe-reach estimate (TurnOptionValue.FoeReach, batch 14 step 13) reads it for the
@@ -250,6 +270,84 @@ namespace DND35.AI.Valuation
         /// <summary><paramref name="target"/>'s armor class, read true (0 without a creature).</summary>
         public static int ArmorClassOf(CharacterController observer, CharacterController target)
             => Of(observer, target).ArmorClass;
+
+        /// <summary><paramref name="target"/>'s touch armor class, read true (0 without a creature); against a maneuver: <see cref="TouchArmorClass"/>.</summary>
+        public static int TouchArmorClassOf(CharacterController observer, CharacterController target)
+            => Of(observer, target).TouchArmorClass;
+
+        // ── What a creature is (batch 17 step 19) ──
+
+        /// <summary><paramref name="target"/> has levels in <paramref name="className"/>; a stranger's class is what its spells spoke of, "Wizard" or "Cleric".</summary>
+        public static bool KnownAs(CharacterController observer, CharacterController target, string className)
+            => Of(observer, target).HasClass(className);
+
+        /// <summary><paramref name="target"/> has a class that casts spells (CharacterStats.IsSpellcaster); a stranger once it was seen to cast one.</summary>
+        public static bool Spellcaster(CharacterController observer, CharacterController target)
+            => Of(observer, target).Spellcaster;
+
+        /// <summary><paramref name="target"/>'s character level, read true (0 without a creature); a guess at its Hit Dice for a stranger.</summary>
+        public static int LevelOf(CharacterController observer, CharacterController target)
+            => Of(observer, target).Level;
+
+        /// <summary><paramref name="target"/>'s Strength modifier, read true (0 without a creature).</summary>
+        public static int StrengthModifierOf(CharacterController observer, CharacterController target)
+            => Of(observer, target).StrengthModifier;
+
+        /// <summary><paramref name="target"/>'s Dexterity modifier, read true (0 without a creature).</summary>
+        public static int DexterityModifierOf(CharacterController observer, CharacterController target)
+            => Of(observer, target).DexterityModifier;
+
+        /// <summary>The points of ability scores drained from <paramref name="target"/> (Intelligence left out), read true.</summary>
+        public static int AbilityDrainOf(CharacterController observer, CharacterController target)
+            => Of(observer, target).AbilityDrain;
+
+        /// <summary>A charm that no ward suppresses holds <paramref name="target"/> (CharmRules.HasUnsuppressedCharm), read true.</summary>
+        public static bool ActsCharmed(CharacterController observer, CharacterController target)
+            => Of(observer, target).ActsCharmed;
+
+        /// <summary><paramref name="target"/> has no mind that a feint could take in (mindless, or no Intelligence score; PHB p.155), read true.</summary>
+        public static bool WithoutMind(CharacterController observer, CharacterController target)
+            => Of(observer, target).WithoutMind;
+
+        /// <summary><paramref name="target"/>'s Intelligence is 1 or 2, read true.</summary>
+        public static bool AnimalMind(CharacterController observer, CharacterController target)
+            => Of(observer, target).AnimalMind;
+
+        /// <summary><paramref name="target"/> is of the humanoid type (TeamUtility.IsHumanoid), read true; also one whose type is not known.</summary>
+        public static bool Humanoid(CharacterController observer, CharacterController target)
+            => Of(observer, target).Humanoid;
+
+        /// <summary>What <paramref name="target"/> adds to its roll against a feint: Sense Motive and its base attack bonus (PHB p.155), read true.</summary>
+        public static int FeintResistModifier(CharacterController observer, CharacterController target)
+            => Of(observer, target).FeintResistModifier;
+
+        /// <summary><paramref name="smite"/> would work on <paramref name="target"/> (SmiteRules.IsSmiteFoe: its true alignment); a stranger's alignment is told by signs.</summary>
+        public static bool SmittenBy(CharacterController observer, CharacterController target, SmiteSource smite)
+            => Of(observer, target).SmittenBy(smite);
+
+        /// <summary><paramref name="target"/> is immune to poison (CharacterStats.IsImmuneToPoison), read true.</summary>
+        public static bool ImmuneToPoison(CharacterController observer, CharacterController target)
+            => Of(observer, target).ImmuneToPoison;
+
+        /// <summary><paramref name="target"/> is immune to disease (CharacterStats.IsImmuneToDisease), read true.</summary>
+        public static bool ImmuneToDisease(CharacterController observer, CharacterController target)
+            => Of(observer, target).ImmuneToDisease;
+
+        /// <summary><paramref name="target"/> is immune to Stunning Fist (StunningFistRules.IsImmune; PHB p.101), read true.</summary>
+        public static bool ImmuneToStunningFist(CharacterController observer, CharacterController target)
+            => Of(observer, target).ImmuneToStunningFist;
+
+        /// <summary>The weapon in <paramref name="target"/>'s main hand; null without one.</summary>
+        public static ItemData MainWeaponOf(CharacterController observer, CharacterController target)
+            => Of(observer, target).MainWeapon;
+
+        /// <summary>A direct attack of <paramref name="attacker"/> on <paramref name="target"/> would meet a Sanctuary whose save it has not rolled yet (WardSaveLedger.Predict; PHB p.274), read true.</summary>
+        public static bool WardSaveAwaits(CharacterController observer, CharacterController attacker, CharacterController target)
+            => Of(observer, target).WardSaveAwaits(attacker);
+
+        /// <summary>The attack of the swarm <paramref name="swarm"/> can do something to <paramref name="target"/> (SwarmRules.CanHarm), read true.</summary>
+        public static bool HarmedBySwarm(CharacterController observer, CharacterController swarm, CharacterController target)
+            => Of(observer, target).HarmedBySwarm(swarm);
 
         /// <summary>The hit points <paramref name="target"/> has lost, read true (0 without a creature).</summary>
         public static int HitPointsLost(CharacterController observer, CharacterController target)

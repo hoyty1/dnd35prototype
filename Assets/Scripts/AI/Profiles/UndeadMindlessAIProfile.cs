@@ -52,7 +52,7 @@ namespace DND35.AI.Profiles
             if (target == null || target.Stats == null || target.Stats.IsDead || self == null)
                 return float.MinValue;
 
-            int distance = SquareGridUtils.GetDistance(self.GridPosition, target.GridPosition);
+            int distance = Knowledge.KnownPlace.AnchorDistance(self, target);
 
             // Keep this dominant over any perception/other additive modifiers so nearest always wins.
             return 100000f - (distance * 1000f);

@@ -108,9 +108,9 @@ namespace DND35.AI
             score = AddFactPriorities(score, target, self);
 
             // Wounded bonus
-            if (PrioritizeWounded && target.Stats.TotalMaxHP > 0)
+            if (PrioritizeWounded)
             {
-                float hpPct = Mathf.Clamp01((float)target.Stats.CurrentHP / target.Stats.TotalMaxHP);
+                float hpPct = Mathf.Clamp01(Valuation.TargetNumbers.HitPointFraction(self, target));
                 score += (1f - hpPct) * 8f;
             }
 
@@ -124,7 +124,7 @@ namespace DND35.AI
                     score -= adjacentAllies * 1.25f;
             }
 
-            int distance = SquareGridUtils.GetDistance(self.GridPosition, target.GridPosition);
+            int distance = Knowledge.KnownPlace.AnchorDistance(self, target);
             if (CombatStyle == CombatStyle.Ranged)
             {
                 int preferred = Mathf.Max(1, Movement != null ? AiRangeRules.ProfilePreferredRange(self, this) : 4);
@@ -637,7 +637,7 @@ namespace DND35.AI
             for (int i = 0; i < combatants.Count; i++)
             {
                 CharacterController c = combatants[i];
-                if (c != null && c.Stats != null && !c.IsDead && !c.IsUnconscious && TeamUtility.IsEnemy(self, c))
+                if (c != null && c.Stats != null && !c.IsDead && !Valuation.TargetNumbers.LiesUnconscious(self, c) && TeamUtility.IsEnemy(self, c))
                 {
                     anyFoe = true;
                     break;
@@ -681,7 +681,7 @@ namespace DND35.AI
                 {
                     candidates.Sort((a, b) =>
                     {
-                        int hd = TeamUtility.GetHitDice(b).CompareTo(TeamUtility.GetHitDice(a));
+                        int hd = Valuation.TargetNumbers.HitDiceOf(self, b).CompareTo(Valuation.TargetNumbers.HitDiceOf(self, a));
                         return hd != 0 ? hd : Knowledge.KnownPlace.Distance(self, a, chebyshev: false).CompareTo(Knowledge.KnownPlace.Distance(self, b, chebyshev: false));
                     });
                     int cap = d.FascinateTargetCount;
@@ -732,14 +732,14 @@ namespace DND35.AI
                     continue;
                 if (harms)
                 {
-                    if (harmPick == null && TeamUtility.IsEnemy(self, c) && c.Stats.CurrentHP <= pool)
+                    if (harmPick == null && TeamUtility.IsEnemy(self, c) && Valuation.TargetNumbers.CurrentHitPoints(self, c) <= pool)
                         harmPick = c;
                     continue;
                 }
                 if (c != self && !TeamUtility.IsAlly(self, c))
                     continue;
-                int max = Mathf.Max(1, c.Stats.TotalMaxHP);
-                float fraction = (float)c.Stats.CurrentHP / max;
+                int max = Mathf.Max(1, Valuation.TargetNumbers.MaxHitPoints(self, c));
+                float fraction = (float)Valuation.TargetNumbers.CurrentHitPoints(self, c) / max;
                 if (fraction > 0.5f)
                     continue;
                 if (fraction < healPickFraction)
@@ -759,8 +759,8 @@ namespace DND35.AI
 
         /// <summary>
         /// The default turn undead choice (C6): turn when the creature may turn now, the nearest undead within 60 ft with
-        /// line of effect that the turning would take first (already turned undead skipped, as the AI skips them, D9) is
-        /// hostile, and its best turning check (a natural 20 + Cha, +2 with 5 ranks in Knowledge (religion), PHB p.159
+        /// line of effect that the turning would take first (already turned undead skipped, as the AI skips them, D9), as far as it
+        /// knows (<see cref="UndeadToTurn"/>), is hostile, and its best turning check (a natural 20 + Cha, +2 with 5 ranks in Knowledge (religion), PHB p.159
         /// Table 8-9) could affect it. An evil cleric does not turn: under RAW it rebukes (PHB p.159-160), which is not
         /// built yet (CMB-026), so the AI leaves its positive-energy turning alone (an AI choice; the rule is unchanged).
         /// </summary>
@@ -772,25 +772,46 @@ namespace DND35.AI
             if (self.Stats.GetClassLevel("Cleric") > 0 && AlignmentHelper.IsEvil(self.Stats.CharacterAlignment))
                 return false;
             CharacterController nearest = null;
-            int nearestDistance = Knowledge.KnownPlace.NoIdea;
-            List<CharacterController> known = Knowledge.KnowledgeService.KnownTo(self);
-            foreach (CharacterController undead in gm.GetTurnUndeadCandidates(self, out _))
+            int nearestDistance = Knowledge.KnownPlace.NoIdea, nearestHitDice = 0;
+            foreach (CharacterController undead in UndeadToTurn(self, gm))
             {
-                if (gm.IsTurnedUndead(undead) || !known.Contains(undead))
+                if (Valuation.TargetNumbers.HeldByTurning(self, undead))
                     continue;
-                // The candidates come nearest first; one it does not see is as near as it believes (batch 17 step 18).
+                // Nearest first, ties to the lower Hit Dice, as the turning takes them; both as far as it knows them.
                 int d = Knowledge.KnownPlace.Distance(self, undead, chebyshev: false);
-                if (d >= nearestDistance)
+                int hitDice = Valuation.TargetNumbers.HitDiceOf(self, undead);
+                if (nearest != null && (d > nearestDistance || (d == nearestDistance && hitDice >= nearestHitDice)))
                     continue;
                 nearest = undead;
                 nearestDistance = d;
+                nearestHitDice = hitDice;
             }
             // The turning takes the nearest first, whatever its side (PHB p.159): no turning that would start on an ally.
             if (nearest == null || !TeamUtility.IsEnemy(self, nearest))
                 return false;
             int bestCheck = 20 + self.Stats.CHAMod + GameManager.TurningCheckBonusAgainstUndead(self);
             int best = GameManager.ComputeTurnUndeadMaxHitDice(bestCheck, GameManager.GetTurnUndeadEffectiveLevel(self));
-            return nearest.Stats.GetHitDice() <= best;
+            return nearestHitDice <= best;
+        }
+
+        /// <summary>
+        /// The undead that <paramref name="self"/> takes its turning to reach (batch 17 step 19): of those it sees the rule's own
+        /// candidates (GameManager.GetTurnUndeadCandidates), and a creature out of sight that looked undead while it is believed to be
+        /// within 60 ft. and in line of effect. The turning itself keeps the rule, wherever they are.
+        /// </summary>
+        private static List<CharacterController> UndeadToTurn(CharacterController self, GameManager gm)
+        {
+            List<CharacterController> known = Knowledge.KnowledgeService.KnownTo(self);
+            List<CharacterController> undead = gm.GetTurnUndeadCandidates(self, out _);
+            undead.RemoveAll(c => !known.Contains(c) || !Knowledge.KnownPlace.IsSeen(self, c));
+            for (int i = 0; i < known.Count; i++)
+                if (known[i] != self && !Knowledge.KnownPlace.IsSeen(self, known[i])
+                    && Knowledge.KnowledgeService.ViewOf(self, known[i]).Has(Knowledge.FactKey.CreatureType, "Undead")
+                    && Knowledge.KnownPlace.Distance(self, known[i], chebyshev: false) <= GameManager.TurnUndeadRangeSquares
+                    && Knowledge.KnownPlace.TrySpace(self, known[i], out CreatureLineOfEffect.Space there)
+                    && CreatureLineOfEffect.HasLineOfEffect(CreatureLineOfEffect.Space.Of(self), there))
+                    undead.Add(known[i]);
+            return undead;
         }
 
         /// <summary>
@@ -815,7 +836,7 @@ namespace DND35.AI
             for (int i = 0; i < combatants.Count; i++)
             {
                 CharacterController foe = combatants[i];
-                if (foe == null || foe == self || foe.Stats == null || foe.Stats.IsDead || foe.IsUnconscious || !TeamUtility.IsEnemy(self, foe))
+                if (foe == null || foe == self || foe.Stats == null || foe.Stats.IsDead || Valuation.TargetNumbers.LiesUnconscious(self, foe) || !TeamUtility.IsEnemy(self, foe))
                     continue;
                 if ((Knowledge.KnownPlace.IsSeen(self, foe) && AttackLegality.IsInReachOrRange(self, foe, DirectAttackKind.Charge, null, out _))
                     || Knowledge.KnownPlace.Distance(self, foe, chebyshev: false) <= chargeSquares)
@@ -852,7 +873,7 @@ namespace DND35.AI
                 CharacterController c = combatants[i];
                 // A dying, unconscious or dead foe is no threat (CHR-031); distance is footprint to footprint, so a
                 // Large foe touching the druid counts as adjacent.
-                if (c == null || c == self || c.Stats == null || c.IsDead || c.IsUnconscious || !TeamUtility.IsEnemy(self, c))
+                if (c == null || c == self || c.Stats == null || c.IsDead || Valuation.TargetNumbers.LiesUnconscious(self, c) || !TeamUtility.IsEnemy(self, c))
                     continue;
                 int d = Knowledge.KnownPlace.Distance(self, c, chebyshev: false);
                 if (d < nearestDistance)
@@ -869,7 +890,7 @@ namespace DND35.AI
             if (canStillCast && nearestDistance > 1)
                 return null;
 
-            int targetAC = nearest.Stats.ArmorClass;
+            int targetAC = Valuation.TargetNumbers.ArmorClassOf(self, nearest);
             float own = ExpectedWeaponDamage(self.Stats, targetAC);
             NPCDefinition best = null;
             float bestScore = own;
@@ -944,7 +965,7 @@ namespace DND35.AI
             // Every per-attack term except the BAB step (ability, size, feats, effects, conditions).
             int otherTerms = self.BuildAttackBonus(target, weapon, false, null, false, 0, 0,
                 CharacterController.IsWeaponTwoHanded(weapon)).Total;
-            int targetAC = target.Stats.ArmorClass;
+            int targetAC = Valuation.TargetNumbers.ArmorClassOf(self, target);
             int penalty = self.Stats.FlurryOfBlowsAttackPenalty;
 
             float flurryHits = 0f;
@@ -980,7 +1001,7 @@ namespace DND35.AI
 
             int otherTerms = self.BuildAttackBonus(target, weapon, true, null, false, 0, 0,
                 CharacterController.IsWeaponTwoHanded(weapon)).Total;
-            int targetAC = target.Stats.ArmorClass;
+            int targetAC = Valuation.TargetNumbers.ArmorClassOf(self, target);
             System.Collections.Generic.List<int> ladder = CharacterCombatStats.GetBaseAttackLadder(self.Stats.BaseAttackBonus);
             if (ladder.Count == 0)
                 return false;
@@ -1060,7 +1081,7 @@ namespace DND35.AI
             // with the off hand empty (a spiked gauntlet in the off hand; PHB p.160, CMB-312).
             float mainDamageTwoWeapons = DND35.AI.Valuation.AttackValue.AverageWeaponDamage(self, main, offHand: false, twoWeaponTurn: true);
             float offDamage = AverageWeaponDamage(self, off, offHand: true);
-            int targetAC = target.Stats.ArmorClass;
+            int targetAC = Valuation.TargetNumbers.ArmorClassOf(self, target);
             int bab = self.Stats.BaseAttackBonus;
 
             float plain = 0f;
@@ -1102,7 +1123,7 @@ namespace DND35.AI
                 return self.IsGrappling();
 
             // InitiateWhenSafe
-            return self.Stats != null && self.Stats.STRMod >= target.Stats.STRMod;
+            return self.Stats != null && self.Stats.STRMod >= Valuation.TargetNumbers.StrengthModifierOf(self, target);
         }
 
         /// <summary>
@@ -1537,17 +1558,16 @@ namespace DND35.AI
                 return false;
             if (!self.Actions.HasMoveAction || !self.Actions.HasStandardAction || target.IsFlatFootedCondition)
                 return false;
-            if (!self.IsTargetInCurrentWeaponRange(target) || self.IsEquippedWeaponRanged())
+            if (!Knowledge.KnownPlace.InWeaponRange(self, target) || self.IsEquippedWeaponRanged())
                 return false;
-            if (target.Stats.IsMindless || target.Stats.INT <= 0)
+            if (Valuation.TargetNumbers.WithoutMind(self, target))
                 return false;
             int bluff = self.Stats.GetSkillBonus("Bluff");
-            if (target.Stats.INT <= 2)
+            if (Valuation.TargetNumbers.AnimalMind(self, target))
                 bluff -= 8;
-            else if (!TeamUtility.IsHumanoid(target))
+            else if (!Valuation.TargetNumbers.Humanoid(self, target))
                 bluff -= 4;
-            int opposed = target.Stats.GetSkillBonus("Sense Motive") + target.Stats.BaseAttackBonus;
-            return bluff >= opposed;
+            return bluff >= Valuation.TargetNumbers.FeintResistModifier(self, target);
         }
 
         /// <summary>

@@ -335,7 +335,7 @@ namespace DND35.AI.Profiles
             if (target == null || target.Stats == null)
                 return score;
 
-            if (target.Stats.IsWizard || target.Stats.IsCleric)
+            if (Valuation.TargetNumbers.KnownAs(self, target, "Wizard") || Valuation.TargetNumbers.KnownAs(self, target, "Cleric"))
                 score += 4f;
 
             return score;

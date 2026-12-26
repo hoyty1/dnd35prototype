@@ -1498,6 +1498,44 @@ Decision time, no limit reached: against the launch the p95 is lower on the rule
 
 Probe runs, with `probe=on`: the random soak (batch 20261225-085543, 50 Pass), the caster soak (20261225-085825, 49 Pass), the specials soak (20261225-090347, 48 Pass) and `rules/*` seed 1 (batch 20261225-090807, run 20261225-090817: 1,334 Pass, 1 Known, 1 XFail, 1 Inconclusive), every hash equal to the runs above. They gave the first work list of steps 17 to 21, in the plan's step 13b. Not verified by hand in Play mode; nothing on the screen changed. The probe runs were made before the review and not repeated; one job with `probe=on` afterwards (run 20261225-095436) had the hash of the run without it, and the probe was off when it ended. **The five runs of the table are the hash baseline of step 14.**
 
+Run of 2026-12-26, batch 17 step 19 (`fs-numbers-targets`: every target score, and the choices that go with one, ask `TargetNumbers` what the creature knows of the other; smite, Sanctuary, a swarm's prey and the choice to turn undead too; AI-065 narrowed; on fed69e30, not committed by its run; Unity 6000.4.0f1 through the MCP, every state-changing call guarded on `Application.dataPath`, every logged one F:/DNDPrototype/Assets, left in edit mode; compile check 0 errors, 467 warnings). Static passes on the final code: 20261226T055415Z-edit OK (13 suites, 417 passed, 3 known failures) and 20261226T055433Z-play OK (229 suites, 23,874 passed, 70 known or tolerated failures, 0 regressions; `FairTwinTests` 164 from 123, `OmniscienceLintTests` 31, `DistanceLintTests` 27 from 33, six profiles gone from its list; `AIProfileFrameworkTests` 172 of 175, 3 known, `ManeuverChooserTests` 24, `PersonalityBlendTests` 152). The review's changes came after them (below).
+
+**The full set, open information: no hash moved** against step 18, no verdict or outcome changed; the soaks' `foeSquares` blocks are equal too. New: the 25 jobs of the five new scenarios (`rules/fs-ai-picks-without-hp` and `rules/fs-ai-learns-ac`, each with its `-open` control, and `rules/fs-ai-swarm-learns-prey`).
+
+| Run | Batch or run | Jobs | Moved | p50 | p95 | Maximum | Over 50 ms |
+|---|---|---|---|---|---|---|---|
+| `rules/*` 1-5 | batch 20261226-005538, run 20261226-005546 | 6,765: 6,748 Pass, 5 Known, 5 XFail, 7 Inconclusive, 0 Fail | 0 of 6,740 | 0.93 | 4.47 | 218.0 (`rules/gorgon-breathes-ai` seed 2) | 6 |
+| `smoke/*` 1-5 | the same batch, run 20261226-011309 | 15 Pass | 0 | 2.05 | 9.48 | 19.0 | 0 |
+| random soak 1-50 | 20261226-011329 | 50 Pass: 49 Victory, 1 Defeat | 0 | 1.68 | 5.01 | 36.4 (seed 45 round 2) | 0 |
+| caster soak 1-49 | 20261226-011526 | 49 Pass: 31 Victory, 18 Defeat | 0 | 2.01 | 14.53 | 92.4 (seed 10 round 5) | 2 |
+| specials soak 1-48 | 20261226-011827 | 48 Pass: 22 Victory, 25 Defeat, 1 Stalemate | 0 | 1.57 | 4.90 | 45.4 (seed 43 round 1) | 0 |
+| random soak 1-17, fair | 20261226-012120 | 17 Pass: 16 Victory, 1 Defeat | 1 of 17 | 1.53 | 4.47 | 23.8 | 0 |
+| caster soak 1-17, fair | 20261226-012212 | 17 Pass: 12 Victory, 5 Defeat | 5 of 17 | 2.02 | 14.09 | 48.3 | 0 |
+| specials soak 1-16, fair | 20261226-012335 | 16 Pass: 10 Victory, 6 Defeat | 4 of 16 | 1.67 | 5.14 | 35.3 | 0 |
+
+`unknownTargets` is empty and `aiRun` 0 in all of them. Decision time: every p95 is within 25% of the launch's. The random soak's maximum (36.4 against 23.1, limit 105) and the rules run's are more than 25% over it. The rules maximum, 218.0 ms, is over the 212 ms that combat basics closed with: again the gorgon's first turn, whose time is spent in weighing the breath, which this step did not touch. It is the hitch that step 18 describes: the other four seeds took 83 to 95 ms, and the scenario alone (run 20261226-012458, every hash equal) 81 to 96, with 145 on the first seed of the session.
+
+**Why ten fair fights moved** (first divergence of each): a smite is no longer declared on heroes whose alignment does not show (random seed 17, specials seed 11, a fiendish rat and a fiendish scorpion); a cleric tries to turn a mummy whose Hit Dice it can only guess (specials seed 5); the others choose another target or another move, read from the first divergence only: hit points, armor class and levels are guesses now (caster seeds 2, 5, 9, 13 and 16, specials seeds 4 and 9). Two caster fights went from Defeat to Victory (seeds 2 and 9); no other outcome changed. No fair fight ended in a stalemate.
+
+**`rules/*` seed 1 with `info=fair;probe=on`** (batch 20261226-012508, run 20261226-012518): 10 Fail, from 18, all of them maneuvers, breath, gaze or sound (step 20b, whose list is in the plan's step 19); no stale answer in `frame-check.tsv`. The scenarios that prove a choice made from true numbers are pinned to open information, each with its reason.
+
+**After its review** (of a foe out of sight a creature is no longer told that it is flanked, `AIService.GetTargetPriority`; that it fell, asked by a bard, a Cleave, a readied action, Whirlwind Attack and the move after an attack, `TargetNumbers.OutOfFight` and `LiesUnconscious`; that it is prone, asked before an animal's charge; its kind when it was never seen, asked by a feint, `TargetNumbers.Humanoid`; or that a turning ended or took hold there, `TargetNumbers.HeldByTurning`; compile check 0 errors, 467 warnings) everything ran again on the final code, and **no hash moved**, open or fair, against the table above; no verdict, outcome or `foeSquares` block either. Static passes: 20261226T064142Z-edit OK (13 suites, 417 passed, 3 known failures) and 20261226T064211Z-play OK (229 suites, 23,892 passed, 70 known or tolerated failures, 0 regressions, 0 stale; `FairTwinTests` 182).
+
+| Run | Batch or run | Jobs | p50 | p95 | Maximum |
+|---|---|---|---|---|---|
+| `rules/*` 1-5 | batch 20261226-014330, run 20261226-014340 | 6,765, 0 Fail | 0.92 | 4.32 | 180.8 (`rules/gorgon-breathes-ai` seed 3; its other seeds 82 to 83) |
+| `smoke/*` 1-5 | the same batch, run 20261226-020047 | 15 Pass | 1.93 | 9.49 | 18.3 |
+| random soak 1-50 | 20261226-020107 | 50 Pass | 1.70 | 4.99 | 35.1 |
+| caster soak 1-49 | 20261226-020313 | 49 Pass | 2.02 | 14.02 | 85.4 |
+| specials soak 1-48 | 20261226-020619 | 48 Pass | 1.57 | 4.94 | 45.6 |
+| random soak 1-17, fair | 20261226-020928 | 17 Pass | 1.53 | 5.02 | 38.8 |
+| caster soak 1-17, fair | 20261226-021025 | 17 Pass | 2.02 | 13.71 | 80.3 |
+| specials soak 1-16, fair | 20261226-021154 | 16 Pass | 1.69 | 4.91 | 35.5 |
+
+`unknownTargets` is empty and `aiRun` 0 in all of them. The rules run's maximum is under the 212 ms of combat basics' close again. `rules/*` seed 1 with `info=fair;probe=on` (batch 20261226-021307, run 20261226-021319): the same 10 Fail, no stale answer in `frame-check.tsv`. That no fight moved shows that these reads seldom decide one; the new twins in `FairTwinTests`, each with its control under open information, prove them.
+
+**The hash baseline of step 20:** the runs of this table; the first table's hashes are equal. Not verified by hand in Play mode; nothing on the screen changed.
+
 Run of 2026-12-25, batch 17 step 18 (`fs-moves`: every move, range and height that an AI-run creature weighs goes by where it has the other creature, `KnownPlace`, and a path is priced by the opportunity attacks of those it sees; AI-051 narrowed; on 8de277e5, not committed by its run; Unity 6000.4.0f1 through the MCP, every state-changing call guarded on `Application.dataPath`, every logged one F:/DNDPrototype/Assets, left in edit mode; compile check 0 errors, 467 warnings). Filed: AI-128 and AI-129 (Low), the two that the plan put off to this step. Static passes on the final code, after the review: 20261226T052340Z-edit OK (13 suites, 417 passed, 3 known failures) and 20261226T052413Z-play OK (229 suites, 23,839 passed, 70 known or tolerated failures, 0 regressions, 0 stale; `FairTwinTests` 123, `PathSearchTests` 81, `OmniscienceLintTests` 31, `DistanceLintTests` 33 from 35, two allowances gone). An earlier Play pass (20261226T033809Z-play) had 2 regressions in the step's own new checks, a twin without a control and a lint count, both corrected.
 
 **After its review** (six corrections, each a place that still went by the truth): a charmed or confused creature walks to the square it believes in; a creature that has no square for the other makes no move for it, where it had stood in for its own square before; a split move (Spring Attack, Shot on the Run) weighs and goes round only the foes it sees; the move after a standard action counts an unseen foe's ability to act no more; a Large caster measures to a foe out of sight as the rule does; a log line no longer gives the distance to a foe out of sight. The whole set was run again on the corrected code.

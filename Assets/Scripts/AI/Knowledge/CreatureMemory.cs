@@ -108,6 +108,17 @@ namespace DND35.AI.Knowledge
         /// <summary>It was seen to take half where a failed save costs others all of it (PHB p.42, p.51).</summary>
         public bool ImprovedEvasionSeen { get; private set; }
 
+        /// <summary>The memory's owner, a swarm, lay on it at the end of its move and did nothing to it (batch 17 step 19).</summary>
+        public bool SwarmAttackFailed { get; private set; }
+
+        private object _sanctuary;
+
+        /// <summary>
+        /// Whether an attack on it was seen to be lost to the Sanctuary <paramref name="casting"/> (WardSaveLedger.SanctuaryCasting). A save
+        /// that succeeds does not show: the attack goes on as any other.
+        /// </summary>
+        public bool SawSanctuaryHold(object casting) => casting != null && ReferenceEquals(casting, _sanctuary);
+
         /// <summary>The spells it was seen to cast, in order.</summary>
         public IReadOnlyList<SpellSeen> SpellsSeen => _spellsSeen;
 
@@ -187,6 +198,10 @@ namespace DND35.AI.Knowledge
         }
 
         internal void NoteSpell(SpellSeen spell) => _spellsSeen.Add(spell);
+
+        internal void NoteSanctuaryHeld(object casting) => _sanctuary = casting;
+
+        internal void NoteSwarmAttack(bool failed) => SwarmAttackFailed = failed;
 
         internal void NoteOwnSpellFailed(string spellId)
         {

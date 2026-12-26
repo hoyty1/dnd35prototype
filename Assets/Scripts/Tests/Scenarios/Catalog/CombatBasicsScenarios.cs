@@ -6172,6 +6172,7 @@ namespace Tests.Scenarios
             {
                 b = b.Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 18, 10, Control.Scripted)
                     .Npc("orc", "orc_warrior", 1, 10, Control.Ai)
+                    .Information(InformationMode.Open) // under fair information nobody sees that a man can run 50 ft. (batch 17 step 19)
                     .Tweak("hero", c => { Ready(c); RulesScenarios.StripArmor(c); c.Stats.BaseSpeed = 10; })
                     .Tweak("orc", c => { Sturdy(c); WieldLongspear(c); })
                     .Initiative("orc", "hero")

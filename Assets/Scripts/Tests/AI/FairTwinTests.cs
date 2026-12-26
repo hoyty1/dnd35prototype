@@ -5,6 +5,7 @@ using System.Text;
 using DND35.AI;
 using DND35.AI.Knowledge;
 using DND35.AI.Personality;
+using DND35.AI.Profiles;
 using DND35.AI.Valuation;
 using DND35e.Identifiers;
 using Tests.Utilities;
@@ -15,7 +16,8 @@ namespace Tests.AI
 /// <summary>
 /// Net 3 of batch 17 (docs/designs/fair_sight_batch17.md "Nets"; step 15b): two boards that differ only in something the observer cannot
 /// know must give it the same answers, facts, numbers, considerations and maneuver scores alike. Each twin has its control: under open
-/// information the same change must show, or the twin would prove nothing. Step 17 added the choices that take a list of creatures, step 17b whom a spell may be aimed at; step 18 where it is taken to be; steps 19 to 19b add the choices they convert as rows
+/// information the same change must show, or the twin would prove nothing. Step 17 added the choices that take a list of creatures, step 17b whom a spell may be aimed at; step 18 where it is taken to be; step 19 whom to fight (<see cref="TestWhomToFight"/>);
+/// steps 19b to 21 add the choices they convert as rows
 /// of <see cref="ReadAll"/> and the hidden facts they concern as twins. Play mode only.
 /// </summary>
 public static class FairTwinTests
@@ -49,6 +51,8 @@ public static class FairTwinTests
         TestReachOfALargeCaster();
         TestSpellThatFails();
         TestWordsKnownToFail();
+        TestWhomToFight();
+        TestWhatShowsWhomToFight();
         TestControls();
         Debug.Log($"====== Fair Twin Results: {_passed} passed, {_failed} failed ======");
     }
@@ -131,6 +135,22 @@ public static class FairTwinTests
             Add("Wasted " + id, AISpellcastingStrategist.IsWastedOnSwarm(watcher, spell, foe) + " " + AISpellcastingStrategist.IsRefusedLanguageOrSuggestionTarget(spell, watcher, foe));
         }
 
+        // Whom to fight (step 19): every score of a target, and what a foe is taken for.
+        foreach (Type profile in Profiles)
+        {
+            var role = AIProfile.CreateRuntime(profile);
+            Add("Score of " + profile.Name, role.ScoreTarget(foe, watcher));
+            Add("Grapple by " + profile.Name, role.ShouldInitiateGrapple(watcher, foe));
+            UnityEngine.Object.DestroyImmediate(role);
+        }
+        foreach (string cls in new[] { "Wizard", "Cleric", "Rogue", "Sorcerer", "Druid", "Fighter" })
+            Add(cls, n.HasClass(cls));
+        foreach (SmiteSource smite in Enum.GetValues(typeof(SmiteSource)))
+            Add("Smitten by " + smite, n.SmittenBy(smite));
+        Add("Ward", AttackLegality.WardTargetScoreAdjustment(watcher, foe));
+        Add("Prey of a swarm", n.HarmedBySwarm(watcher));
+        Add("Riders", NaturalAttackChoice.CountRidersThatMatter(watcher, foe, PoisonousClaw));
+
         // The observer's own numbers, where a question takes in the foe as well.
         SubjectNumbers own = KnowledgeService.Numbers(watcher, watcher);
         Add("Its hit on the watcher", TurnOptionValue.AverageHitOn(watcher, foe, watcher));
@@ -149,6 +169,14 @@ public static class FairTwinTests
         }
         return lines;
     }
+
+    private static readonly Type[] Profiles =
+    {
+        typeof(AIProfile), typeof(DragonAIProfile), typeof(SpellcasterAIProfile), typeof(LichAIProfile), typeof(VampireAIProfile), typeof(UndeadBruteAIProfile),
+        typeof(UndeadIncorporealAIProfile), typeof(UndeadTacticalAIProfile), typeof(UndeadMindlessAIProfile), typeof(AnimalAIProfile), typeof(DND35.AI.Custom.CustomAIExample)
+    };
+
+    private static readonly NaturalAttackDefinition PoisonousClaw = new NaturalAttackDefinition { Name = "Claw", DamageDice = 4, Count = 1, PoisonOnHitId = "any", HasDiseaseOnHit = true };
 
     private static string Difference(List<string> a, List<string> b)
     {
@@ -214,6 +242,17 @@ public static class FairTwinTests
             f.StatusEffectManager.AddEffect(SpellDatabase.GetSpell(SpellNames.CATS_GRACE).Clone(), f.Stats.CharacterName, 5);
         });
         Twin("a mindless humanoid", f => f.Stats.IsMindless = true);
+        Twin("its class", f =>
+        {
+            f.Stats.ClassLevels.Clear();
+            f.Stats.ClassLevels.Add(new ClassLevelEntry("Wizard", 5));
+            f.Stats.InvalidateClassLevelCache();
+        });
+        Twin("its alignment", f => f.Stats.CharacterAlignment = Alignment.LawfulEvil, (watcher, foe) => foe.Stats.CharacterAlignment = Alignment.TrueNeutral);
+        Twin("a Sanctuary nobody has tried", Sanctify);
+        Twin("what a drain has taken from it", f => f.ApplyAbilityDrain(AbilityType.STR, 2, "Test"));
+        Twin("that it is immune to poison", f => f.Stats.Immunities.immuneToPoison = true);
+        Twin("that a charm holds it", f => f.ApplyCondition(CombatConditionType.Charmed, 5, "Test"));
         Twin("that it understands no language", f => f.Stats.INT = 2);
         Twin("that a foe that withstood a suggestion has gone deaf since", f => f.ApplyCondition(CombatConditionType.Deafened, 5, "Test"),
             (watcher, foe) => watcher.Memory.Open(foe).NoteOwnSpellFailed(SpellNames.SUGGESTION));
@@ -342,6 +381,87 @@ public static class FairTwinTests
             Vector2Int beside = new Vector2Int(13, 8), away = new Vector2Int(2, 2);
             Vector2Int? fairBeside = Walk(board.Provider, beside), fairAway = Walk(board.Provider, away);
             Assert(ai != null && fairBeside.HasValue && fairBeside == fairAway, "Not told: that an unseen foe threatens the way it goes", fairBeside + " -> " + fairAway);
+            // Whom to fight (step 19): a foe in view, by its armor and its class.
+            float Priority(IKnowledgeProvider provider)
+            {
+                KnowledgeService.Provider = provider;
+                float score = ai != null ? ai.GetTargetPriority(watcher, foe) : 0f;
+                KnowledgeService.Provider = board.Provider;
+                return score;
+            }
+            CharacterController seenFoe = board.Add("Seen Foe", CharacterTeam.Enemy, 12, 10), unseenFoe = foe;
+            foe = seenFoe;
+            float fairSoft = Priority(board.Provider), openSoft = Priority(open);
+            foe.Stats.NaturalArmorBonus += 15;
+            foe.Stats.ClassLevels.Clear();
+            foe.Stats.ClassLevels.Add(new ClassLevelEntry("Cleric", 9));
+            foe.Stats.InvalidateClassLevelCache();
+            Assert(fairSoft != 0f && Priority(board.Provider) == fairSoft, "Not told: how hard a foe is to hit and what it is, by its priority as a target", fairSoft + " -> " + Priority(board.Provider));
+            Assert(Priority(open) != openSoft, "And open information tells: its priority as a target");
+            foe = unseenFoe;
+            board.Creatures.Remove(seenFoe);
+            TestHelpers.DestroyCharacters(seenFoe);
+
+            // The same for a foe that it tracks and does not see: whether it went between the watcher and its partner.
+            CharacterController partner = board.Add("Partner", CharacterTeam.Player, 12, 10);
+            FairBoard.Wear(partner, ItemID.WeaponLongsword, EquipSlot.RightHand);
+            FairBoard.Wear(watcher, ItemID.WeaponLongsword, EquipSlot.RightHand);
+            float PriorityAt(IKnowledgeProvider provider, int x, int y)
+            {
+                TestHelpers.SetGridPosition(foe, x, y);
+                return Priority(provider);
+            }
+            Assert(!KnownPlace.IsSeen(watcher, foe) && KnownPlace.Of(watcher, foe).HasSquare, "Fixture: a foe out of sight whose square the watcher remembers");
+            float fairAside = PriorityAt(board.Provider, 10, 11), fairBetween = PriorityAt(board.Provider, 11, 10);
+            Assert(fairAside == fairBetween, "Not told: that an unseen foe stands between it and its partner, by its priority as a target", fairAside + " -> " + fairBetween);
+            float openAside = PriorityAt(open, 10, 11), openBetween = PriorityAt(open, 11, 10);
+            Assert(openBetween == openAside + 2.5f, "And open information tells: that a foe is flanked", openAside + " -> " + openBetween);
+            board.Creatures.Remove(partner);
+            TestHelpers.DestroyCharacters(partner);
+
+            // Turning (step 19): by where the undead is believed to be, not by where it went.
+            CharacterController priest = board.Add("Priest", CharacterTeam.Player, 10, 11, cls: "Cleric"), wight = board.Add("Wight", CharacterTeam.Enemy, 14, 11);
+            GameManager live = GameManager.Instance != null ? GameManager.Instance : gm; // the turning asks the game's own list
+            live.PCs.Add(priest);
+            live.NPCs.Add(wight);
+            wight.Stats.CreatureType = "Undead";
+            priest.Actions.Reset();
+            bool Turns(IKnowledgeProvider provider)
+            {
+                KnowledgeService.Provider = provider;
+                bool turns = AIProfile.DefaultShouldTurnUndead(priest);
+                KnowledgeService.Provider = board.Provider;
+                return turns;
+            }
+            Assert(live.CanUseTurnUndead(priest, out string cannot) && Turns(board.Provider) && Turns(open), "A cleric turns an undead in view", cannot);
+            FairBoard.Saw(priest, wight);
+            FairBoard.Vanish(wight);
+            Assert(Turns(board.Provider), "And one that vanished nearby: turning needs no line of sight (PHB p.159)");
+            TestHelpers.SetGridPosition(wight, 40, 11);
+            Assert(Turns(board.Provider), "Not told: that it has gone out of the reach of the turning");
+            Assert(!Turns(open), "And open information tells: that it is out of reach");
+            TestHelpers.SetGridPosition(wight, 14, 11);
+            Assert(Turns(open), "Control: under open information it turns one within reach, seen or not");
+            wight.ForceEndInvisibility("test");
+            wight.ApplyCondition(CombatConditionType.Turned, 5, "Test");
+            Assert(!Turns(board.Provider) && !Turns(open), "It does not turn one that flees from a turning already");
+            FairBoard.Saw(priest, wight);
+            FairBoard.Vanish(wight);
+            Assert(!Turns(board.Provider) && !Turns(open), "Nor one that vanished while it fled");
+            wight.RemoveCondition(CombatConditionType.Turned);
+            Assert(!Turns(board.Provider), "Not told: that a turning has ended out of sight");
+            Assert(Turns(open), "And open information tells: that a turning has ended");
+            FairBoard.Saw(priest, wight);
+            Assert(Turns(board.Provider), "Told once it sees it again: that it no longer flees");
+            wight.ApplyCondition(CombatConditionType.Turned, 5, "Test");
+            Assert(Turns(board.Provider), "Not told: that somebody turned it out of sight");
+            Assert(!Turns(open), "And open information tells: that somebody turned it");
+            live.PCs.Remove(priest);
+            live.NPCs.Remove(wight);
+            board.Creatures.Remove(priest);
+            board.Creatures.Remove(wight);
+            TestHelpers.DestroyCharacters(priest, wight);
+
             Vector2Int? openBeside = Walk(open, beside), openAway = Walk(open, away);
             Assert(openAway.HasValue && openBeside != openAway, "And open information tells: that a foe threatens the way", openBeside + " -> " + openAway);
 
@@ -432,6 +552,152 @@ public static class FairTwinTests
         }
         Fails("that a swarm is immune to a magic missile", SpellNames.MAGIC_MISSILE, f => f.Stats.IsSwarm = true);
         Fails("that a foe cannot understand a command", SpellNames.COMMAND, f => f.Stats.INT = 2, LanguageDependentRules.ReasonNoLanguage);
+    }
+
+    private static void Sanctify(CharacterController c)
+    {
+        SpellData spell = SpellDatabase.GetSpell(SpellNames.SANCTUARY).Clone();
+        c.Stats.SanctuaryActive = true;
+        c.Stats.SanctuaryDC = 15;
+        c.Stats.ActiveSanctuaryEffect = c.StatusEffectManager.AddEffect(spell, c.Stats.CharacterName, 5);
+    }
+
+    /// <summary>
+    /// A choice of step 19 between two boards that differ in one hidden thing: the same under fair information, another under open
+    /// information. <paramref name="hidden"/> is done again and again, up to 40 times, until the open choice changes.
+    /// </summary>
+    private static void Choice(string what, Action<CharacterController, CharacterController> before, Action<CharacterController> hidden,
+        Func<CharacterController, CharacterController, object> choose, string cls = "Fighter", int foeAt = 61)
+    {
+        using var board = new FairBoard();
+        CharacterController watcher = board.Add("Watcher", CharacterTeam.Player, 60, cls: cls), foe = board.Foe(foeAt);
+        FairBoard.Wear(foe, ItemID.WeaponLongsword, EquipSlot.RightHand);
+        before?.Invoke(watcher, foe);
+        watcher.Actions?.Reset();
+        var open = new OmniscientKnowledgeProvider(() => new List<CharacterController>(board.Creatures));
+        string Under(IKnowledgeProvider provider)
+        {
+            KnowledgeService.Provider = provider;
+            string chosen = FrameCheck.Text(choose(watcher, foe));
+            KnowledgeService.Provider = board.Provider;
+            return chosen;
+        }
+        string fairOne = Under(board.Provider), openOne = Under(open), openTwo = openOne;
+        int times = 0;
+        for (; times < 40 && openTwo == openOne; times++)
+        {
+            hidden(foe);
+            openTwo = Under(open);
+        }
+        string fairTwo = Under(board.Provider);
+        Assert(fairOne == fairTwo, "Its choice does not go by " + what, fairOne + " -> " + fairTwo);
+        Assert(openOne != openTwo, "And under open information it does: " + what, openOne + " after " + times);
+    }
+
+    /// <summary>The choices of step 19 that need a creature of their own kind.</summary>
+    private static void TestWhomToFight()
+    {
+        void Harder(CharacterController f) => f.Stats.NaturalArmorBonus++;
+        Choice("a foe's armor class: Rapid Shot", (w, f) =>
+        {
+            FairBoard.Wear(w, ItemID.WeaponLongbow, EquipSlot.RightHand);
+            w.Stats.AddFeat("Point Blank Shot");
+            w.Stats.AddFeat("Rapid Shot");
+        }, Harder, (w, f) => AIProfile.DefaultShouldUseRapidShot(w, f, w.GetEquippedMainWeapon()), foeAt: 64);
+        Choice("a foe's armor class: a flurry of blows", null, Harder, (w, f) => AIProfile.DefaultShouldUseFlurryOfBlows(w, f), cls: "Monk");
+        Choice("a foe's armor class: two weapons", (w, f) =>
+        {
+            FairBoard.Wear(w, ItemID.WeaponLongsword, EquipSlot.RightHand);
+            FairBoard.Wear(w, ItemID.WeaponShortsword, EquipSlot.LeftHand);
+            w.Stats.AddFeat("Two-Weapon Fighting");
+        }, Harder, (w, f) => AIProfile.DefaultShouldUseTwoWeaponFighting(w, f));
+        Choice("how well a foe reads a feint", (w, f) =>
+        {
+            w.Stats.CHA = 30;
+            w.Stats.BaseAttackBonusOverride = 3;
+            w.Stats.AddFeat("Improved Feint");
+        }, f => f.Stats.BaseAttackBonusOverride = 14, (w, f) => AIProfile.DefaultShouldFeint(w, f), cls: "Rogue");
+        Choice("a foe's alignment: a paladin's smite", (w, f) => f.Stats.CharacterAlignment = Alignment.TrueNeutral, f => f.Stats.CharacterAlignment = Alignment.LawfulEvil,
+            (w, f) => SmiteRules.AiBelievesSmiteFoe(w, f), cls: "Paladin");
+
+        // What becomes of a foe out of sight.
+        void OutOfSight(CharacterController w, CharacterController f)
+        {
+            FairBoard.Saw(w, f);
+            FairBoard.Vanish(f);
+        }
+        void Falls(CharacterController f) => f.Stats.CurrentHP = -3;
+        Choice("the kind of a foe that it only heard: a feint", (w, f) =>
+        {
+            w.Stats.CHA = 30;
+            w.Stats.BaseAttackBonusOverride = 3;
+            w.Stats.AddFeat("Improved Feint");
+            f.Stats.BaseAttackBonusOverride = 8;
+            FairBoard.Vanish(f);
+            LastKnownPositionTracker.Ensure(w).Pinpoint(f);
+        }, f => f.Stats.CreatureType = "Magical Beast", (w, f) => AIProfile.DefaultShouldFeint(w, f) + " " + TargetNumbers.Humanoid(w, f), cls: "Rogue");
+        Choice("the fall of a foe out of sight: a bard's song", (w, f) =>
+        {
+            w.Stats.Skills["Perform"] = new Skill("Perform", AbilityType.CHA, isClassSkill: true) { Ranks = 8 };
+            w.Stats.EnsureBardicMusicInitialized();
+            OutOfSight(w, f);
+        }, Falls, (w, f) => AIProfile.DefaultBardicMusicChoice(w, KnowledgeService.KnownTo(w)) != null, cls: "Bard");
+        Choice("the fall of a foe out of sight: a Cleave", OutOfSight, Falls,
+            (w, f) => GameManager.Instance.ChooseCleaveTargetForAI(w, new List<CharacterController> { f }) != null);
+        Choice("that a foe out of sight has fallen prone: an animal's charge", (w, f) =>
+        {
+            w.Stats.HasTripAttack = true;
+            OutOfSight(w, f);
+        }, f => f.ApplyCondition(CombatConditionType.Prone, 5, "Test"), (w, f) =>
+        {
+            var animal = AIProfile.CreateRuntime(typeof(AnimalAIProfile));
+            bool charges = animal.ShouldPreferCharge(w, f, 4, preferAggression: true);
+            UnityEngine.Object.DestroyImmediate(animal);
+            return charges;
+        });
+        Choice("the immunity a foe was born with: a stunning blow", null, f => f.Stats.Immunities.immuneToCriticalHits = true, (w, f) => TargetNumbers.ImmuneToStunningFist(w, f), cls: "Monk");
+    }
+
+    /// <summary>What a creature has seen of a foe tells it whom to fight (step 19).</summary>
+    private static void TestWhatShowsWhomToFight()
+    {
+        void Told(string what, Action<CharacterController, CharacterController> before, Action<CharacterController, CharacterController> seen,
+            Func<CharacterController, CharacterController, bool> knows, string cls = "Fighter")
+        {
+            using var board = new FairBoard();
+            CharacterController watcher = board.Add("Watcher", CharacterTeam.Player, 60, cls: cls), foe = board.Foe(61);
+            before?.Invoke(watcher, foe);
+            bool first = knows(watcher, foe);
+            seen(watcher, foe);
+            Assert(!first && knows(watcher, foe), "Told once it was seen: " + what, first + " -> " + knows(watcher, foe));
+        }
+        void Casts(CharacterController watcher, CharacterController foe, string spellId, CastSourceKind source = CastSourceKind.PreparedSlot, bool healed = false)
+            => watcher.Memory.Open(foe).NoteSpell(new SpellSeen(spellId, 1, source, healed, false, 1, new[] { foe.EncounterEntityId }));
+        Told("that a caster of magic missiles is a wizard", null, (w, f) => Casts(w, f, SpellNames.MAGIC_MISSILE),
+            (w, f) => TargetNumbers.KnownAs(w, f, "Wizard") && TargetNumbers.Spellcaster(w, f) && !TargetNumbers.KnownAs(w, f, "Cleric"));
+        Told("that a healer is a cleric", null, (w, f) => Casts(w, f, SpellNames.CURE_LIGHT_WOUNDS, healed: true),
+            (w, f) => TargetNumbers.KnownAs(w, f, "Cleric") && !TargetNumbers.KnownAs(w, f, "Wizard"));
+        Told("that it casts, not by a scroll or a wand", (w, f) => { Casts(w, f, SpellNames.MAGIC_MISSILE, CastSourceKind.Scroll); Casts(w, f, SpellNames.MAGIC_MISSILE, CastSourceKind.Wand); },
+            (w, f) => Casts(w, f, SpellNames.MAGIC_MISSILE), (w, f) => TargetNumbers.Spellcaster(w, f));
+        Told("that an undead is a foe to smite", null, (w, f) => f.Stats.CreatureType = "Undead", (w, f) => SmiteRules.AiBelievesSmiteFoe(w, f), "Paladin");
+        Told("that the caster of an evil spell is", null, (w, f) => Casts(w, f, SpellNames.PROTECTION_FROM_GOOD), (w, f) => SmiteRules.AiBelievesSmiteFoe(w, f), "Paladin");
+        Told("that a Sanctuary has turned an attack away", (w, f) => Sanctify(f), (w, f) => OutcomeRecorder.OnSanctuaryHeld(f),
+            (w, f) => AttackLegality.WardTargetScoreAdjustment(w, f) < 0f);
+        Told("that a Sanctuary seen to hold is not the next one", (w, f) =>
+        {
+            Sanctify(f);
+            OutcomeRecorder.OnSanctuaryHeld(f);
+            Sanctify(f);
+        }, (w, f) => OutcomeRecorder.OnSanctuaryHeld(f), (w, f) => AttackLegality.WardTargetScoreAdjustment(w, f) < 0f);
+        Told("that a creature without a body is no prey", null, (w, f) => f.ConfigureIncorporeal(true), (w, f) => !TargetNumbers.HarmedBySwarm(w, w, f));
+
+        // A swarm lay on it for nothing: it is no prey while the reason lasts. That it has ended is not hidden.
+        using var field = new FairBoard();
+        CharacterController swarm = field.Watcher(), prey = field.Foe(60);
+        OutcomeRecorder.OnSwarmAttack(swarm, prey, failed: true);
+        Assert(swarm.Memory.About(prey).SwarmAttackFailed && TargetNumbers.HarmedBySwarm(swarm, swarm, prey), "A swarm remembers that its attack did nothing, and that the prey can be harmed again");
+        OutcomeRecorder.OnSwarmAttack(swarm, prey, failed: false);
+        Assert(!swarm.Memory.About(prey).SwarmAttackFailed, "An attack that works takes the note away");
     }
 
     private static void Silence(CharacterController on, CharacterController by)

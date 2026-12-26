@@ -15,7 +15,7 @@ namespace DND35.AI.Custom
         public override float ScoreTarget(CharacterController target, CharacterController self)
         {
             float score = base.ScoreTarget(target, self);
-            if (target != null && target.HasCondition(CombatConditionType.Poisoned))
+            if (Valuation.TargetNumbers.Suffers(self, target, CombatConditionType.Poisoned))
                 score += PoisonedTargetBonus;
             return score;
         }
@@ -26,7 +26,8 @@ namespace DND35.AI.Custom
                 return false;
 
             bool healthy = self.Stats.TotalMaxHP > 0 && self.Stats.CurrentHP >= Mathf.CeilToInt(self.Stats.TotalMaxHP * 0.75f);
-            bool woundedTarget = target.Stats.TotalMaxHP > 0 && target.Stats.CurrentHP <= Mathf.CeilToInt(target.Stats.TotalMaxHP * 0.5f);
+            int fullHitPoints = Valuation.TargetNumbers.MaxHitPoints(self, target);
+            bool woundedTarget = fullHitPoints > 0 && Valuation.TargetNumbers.CurrentHitPoints(self, target) <= Mathf.CeilToInt(fullHitPoints * 0.5f);
             if (healthy && woundedTarget)
                 return true;
 

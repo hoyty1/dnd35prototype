@@ -797,6 +797,7 @@ namespace Tests.Scenarios
         {
             return Rules("rules/ai-wound-band-priority", "An AI profile's 'HP State: Staggered' weight picks the badly hurt foe (AI-078; PHB p.313)")
                 .Covers("AI-078", "PHB p.313", "batch 13 step 7")
+                .Information(InformationMode.Open) // under fair information a wound shows, not how bad it is (R16, batch 17 step 19)
                 .MaxRounds(1)
                 .Npc("orc", "orc_warrior", 10, 10, Control.Ai)
                 .Profile("orc", FactProfile(new DND35.AI.TagPriority("HP State: Staggered", 10f), new DND35.AI.TagPriority("Armor: Unarmored", 3f)))

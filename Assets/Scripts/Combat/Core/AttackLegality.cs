@@ -394,7 +394,7 @@ public static class AttackLegality
     /// attack, so such a target ranks lower than an unwarded one. 0 for an unwarded target or a passed save.
     /// </summary>
     public static float WardTargetScoreAdjustment(CharacterController attacker, CharacterController target)
-        => WardSaveLedger.Predict(attacker, target).Risk == LegalityRisk.WardSaveUnrolled ? UnrolledWardScorePenalty : 0f;
+        => DND35.AI.Valuation.TargetNumbers.WardSaveAwaits(attacker, attacker, target) ? UnrolledWardScorePenalty : 0f;
 
     /// <summary>The flat score penalty of <see cref="WardTargetScoreAdjustment"/>.</summary>
     public const float UnrolledWardScorePenalty = -10f;

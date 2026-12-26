@@ -50,16 +50,10 @@ public static class DistanceLintTests
     {
         // The AI's own estimates and preferences (anchor counts for target and position scoring); every attack the AI
         // declares is checked by the 3D legality (AttackLegality, AiAttackGuard). Batch 16 step 8 (DC10) gives the AI heights.
-        { "AI/AIProfile.cs", 3 },
+        { "AI/AIProfile.cs", 2 }, // 3 until batch 17 step 19 (KnownPlace), which also took six profiles off this list
         { "AI/AISpellcastingStrategist.cs", 3 },
-        { "AI/Profiles/AnimalAIProfile.cs", 2 },
-        { "AI/Profiles/DragonAIProfile.cs", 2 },
-        { "AI/Profiles/LichAIProfile.cs", 2 },
-        { "AI/Profiles/UndeadBruteAIProfile.cs", 2 },
-        { "AI/Profiles/UndeadIncorporealAIProfile.cs", 2 },
-        { "AI/Profiles/UndeadMindlessAIProfile.cs", 1 },
-        { "AI/Profiles/UndeadTacticalAIProfile.cs", 2 },
-        { "AI/Profiles/VampireAIProfile.cs", 1 },
+        { "AI/Profiles/LichAIProfile.cs", 1 },
+        { "AI/Profiles/UndeadBruteAIProfile.cs", 1 },
         { "Services/AIService.cs", 2 }, // 11 until batch 17 step 18 (KnownPlace), 12 until batch 17 step 7 (the old scent score), 13 until batch 17 step 6b (the summon's nearest foe, where it was noticed), 14 until combat basics step 17 (the readied counterspell's range in 3D)
         // The NPC 5-foot step's reach estimate (anchor, 5-10-5 count; AI-103), checked again by the 3D legality.
         { "_Core/GameManager.NPCTurns.cs", 1 },

@@ -230,29 +230,20 @@ public static class OmniscienceLintTests
     /// <summary>Another creature's hit points, armor class, saves, defenses and other hidden numbers, or its whole CharacterStats handed on: ask KnowledgeService.Numbers.</summary>
     private static readonly Dictionary<string, int> NumberReads = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
     {
-        { "AI/AIProfile.cs", 20 },
+        { "AI/AIProfile.cs", 3 },
         { "AI/AISpellcastingStrategist.cs", 36 },
         { "AI/AiAttackGuard.cs", 4 }, // its attacker is the chooser, and a foe where the AI asks whether that foe can shoot
         { "AI/AiHeightChoice.cs", 3 },
-        { "AI/AiReadyChoice.cs", 2 },
         { "AI/AiTargetFilter.cs", 2 },
         { "AI/Consumables/AiConsumableChooser.cs", 1 },
-        { "AI/Custom/CustomAIExample.cs", 3 },
-        { "AI/NaturalAttackChoice.cs", 1 },
-        { "AI/Profiles/DragonAIProfile.cs", 3 },
         { "AI/Profiles/HealerAIProfile.cs", 7 },
         { "AI/Profiles/SpellcasterAIProfile.cs", 6 },
-        { "AI/Profiles/UndeadBruteAIProfile.cs", 3 },
-        { "AI/Profiles/UndeadIncorporealAIProfile.cs", 6 },
-        { "AI/Profiles/UndeadTacticalAIProfile.cs", 2 },
-        { "AI/Profiles/VampireAIProfile.cs", 5 },
         { "AI/Spellcasting/AiCastChoiceHeuristics.cs", 4 },
         { "AI/Spellcasting/AiMetamagicPlanner.cs", 5 },
         { "AI/Spellcasting/AreaAimSearch.cs", 5 },
         { "Combat/Behaviors/CharmedBehaviorController.cs", 5 },
         { "Combat/Maneuvers/GrappleSystem.cs", 2 },
-        { "Combat/Special/SmiteRules.cs", 1 },
-        { "Services/AIService.cs", 32 },
+        { "Services/AIService.cs", 15 },
         { "Spell/Special/WishExecutor.cs", 3 }, // its own side's wounds; listed as a choice since step 17
         { "_Core/GameManager.NPCTurns.cs", 1 },
     };
@@ -260,19 +251,16 @@ public static class OmniscienceLintTests
     /// <summary>Another creature's true square, space or height: ask KnowledgeService.Where.</summary>
     private static readonly Dictionary<string, int> PositionReads = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
     {
-        { "AI/AIProfile.cs", 3 },
+        { "AI/AIProfile.cs", 2 },
         { "AI/AISpellcastingStrategist.cs", 3 },
         { "AI/AiHeightChoice.cs", 2 }, // the attacker's own height
         { "AI/AiReadyChoice.cs", 1 }, // the height of a Sighting
         { "AI/LastKnownPositionTracker.cs", 6 }, // the sighting store itself: it records the square of what is seen
-        { "AI/Profiles/AnimalAIProfile.cs", 3 },
-        { "AI/Profiles/DragonAIProfile.cs", 2 },
-        { "AI/Profiles/LichAIProfile.cs", 3 },
-        { "AI/Profiles/UndeadBruteAIProfile.cs", 3 },
-        { "AI/Profiles/UndeadIncorporealAIProfile.cs", 3 },
-        { "AI/Profiles/UndeadMindlessAIProfile.cs", 1 },
-        { "AI/Profiles/UndeadTacticalAIProfile.cs", 3 },
-        { "AI/Profiles/VampireAIProfile.cs", 1 },
+        { "AI/Profiles/AnimalAIProfile.cs", 1 },
+        { "AI/Profiles/LichAIProfile.cs", 1 },
+        { "AI/Profiles/UndeadBruteAIProfile.cs", 1 },
+        { "AI/Profiles/UndeadIncorporealAIProfile.cs", 1 },
+        { "AI/Profiles/UndeadTacticalAIProfile.cs", 1 },
         { "AI/Spellcasting/AreaAimSearch.cs", 15 },
         { "AI/Valuation/TargetNumbers.cs", 2 }, // both behind LocatesTruly, which respects sight (F8)
         { "AI/Valuation/TurnOptionValue.cs", 2 },
@@ -294,13 +282,8 @@ public static class OmniscienceLintTests
         { "AI/AISpellcastingStrategist.cs", 10 },
         { "AI/AiReadyChoice.cs", 3 },
         { "AI/NPCTemplateAIConfigurator.cs", 5 },
-        { "AI/Profiles/DragonAIProfile.cs", 4 },
-        { "AI/Profiles/LichAIProfile.cs", 4 },
-        { "AI/Profiles/SpellcasterAIProfile.cs", 7 },
-        { "AI/Profiles/UndeadIncorporealAIProfile.cs", 2 },
-        { "AI/Profiles/VampireAIProfile.cs", 1 },
-        { "Combat/Maneuvers/GrappleSystem.cs", 1 },
-        { "Services/AIService.cs", 6 },
+        { "AI/Profiles/LichAIProfile.cs", 2 },
+        { "AI/Profiles/SpellcasterAIProfile.cs", 5 },
     };
 
     /// <summary>

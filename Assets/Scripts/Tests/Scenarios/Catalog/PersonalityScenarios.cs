@@ -501,6 +501,7 @@ namespace Tests.Scenarios
                     ? "The plain hobgoblin captain (no traits) attacks the near, healthy, armored fighter: the Role's own target score (batch 14 step 5)"
                     : "The Smart hobgoblin captain attacks the soft, wounded wizard the plain captain passes over: the trait term at the target score (batch 14 step 5, C4)")
                 .Covers("batch 14 step 5", "AI-058")
+                .Information(InformationMode.Open) // under fair information hit points and armor class are guesses (batch 17 step 19)
                 .MaxRounds(1)
                 .Npc("captain", "hobgoblin_captain", 10, 10, Control.Ai)
                 .Pc("fighter", ActorSource.Stats(() => RulesScenarios.Fighter("Hero Fighter", 3)), 9, 10, Control.Idle)
@@ -2130,6 +2131,7 @@ namespace Tests.Scenarios
         {
             return Rules(id, title)
                 .Covers("AI-063", "PHB p.154", "PHB p.142", "batch 14 step 13")
+                .Information(InformationMode.Open) // under fair information hit points and armor class are guesses (batch 17 step 19)
                 .MaxRounds(1)
                 .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 3)), 10, 10, Control.Idle)
                 .Npc("gob", "goblin_warrior", 11, 10, goblinActs ? Control.Ai : Control.Idle)
@@ -2189,6 +2191,7 @@ namespace Tests.Scenarios
         {
             return Rules("rules/ai-aids-defense-badly-hurt-ally", "An AI creature aids the defense of a badly hurt ally the foe is attacking (PHB p.154, D3)")
                 .Covers("AI-063", "PHB p.154", "PHB p.113", "batch 14 step 13")
+                .Information(InformationMode.Open) // under fair information hit points and armor class are guesses (batch 17 step 19)
                 .MaxRounds(1)
                 .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 3)), 10, 10, Control.Idle)
                 .Npc("gob", "goblin_warrior", 11, 10, Control.Idle)
@@ -2278,6 +2281,7 @@ namespace Tests.Scenarios
                     ? "A near-dropped AI creature with DR takes total defense against a foe whose weapon passes it (PHB p.142, AI-091)"
                     : "A near-dropped AI creature with DR attacks a foe whose weapon cannot pass it (DMG p.291, AI-091)")
                 .Covers("AI-091", "MM p.175", "MM p.307", "DMG p.291", "PHB p.142", "batch 14 step 13")
+                .Information(InformationMode.Open) // under fair information what a foe's blows do is a guess (batch 17 step 19)
                 .MaxRounds(1)
                 .Npc("wolf", "werewolf", 10, 10, Control.Ai)
                 .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 3)), 11, 10, Control.Idle)
@@ -2527,7 +2531,7 @@ namespace Tests.Scenarios
                     ? "An AI Death cleric touches a foe its death touch can slay instead of attacking (PHB p.186, D7)"
                     : "An AI Death cleric attacks a healthy foe instead of wasting its death touch (PHB p.186, D7)",
                     11, 1, Control.Idle, "Death", "Evil");
-            b = lowHp ? b.Hp("hero", 10) : b.Tweak("hero", Sturdy);
+            b = lowHp ? b.Hp("hero", 10).Information(InformationMode.Open) : b.Tweak("hero", Sturdy); // how little it has left does not show (batch 17 step 19)
             if (!lowHp)
                 return b
                     .Expect("The decision trace records None with the touch open", DomainPowerRow("None", "death=True"))
@@ -2603,6 +2607,7 @@ namespace Tests.Scenarios
                     ? "An AI Death cleric's touch on a sanctuaried foe rolls the Will save; a failure loses the touch, not the use (PHB p.186, p.274, D6)"
                     : "An AI Death cleric's touch ends its invisibility and its Sanctuary, as any attack does (PHB p.186, p.245, p.274)",
                     11, sanctuaryOnFoe ? 2 : 1, Control.Scripted, "Death", "Evil")
+                .Information(InformationMode.Open) // how little the hero has left does not show (batch 17 step 19)
                 .Hp("hero", 10)
                 .Initiative("hero", "cleric");
             if (!sanctuaryOnFoe)

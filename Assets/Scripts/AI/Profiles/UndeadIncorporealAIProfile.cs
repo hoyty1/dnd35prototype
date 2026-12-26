@@ -66,7 +66,7 @@ namespace DND35.AI.Profiles
                 return float.MinValue;
 
             float score = 10f;
-            int distance = SquareGridUtils.GetDistance(self.GridPosition, target.GridPosition);
+            int distance = Knowledge.KnownPlace.AnchorDistance(self, target);
 
             // ── Proximity bonus ──
             score += Mathf.Max(0, 8 - distance) * 1.0f;
@@ -74,7 +74,7 @@ namespace DND35.AI.Profiles
             // ── Touch AC targeting — lower touch AC = much easier to hit ──
             if (target.Stats != null)
             {
-                int touchAC = target.Stats.TouchArmorClass;
+                int touchAC = Valuation.TargetNumbers.TouchArmorClassOf(self, target);
                 // Touch AC typically ranges 10-15; lower is better for us
                 if (touchAC <= 11)
                     score += 8f;
@@ -89,17 +89,13 @@ namespace DND35.AI.Profiles
             // ── Prefer targets already suffering ability damage (finish the drain) ──
             if (target.Stats != null)
             {
-                int totalDrain = target.Stats.GetAbilityDrain(AbilityType.STR)
-                              + target.Stats.GetAbilityDrain(AbilityType.DEX)
-                              + target.Stats.GetAbilityDrain(AbilityType.CON)
-                              + target.Stats.GetAbilityDrain(AbilityType.WIS)
-                              + target.Stats.GetAbilityDrain(AbilityType.CHA);
+                int totalDrain = Valuation.TargetNumbers.AbilityDrainOf(self, target);
                 if (totalDrain > 0)
                     score += Mathf.Min(totalDrain * 1.5f, 8f);
             }
 
             // ── Prefer spellcasters (high value, often low touch AC) ──
-            if (target.Stats != null && (target.Stats.IsWizard || target.Stats.IsCleric))
+            if (Valuation.TargetNumbers.KnownAs(self, target, "Wizard") || Valuation.TargetNumbers.KnownAs(self, target, "Cleric"))
                 score += 3f;
 
             // ── Isolated targets ──
@@ -197,7 +193,7 @@ namespace DND35.AI.Profiles
                     continue;
                 if (gm.IsEnemyTeamForAI(c, target))
                     continue;
-                int dist = SquareGridUtils.GetDistance(c.GridPosition, target.GridPosition);
+                int dist = KnownPlace.AnchorDistance(self, c.GridPosition, target);
                 if (dist <= 1)
                     count++;
             }

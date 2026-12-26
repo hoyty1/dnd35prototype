@@ -643,7 +643,7 @@ public partial class GameManager
         DND35.AI.AIProfile profile = attacker.aiProfile;
         bool anyInFight = false;
         for (int i = 0; i < candidates.Count; i++)
-            if (candidates[i] != null && TeamUtility.IsEnemy(attacker, candidates[i]) && !CombatEndRules.IsOutOfFight(candidates[i]))
+            if (candidates[i] != null && TeamUtility.IsEnemy(attacker, candidates[i]) && !DND35.AI.Valuation.TargetNumbers.OutOfFight(attacker, candidates[i]))
                 anyInFight = true;
         bool ignoreDowned = DND35.AI.Personality.AiBlend.IgnoresUnconscious(attacker,
             anyInFight || profile == null || profile.ShouldIgnoreUnconsciousTargets(attacker));
@@ -658,7 +658,7 @@ public partial class GameManager
         for (int i = 0; i < candidates.Count; i++)
         {
             CharacterController c = candidates[i];
-            if (c == null || !TeamUtility.IsEnemy(attacker, c) || (ignoreDowned && CombatEndRules.IsOutOfFight(c)))
+            if (c == null || !TeamUtility.IsEnemy(attacker, c) || (ignoreDowned && DND35.AI.Valuation.TargetNumbers.OutOfFight(attacker, c)))
                 continue;
             float roleScore = profile != null ? profile.ScoreTarget(c, attacker) : 0f;
             float ward = AttackLegality.WardTargetScoreAdjustment(attacker, c);

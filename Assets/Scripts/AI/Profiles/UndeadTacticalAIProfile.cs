@@ -65,14 +65,14 @@ namespace DND35.AI.Profiles
                 return float.MinValue;
 
             float score = 10f;
-            int distance = SquareGridUtils.GetDistance(self.GridPosition, target.GridPosition);
+            int distance = Knowledge.KnownPlace.AnchorDistance(self, target);
 
             // ── Proximity bonus (melee pressure) ──
             score += Mathf.Max(0, 8 - distance) * 1.2f;
 
             // ── Helpless target adjacent → coup de grâce is extremely valuable ──
-            bool isHelpless = target.HasCondition(CombatConditionType.Helpless)
-                           || target.HasCondition(CombatConditionType.Paralyzed);
+            bool isHelpless = Valuation.TargetNumbers.Suffers(self, target, CombatConditionType.Helpless)
+                           || Valuation.TargetNumbers.Suffers(self, target, CombatConditionType.Paralyzed);
             if (isHelpless && distance <= 1)
             {
                 score += 25f; // massive incentive to execute helpless adjacent targets
@@ -91,7 +91,7 @@ namespace DND35.AI.Profiles
             // ── Low Fortitude targets are more vulnerable to paralysis/energy drain ──
             if (target.Stats != null)
             {
-                int fortSave = target.Stats.FortitudeSave;
+                int fortSave = Valuation.TargetNumbers.SaveBonusAgainst(self, target, "Fortitude") ?? 0;
                 if (fortSave <= 2)
                     score += 5f;
                 else if (fortSave <= 5)
@@ -103,7 +103,7 @@ namespace DND35.AI.Profiles
             // ── Prefer lightly armoured targets (easier to land natural attacks) ──
             if (target.Stats != null)
             {
-                int ac = target.Stats.ArmorClass;
+                int ac = Valuation.TargetNumbers.ArmorClassOf(self, target);
                 if (ac <= 14)
                     score += 3f;
                 else if (ac >= 22)
@@ -210,7 +210,7 @@ namespace DND35.AI.Profiles
                 if (gm.IsEnemyTeamForAI(c, target))
                     continue;
 
-                int dist = SquareGridUtils.GetDistance(c.GridPosition, target.GridPosition);
+                int dist = KnownPlace.AnchorDistance(self, c.GridPosition, target);
                 if (dist <= 1)
                     count++;
             }

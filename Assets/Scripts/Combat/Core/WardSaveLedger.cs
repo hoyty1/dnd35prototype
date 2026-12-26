@@ -162,6 +162,10 @@ public static class WardSaveLedger
     /// <summary>True when <see cref="Predict"/> refuses: the attacker already knows it cannot directly attack the target.</summary>
     public static bool HasKnownFailure(CharacterController attacker, CharacterController target) => !Predict(attacker, target).Ok;
 
+    /// <summary>The Sanctuary casting on <paramref name="target"/>, as the saves are kept by; null without one. For the creatures' memory (OutcomeRecorder).</summary>
+    internal static object SanctuaryCasting(CharacterController target)
+        => target != null && target.Stats != null && target.Stats.SanctuaryActive ? (object)target.Stats.ActiveSanctuaryEffect ?? target.Stats : null;
+
     /// <summary>
     /// The attempt of a direct attack by <paramref name="attacker"/> on <paramref name="target"/>: rolls each ward's Will
     /// save not yet rolled for its casting (once, logged once), and returns whether the attack may follow through. A
@@ -211,6 +215,7 @@ public static class WardSaveLedger
             }
 
             Log(CombatLogHelper.Defensive("🛡", $"{Name(attacker)} cannot follow through against {Name(target)}: Sanctuary! (Will {save.Total} vs DC {w.Dc}{save.NaturalSuffix}) The attack is lost, and it cannot attack {Name(target)} while the spell lasts (PHB p.274)."));
+            OutcomeRecorder.OnSanctuaryHeld(target);
             return WardVerdict.Failed;
         }
 
