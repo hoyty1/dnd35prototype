@@ -2777,11 +2777,11 @@
       "needs": "play",
       "skip": "",
       "expectThrow": "",
-      "passed": 83,
+      "passed": 146,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "Added 2026-12-26 (batch 17 step 22b, UI-054, Q4). The numbers in the combat log, PartyLog: under open information the drawn line is the line without its link tags, colours included; under fair information a stranger's armor class, hit points and defenses are left out, a line that held nothing else goes, the party's own stay; attack and full attack summaries, an immunity to critical hits that did not show, GameManager.DescribeMitigation, a spell's result and what a healing restored, why Stunning Fist cannot stun, a coup de grace against fortification and damage reduction, a real attack, and CombatUI.ShowCombatLog live and queued. The harness reads the same text under both."
+      "notes": "Added 2026-12-26 (batch 17 step 22b, UI-054, Q4). The numbers in the combat log, PartyLog: under open information the drawn line is the line without its link tags, colours included; under fair information a stranger's armor class, hit points and defenses are left out, a line that held nothing else goes, the party's own stay; attack and full attack summaries, an immunity to critical hits that did not show, GameManager.DescribeMitigation, a spell's result and what a healing restored, why Stunning Fist cannot stun, a coup de grace against fortification and damage reduction, a real attack, and CombatUI.ShowCombatLog live and queued. The harness reads the same text under both. Step 22c (2026-12-26): saves (a natural 20 too), SavingThrowResolver, spell resistance, trip and feint both ways, disarm, sunder and grapple, the Constitution check to run on, the hit point states, reasons of an immunity, Mage Armor, Magic Vestment and the detect spells' report, and the total gone beside a deciding natural 1 in the lines of the Javelin of Lightning, the Sleep Arrow, Entangle's later rounds and a countersong; 146 passed (83 before)."
     },
     {
       "type": "Tests.UI.PartyViewTests",

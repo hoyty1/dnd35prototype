@@ -429,7 +429,7 @@ public partial class GameManager
             ? "each expires if unused by the start of its aider's next turn"
             : $"expires if unused by the start of {aiderName}'s next turn";
         if (aidType == AidType.Defense)
-            CombatUI?.ShowCombatLog(CombatLogHelper.Success("✅", $"{beneficiaryName} gains +{totalForPair} AC vs {targetName} (from {sourceList}; {expiryHint})."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Success("✅", $"{beneficiaryName} gains {PartyLog.Ac(beneficiary, $"+{totalForPair} ")}AC vs {targetName} (from {sourceList}; {expiryHint})."));
         else
             CombatUI?.ShowCombatLog(CombatLogHelper.Success("✅", $"{beneficiaryName} gains +{totalForPair} attack vs {targetName} (from {sourceList}; {expiryHint})."));
 
@@ -502,7 +502,7 @@ public partial class GameManager
         if (totalBonus > 0)
         {
             string from = string.Join(", ", consumed.ConvertAll(b => GetCombatantName(b.Aider)));
-            CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("🛡", $"Aid defense consumed: +{totalBonus} AC for {defender.Stats.CharacterName} vs {attacker.Stats.CharacterName} (from {from})."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("🛡", $"Aid defense consumed: {PartyLog.Ac(defender, $"+{totalBonus} ")}AC for {defender.Stats.CharacterName} vs {attacker.Stats.CharacterName} (from {from})."));
             for (int i = 0; i < consumed.Count; i++)
                 ActiveAidBonuses.Remove(consumed[i]);
             Debug.Log($"[AidBonus][Defense] Consumed {consumed.Count} defense bonuses; total applied +{totalBonus}");
@@ -581,7 +581,7 @@ public partial class GameManager
         {
             AidBonus bonus = bonuses[i];
             if (bonus.Type == AidType.Defense)
-                CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   Defense: +{bonus.Bonus} AC vs {GetCombatantName(bonus.Target)} (from {GetCombatantName(bonus.Aider)})"));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   Defense: {PartyLog.Ac(bonus.Beneficiary, $"+{bonus.Bonus} ")}AC vs {GetCombatantName(bonus.Target)} (from {GetCombatantName(bonus.Aider)})"));
             else
                 CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   Offense: +{bonus.Bonus} attack vs {GetCombatantName(bonus.Target)} (from {GetCombatantName(bonus.Aider)})"));
         }

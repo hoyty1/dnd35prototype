@@ -58,9 +58,9 @@ public class JavelinOfLightningBehavior : SpecificItemBehavior
             string natural = save.Succeeded != (save.Total >= BoltDC) ? (save.NaturalTwenty ? ", natural 20" : ", natural 1") : string.Empty;
             string evasion = evasionNote != null ? " (" + evasionNote + ")" : string.Empty;
             if (save.Succeeded)
-                logNotes.Add($"Javelin of Lightning: {BoltDice}d{BoltDieSides}={rolled} electricity → {target.Stats.CharacterName} saves (Reflex DC {BoltDC}: {save.Total}{natural}), takes {damage}{evasion}");
+                logNotes.Add($"Javelin of Lightning: {BoltDice}d{BoltDieSides}={rolled} electricity → {target.Stats.CharacterName} saves (Reflex DC {BoltDC}{PartyLog.Save(target, ": ", string.Empty, save.Total.ToString(), natural)}{natural}), takes {damage}{evasion}");
             else
-                logNotes.Add($"Javelin of Lightning: {BoltDice}d{BoltDieSides}={rolled} electricity → {target.Stats.CharacterName} fails save (Reflex DC {BoltDC}: {save.Total}{natural}), takes {(evasionNote != null ? damage.ToString() : "full " + damage)}{evasion}");
+                logNotes.Add($"Javelin of Lightning: {BoltDice}d{BoltDieSides}={rolled} electricity → {target.Stats.CharacterName} fails save (Reflex DC {BoltDC}{PartyLog.Save(target, ": ", string.Empty, save.Total.ToString(), natural)}{natural}), takes {(evasionNote != null ? damage.ToString() : "full " + damage)}{evasion}");
 
             // Apply electricity damage
             var packet = new DamagePacket

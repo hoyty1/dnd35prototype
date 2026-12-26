@@ -102,7 +102,7 @@ public partial class GameManager
 
             caster.ApplyFalseLifeEffect(vampiricTempHP);
 
-            CombatUI?.ShowCombatLog(CombatLogHelper.Failure("🩸", $"{caster.Stats.CharacterName} drains {tempHP} temporary HP from {target.Stats.CharacterName} (lasts 1 hour)."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Failure("🩸", $"{caster.Stats.CharacterName} drains{PartyLog.Hp(caster, $" {tempHP}")} temporary HP from {target.Stats.CharacterName} (lasts 1 hour)."));
         }
 
         if (target.Stats.IsDead)

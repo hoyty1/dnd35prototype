@@ -2380,6 +2380,7 @@ namespace Tests.Scenarios
                 w._log = ScenarioHooks.Safe<string>("after-combat-end-watch.log", text =>
                 {
                     w._prevLog?.Invoke(text);
+                    text = PartyLog.Plain(text);
                     w.AllLogs.Add(text);
                     if (w.SawCombatOver)
                         w.Logs.Add(text);

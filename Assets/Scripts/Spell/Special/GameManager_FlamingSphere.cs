@@ -421,7 +421,7 @@ public partial class GameManager
                 if (impactResult.RequiredSave)
                 {
                     string saveOutcome = impactResult.SaveSucceeded ? "SUCCESS" : "FAIL";
-                    impactLog.AppendLine($"    Reflex d20({impactResult.SaveRoll}) + {impactResult.SaveMod} = {impactResult.SaveTotal} vs DC {impactResult.SaveDC} → {saveOutcome}");
+                    impactLog.AppendLine($"    Reflex{PartyLog.Save(occupant, $"d20({impactResult.SaveRoll}) + {impactResult.SaveMod} = ", impactResult.SaveTotal, impactResult.SaveNaturalSuffix)} vs DC {impactResult.SaveDC} → {saveOutcome}");
                 }
                 impactLog.AppendLine($"    Damage: {impactResult.DamageDealt} fire");
                 impactLog.AppendLine("    " + PartyLog.Hp(occupant, $"HP: {impactResult.TargetHPBefore} → {impactResult.TargetHPAfter}"));
@@ -810,7 +810,7 @@ public partial class GameManager
             if (result.RequiredSave)
             {
                 string saveOutcome = result.SaveSucceeded ? "negates" : "fails";
-                CombatUI?.ShowCombatLog(CombatLogHelper.Damage("🔥", $"Flaming Sphere hits {target.Stats.CharacterName} {context}: Reflex {saveOutcome} (d20 {result.SaveRoll} + {result.SaveMod} = {result.SaveTotal} vs DC {result.SaveDC})."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Damage("🔥", $"Flaming Sphere hits {target.Stats.CharacterName} {context}: Reflex {saveOutcome} ({PartyLog.Save(target, string.Empty, $"d20 {result.SaveRoll} + {result.SaveMod} = ", $"{result.SaveTotal} ", result.SaveNaturalSuffix)}vs DC {result.SaveDC})."));
             }
 
             if (result.DamageDealt > 0)

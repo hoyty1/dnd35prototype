@@ -180,7 +180,7 @@ public class BlackTentaclesAreaEffect : PersistentAreaEffect
         {
             LogEffect($"  🦑 Tentacle grapple vs {creature.Stats.CharacterName}: " +
                 $"Tentacle d20({tentacleRoll}) + {TentacleGrappleModifier} = {tentacleTotal} vs " +
-                $"d20({creatureRoll}) + {creatureGrappleMod} = {creatureTotal} → GRAPPLED!");
+                PartyLog.Bonus(creature, $"d20({creatureRoll}) + {creatureGrappleMod} = ") + $"{creatureTotal} → GRAPPLED!");
 
             _grappledCreatures.Add(creature);
             ApplyTentacleGrappleCondition(creature);
@@ -192,7 +192,7 @@ public class BlackTentaclesAreaEffect : PersistentAreaEffect
         {
             LogEffect($"  🦑 Tentacle grapple vs {creature.Stats.CharacterName}: " +
                 $"Tentacle d20({tentacleRoll}) + {TentacleGrappleModifier} = {tentacleTotal} vs " +
-                $"d20({creatureRoll}) + {creatureGrappleMod} = {creatureTotal} → creature resists!");
+                PartyLog.Bonus(creature, $"d20({creatureRoll}) + {creatureGrappleMod} = ") + $"{creatureTotal} → creature resists!");
         }
     }
 
@@ -271,21 +271,21 @@ public class BlackTentaclesAreaEffect : PersistentAreaEffect
             if (grappleSuccess && (!escapeSuccess || grappleTotal >= escapeTotal))
             {
                 LogEffect($"  💪 {creature.Stats.CharacterName} breaks free from tentacles! " +
-                    $"Grapple d20({grappleRoll}) + {creatureGrappleMod} = {grappleTotal} vs " +
+                    $"Grapple {PartyLog.Bonus(creature, $"d20({grappleRoll}) + {creatureGrappleMod} = ")}{grappleTotal} vs " +
                     $"Tentacle d20({tentacleRoll}) + {TentacleGrappleModifier} = {tentacleTotal}");
             }
             else
             {
                 LogEffect($"  🏃 {creature.Stats.CharacterName} wriggles free from tentacles! " +
-                    $"Escape Artist d20({escapeRoll}) + {escapeArtistBonus} = {escapeTotal} vs " +
+                    $"Escape Artist {PartyLog.Bonus(creature, $"d20({escapeRoll}) + {escapeArtistBonus} = ")}{escapeTotal} vs " +
                     $"Tentacle d20({tentacleRoll}) + {TentacleGrappleModifier} = {tentacleTotal}");
             }
             return true;
         }
 
         LogEffect($"  🦑 {creature.Stats.CharacterName} fails to escape the tentacles! " +
-            $"Grapple: d20({grappleRoll})+{creatureGrappleMod}={grappleTotal}, " +
-            $"Escape Artist: d20({escapeRoll})+{escapeArtistBonus}={escapeTotal} " +
+            $"Grapple: {PartyLog.Bonus(creature, $"d20({grappleRoll})+{creatureGrappleMod}=")}{grappleTotal}, " +
+            $"Escape Artist: {PartyLog.Bonus(creature, $"d20({escapeRoll})+{escapeArtistBonus}=")}{escapeTotal} " +
             $"vs Tentacle d20({tentacleRoll})+{TentacleGrappleModifier}={tentacleTotal}");
 
         return false;

@@ -240,10 +240,10 @@ public static class StenchRules
             }
 
             SaveRoll save = SaveRollRules.Roll(target.Stats, stench.Save, dc, SaveContextFor(bearer, stench), SaveDiceContext);
-            string roll = $"{saveName} {save.Roll}+{save.Modifier}={save.Total} vs DC {dc}{save.NaturalSuffix}";
+            string roll = $"{saveName}{PartyLog.Save(target, $"{save.Roll}+{save.Modifier}=", save.Total, save.NaturalSuffix)} vs DC {dc}{save.NaturalSuffix}";
             if (ScenarioHooks.Special != null)
                 SpecialTrace.Mark(SpecialTrace.StenchSave, target, bearerName + "|" + stench.Name + "|"
-                    + (TeamUtility.IsEnemy(bearer, target) ? "opponent" : "ally") + "|" + roll + "|" + (save.Succeeded ? "saved" : "failed"));
+                    + (TeamUtility.IsEnemy(bearer, target) ? "opponent" : "ally") + "|" + PartyLog.Plain(roll) + "|" + (save.Succeeded ? "saved" : "failed"));
 
             if (save.Succeeded)
             {

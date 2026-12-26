@@ -92,7 +92,7 @@ public class StinkingCloudAreaEffect : PersistentAreaEffect
         }
         else
         {
-            LogEffect($"  {character.Stats.CharacterName} is immune to the nauseating vapors.");
+            LogEffect($"  {character.Stats.CharacterName} is {PartyLog.Unaffected(character, "immune to the nauseating vapors")}.");
         }
     }
 
@@ -189,11 +189,11 @@ public class StinkingCloudAreaEffect : PersistentAreaEffect
 
         if (save.Succeeded)
         {
-            LogEffect($"  💨 {creature.Stats.CharacterName} Fort save: d20({save.Roll}) + {save.Modifier} = {save.Total} vs DC {SaveDC} — SUCCESS{save.NaturalSuffix} (not nauseated this round).");
+            LogEffect($"  💨 {creature.Stats.CharacterName} Fort save:{PartyLog.Save(creature, $"d20({save.Roll}) + {save.Modifier} = ", save.Total, save.NaturalSuffix)} vs DC {SaveDC} — SUCCESS{save.NaturalSuffix} (not nauseated this round).");
         }
         else
         {
-            LogEffect($"  💨 {creature.Stats.CharacterName} Fort save: d20({save.Roll}) + {save.Modifier} = {save.Total} vs DC {SaveDC} — FAILED{save.NaturalSuffix} → NAUSEATED!");
+            LogEffect($"  💨 {creature.Stats.CharacterName} Fort save:{PartyLog.Save(creature, $"d20({save.Roll}) + {save.Modifier} = ", save.Total, save.NaturalSuffix)} vs DC {SaveDC} — FAILED{save.NaturalSuffix} → NAUSEATED!");
             ApplyNauseated(creature);
         }
     }

@@ -1867,7 +1867,7 @@ namespace Tests.Scenarios
                         return;
                     GameManager gm = GameManager.Instance;
                     bool loot = gm != null && (gm.WaitingForLootCollection || (gm.LootCollectionUI != null && gm.LootCollectionUI.IsOpen));
-                    w.Logs.Add(new Line { Text = text ?? "", LootOpen = loot });
+                    w.Logs.Add(new Line { Text = PartyLog.Plain(text) ?? "", LootOpen = loot });
                 });
                 ScenarioHooks.PhaseChanged = w._phase;
                 ScenarioHooks.CombatLog = w._log;

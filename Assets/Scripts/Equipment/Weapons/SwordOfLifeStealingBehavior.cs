@@ -46,7 +46,7 @@ public class SwordOfLifeStealingBehavior : SpecificItemBehavior
         // D&D 3.5e: Creatures immune to critical hits are also immune to energy drain from weapons
         if (target.Stats.Immunities != null && target.Stats.Immunities.immuneToCriticalHits)
         {
-            logNotes.Add($"💀 Sword of Life Stealing: {target.Stats.CharacterName} is immune to the life stealing effect.");
+            logNotes.Add($"💀 Sword of Life Stealing: {target.Stats.CharacterName} is {PartyLog.Unaffected(target, "immune to the life stealing effect")}.");
             return;
         }
 
@@ -60,7 +60,7 @@ public class SwordOfLifeStealingBehavior : SpecificItemBehavior
         if (Wielder.Stats != null)
         {
             Wielder.Stats.TempHP = Mathf.Max(Wielder.Stats.TempHP, tempHP);
-            logNotes.Add($"💀 <color=#8B0000>{Wielder.Stats.CharacterName}</color> gains {tempHP} temporary HP from life stealing!");
+            logNotes.Add($"💀 <color=#8B0000>{Wielder.Stats.CharacterName}</color> gains{PartyLog.Hp(Wielder, $" {tempHP}")} temporary HP from life stealing!");
             Log($"Wielder gains {tempHP} temp HP");
         }
     }

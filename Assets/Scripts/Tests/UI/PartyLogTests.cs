@@ -11,8 +11,8 @@ using Object = UnityEngine.Object;
 namespace Tests.UI
 {
 /// <summary>
-/// The numbers in the combat log (batch 17 step 22b, docs/designs/fair_sight_batch17.md Q4, UI-054): under open information the drawn
-/// line is the line without the tags, colours included; under fair information a stranger's armor class, hit points and defenses are
+/// The numbers in the combat log (batch 17 steps 22b and 22c, docs/designs/fair_sight_batch17.md Q4, UI-054): under open information the drawn
+/// line is the line without the tags, colours included; under fair information a stranger's armor class, hit points, defenses, save and check bonuses and Hit Dice are
 /// left out, the party's own stay, and what the harness reads is the same under both. Play mode only (FairBoard).
 /// </summary>
 public static class PartyLogTests
@@ -24,7 +24,7 @@ public static class PartyLogTests
     {
         _passed = 0;
         _failed = 0;
-        Debug.Log("====== PARTY LOG TESTS (batch 17 step 22b) ======");
+        Debug.Log("====== PARTY LOG TESTS (batch 17 steps 22b, 22c) ======");
         TestHelpers.EnsureCoreDatabasesInitialized();
         SpellDatabase.Init();
         if (!Application.isPlaying)
@@ -42,6 +42,16 @@ public static class PartyLogTests
             Run(TestDefenseNotes);
             Run(TestCoupDeGrace);
             Run(TestARealAttack);
+            Run(TestSaves);
+            Run(TestNaturalRolls);
+            Run(TestSpellResistance);
+            Run(TestOpposedChecks);
+            Run(TestCheckLines);
+            Run(TestHitPointStates);
+            Run(TestReasons);
+            Run(TestWards);
+            Run(TestMagicVestment);
+            Run(TestDetectReport);
             Run(TestTheFacade);
         }
         Debug.Log($"====== Party Log Results: {_passed} passed, {_failed} failed ======");
@@ -93,7 +103,7 @@ public static class PartyLogTests
             PartyView.ActingForTests = Hero;
         }
 
-        public CharacterController Add(string name, CharacterTeam team, int x) => _board.Add(name, team, x);
+        public CharacterController Add(string name, CharacterTeam team, int x, int level = 5) => _board.Add(name, team, x, level: level);
         public void Dispose() => _board.Dispose();
     }
 
@@ -109,7 +119,7 @@ public static class PartyLogTests
     }
 
     /// <summary>What ScenarioTrace hashes.</summary>
-    private static string Hashed(string line) => Regex.Replace(line, "<[^>]*>", "").Trim();
+    private static string Hashed(string line) => Regex.Replace(PartyLog.Plain(line), "<[^>]*>", "").Trim();
 
     private static bool HasLine(string text, string line) => text.Split('\n').Any(l => l.TrimEnd('\r') == line);
 
@@ -126,6 +136,7 @@ public static class PartyLogTests
         Same(PartyLog.Plain(line), Open(line), "Plain is the same line, whatever the setting");
         Same(PartyLog.Filter(line), "<color=#8FD3FF>d20 = 17 - HIT!</color>", "Fair information leaves the armor class out and keeps the total, the outcome and the colour");
         Same(Hashed(line), Hashed(Open(line)), "The harness reads what open information draws");
+        Same(Hashed($"fails{PartyLog.Hp(foe, " - 16 < 350 HP")}. No effect."), "fails - 16 < 350 HP. No effect.", "and a < in the text does not swallow the rest");
 
         string nested = $"a{PartyLog.Hp(foe, $" b{PartyLog.Ac(foe, " c")} <color=red>d")} e</color>";
         Same(Open(nested), "a b c <color=red>d e</color>", "Tags may lie inside each other");
@@ -341,6 +352,281 @@ public static class PartyLogTests
         Same(Hashed(text), Hashed(open), "and hashes as the open line");
     }
 
+    // ── Everything else (step 22c) ──
+
+    /// <summary>Runs <paramref name="body"/> with every d20 showing <paramref name="d20"/>.</summary>
+    private static T Rolled<T>(int d20, Func<T> body)
+    {
+        Func<int, string, int, int> before = ScenarioHooks.RollFilter;
+        try
+        {
+            ScenarioHooks.RollFilter = (sides, context, natural) => sides == 20 ? d20 : natural;
+            return body();
+        }
+        finally { ScenarioHooks.RollFilter = before; }
+    }
+
+    private static int Count(string text, string what) => Regex.Matches(text, Regex.Escape(what)).Count;
+
+    /// <summary>What holds for every tagged text: the harness reads the open line, and no tag is ever drawn.</summary>
+    private static void Sound(string text, string name)
+        => Assert(text.Contains("<link") && Hashed(text) == Hashed(Open(text)) && !Open(text).Contains("<link") && !PartyLog.Filter(text).Contains("<link"),
+            name + ": tagged, hashed as the open line, and no tag drawn", text);
+
+    private static void TestSaves()
+    {
+        using var field = new Field();
+        string Line(CharacterController who, int die, int dc)
+        {
+            var sb = new System.Text.StringBuilder();
+            Rolled(die, () => SpellSaveResolver.RollSave(who, SaveType.Will, dc)).AppendToLog(sb);
+            return sb.ToString().TrimEnd();
+        }
+        int bonus = SpellSaveResolver.RollSave(field.Foe, SaveType.Will, 15).Modifier;
+        string line = Line(field.Foe, 12, 15), outcome = 12 + bonus >= 15 ? "SAVED" : "FAILED";
+        Same(Open(line), $"  Will: d20(12) + {bonus} = {12 + bonus} vs DC 15 → {outcome}", "Open information: a save's die and bonus");
+        Same(PartyLog.Filter(line), $"  Will: {12 + bonus} vs DC 15 → {outcome}", "Fair information: the total and the outcome");
+        Sound(line, "A save");
+        line = Line(field.Foe, 20, 60);
+        Same(Open(line), $"  Will: d20(20) + {bonus} = {20 + bonus} vs DC 60 → SAVED (natural 20)", "Open information: a natural 20");
+        Same(PartyLog.Filter(line), "  Will: vs DC 60 → SAVED (natural 20)", "Fair information: a natural 20 without the total, which would be the bonus");
+        line = Line(field.Hero, 12, 15);
+        Same(PartyLog.Filter(line), Open(line), "The party's own save reads the same under both");
+
+        SavingThrowResolver.SaveResult resolved = Rolled(12, () => SavingThrowResolver.ResolveWillSave(field.Foe.Stats, 15, "Test"));
+        Assert(Open(resolved.LogMessage).Contains("12") && !PartyLog.Filter(resolved.LogMessage).Contains("d20") && PartyLog.Filter(resolved.LogMessage).Contains((12 + bonus).ToString()),
+            "The saves of SavingThrowResolver likewise", PartyLog.Filter(resolved.LogMessage));
+        Sound(resolved.LogMessage, "SavingThrowResolver's line");
+        Same(PartyLog.Filter("Will" + PartyLog.Save(field.Foe, "", 17, "") + " vs DC 15"), "Will 17 vs DC 15", "A line with the total alone keeps it");
+        Same(PartyLog.Filter("Will" + PartyLog.Save(field.Foe, "", 9, " (natural 20)") + " vs DC 15 (natural 20)"), "Will vs DC 15 (natural 20)", "but not next to the natural roll");
+    }
+
+    /// <summary>What <paramref name="act"/> sends to the combat log, tags and colours as the harness hears them.</summary>
+    private static string Heard(Action act)
+    {
+        var heard = new List<string>();
+        Action<string> before = ScenarioHooks.CombatLog;
+        try
+        {
+            ScenarioHooks.CombatLog = heard.Add;
+            act();
+        }
+        finally { ScenarioHooks.CombatLog = before; }
+        return string.Join("\n", heard);
+    }
+
+    /// <summary>Lines worded in their own way: beside a natural 1 the total is gone with the die, since the total less 1 is the bonus.</summary>
+    private static void TestNaturalRolls()
+    {
+        using var field = new Field();
+        CharacterController foe = field.Foe, hero = field.Hero;
+        foe.Stats.Bonuses.Set("test:party-log", BonusTarget.AllSaves, BonusType.Untyped, 30);
+        int reflex = Rolled(1, () => SaveRollRules.Roll(foe.Stats, SavingThrowType.Reflex, 14, null, null)).Total;
+        int will = Rolled(1, () => SaveRollRules.Roll(foe.Stats, SavingThrowType.Will, 14, null, null)).Total;
+        void Gone(string text, string open, string fair, int total, string name)
+        {
+            Assert(Open(text).Contains(open), name + ": open information shows the total", Open(text));
+            Assert(PartyLog.Filter(text).Contains(fair) && !Regex.IsMatch(PartyLog.Filter(text), $@"\b{total}\b"), name + ": fair information does not", PartyLog.Filter(text));
+            Sound(text, name);
+        }
+
+        var notes = new List<string>();
+        var javelin = new JavelinOfLightningBehavior();
+        javelin.Initialize(new ItemData { Name = "Javelin of Lightning" });
+        Rolled(1, () => javelin.Activate(foe, notes));
+        Gone(string.Join("\n", notes), $"fails save (Reflex DC 14: {reflex}, natural 1), takes", "fails save (Reflex DC 14, natural 1), takes", reflex, "Javelin of Lightning");
+
+        notes.Clear();
+        var arrow = new SleepArrowBehavior();
+        arrow.Initialize(new ItemData { Name = "Sleep Arrow" });
+        Rolled(1, () => { arrow.OnHitApplied(foe, 1, notes); return 0; });
+        Gone(string.Join("\n", notes), $" failed: 1, total {will})", " failed)", will, "Sleep Arrow");
+        foe.RemoveCondition(CombatConditionType.Asleep); // which takes its Dexterity
+
+        if (GameManager.Instance == null || GameManager.Instance.CombatUI == null)
+        {
+            Assert(false, "Entangle and the countersong need the scene");
+            return;
+        }
+        var host = new GameObject("PartyLogTests_Entangle");
+        try
+        {
+            EntangleAreaEffect entangle = host.AddComponent<EntangleAreaEffect>();
+            entangle.Caster = hero;
+            entangle.SaveDC = 14;
+            var again = typeof(EntangleAreaEffect).GetMethod("OnCreatureInAreaAtRoundStart", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            string text = Heard(() => Rolled(1, () => again.Invoke(entangle, new object[] { foe })));
+            Gone(text, $"becomes entangled again! Reflex {reflex} vs DC 14 (natural 1)", "becomes entangled again! Reflex vs DC 14 (natural 1)", reflex, "Entangle, a later round");
+        }
+        finally { Object.DestroyImmediate(host); }
+
+        List<CharacterController> party = GameManager.Instance.PCs;
+        CharacterController bard = field.Add("Bard", CharacterTeam.Enemy, 64);
+        bard.Stats.BardBardicMusic = new BardicMusicData();
+        bard.Stats.BardBardicMusic.Initialize(5, 2, 8);
+        bard.Stats.BardBardicMusic.StartPerformance(BardicAbility.Countersong);
+        bard.Stats.BardBardicMusic.LastPerformCheck = 25;
+        party.Add(bard);
+        party.Add(foe);
+        try
+        {
+            string text = Heard(() => Rolled(1, () => SaveRollRules.Roll(foe.Stats, SavingThrowType.Will, 14, SaveContext.ForSpellId(SpellNames.SOUND_BURST), null)));
+            Gone(text, $"in place of its save ({will}, natural 1) against", "in place of its save (natural 1) against", will, "A countersong");
+        }
+        finally
+        {
+            party.Remove(bard);
+            party.Remove(foe);
+        }
+
+        string Rest(string suffix) => PartyLog.Filter("Reflex negates (" + PartyLog.Save(foe, "", "d20 12 + 5 = ", "17 ", suffix) + "vs DC 15).");
+        Same(Rest(""), "Reflex negates (17 vs DC 15).", "Another wording: the total stays");
+        Same(Rest(" (natural 20)"), "Reflex negates (vs DC 15).", "and goes beside a natural roll");
+    }
+
+    private static void TestMagicVestment()
+    {
+        using var field = new Field();
+        var handler = typeof(GameManager).GetMethod("TryResolveMagicVestmentSpellEffect", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        if (GameManager.Instance == null || handler == null)
+        {
+            Assert(false, "Magic Vestment needs the scene and its handler");
+            return;
+        }
+        SpellData spell = SpellDatabase.GetSpell(SpellNames.MAGIC_VESTMENT).Clone();
+        string text = Heard(() => handler.Invoke(GameManager.Instance, new object[] { field.Foe, field.Foe, spell, null }));
+        Assert(Regex.IsMatch(Open(text), @"   \+\d enhancement bonus to armor \(CL"), "Open information: Magic Vestment's bonus", Open(text));
+        Assert(PartyLog.Filter(text).Contains("   enhancement bonus to armor (CL") && PartyLog.Filter(text).Contains("casts Magic Vestment"), "Fair information: that it was cast, not its bonus", PartyLog.Filter(text));
+        Sound(text, "Magic Vestment");
+    }
+
+    private static void TestSpellResistance()
+    {
+        using var field = new Field();
+        field.Foe.Stats.SpellResistance = 18;
+        var sb = new System.Text.StringBuilder();
+        Rolled(9, () => SpellSaveResolver.RollSpellResistance(field.Hero, field.Foe, 5)).AppendToLog(sb);
+        string line = sb.ToString().TrimEnd();
+        Assert(Open(line).Contains("= 14 vs SR 18 → BLOCKED by SR"), "Open information: the spell resistance", Open(line));
+        Assert(PartyLog.Filter(line).Contains("d20(9) + 5 = 14 → BLOCKED by SR"), "Fair information: the caster's check and that it was blocked", PartyLog.Filter(line));
+        Sound(line, "A spell resistance check");
+    }
+
+    private static void TestOpposedChecks()
+    {
+        using var field = new Field();
+        CharacterController hero = field.Hero, foe = field.Foe;
+        TestHelpers.SetGridPosition(foe, 61, 60);
+        FairBoard.Wear(hero, ItemID.WeaponLongsword, EquipSlot.RightHand);
+        FairBoard.Wear(foe, ItemID.WeaponLongsword, EquipSlot.RightHand);
+        // Every d20 shows 13: a hidden die is one "13" less.
+        void Check(SpecialAttackType type, CharacterController actor, CharacterController target, string die)
+        {
+            string who = (actor == hero ? "The party's " : "A foe's ") + type;
+            string text = Rolled(13, () => actor.ExecuteSpecialAttack(type, target)).Log ?? "";
+            string open = Open(text), fair = PartyLog.Filter(text);
+            Sound(text, who);
+            Assert(Count(open, die) >= 2 && Count(fair, die) < Count(open, die) && Count(fair, die) >= 1, $"{who}: a stranger's die is gone, the party's stays", $"open [{open}] fair [{fair}]");
+            if (actor == hero)
+                Assert(!Regex.IsMatch(fair, @"[Tt]ouch AC"), who + ": no touch armor class of the foe", fair);
+        }
+        foreach (bool party in new[] { true, false })
+        {
+            CharacterController actor = party ? hero : foe, target = party ? foe : hero;
+            Check(SpecialAttackType.Trip, actor, target, "d20 13");
+            foreach (CharacterController c in new[] { hero, foe })
+                c.RemoveCondition(CombatConditionType.Prone);
+            Check(SpecialAttackType.Feint, actor, target, "13+");
+        }
+
+        void Breakdown(string text, string name)
+        {
+            Sound(text, name);
+            Assert(PartyLog.Filter(text).Split('\n').Length < Open(text).Split('\n').Length, name + ": the foe's terms are left out", PartyLog.Filter(text));
+        }
+        SpecialAttackResult disarm = Rolled(13, () => hero.ExecuteSpecialAttack(SpecialAttackType.Disarm, foe));
+        Breakdown(disarm.Log, "Disarm");
+        FairBoard.Wear(foe, ItemID.WeaponLongsword, EquipSlot.RightHand);
+        FairBoard.Wear(hero, ItemID.WeaponLongsword, EquipSlot.RightHand);
+        SpecialAttackResult sunder = Rolled(13, () => hero.ExecuteSpecialAttack(SpecialAttackType.Sunder, foe));
+        Sound(sunder.Log, "Sunder");
+        Assert(Open(sunder.Log).Contains("Defender check: d20 13") && !PartyLog.Filter(sunder.Log).Contains("Defender check: d20"), "Sunder: the defender's terms are left out", PartyLog.Filter(sunder.Log));
+        SpecialAttackResult grapple = Rolled(13, () => hero.ExecuteSpecialAttack(SpecialAttackType.Grapple, foe));
+        Sound(grapple.Log, "Grapple");
+        Assert(!PartyLog.Filter(grapple.Log).Contains("ouch AC"), "Grapple: no touch armor class", PartyLog.Filter(grapple.Log));
+    }
+
+    private static void TestCheckLines()
+    {
+        using var field = new Field();
+        CharacterController foe = field.Foe;
+        for (int i = 0; i < 40; i++)
+            foe.RunTracker.RoundsInARow++;
+        string line = Rolled(20, () => { RunRules.TryKeepRunning(foe, out string log); return log; });
+        Assert(line != null && Open(line).Contains("Constitution d20(20)") && !PartyLog.Filter(line).Contains("d20") && PartyLog.Filter(line).Contains("vs DC 10"),
+            "A foe's Constitution check to run on: the total only", line);
+        Sound(line ?? "", "The run check");
+    }
+
+    private static void TestHitPointStates()
+    {
+        using var field = new Field();
+        if (GameManager.Instance == null || GameManager.Instance.CombatUI == null)
+        {
+            Assert(false, "The state lines need the scene");
+            return;
+        }
+        var heard = new List<string>();
+        Action<string> before = ScenarioHooks.CombatLog;
+        try
+        {
+            ScenarioHooks.CombatLog = heard.Add;
+            field.Foe.Stats.CurrentHP = 0;
+            field.Foe.Stats.CurrentHP = -4;
+        }
+        finally { ScenarioHooks.CombatLog = before; }
+        string text = string.Join("\n", heard);
+        Assert(Open(text).Contains("Foe is DISABLED at 0 HP (one move") && Open(text).Contains("Foe is DYING at -4 HP and falls"), "Open information: the hit points of a fallen foe", Open(text));
+        Assert(PartyLog.Filter(text).Contains("Foe is DISABLED (one move") && PartyLog.Filter(text).Contains("Foe is DYING and falls"), "Fair information: its state alone", PartyLog.Filter(text));
+    }
+
+    private static void TestReasons()
+    {
+        using var field = new Field();
+        CharacterController big = field.Add("Big", CharacterTeam.Enemy, 62, level: 9);
+        SpellResult daze = SpellCaster.Cast(SpellDatabase.GetSpell(SpellNames.DAZE_MONSTER).Clone(), field.Hero.Stats, big.Stats, null, false, false, field.Hero, big);
+        string why = daze.NoEffectReason ?? "";
+        Same(Open(why), "Immune (7+ HD). Target has 9 HD.", "Open information: why a spell did nothing");
+        Same(PartyLog.Filter(why), "Immune.", "Fair information: that it did nothing, not its Hit Dice");
+        Sound(why, "The reason");
+        Same(PartyLog.Filter($"Foe is {PartyLog.Unaffected(field.Foe, "immune to disease")}!"), "Foe is unaffected!", "An immunity reads \"unaffected\"");
+        Same(PartyLog.Filter($"Foe{PartyLog.Hd(field.Foe, " (3 HD)")} sleeps.{PartyLog.Hd(null, " Remaining: 2")}"), "Foe sleeps.", "Hit Dice and a pool's remainder are gone");
+    }
+
+    private static void TestWards()
+    {
+        using var field = new Field();
+        SpellResult armor = SpellCaster.Cast(SpellDatabase.GetSpell(SpellNames.MAGE_ARMOR).Clone(), field.Foe.Stats, field.Foe.Stats, null, false, true, field.Foe, field.Foe);
+        string text = armor.GetFormattedLog();
+        Assert(Open(text).Contains("+4 armor AC bonus (Mage Armor)") && PartyLog.Filter(text).Contains("Mage Armor") && !PartyLog.Filter(text).Contains("+4"), "A foe's ward: that it stands, not its number", PartyLog.Filter(text));
+        armor = SpellCaster.Cast(SpellDatabase.GetSpell(SpellNames.MAGE_ARMOR).Clone(), field.Hero.Stats, field.Hero.Stats, null, false, true, field.Hero, field.Hero);
+        Same(PartyLog.Filter(armor.GetFormattedLog()), Open(armor.GetFormattedLog()), "The party's own ward reads the same under both");
+    }
+
+    private static void TestDetectReport()
+    {
+        using var field = new Field();
+        CharacterController ally = field.Add("Friend", CharacterTeam.Player, 62);
+        AlignmentDetectionEffectData report = AlignmentDetectionEffectData.CreateFromSpell(SpellNames.DETECT_EVIL, field.Hero);
+        report.ConcentrationRounds = 3;
+        report.DetectedCreatures.Add(new DetectedCreatureInfo { Creature = field.Foe, CreatureName = "Foe", AuraStrength = "Strong", HitDice = 6 });
+        report.DetectedCreatures.Add(new DetectedCreatureInfo { Creature = ally, CreatureName = "Friend", AuraStrength = "Faint", HitDice = 2 });
+        string text = report.GetDetectionSummary().Replace("\r", "");
+        Same(Open(text), "2 evil aura(s) detected:\n  • Foe: Strong aura (HD 6)\n  • Friend: Faint aura (HD 2)", "Open information: a detect spell's report");
+        Same(PartyLog.Filter(text), "2 evil aura(s) detected:\n  • Strong aura\n  • Friend: Faint aura (HD 2)", "Fair information: the auras (PHB p.218), no name and no Hit Dice of a stranger");
+        Sound(text, "The report");
+    }
+
     // ── Where it is drawn ──
 
     private static void TestTheFacade()
@@ -362,6 +648,12 @@ public static class PartyLogTests
             string drawn = PresentationTrace.Lines.LastOrDefault(l => l.Contains("[party log test]")) ?? "";
             Assert(heard == probe, "The harness hears the line with its tags", heard);
             Assert(drawn.Contains("[party log test] end"), "The panel gets the filtered one", drawn);
+            int rows = PresentationTrace.Lines.Count;
+            string allHidden = $"<color=#88FF88>{PartyLog.Hp(field.Foe, "Foe regenerates 2 HP.")}</color>";
+            ui.ShowCombatLog(allHidden);
+            Assert(heard == allHidden && PresentationTrace.Lines.Count == rows, "A line that told only hidden numbers leaves no blank row, and the harness hears it");
+            ui.ShowCombatLog("");
+            Assert(PresentationTrace.Lines.Count == rows + 1, "A blank row that was meant stays");
 
             CombatPresentation.Enqueue(new PresentationBeat { Kind = BeatKind.Deferred, Text = "A", Show = () => { } });
             ui.ShowCombatLog(probe.Replace("end", "queued"));

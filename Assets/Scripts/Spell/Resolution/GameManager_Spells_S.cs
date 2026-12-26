@@ -181,11 +181,11 @@ public partial class GameManager
             if (effect != null) effect.RemainingRounds = durationRounds;
         }
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.PaleBlue("🛡", $"🔮 Spell Immunity! {casterName} grants {targetName} immunity to {immuneSpellName} for {durationRounds} rounds."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.PaleBlue("🛡", $"🔮 Spell Immunity! {casterName} grants {targetName} immunity{PartyLog.Defense(target, $" to {immuneSpellName}")} for {durationRounds} rounds."));
         Debug.Log($"[SpellImmunity] {casterName} -> {targetName}: immune to {immuneSpellId}, duration {durationRounds} rounds");
 
         result.BuffApplied = true;
-        result.BuffDescription = $"Spell Immunity: {immuneSpellName} ({durationRounds} rounds)";
+        result.BuffDescription = $"Spell Immunity{PartyLog.Defense(target, $": {immuneSpellName}")} ({durationRounds} rounds)";
         return true;
     }
 
@@ -217,7 +217,7 @@ public partial class GameManager
         var srResult = SpellSaveResolver.RollSpellResistance(caster, target, casterLevel);
         if (!srResult.Skipped)
         {
-            string srLog = $"  SR Check: d20({srResult.Roll}) + {srResult.CasterLevel}{(srResult.PenetrationBonus > 0 ? $"+{srResult.PenetrationBonus}" : "")} = {srResult.Total} vs SR {srResult.TargetSR} → {(srResult.Overcame ? "OVERCAME SR" : "BLOCKED by SR")}";
+            string srLog = $"  SR Check: d20({srResult.Roll}) + {srResult.CasterLevel}{(srResult.PenetrationBonus > 0 ? $"+{srResult.PenetrationBonus}" : "")} = {srResult.Total}{PartyLog.Defense(target, $" vs SR {srResult.TargetSR}")} → {(srResult.Overcame ? "OVERCAME SR" : "BLOCKED by SR")}";
             CombatUI?.ShowCombatLog(srLog);
         }
         if (!srResult.Overcame)
@@ -230,7 +230,7 @@ public partial class GameManager
         if (spell.AllowsSavingThrow)
         {
             var saveResult = RollSpellSave(caster, target, spell, SaveType.Will, saveDc);
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"  Will Save: d20({saveResult.Roll}) + {saveResult.Modifier} = {saveResult.Total} vs DC {saveDc} → {(saveResult.Saved ? "SAVED" : "FAILED")}"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"  Will Save:{PartyLog.Save(target, $"d20({saveResult.Roll}) + {saveResult.Modifier} = ", saveResult.Total, saveResult.NaturalSuffix)} vs DC {saveDc} → {(saveResult.Saved ? "SAVED" : "FAILED")}"));
 
             if (saveResult.Saved)
             {
@@ -406,7 +406,7 @@ public partial class GameManager
                 if (targetIsBlinking)
                     damage = SpellSaveResolver.HalveDamage(damage);
 
-                sb.AppendLine($"  Fort save: d20({saveResult.Roll}) + {saveResult.Modifier} = {saveResult.Total} vs DC {saveDc} → {(savePassed ? "SAVED (half)" : "FAILED (full + deafened)")}");
+                sb.AppendLine($"  Fort save:{PartyLog.Save(target, $"d20({saveResult.Roll}) + {saveResult.Modifier} = ", saveResult.Total, saveResult.NaturalSuffix)} vs DC {saveDc} → {(savePassed ? "SAVED (half)" : "FAILED (full + deafened)")}");
                 if (targetIsBlinking)
                     sb.AppendLine($"  Blink: area damage halved");
 
@@ -581,7 +581,7 @@ public partial class GameManager
                 if (!result.Success)
                 {
                     string why = result.SonicBlockedBySilence ? "a Silence keeps the sound out (PHB p.279)"
-                        : !result.SpellResistancePassed ? $"spell resistance (d20 {result.SpellResistanceRoll}, total {result.SpellResistanceTotal} vs SR {result.SpellResistanceValue})"
+                        : !result.SpellResistancePassed ? $"spell resistance (d20 {result.SpellResistanceRoll}, total {result.SpellResistanceTotal}{PartyLog.Defense(target, $" vs SR {result.SpellResistanceValue}")})"
                         : (result.NoEffectReason ?? "no effect");
                     sb.AppendLine($"  {targetName} is unaffected: {why}.");
                     sb.AppendLine();
@@ -589,7 +589,7 @@ public partial class GameManager
                 }
 
                 if (result.RequiredSave)
-                    sb.AppendLine($"  {result.SaveType} save DC {result.SaveDC}: d20={result.SaveRoll}+{result.SaveMod}={result.SaveTotal} - {(result.SaveSucceeded ? "SAVED" : "FAILED")}{result.SaveNaturalSuffix}!");
+                    sb.AppendLine($"  {result.SaveType} save DC {result.SaveDC}:{PartyLog.Save(target, $"d20={result.SaveRoll}+{result.SaveMod}=", result.SaveTotal, result.SaveNaturalSuffix)} - {(result.SaveSucceeded ? "SAVED" : "FAILED")}{result.SaveNaturalSuffix}!");
                 sb.AppendLine($"  Damage: {result.DamageDealt} sonic");
                 sb.AppendLine("  " + PartyLog.HpChange(target, targetName, result.TargetHPBefore, result.TargetHPAfter));
                 if (result.DamageDealt > 0)
@@ -890,7 +890,7 @@ public partial class GameManager
         caster.Stats.ShieldOtherProtectorActive = true;
         caster.Stats.ShieldOtherProtected = target;
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Info("🛡", $"Shield Other! {caster.Stats.CharacterName} protects {target.Stats.CharacterName} (+1 deflection AC, +1 resistance saves, damage shared)."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("🛡", $"Shield Other! {caster.Stats.CharacterName} protects {target.Stats.CharacterName} ({PartyLog.Ac(target, "+1 deflection AC, +1 resistance saves, ")}damage shared)."));
         Debug.Log($"[ShieldOther] Empathic link: {caster.Stats.CharacterName} (protector) ↔ {target.Stats.CharacterName} (protected)");
 
         return false; // Return false so the normal buff application (deflection/resistance) still runs

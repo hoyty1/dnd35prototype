@@ -317,7 +317,7 @@ public partial class GameManager
         sb.AppendLine("═══════════════════════════════════");
         sb.AppendLine($"⚖ {casterName} casts Shield of Law!");
         sb.AppendLine($"  School: Abjuration [Lawful] | Level: 8");
-        sb.AppendLine($"  +4 deflection AC, +4 resistance saves, SR 25 vs chaos");
+        sb.AppendLine(PartyLog.Ac(caster, "  +4 deflection AC, +4 resistance saves, SR 25 vs chaos"));
         sb.AppendLine($"  Duration: {casterLevel} rounds | Targets: {(targets != null ? targets.Count : 0)}");
         sb.AppendLine();
 
@@ -334,7 +334,7 @@ public partial class GameManager
 
                 ActiveSpellEffect effect = statusMgr.AddEffect(spell, casterName, casterLevel);
                 if (effect != null)
-                    sb.AppendLine($"  ✦ {target.Stats.CharacterName}: +4 deflection AC, +4 resistance saves [{casterLevel} rds]");
+                    sb.AppendLine($"  ✦ {target.Stats.CharacterName}{PartyLog.Ac(target, ": +4 deflection AC, +4 resistance saves")} [{casterLevel} rds]");
                 else
                     sb.AppendLine($"  ✦ {target.Stats.CharacterName}: effect already active (stacking prevented)");
             }
@@ -373,10 +373,10 @@ public partial class GameManager
         sb.AppendLine("═══════════════════════════════════");
         sb.AppendLine($"🛡 {casterName} casts Protection from Spells!");
         sb.AppendLine($"  School: Abjuration | Level: 8 | Touch");
-        sb.AppendLine($"  +8 resistance bonus on saves vs spells");
+        sb.AppendLine(PartyLog.Bonus(target, "  +8 resistance bonus on saves vs spells"));
         sb.AppendLine($"  Target: {target.Stats.CharacterName}");
         if (effect != null)
-            sb.AppendLine($"  ✦ {target.Stats.CharacterName}: +8 resistance saves (vs spells)");
+            sb.AppendLine($"  ✦ {target.Stats.CharacterName}{PartyLog.Bonus(target, ": +8 resistance saves (vs spells)")}");
         else
             sb.AppendLine($"  ✦ Effect already active (stacking prevented)");
         sb.Append("═══════════════════════════════════");
@@ -618,7 +618,7 @@ public partial class GameManager
         if (level > 1)
         {
             target.Stats.ApplyCondition(CombatConditionType.EnergyDrained, -1, "Resurrection");
-            sb.AppendLine($"  Restored to life! Full HP ({maxHP})");
+            sb.AppendLine($"  Restored to life! Full HP{PartyLog.Hp(target, $" ({maxHP})")}");
             sb.AppendLine($"  Lost 1 level (negative level applied, effective level {level - 1})");
         }
         else
@@ -626,7 +626,7 @@ public partial class GameManager
             // Level 1: lose 2 CON instead
             int conLoss = 2;
             target.Stats.CON = Mathf.Max(1, target.Stats.CON - conLoss);
-            sb.AppendLine($"  Restored to life! Full HP ({maxHP})");
+            sb.AppendLine($"  Restored to life! Full HP{PartyLog.Hp(target, $" ({maxHP})")}");
             sb.AppendLine($"  Lost 2 CON (now CON {target.Stats.CON}) — too low level to lose a level");
         }
 

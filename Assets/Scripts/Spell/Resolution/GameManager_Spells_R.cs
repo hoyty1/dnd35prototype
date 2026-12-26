@@ -399,12 +399,12 @@ public partial class GameManager
             int targetHd = Mathf.Max(1, TeamUtility.GetHitDice(target));
             string targetName = target.Stats.CharacterName ?? "Unknown";
 
-            sb.AppendLine($"  --- Target {targetIndex}: {targetName} ({targetHd} HD) ---");
+            sb.AppendLine($"  --- Target {targetIndex}: {targetName}{PartyLog.Hd(target, $" ({targetHd} HD)")} ---");
 
             // Check HD cap
             if (hdAffected + targetHd > maxHDTotal)
             {
-                sb.AppendLine($"  {targetName}: Exceeds 24 HD cap ({hdAffected}/{maxHDTotal} HD used). Skipped.");
+                sb.AppendLine($"  {targetName}: Exceeds 24 HD cap{PartyLog.Hd(null, $" ({hdAffected}/{maxHDTotal} HD used)")}. Skipped.");
                 sb.AppendLine();
                 continue;
             }
@@ -412,7 +412,7 @@ public partial class GameManager
             // Mind-affecting immunity check
             if (target.Stats.IsImmuneToMindAffecting())
             {
-                sb.AppendLine($"  🛡 {targetName} is immune to mind-affecting effects!");
+                sb.AppendLine($"  🛡 {targetName} is {PartyLog.Unaffected(target, "immune to mind-affecting effects")}!");
                 sb.AppendLine();
                 continue;
             }
@@ -429,11 +429,11 @@ public partial class GameManager
 
             // Will save negates
             var saveResult = RollSpellSave(caster, target, spell, SaveType.Will, saveDc);
-            string saveStr = $"d20({saveResult.Roll}) + {saveResult.Modifier} = {saveResult.Total} vs DC {saveDc}";
+            string saveStr = $"{PartyLog.Save(target, $"d20({saveResult.Roll}) + {saveResult.Modifier} = ", saveResult.Total, saveResult.NaturalSuffix)} vs DC {saveDc}";
 
             if (saveResult.Saved)
             {
-                sb.AppendLine($"  Will save: {saveStr} → SUCCESS! Not fascinated.");
+                sb.AppendLine($"  Will save:{saveStr} → SUCCESS! Not fascinated.");
                 sb.AppendLine();
                 continue;
             }
@@ -448,15 +448,15 @@ public partial class GameManager
                 target.StatusEffectManager.AddEffect(spell, casterName, casterLevel);
             }
 
-            sb.AppendLine($"  Will save: {saveStr} → FAILED!");
+            sb.AppendLine($"  Will save:{saveStr} → FAILED!");
             sb.AppendLine($"  🌈 {targetName} is fascinated by the rainbow pattern! ({durationRounds} rounds)");
-            sb.AppendLine($"  (HD used: {hdAffected}/{maxHDTotal})");
+            sb.AppendLine(PartyLog.Hd(null, $"  (HD used: {hdAffected}/{maxHDTotal})"));
             sb.AppendLine();
         }
 
         if (hdAffected > 0)
         {
-            sb.AppendLine($"  Total HD fascinated: {hdAffected}/{maxHDTotal}");
+            sb.AppendLine(PartyLog.Hd(null, $"  Total HD fascinated: {hdAffected}/{maxHDTotal}"));
         }
         else
         {

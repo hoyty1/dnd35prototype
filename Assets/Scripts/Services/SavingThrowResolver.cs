@@ -55,6 +55,8 @@ public static class SavingThrowResolver
         public bool NaturalTwenty;
         /// <summary>" (natural 1)" or " (natural 20)" when that decided the save, else empty (SaveRoll.NaturalSuffix), for hand-built log lines.</summary>
         public string NaturalSuffix;
+        /// <summary>Who made the save, for the player's log (PartyLog.Save); null for bare stats.</summary>
+        public CharacterController Owner;
         /// <summary>Name of the effect being saved against.</summary>
         public string EffectName;
         /// <summary>Formatted log message for CombatUI display.</summary>
@@ -132,9 +134,10 @@ public static class SavingThrowResolver
             NaturalOne = save.NaturalOne,
             NaturalTwenty = save.NaturalTwenty,
             NaturalSuffix = save.NaturalSuffix,
+            Owner = save.Owner,
             EffectName = effectName,
             LogMessage = CombatLogger.FormatSavingThrow(
-                characterName, saveTypeName, roll, modifier, total, dc, succeeded, effectName) + save.NaturalSuffix
+                save.Owner, characterName, saveTypeName, roll, modifier, total, dc, succeeded, effectName, save.NaturalSuffix)
         };
 
         return result;

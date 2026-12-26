@@ -191,7 +191,7 @@ public class CreatureTrapSystem : MonoBehaviour
             result.Success = false;
             result.FailureReason = $"{trapItem.Name} is full ({trapItem.WondrousTrappedCreatures.Count}/{trapItem.WondrousMaxTrappedCreatures}).";
             result.LogMessage = $"Cannot trap {result.CreatureName}: {trapItem.Name} is already full!";
-            Debug.Log($"[CreatureTrap] {result.LogMessage}");
+            Debug.Log($"[CreatureTrap] {PartyLog.Plain(result.LogMessage)}");
             return result;
         }
 
@@ -213,7 +213,7 @@ public class CreatureTrapSystem : MonoBehaviour
                 result.Success = false;
                 result.FailureReason = $"Cannot trap {creatureType} creatures in this item (allowed: {string.Join(", ", allowedTypes)}).";
                 result.LogMessage = $"Cannot trap {result.CreatureName}: {result.FailureReason}";
-                Debug.Log($"[CreatureTrap] {result.LogMessage}");
+                Debug.Log($"[CreatureTrap] {PartyLog.Plain(result.LogMessage)}");
                 return result;
             }
         }
@@ -229,7 +229,7 @@ public class CreatureTrapSystem : MonoBehaviour
                 result.Success = false;
                 result.FailureReason = $"Target is out of range ({rangeFeet} ft).";
                 result.LogMessage = $"Cannot trap {result.CreatureName}: out of range!";
-                Debug.Log($"[CreatureTrap] {result.LogMessage}");
+                Debug.Log($"[CreatureTrap] {PartyLog.Plain(result.LogMessage)}");
                 return result;
             }
         }
@@ -248,8 +248,8 @@ public class CreatureTrapSystem : MonoBehaviour
         {
             result.Success = false;
             result.FailureReason = "Saving throw succeeded.";
-            result.LogMessage = $"{result.CreatureName} resists trapping! {saveType} save: d20({saveRoll}) + {saveBonus} = {saveTotal} vs DC {saveDC} — PASSED{save.NaturalSuffix}";
-            Debug.Log($"[CreatureTrap] {result.LogMessage}");
+            result.LogMessage = $"{result.CreatureName} resists trapping! {saveType} save:{PartyLog.Save(target, $"d20({saveRoll}) + {saveBonus} = ", saveTotal, save.NaturalSuffix)} vs DC {saveDC} — PASSED{save.NaturalSuffix}";
+            Debug.Log($"[CreatureTrap] {PartyLog.Plain(result.LogMessage)}");
             return result;
         }
 
@@ -261,8 +261,8 @@ public class CreatureTrapSystem : MonoBehaviour
         target.gameObject.SetActive(false);
 
         result.Success = true;
-        result.LogMessage = $"{result.CreatureName} is TRAPPED in {trapItem.Name}! {saveType} save: d20({saveRoll}) + {saveBonus} = {saveTotal} vs DC {saveDC} — FAILED ({trapItem.WondrousTrappedCreatures.Count}/{trapItem.WondrousMaxTrappedCreatures})";
-        Debug.Log($"[CreatureTrap] {result.LogMessage}");
+        result.LogMessage = $"{result.CreatureName} is TRAPPED in {trapItem.Name}! {saveType} save:{PartyLog.Save(target, $"d20({saveRoll}) + {saveBonus} = ", saveTotal, save.NaturalSuffix)} vs DC {saveDC} — FAILED ({trapItem.WondrousTrappedCreatures.Count}/{trapItem.WondrousMaxTrappedCreatures})";
+        Debug.Log($"[CreatureTrap] {PartyLog.Plain(result.LogMessage)}");
         return result;
     }
 
@@ -388,7 +388,7 @@ public class CreatureTrapSystem : MonoBehaviour
         result.Success = true;
         result.LogMessage = $"{trapped.CreatureName} released from {trapItem.Name} — {attitude}! " +
                            $"({trapItem.WondrousTrappedCreatures.Count}/{trapItem.WondrousMaxTrappedCreatures} remaining)";
-        Debug.Log($"[CreatureTrap] {result.LogMessage}");
+        Debug.Log($"[CreatureTrap] {PartyLog.Plain(result.LogMessage)}");
         return result;
     }
 

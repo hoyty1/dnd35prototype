@@ -106,6 +106,8 @@ public class GrappleCheckResult
     public int Total;
 
     public string CharacterName;
+    /// <summary>Who made the check: the player's log hides a stranger's die and bonuses (PartyLog.Bonus).</summary>
+    public CharacterController Creature;
     public readonly List<string> MiscBreakdown = new List<string>();
     private readonly List<int> _miscValues = new List<int>();
 
@@ -130,23 +132,24 @@ public class GrappleCheckResult
     public string GetBreakdown()
     {
         var sb = new StringBuilder();
+        void Term(string line) => sb.AppendLine(PartyLog.Bonus(Creature, line));
         sb.AppendLine($"{CharacterName}'s grapple check:");
-        sb.AppendLine($"  Base roll: 1d20 = {BaseRoll}");
-        sb.AppendLine($"  BAB: {FormatSigned(BaseAttackBonus)}");
-        sb.AppendLine($"  STR modifier: {FormatSigned(StrengthModifier)}");
-        sb.AppendLine($"  Size modifier: {FormatSigned(SizeModifier)}");
+        Term($"  Base roll: 1d20 = {BaseRoll}");
+        Term($"  BAB: {FormatSigned(BaseAttackBonus)}");
+        Term($"  STR modifier: {FormatSigned(StrengthModifier)}");
+        Term($"  Size modifier: {FormatSigned(SizeModifier)}");
 
         // Listed whenever a modifier is named, also when they cancel out (Improved Grapple +4 and the -4 for nonlethal
         // Improved Grab hold damage).
         if (MiscModifier != 0 || MiscBreakdown.Count > 0)
         {
             if (MiscBreakdown.Count == 1)
-                sb.AppendLine($"  Misc modifiers: {FormatSigned(MiscModifier)} ({MiscBreakdown[0]})");
+                Term($"  Misc modifiers: {FormatSigned(MiscModifier)} ({MiscBreakdown[0]})");
             else
             {
-                sb.AppendLine($"  Misc modifiers: {FormatSigned(MiscModifier)}");
+                Term($"  Misc modifiers: {FormatSigned(MiscModifier)}");
                 for (int i = 0; i < MiscBreakdown.Count; i++)
-                    sb.AppendLine($"    - {MiscBreakdown[i]} ({FormatSigned(_miscValues[i])})");
+                    Term($"    - {MiscBreakdown[i]} ({FormatSigned(_miscValues[i])})");
             }
         }
 
@@ -167,6 +170,8 @@ public class BullRushCheckResult
     public int MiscModifier;
     public int Total;
     public string CharacterName;
+    /// <summary>Who made the check: the player's log hides a stranger's die and bonuses (PartyLog.Bonus).</summary>
+    public CharacterController Creature;
     public bool UsesBestStrengthOrDexterity;
     public readonly List<string> MiscBreakdown = new List<string>();
 
@@ -188,33 +193,34 @@ public class BullRushCheckResult
     public string GetBreakdown()
     {
         var sb = new StringBuilder();
+        void Term(string line) => sb.AppendLine(PartyLog.Bonus(Creature, line));
         sb.AppendLine($"{CharacterName}'s bull rush check:");
-        sb.AppendLine($"  Base roll: 1d20 = {BaseRoll}");
+        Term($"  Base roll: 1d20 = {BaseRoll}");
         if (BaseAttackBonus != 0)
-            sb.AppendLine($"  BAB: {FormatSigned(BaseAttackBonus)}");
+            Term($"  BAB: {FormatSigned(BaseAttackBonus)}");
 
         if (UsesBestStrengthOrDexterity)
-            sb.AppendLine($"  STR/DEX modifier: {FormatSigned(StrengthOrDexterityModifier)}");
+            Term($"  STR/DEX modifier: {FormatSigned(StrengthOrDexterityModifier)}");
         else
-            sb.AppendLine($"  STR modifier: {FormatSigned(StrengthModifier)}");
+            Term($"  STR modifier: {FormatSigned(StrengthModifier)}");
 
-        sb.AppendLine($"  Size modifier: {FormatSigned(SizeModifier)}");
+        Term($"  Size modifier: {FormatSigned(SizeModifier)}");
 
         if (ChargeBonus != 0)
-            sb.AppendLine($"  Charge bonus: {FormatSigned(ChargeBonus)}");
+            Term($"  Charge bonus: {FormatSigned(ChargeBonus)}");
 
         if (StabilityBonus != 0)
-            sb.AppendLine($"  Stability bonus: {FormatSigned(StabilityBonus)}");
+            Term($"  Stability bonus: {FormatSigned(StabilityBonus)}");
 
         if (MiscModifier != 0)
         {
             if (MiscBreakdown.Count == 1)
-                sb.AppendLine($"  Misc modifiers: {FormatSigned(MiscModifier)} ({MiscBreakdown[0]})");
+                Term($"  Misc modifiers: {FormatSigned(MiscModifier)} ({MiscBreakdown[0]})");
             else
             {
-                sb.AppendLine($"  Misc modifiers: {FormatSigned(MiscModifier)}");
+                Term($"  Misc modifiers: {FormatSigned(MiscModifier)}");
                 for (int i = 0; i < MiscBreakdown.Count; i++)
-                    sb.AppendLine($"    - {MiscBreakdown[i]}");
+                    Term($"    - {MiscBreakdown[i]}");
             }
         }
 
@@ -5601,7 +5607,7 @@ public class CharacterController : MonoBehaviour
 
         if (Stats.IsImmuneToDisease())
         {
-            LogAbilityScoreMessage($"🦠 {Stats.CharacterName} is immune to disease and ignores {disease.Name}.");
+            LogAbilityScoreMessage($"🦠 {Stats.CharacterName}{PartyLog.Defense(this, " is immune to disease and")} ignores {disease.Name}.");
             return;
         }
 
@@ -5610,7 +5616,7 @@ public class CharacterController : MonoBehaviour
         SaveRoll save = SaveRollRules.Roll(Stats, SavingThrowType.Fortitude, dc, SaveContext.Disease(disease.Name), "Disease exposure Fort save");
 
         LogAbilityScoreMessage($"🦠 {Stats.CharacterName} is exposed to {disease.Name} (Fort DC {dc}).");
-        LogAbilityScoreMessage($"   Fortitude: d20({save.Roll}) + {save.Modifier} = {save.Total} {SaveRollRules.Outcome(save)}");
+        LogAbilityScoreMessage($"   Fortitude:{PartyLog.Save(this, $"d20({save.Roll}) + {save.Modifier} = ", save.Total, save.NaturalSuffix)} {SaveRollRules.Outcome(save)}");
 
         if (save.Succeeded)
             return;
@@ -6086,9 +6092,9 @@ public class CharacterController : MonoBehaviour
 
         if (healedHp > 0 || nonlethalHealed > 0)
         {
-            LogAbilityScoreMessage($"♻ {Stats.CharacterName} regenerates {healedHp} HP and removes {nonlethalHealed} nonlethal.");
+            LogAbilityScoreMessage(PartyLog.Hp(this, $"♻ {Stats.CharacterName} regenerates {healedHp} HP and removes {nonlethalHealed} nonlethal.")); // the line below tells it
             if (GameManager.Instance != null && GameManager.Instance.CombatUI != null)
-                GameManager.Instance.CombatUI.ShowCombatLog(CombatLogHelper.Success("♻", $"{Stats.CharacterName} regenerates ({hpBefore}→{Stats.CurrentHP} HP, nonlethal {nonlethalBefore}→{Stats.NonlethalDamage})."));
+                GameManager.Instance.CombatUI.ShowCombatLog(CombatLogHelper.Success("♻", $"{Stats.CharacterName} regenerates{PartyLog.Hp(this, $" ({hpBefore}→{Stats.CurrentHP} HP, nonlethal {nonlethalBefore}→{Stats.NonlethalDamage})")}."));
         }
     }
 
@@ -6127,7 +6133,7 @@ public class CharacterController : MonoBehaviour
 
         if (IsImmuneToPoison())
         {
-            LogAbilityScoreMessage($"☠ {Stats.CharacterName} is immune to poison and ignores {poison.Name}.");
+            LogAbilityScoreMessage($"☠ {Stats.CharacterName}{PartyLog.Defense(this, " is immune to poison and")} ignores {poison.Name}.");
             return;
         }
 
@@ -6136,7 +6142,7 @@ public class CharacterController : MonoBehaviour
         SaveRoll save = SaveRollRules.Roll(Stats, SavingThrowType.Fortitude, dc, SaveContext.Poison(poison.Id ?? poison.Name), "Poison initial Fort save");
 
         LogAbilityScoreMessage($"☠ {Stats.CharacterName} is exposed to {poison.Name} ({poison.Type}, Fort DC {dc}).");
-        LogAbilityScoreMessage($"   Initial save: d20({save.Roll}) + {save.Modifier} = {save.Total} {SaveRollRules.Outcome(save)}");
+        LogAbilityScoreMessage($"   Initial save:{PartyLog.Save(this, $"d20({save.Roll}) + {save.Modifier} = ", save.Total, save.NaturalSuffix)} {SaveRollRules.Outcome(save)}");
 
         ActivePoison activePoison = new ActivePoison(poison)
         {
@@ -6163,7 +6169,7 @@ public class CharacterController : MonoBehaviour
 
         if (Stats.IsImmuneToPoison())
         {
-            LogAbilityScoreMessage($"☣ {Stats.CharacterName} is immune to poison; secondary effect from {poison.PoisonData.Name} is negated.");
+            LogAbilityScoreMessage($"☣ {Stats.CharacterName}{PartyLog.Defense(this, " is immune to poison;")} secondary effect from {poison.PoisonData.Name} is negated.");
             poison.SecondaryResolved = true;
             return;
         }
@@ -6175,7 +6181,7 @@ public class CharacterController : MonoBehaviour
             SaveContext.Poison(poison.PoisonData.Id ?? poison.PoisonData.Name), "Poison secondary Fort save");
 
         LogAbilityScoreMessage($"☣ {Stats.CharacterName} makes secondary save vs {poison.PoisonData.Name} (DC {dc}).");
-        LogAbilityScoreMessage($"   Secondary save: d20({save.Roll}) + {save.Modifier} = {save.Total} {SaveRollRules.Outcome(save)}");
+        LogAbilityScoreMessage($"   Secondary save:{PartyLog.Save(this, $"d20({save.Roll}) + {save.Modifier} = ", save.Total, save.NaturalSuffix)} {SaveRollRules.Outcome(save)}");
 
         poison.SecondarySaveSucceeded = save.Succeeded;
         if (!poison.SecondarySaveSucceeded)
@@ -6226,7 +6232,7 @@ public class CharacterController : MonoBehaviour
             SaveRoll save = SaveRollRules.Roll(Stats, SavingThrowType.Fortitude, dc, SaveContext.Disease(active.DiseaseData.Name), "Disease daily Fort save");
             bool success = save.Succeeded;
 
-            LogAbilityScoreMessage($"🦠 Daily save vs {active.DiseaseData.Name}: d20({save.Roll}) + {save.Modifier} = {save.Total} vs DC {dc} {SaveRollRules.Outcome(save)}");
+            LogAbilityScoreMessage($"🦠 Daily save vs {active.DiseaseData.Name}:{PartyLog.Save(this, $"d20({save.Roll}) + {save.Modifier} = ", save.Total, save.NaturalSuffix)} vs DC {dc} {SaveRollRules.Outcome(save)}");
 
             if (success)
             {
@@ -6736,23 +6742,23 @@ public class CharacterController : MonoBehaviour
         {
             case HPState.Healthy:
                 if (oldState == HPState.Disabled || oldState == HPState.Staggered || oldState == HPState.Unconscious || oldState == HPState.Dying || oldState == HPState.Stable)
-                    return $"✅ {who} is back in the fight ({Stats.CurrentHP} HP).";
+                    return $"✅ {who} is back in the fight{PartyLog.Hp(this, $" ({Stats.CurrentHP} HP)")}.";
                 return string.Empty;
 
             case HPState.Disabled:
-                return $"⚠ {who} is DISABLED at 0 HP (one move OR one standard action).";
+                return $"⚠ {who} is DISABLED{PartyLog.Hp(this, " at 0 HP")} (one move OR one standard action).";
 
             case HPState.Staggered:
                 return $"⚠ {who} is STAGGERED (nonlethal damage equals current HP: one move OR one standard action).";
 
             case HPState.Unconscious:
-                return $"💤 {who} falls UNCONSCIOUS from nonlethal damage ({Stats.NonlethalDamage} nonlethal vs {Stats.CurrentHP} HP).";
+                return $"💤 {who} falls UNCONSCIOUS from nonlethal damage{PartyLog.Hp(this, $" ({Stats.NonlethalDamage} nonlethal vs {Stats.CurrentHP} HP)")}.";
 
             case HPState.Dying:
-                return $"💀 {who} is DYING at {Stats.CurrentHP} HP and falls unconscious.";
+                return $"💀 {who} is DYING{PartyLog.Hp(this, $" at {Stats.CurrentHP} HP")} and falls unconscious.";
 
             case HPState.Stable:
-                return $"🛡 {who} is STABLE at {Stats.CurrentHP} HP (unconscious, no HP loss).";
+                return $"🛡 {who} is STABLE{PartyLog.Hp(this, $" at {Stats.CurrentHP} HP")} (unconscious, no HP loss).";
 
             case HPState.Dead:
                 return $"☠ {who} has DIED.";
@@ -6852,7 +6858,7 @@ public class CharacterController : MonoBehaviour
         {
             SetHPState(HPState.Disabled, emitLog: true);
             if (GameManager.Instance != null && GameManager.Instance.CombatUI != null)
-                GameManager.Instance.CombatUI.ShowCombatLog(CombatLogHelper.Success("💪", $"{Stats.CharacterName} stabilizes automatically (Diehard feat) and remains conscious at {Stats.CurrentHP} HP."));
+                GameManager.Instance.CombatUI.ShowCombatLog(CombatLogHelper.Success("💪", $"{Stats.CharacterName} stabilizes automatically (Diehard feat) and remains conscious{PartyLog.Hp(this, $" at {Stats.CurrentHP} HP")}."));
             return;
         }
 
@@ -6884,7 +6890,7 @@ public class CharacterController : MonoBehaviour
 
         if (GameManager.Instance != null && GameManager.Instance.CombatUI != null)
         {
-            GameManager.Instance.CombatUI.ShowCombatLog(CombatLogHelper.Failure("💉", $"{Stats.CharacterName} fails to stabilize and loses 1 HP ({before} → {after})."));
+            GameManager.Instance.CombatUI.ShowCombatLog(CombatLogHelper.Failure("💉", $"{Stats.CharacterName} fails to stabilize and loses 1 HP{PartyLog.Hp(this, $" ({before} → {after})")}."));
         }
     }
 
@@ -7020,8 +7026,8 @@ public class CharacterController : MonoBehaviour
         int after = Stats.CurrentHP;
         if (GameManager.Instance != null && GameManager.Instance.CombatUI != null)
             GameManager.Instance.CombatUI.ShowCombatLog(CombatLogHelper.Warning("⚠", after < before
-                ? $"{Stats.CharacterName} takes 1 damage for acting while disabled ({before} → {after} HP)."
-                : $"{Stats.CharacterName} takes 1 damage for acting while disabled (absorbed by temporary hit points)."));
+                ? $"{Stats.CharacterName} takes 1 damage for acting while disabled{PartyLog.Hp(this, $" ({before} → {after} HP)")}."
+                : $"{Stats.CharacterName} takes 1 damage for acting while disabled{PartyLog.Hp(this, " (absorbed by temporary hit points)")}."));
         return true;
     }
 
@@ -12581,6 +12587,7 @@ public class CharacterController : MonoBehaviour
         var result = new GrappleCheckResult
         {
             CharacterName = Stats != null ? Stats.CharacterName : name,
+            Creature = this,
             BaseRoll = DiceService.D20("Grapple check"),
             BaseAttackBonus = baseAttackBonusOverride ?? (Stats != null ? Stats.BaseAttackBonus : 0),
             StrengthModifier = Stats != null ? Stats.STRMod : 0,
@@ -12759,6 +12766,13 @@ public class CharacterController : MonoBehaviour
     {
         string mod = modifier >= 0 ? $"+{modifier}" : modifier.ToString();
         return $"{label}: 1d20{mod} = {dieRoll}{mod} = {total}";
+    }
+
+    /// <summary>BuildD20Formula for an opposed check of this creature: the player's log hides a stranger's die and bonus.</summary>
+    private string BuildCheckFormula(string label, int dieRoll, int modifier, int total)
+    {
+        string mod = modifier >= 0 ? $"+{modifier}" : modifier.ToString();
+        return $"{label}: {PartyLog.Bonus(this, $"1d20{mod} = {dieRoll}{mod} = ")}{total}";
     }
 
     private static string BuildDamageFormula(string label, string dice, int diceRoll, int staticModifier, int rawDamage, int finalDamage)
@@ -13162,7 +13176,7 @@ public class CharacterController : MonoBehaviour
                 int total = roll + bonus;
                 bool success = true;
                 GrappleCheckResult eaOppCheck = null;
-                var eaLines = new List<string> { BuildD20Formula($"{Stats.CharacterName} Escape Artist", roll, bonus, total) };
+                var eaLines = new List<string> { BuildCheckFormula($"{Stats.CharacterName} Escape Artist", roll, bonus, total) };
                 var eaResults = new List<string>();
                 foreach (CharacterController eaOpponent in eaOpponents)
                 {
@@ -13522,7 +13536,7 @@ public class CharacterController : MonoBehaviour
                     _improvedGrabCheckModifier != 0
                         ? $"{Stats.CharacterName} takes {_improvedGrabCheckModifier} on the grapple check: {_improvedGrabCheckModifierLabel}."
                         : string.Empty,
-                    BuildD20Formula($"{Stats.CharacterName} grapple check", myRoll, myFormulaModifier, myTotal)
+                    BuildCheckFormula($"{Stats.CharacterName} grapple check", myRoll, myFormulaModifier, myTotal)
                 };
 
                 for (int i = 0; i < grappleOpponents.Count; i++)
@@ -13543,7 +13557,7 @@ public class CharacterController : MonoBehaviour
                         highestOpposedRoll = oppRoll;
                     }
 
-                    opposedCheckLogLines.Add(BuildD20Formula($"vs {currentOpponent.Stats.CharacterName}", oppRoll, oppMod, oppTotal)
+                    opposedCheckLogLines.Add(currentOpponent.BuildCheckFormula($"vs {currentOpponent.Stats.CharacterName}", oppRoll, oppMod, oppTotal)
                         + $" → {(beatThisOpponent ? "beaten" : "not beaten")}");
                 }
 
@@ -13749,8 +13763,8 @@ public class CharacterController : MonoBehaviour
             $"{Stats.CharacterName} attempts to use opponent's {opponentWeapon.Name}.",
             string.IsNullOrEmpty(selectionNote) ? string.Empty : selectionNote,
             _improvedGrabCheckModifier != 0 ? $"{Stats.CharacterName} takes {_improvedGrabCheckModifier} on the grapple check: {_improvedGrabCheckModifierLabel}." : string.Empty,
-            BuildD20Formula($"{Stats.CharacterName} grapple check", myRoll, myModifier, myTotal),
-            BuildD20Formula($"{opponent.Stats.CharacterName} grapple check", oppRoll, oppModifier, oppTotal),
+            BuildCheckFormula($"{Stats.CharacterName} grapple check", myRoll, myModifier, myTotal),
+            opponent.BuildCheckFormula($"{opponent.Stats.CharacterName} grapple check", oppRoll, oppModifier, oppTotal),
             BuildOpposedResultLine(Stats.CharacterName, myTotal, opponent.Stats.CharacterName, oppTotal, grappleSuccess)
         };
 
@@ -15448,8 +15462,8 @@ public class CharacterController : MonoBehaviour
         if (success)
             tripper.ApplyCondition(CombatConditionType.Prone, -1, Stats.CharacterName);
 
-        string checkLine = $"Str check {atkTotal} (d20 {atkRoll} {CharacterStats.FormatMod(atkModifier)}) vs "
-            + $"{tripper.Stats.CharacterName}'s Str/Dex check {defTotal} (d20 {defRoll} {CharacterStats.FormatMod(defModifier)})"
+        string checkLine = $"Str check {atkTotal}{PartyLog.Bonus(this, $" (d20 {atkRoll} {CharacterStats.FormatMod(atkModifier)})")} vs "
+            + $"{tripper.Stats.CharacterName}'s Str/Dex check {defTotal}{PartyLog.Bonus(tripper, $" (d20 {defRoll} {CharacterStats.FormatMod(defModifier)})")}"
             + (atkTotal == defTotal ? ", tie broken by modifier or reroll" : string.Empty);
 
         result.Success = success;
@@ -15908,7 +15922,7 @@ public class CharacterController : MonoBehaviour
             string concealmentMiss = string.Empty;
             if (touchHit && TouchAttackRules.NonspellTouchMissesAfterHit(this, target, false, out concealmentMiss))
                 touchHit = false;
-            touchLine = $"Touch attack: d20 {touchRoll} {CharacterStats.FormatMod(touchModifier)} = {touchTotal} vs touch AC {touchAC}"
+            touchLine = $"Touch attack: d20 {touchRoll} {CharacterStats.FormatMod(touchModifier)} = {touchTotal}{PartyLog.Ac(target, $" vs touch AC {touchAC}")}"
                 + (touchRoll >= 20 ? " (natural 20)" : touchRoll <= 1 ? " (natural 1)" : string.Empty)
                 + (touchHit ? " → hit." : string.IsNullOrEmpty(concealmentMiss) ? " → miss." : $" → hit{concealmentMiss}.");
 
@@ -15937,8 +15951,8 @@ public class CharacterController : MonoBehaviour
         if (success)
             target.ApplyCondition(CombatConditionType.Prone, -1, Stats.CharacterName);
 
-        string checkLine = $"Str check {atkTotal} (d20 {atkRoll} {CharacterStats.FormatMod(atkModifier)}) vs "
-            + $"{target.Stats.CharacterName}'s Str/Dex check {defTotal} (d20 {defRoll} {CharacterStats.FormatMod(defModifier)})"
+        string checkLine = $"Str check {atkTotal}{PartyLog.Bonus(this, $" (d20 {atkRoll} {CharacterStats.FormatMod(atkModifier)})")} vs "
+            + $"{target.Stats.CharacterName}'s Str/Dex check {defTotal}{PartyLog.Bonus(target, $" (d20 {defRoll} {CharacterStats.FormatMod(defModifier)})")}"
             + (atkTotal == defTotal ? ", tie broken by modifier or reroll" : string.Empty);
         string prefix = string.IsNullOrEmpty(touchLine) ? string.Empty : touchLine + " ";
 
@@ -16229,10 +16243,10 @@ public class CharacterController : MonoBehaviour
         AppendTouchTerm(touchBuilder, "Flanking", touch.FlankingBonus);
         AppendTouchTerm(touchBuilder, "Unseen attacker", touch.UnseenAttackerBonus);
         touchBuilder.AppendLine($"  Total: {touchTotal}");
-        touchBuilder.AppendLine($"  Target touch AC: {touchAC}");
+        touchBuilder.AppendLine(PartyLog.Ac(target, $"  Target touch AC: {touchAC}"));
         string touchAcNote = touchAcTerms.DescribeSituational();
         if (!string.IsNullOrEmpty(touchAcNote))
-            touchBuilder.AppendLine($"  Touch AC includes: {touchAcNote}");
+            touchBuilder.AppendLine(PartyLog.Ac(target, $"  Touch AC includes: {touchAcNote}"));
         if (touchRoll >= 20)
             touchBuilder.AppendLine("  Natural 20: automatic hit");
         else if (touchRoll <= 1)
@@ -16786,8 +16800,8 @@ public class CharacterController : MonoBehaviour
             : unarmedSunder
                 ? $"{Stats.CharacterName} attempts to sunder {target.Stats.CharacterName}'s {targetLabel} (Unarmed strike, {(sunderDamageMode.DealNonlethalDamage ? "nonlethal" : "lethal")})"
                 : $"{Stats.CharacterName} attempts to sunder {target.Stats.CharacterName}'s {targetLabel} ({handLabel})");
-        logLines.Add(
-            $"Attacker check: d20 {attackRoll} + BAB {CharacterStats.FormatMod(attackBab)} + STR {CharacterStats.FormatMod(Stats.STRMod)} + size {CharacterStats.FormatMod(Stats.SizeModifier)}"
+        logLines.Add("Attacker check: " + PartyLog.Bonus(this,
+            $"d20 {attackRoll} + BAB {CharacterStats.FormatMod(attackBab)} + STR {CharacterStats.FormatMod(Stats.STRMod)} + size {CharacterStats.FormatMod(Stats.SizeModifier)}"
             + (Stats.ConditionAttackPenalty != 0 ? $" + condition {CharacterStats.FormatMod(Stats.ConditionAttackPenalty)}" : string.Empty)
             + (improvedSunderBonus != 0 ? $" + Improved Sunder {CharacterStats.FormatMod(improvedSunderBonus)}" : string.Empty)
             + (handednessBonus != 0 ? $" + {(unarmedSunder ? "unarmed strike (light)" : "handedness")} {CharacterStats.FormatMod(handednessBonus)}" : string.Empty)
@@ -16798,14 +16812,14 @@ public class CharacterController : MonoBehaviour
             + (racialBonus != 0 ? $" + racial {CharacterStats.FormatMod(racialBonus)}" : string.Empty)
             + (flurryPenalty != 0 ? $" + flurry of blows {CharacterStats.FormatMod(flurryPenalty)}" : string.Empty)
             + (attackerDualWieldPenaltyForLog != 0 ? $" [includes dual-wield penalty {CharacterStats.FormatMod(attackerDualWieldPenaltyForLog)} in BAB]" : string.Empty)
-            + $" = {attackTotal}");
-        logLines.Add($"Defender check: d20 {defenseRoll} + BAB {CharacterStats.FormatMod(target.Stats.BaseAttackBonus)} + STR {CharacterStats.FormatMod(target.Stats.STRMod)} + size {CharacterStats.FormatMod(target.Stats.SizeModifier)}"
+            + " = ") + attackTotal);
+        logLines.Add("Defender check: " + PartyLog.Bonus(target, $"d20 {defenseRoll} + BAB {CharacterStats.FormatMod(target.Stats.BaseAttackBonus)} + STR {CharacterStats.FormatMod(target.Stats.STRMod)} + size {CharacterStats.FormatMod(target.Stats.SizeModifier)}"
             + (target.Stats.ConditionAttackPenalty != 0 ? $" + condition {CharacterStats.FormatMod(target.Stats.ConditionAttackPenalty)}" : string.Empty)
             + (defenderHandednessBonus != 0 ? $" + {defenderHandednessLabel} {CharacterStats.FormatMod(defenderHandednessBonus)}" : string.Empty)
             + (defenderSizeBonus != 0 ? $" + larger size {CharacterStats.FormatMod(defenderSizeBonus)}" : string.Empty)
             + (defenderRacialBonus != 0 ? $" + racial {CharacterStats.FormatMod(defenderRacialBonus)}" : string.Empty)
             + (defenderFlurryPenalty != 0 ? $" + flurry of blows {CharacterStats.FormatMod(defenderFlurryPenalty)}" : string.Empty)
-            + $" = {defenseTotal}");
+            + " = ") + defenseTotal);
 
         // A sunder is a melee attack (PHB p.158), so one that wins the opposed rolls still meets the miss chance (PHB p.152;
         // CMB-382).
@@ -17157,6 +17171,7 @@ public class CharacterController : MonoBehaviour
         var result = new BullRushCheckResult
         {
             CharacterName = Stats != null ? Stats.CharacterName : name,
+            Creature = this,
             BaseRoll = fixedRoll ?? DiceService.D20("Bull rush check"),
             StrengthModifier = Stats != null ? Stats.STRMod : 0,
             SizeModifier = GetSpecialSizeModifier(),
@@ -17187,6 +17202,7 @@ public class CharacterController : MonoBehaviour
         var result = new BullRushCheckResult
         {
             CharacterName = Stats != null ? Stats.CharacterName : name,
+            Creature = this,
             BaseRoll = fixedRoll ?? DiceService.D20("Bull rush defense"),
             StrengthModifier = Stats != null ? Stats.STRMod : 0,
             SizeModifier = GetSpecialSizeModifier(),
@@ -17429,8 +17445,8 @@ public class CharacterController : MonoBehaviour
             OpposedRoll = opposedRoll,
             OpposedTotal = opposedTotal,
             Log = success
-                ? $"{Stats.CharacterName} feints {target.Stats.CharacterName}! Bluff ({bluffRoll}+{bluffBonus}={bluffTotal}) vs {opposedLabel} ({opposedRoll}+{opposedBonus}={opposedTotal}). Next melee attack by {Stats.CharacterName} before end of their next turn denies DEX-to-AC (unless target is already flat-footed)."
-                : $"{Stats.CharacterName}'s feint fails: Bluff ({bluffRoll}+{bluffBonus}={bluffTotal}) vs {target.Stats.CharacterName}'s {opposedLabel} ({opposedRoll}+{opposedBonus}={opposedTotal})."
+                ? $"{Stats.CharacterName} feints {target.Stats.CharacterName}! Bluff ({PartyLog.Bonus(this, $"{bluffRoll}+{bluffBonus}=")}{bluffTotal}) vs {opposedLabel} ({PartyLog.Bonus(target, $"{opposedRoll}+{opposedBonus}=")}{opposedTotal}). Next melee attack by {Stats.CharacterName} before end of their next turn denies DEX-to-AC (unless target is already flat-footed)."
+                : $"{Stats.CharacterName}'s feint fails: Bluff ({PartyLog.Bonus(this, $"{bluffRoll}+{bluffBonus}=")}{bluffTotal}) vs {target.Stats.CharacterName}'s {opposedLabel} ({PartyLog.Bonus(target, $"{opposedRoll}+{opposedBonus}=")}{opposedTotal})."
         };
     }
 
@@ -17619,7 +17635,7 @@ public class CharacterController : MonoBehaviour
 
         string saveLine = diedFromDamage
             ? $"{target.Stats.CharacterName} is slain by damage before the Fortitude save can matter."
-            : $"Fortitude save: d20({fortRoll}) + {fortMod} = {fortTotal} vs DC {saveDC} {(fortSucceeded ? "SUCCESS" : "FAILURE")}{fortNatural}.";
+            : $"Fortitude save:{PartyLog.Save(target, $"d20({fortRoll}) + {fortMod} = ", fortTotal, fortNatural)} vs DC {saveDC} {(fortSucceeded ? "SUCCESS" : "FAILURE")}{fortNatural}.";
 
         string deathLine = diedFromDamage
             ? $"{target.Stats.CharacterName} is dead."
@@ -17881,6 +17897,7 @@ public class CharacterController : MonoBehaviour
         string defenderHeldLabel = defenderHeldItem != null ? defenderHeldItem.Name : $"Held Item ({defenderHeldSlot})";
 
         string atkBreakdown = BuildDisarmDetailedRollSection(
+            creature: attacker,
             title: "Attacker Roll:",
             d20Roll: atkRoll,
             baseAttackBonus: attackerBaseAttackBonusRaw,
@@ -17900,6 +17917,7 @@ public class CharacterController : MonoBehaviour
             total: atkTotal);
 
         string defBreakdown = BuildDisarmDetailedRollSection(
+            creature: defender,
             title: "Defender Roll:",
             d20Roll: defRoll,
             baseAttackBonus: m.DefenderBab,
@@ -17931,6 +17949,7 @@ public class CharacterController : MonoBehaviour
     }
 
     private static string BuildDisarmDetailedRollSection(
+        CharacterController creature,
         string title,
         int d20Roll,
         int baseAttackBonus,
@@ -17950,36 +17969,37 @@ public class CharacterController : MonoBehaviour
         int total)
     {
         var sb = new StringBuilder();
+        void Term(string line) => sb.AppendLine(PartyLog.Bonus(creature, line)); // a stranger's die and bonuses (Q4)
         sb.AppendLine(title);
         if (!string.IsNullOrEmpty(heldItemLabel))
             sb.AppendLine($"  Held Item: {heldItemLabel}");
 
-        sb.AppendLine($"  d20: {d20Roll}");
-        sb.AppendLine($"  BAB: {FormatSignedDisarmModifier(baseAttackBonus)}");
+        Term($"  d20: {d20Roll}");
+        Term($"  BAB: {FormatSignedDisarmModifier(baseAttackBonus)}");
         if (iterativeAdjustment != 0)
-            sb.AppendLine($"  Iterative: {FormatSignedDisarmModifier(iterativeAdjustment)}");
+            Term($"  Iterative: {FormatSignedDisarmModifier(iterativeAdjustment)}");
         if (dualWieldPenalty != 0)
-            sb.AppendLine($"  Dual Wield: {FormatSignedDisarmModifier(dualWieldPenalty)}");
-        sb.AppendLine($"  STR: {FormatSignedDisarmModifier(strengthModifier)}");
-        sb.AppendLine($"  Size: {FormatSignedDisarmModifier(sizeModifier)}");
+            Term($"  Dual Wield: {FormatSignedDisarmModifier(dualWieldPenalty)}");
+        Term($"  STR: {FormatSignedDisarmModifier(strengthModifier)}");
+        Term($"  Size: {FormatSignedDisarmModifier(sizeModifier)}");
         if (conditionModifier != 0)
-            sb.AppendLine($"  Condition: {FormatSignedDisarmModifier(conditionModifier)}");
-        sb.AppendLine($"  Weapon: {FormatSignedDisarmModifier(weaponModifier)}");
+            Term($"  Condition: {FormatSignedDisarmModifier(conditionModifier)}");
+        Term($"  Weapon: {FormatSignedDisarmModifier(weaponModifier)}");
         if (nonMeleePenalty != 0)
-            sb.AppendLine($"  Non-Melee Item: {FormatSignedDisarmModifier(nonMeleePenalty)}");
+            Term($"  Non-Melee Item: {FormatSignedDisarmModifier(nonMeleePenalty)}");
         if (sizeDifferenceModifier != 0)
-            sb.AppendLine($"  Size Difference: {FormatSignedDisarmModifier(sizeDifferenceModifier)}");
+            Term($"  Size Difference: {FormatSignedDisarmModifier(sizeDifferenceModifier)}");
         if (improvedDisarmModifier != 0)
-            sb.AppendLine($"  Improved Disarm: {FormatSignedDisarmModifier(improvedDisarmModifier)}");
+            Term($"  Improved Disarm: {FormatSignedDisarmModifier(improvedDisarmModifier)}");
         if (racialModifier != 0)
-            sb.AppendLine($"  Racial: {FormatSignedDisarmModifier(racialModifier)}");
+            Term($"  Racial: {FormatSignedDisarmModifier(racialModifier)}");
         if (specialModifier != 0)
         {
             string specialLabel = string.IsNullOrWhiteSpace(specialModifierLabel) ? "Special" : specialModifierLabel;
-            sb.AppendLine($"  {specialLabel}: {FormatSignedDisarmModifier(specialModifier)}");
+            Term($"  {specialLabel}: {FormatSignedDisarmModifier(specialModifier)}");
         }
 
-        sb.AppendLine($"  Total: {BuildDisarmEquation(d20Roll, baseAttackBonus, iterativeAdjustment, dualWieldPenalty, strengthModifier, sizeModifier, conditionModifier, weaponModifier, nonMeleePenalty, sizeDifferenceModifier, improvedDisarmModifier, racialModifier, specialModifier)} = {total}");
+        sb.AppendLine("  Total: " + PartyLog.Bonus(creature, $"{BuildDisarmEquation(d20Roll, baseAttackBonus, iterativeAdjustment, dualWieldPenalty, strengthModifier, sizeModifier, conditionModifier, weaponModifier, nonMeleePenalty, sizeDifferenceModifier, improvedDisarmModifier, racialModifier, specialModifier)} = ") + total);
         return sb.ToString().TrimEnd();
     }
 

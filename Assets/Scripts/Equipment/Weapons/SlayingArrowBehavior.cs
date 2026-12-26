@@ -42,7 +42,7 @@ public class SlayingArrowBehavior : SpecificItemBehavior
         if (!save.Succeeded)
         {
             // Instant death
-            logNotes.Add($"{DisplayName}: {target.Stats.CharacterName} SLAIN! (Fort DC {_saveDC} failed: roll {save.Roll}, total {save.Total})");
+            logNotes.Add($"{DisplayName}: {target.Stats.CharacterName} SLAIN! (Fort DC {_saveDC} failed{PartyLog.Save(target, ": ", $"roll {save.Roll}, ", $"total {save.Total}", save.NaturalSuffix)})");
             Log($"{target.Stats.CharacterName} slain by {DisplayName} (Fort {save.Total} < DC {_saveDC})");
 
             // Deal massive damage to kill the target
@@ -51,7 +51,7 @@ public class SlayingArrowBehavior : SpecificItemBehavior
         }
         else
         {
-            logNotes.Add($"{DisplayName}: {target.Stats.CharacterName} survives! (Fort DC {_saveDC}: roll {save.Roll}, total {save.Total})");
+            logNotes.Add($"{DisplayName}: {target.Stats.CharacterName} survives! (Fort DC {_saveDC}{PartyLog.Save(target, ": ", $"roll {save.Roll}, ", $"total {save.Total}", save.NaturalSuffix)})");
             Log($"{target.Stats.CharacterName} survives {DisplayName} (Fort {save.Total} >= DC {_saveDC})");
         }
     }

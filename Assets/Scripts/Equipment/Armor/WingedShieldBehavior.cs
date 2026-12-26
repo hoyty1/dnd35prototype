@@ -94,7 +94,7 @@ public class WingedShieldBehavior : SpecificItemBehavior
             if (shieldAC > 0)
             {
                 acBonus -= shieldAC;
-                logNotes.Add($"Winged Shield: no AC bonus while flying (-{shieldAC})");
+                logNotes.Add($"Winged Shield: no AC bonus while flying{PartyLog.Ac(Wielder, $" (-{shieldAC})")}");
             }
         }
     }

@@ -211,7 +211,7 @@ public class SpellResult
             if (!string.IsNullOrWhiteSpace(NoEffectReason))
                 sb.AppendLine($"  {NoEffectReason}");
             else
-                sb.AppendLine("  Mind-affecting immunity: target is immune — spell has no effect.");
+                sb.AppendLine(PartyLog.Defense(Target, "  Mind-affecting immunity: target is immune — spell has no effect."));
 
             sb.AppendLine("  Spell has no effect.");
             sb.Append($"═══════════════════════════════════");
@@ -231,7 +231,7 @@ public class SpellResult
         if (SpellResistanceChecked)
         {
             string srResult = SpellResistancePassed ? "PASSED" : "BLOCKED";
-            sb.AppendLine($"  Spell Resistance: d20 {SpellResistanceRoll} + CL = {SpellResistanceTotal} vs SR {SpellResistanceValue} — {srResult}");
+            sb.AppendLine($"  Spell Resistance: d20 {SpellResistanceRoll} + CL = {SpellResistanceTotal}{PartyLog.Defense(Target, $" vs SR {SpellResistanceValue}")} — {srResult}");
             sb.AppendLine();
 
             if (!SpellResistancePassed)
@@ -273,17 +273,17 @@ public class SpellResult
                     sb.AppendLine($"    + 0 ({label})");
             }
             if (TargetFightingDefensivelyACBonus > 0)
-                sb.AppendLine($"    Defender stance: +{TargetFightingDefensivelyACBonus} Touch AC (Fighting Defensively)");
+                sb.AppendLine(PartyLog.Ac(Target, $"    Defender stance: +{TargetFightingDefensivelyACBonus} Touch AC (Fighting Defensively)"));
             if (ProtectionAcBonus > 0)
             {
                 string source = string.IsNullOrEmpty(ProtectionSourceName) ? "Protection from Alignment" : ProtectionSourceName;
-                sb.AppendLine($"    Defender ward: +{ProtectionAcBonus} Touch AC ({source})");
+                sb.AppendLine(PartyLog.Ac(Target, $"    Defender ward: +{ProtectionAcBonus} Touch AC ({source})"));
             }
             if (!string.IsNullOrEmpty(TouchACTermsNote))
-                sb.AppendLine($"    Defender: Touch AC incl. {TouchACTermsNote}");
+                sb.AppendLine(PartyLog.Ac(Target, $"    Defender: Touch AC incl. {TouchACTermsNote}"));
             string hitMiss = AttackHit ? "HIT!" : "MISS!";
             string natNote = AttackRoll == 20 ? " (NATURAL 20!)" : AttackRoll == 1 ? " (NATURAL 1!)" : "";
-            sb.AppendLine($"    = {AttackTotal} vs Touch AC {TouchAC} - {hitMiss}{natNote}");
+            sb.AppendLine($"    = {AttackTotal}{PartyLog.Ac(Target, $" vs Touch AC {TouchAC}")} - {hitMiss}{natNote}");
             sb.AppendLine();
         }
 
@@ -292,16 +292,16 @@ public class SpellResult
         {
             int baseSaveMod = SaveMod - ProtectionSaveBonus - SituationalSaveBonus;
             sb.AppendLine($"  {SaveType} Save:");
-            sb.AppendLine($"    Base: {CharacterStats.FormatMod(baseSaveMod)}");
+            sb.AppendLine(PartyLog.Bonus(Target, $"    Base: {CharacterStats.FormatMod(baseSaveMod)}"));
 
             if (ProtectionSaveBonus > 0)
             {
                 string source = string.IsNullOrEmpty(ProtectionSourceName) ? "Protection from Alignment" : ProtectionSourceName;
-                sb.AppendLine($"    {FormatModLine(ProtectionSaveBonus, $"{source} (vs aligned source)")}");
+                sb.AppendLine(PartyLog.Bonus(Target, $"    {FormatModLine(ProtectionSaveBonus, $"{source} (vs aligned source)")}"));
             }
             else if (!string.IsNullOrWhiteSpace(ProtectionSourceName))
             {
-                sb.AppendLine("    (No protection bonus - caster not aligned against the ward)");
+                sb.AppendLine(PartyLog.Bonus(Target, "    (No protection bonus - caster not aligned against the ward)"));
             }
 
             if (SituationalSaveBonus != 0)
@@ -309,15 +309,15 @@ public class SpellResult
                 string source = string.IsNullOrWhiteSpace(SituationalSaveBonusSource)
                     ? "situational modifier"
                     : SituationalSaveBonusSource;
-                sb.AppendLine($"    {FormatModLine(SituationalSaveBonus, source)}");
+                sb.AppendLine(PartyLog.Bonus(Target, $"    {FormatModLine(SituationalSaveBonus, source)}"));
             }
 
-            sb.AppendLine($"    Total: {CharacterStats.FormatMod(SaveMod)}");
+            sb.AppendLine(PartyLog.Bonus(Target, $"    Total: {CharacterStats.FormatMod(SaveMod)}"));
             string saveResult = SaveSucceeded ? "SUCCESS" : "FAIL";
-            sb.AppendLine($"    Roll: {SaveRoll} + {SaveMod} = {SaveTotal} vs DC {SaveDC}: {saveResult}{SaveNaturalSuffix}");
+            sb.AppendLine($"    Roll:{PartyLog.Save(Target, $"{SaveRoll} + {SaveMod} = ", SaveTotal, SaveNaturalSuffix)} vs DC {SaveDC}: {saveResult}{SaveNaturalSuffix}");
 
             if (ProtectionSaveBonus > 0)
-                sb.AppendLine("    COMPARISON: A non-opposed caster using the same spell would not grant this +2 save bonus.");
+                sb.AppendLine(PartyLog.Bonus(Target, "    COMPARISON: A non-opposed caster using the same spell would not grant this +2 save bonus."));
 
             sb.AppendLine();
         }

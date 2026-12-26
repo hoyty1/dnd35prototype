@@ -66,7 +66,7 @@ public class WebAreaEffect : PersistentAreaEffect
         SaveRoll save = RollSpellSave(character, SavingThrowType.Reflex, SaveDC); // SaveRollRules, D13
         bool success = save.Succeeded;
 
-        LogEffect($"{character.Stats.CharacterName} Reflex d20({save.Roll}) + {save.Modifier} = {save.Total} vs DC {SaveDC} {SaveRollRules.Outcome(save)}");
+        LogEffect($"{character.Stats.CharacterName} Reflex{PartyLog.Save(character, $"d20({save.Roll}) + {save.Modifier} = ", save.Total, save.NaturalSuffix)} vs DC {SaveDC} {SaveRollRules.Outcome(save)}");
 
         if (success)
             return;

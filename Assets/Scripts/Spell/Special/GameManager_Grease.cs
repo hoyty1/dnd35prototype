@@ -549,7 +549,7 @@ public partial class GameManager
         sb.AppendLine($"✨ {caster.Stats.CharacterName} casts Grease on {target.Stats.CharacterName}'s {targetItem.Name}!");
         sb.AppendLine(greaseSave.Forgone
             ? "Reflex save: given up (PHB p.177) FAIL"
-            : $"Reflex save: d20({roll}) + {greaseReflexMod} = {total} vs DC {saveDC} {(saveSucceeded ? "SUCCESS" : "FAIL")}");
+            : $"Reflex save:{PartyLog.Save(target, $"d20({roll}) + {greaseReflexMod} = ", total, greaseSave.NaturalSuffix)} vs DC {saveDC} {(saveSucceeded ? "SUCCESS" : "FAIL")}");
         if (_isGreaseTestEncounter)
             sb.AppendLine("[TEST] Greased-object validation: failed save should force immediate weapon drop.");
 
@@ -654,7 +654,7 @@ public partial class GameManager
                 SaveRoll save = SaveRollRules.Roll(holder.Stats, SavingThrowType.Reflex, effect.SaveDC,
                     SaveContext.ForSpellId(SpellNames.GREASE, effect.Caster != null ? effect.Caster.Stats : null), null);
                 bool saveSucceeded = save.Succeeded;
-                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("🛢", $"Greased item check: {holder.Stats.CharacterName} d20({save.Roll}) + {save.Modifier} = {save.Total} vs DC {effect.SaveDC} {SaveRollRules.Outcome(save)}."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("🛢", $"Greased item check: {holder.Stats.CharacterName}{PartyLog.Save(holder, $"d20({save.Roll}) + {save.Modifier} = ", save.Total, save.NaturalSuffix)} vs DC {effect.SaveDC} {SaveRollRules.Outcome(save)}."));
 
                 if (!saveSucceeded)
                 {
@@ -709,11 +709,11 @@ public partial class GameManager
 
         if (!saveSucceeded)
         {
-            failureReason = $"{actor.Stats.CharacterName} can't keep hold of {item.Name}: Reflex d20({save.Roll}) + {save.Modifier} = {save.Total} vs DC {effect.SaveDC}{save.NaturalSuffix}.";
+            failureReason = $"{actor.Stats.CharacterName} can't keep hold of {item.Name}: Reflex{PartyLog.Save(actor, $"d20({save.Roll}) + {save.Modifier} = ", save.Total, save.NaturalSuffix)} vs DC {effect.SaveDC}{save.NaturalSuffix}.";
             return false;
         }
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Warning("🛢", $"{actor.Stats.CharacterName} steadies {item.Name}: Reflex d20({save.Roll}) + {save.Modifier} = {save.Total} vs DC {effect.SaveDC}{save.NaturalSuffix}."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Warning("🛢", $"{actor.Stats.CharacterName} steadies {item.Name}: Reflex{PartyLog.Save(actor, $"d20({save.Roll}) + {save.Modifier} = ", save.Total, save.NaturalSuffix)} vs DC {effect.SaveDC}{save.NaturalSuffix}."));
         return true;
     }
 }

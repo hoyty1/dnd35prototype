@@ -464,7 +464,7 @@ public static class AlterSelfRules
     {
         CharacterStats stats = actor.Stats;
         var sb = new StringBuilder();
-        sb.Append($"{stats.CharacterName} takes the form of a {state.FormName}: {stats.CurrentSizeCategory}, natural armor +{stats.NaturalArmorBonus}, AC {stats.ArmorClass}, speed {stats.BaseSpeed * 5} ft");
+        sb.Append($"{stats.CharacterName} takes the form of a {state.FormName}: {stats.CurrentSizeCategory},{PartyLog.Ac(actor, $" natural armor +{stats.NaturalArmorBonus}, AC {stats.ArmorClass},")} speed {stats.BaseSpeed * 5} ft");
         if (stats.FlySpeedFeet > 0)
             sb.Append(", " + AerialMovementRules.Describe(stats.FlySpeedFeet, stats.FlyManeuverability));
         if (stats.NaturalAttacks != null && stats.NaturalAttacks.Count > 0)

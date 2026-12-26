@@ -424,8 +424,8 @@ public partial class GameManager
                 string blindText = blinded
                     ? (glitterSave.Forgone
                         ? "gives up its Will save (PHB p.177) → BLINDED"
-                        : $"FAILED Will d20({saveRoll}) + {glitterWillMod} = {saveTotal} vs DC {saveDc} → BLINDED")
-                    : $"Will d20({saveRoll}) + {glitterWillMod} = {saveTotal} vs DC {saveDc} → not blinded";
+                        : $"FAILED Will{PartyLog.Save(target, $"d20({saveRoll}) + {glitterWillMod} = ", saveTotal, glitterSave.NaturalSuffix)} vs DC {saveDc} → BLINDED")
+                    : $"Will{PartyLog.Save(target, $"d20({saveRoll}) + {glitterWillMod} = ", saveTotal, glitterSave.NaturalSuffix)} vs DC {saveDc} → not blinded";
 
                 sb.AppendLine($"  • {target.Stats.CharacterName}: outlined in golden dust; {blindText}.");
 

@@ -109,12 +109,12 @@ public class DemonArmorBehavior : SpecificItemBehavior
         {
             // Apply sickened as contagion proxy (disease effect)
             target.ApplyCondition(CombatConditionType.Sickened, 10, "Demon Armor contagion");
-            logNotes?.Add($"🦠 {target.Stats.CharacterName} contracts contagion! (Fort DC {ContagionDC}, rolled {save.Roll}+{save.Total - save.Roll}={save.Total}) — Sickened!");
+            logNotes?.Add($"🦠 {target.Stats.CharacterName} contracts contagion! (Fort DC {ContagionDC}{PartyLog.Save(target, ", rolled ", $"{save.Roll}+{save.Total - save.Roll}=", save.Total.ToString(), save.NaturalSuffix)}) — Sickened!");
             Log($"Contagion applied to {target.Stats.CharacterName} (failed Fort DC {ContagionDC})");
         }
         else
         {
-            logNotes?.Add($"{target.Stats.CharacterName} resists contagion (Fort DC {ContagionDC}, rolled {save.Roll}+{save.Total - save.Roll}={save.Total})");
+            logNotes?.Add($"{target.Stats.CharacterName} resists contagion (Fort DC {ContagionDC}{PartyLog.Save(target, ", rolled ", $"{save.Roll}+{save.Total - save.Roll}=", save.Total.ToString(), save.NaturalSuffix)})");
             Log($"Contagion resisted by {target.Stats.CharacterName}");
         }
 

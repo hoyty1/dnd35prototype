@@ -179,7 +179,7 @@ public static class RunRules
         string name = actor.Stats.CharacterName;
         if (total >= dc)
         {
-            logLine = CombatLogHelper.Info("🏃", $"{name} keeps running past {limit} rounds: Constitution d20({roll}) {(mod >= 0 ? "+" : "-")} {Mathf.Abs(mod)} = {total} vs DC {dc}, success (PHB p.144).");
+            logLine = CombatLogHelper.Info("🏃", $"{name} keeps running past {limit} rounds: Constitution {PartyLog.Bonus(actor, $"d20({roll}) {(mod >= 0 ? "+" : "-")} {Mathf.Abs(mod)} = ")}{total} vs DC {dc}, success (PHB p.144).");
             return true;
         }
 
@@ -189,7 +189,7 @@ public static class RunRules
         // Rest through round + 9: a creature that fails on its turn of round N may run again on its turn of round N + 10,
         // ten rounds later (PHB p.144).
         run.RestThroughRound = round + RestRounds - 1;
-        logLine = CombatLogHelper.Warning("🏃", $"{name} cannot run on: Constitution d20({roll}) {(mod >= 0 ? "+" : "-")} {Mathf.Abs(mod)} = {total} vs DC {dc}, failure; it must rest 1 minute before running again (PHB p.144).");
+        logLine = CombatLogHelper.Warning("🏃", $"{name} cannot run on: Constitution {PartyLog.Bonus(actor, $"d20({roll}) {(mod >= 0 ? "+" : "-")} {Mathf.Abs(mod)} = ")}{total} vs DC {dc}, failure; it must rest 1 minute before running again (PHB p.144).");
         return false;
     }
 

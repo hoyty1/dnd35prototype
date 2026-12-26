@@ -70,6 +70,6 @@ public class FireballAreaEffect : PersistentAreaEffect
         damage = Mathf.Max(0, SpellSaveResolver.ApplyEvasion(damage, character.Stats, saveSucceeded, out string evasionNote));
         DamageResolutionResult dealt = DealSpellDamage(character, damage, DamageType.Fire, saveSucceeded);
 
-        LogEffect($"{character.Stats.CharacterName} Reflex: d20({save.Roll}) + {save.Modifier} = {save.Total} vs DC {SaveDC}{save.NaturalSuffix} -> {(saveSucceeded ? "half" : "full")} {dealt.FinalDamage} fire damage{GameManager.DescribeMitigation(dealt)}{(evasionNote != null ? " (" + evasionNote + ")" : string.Empty)}.");
+        LogEffect($"{character.Stats.CharacterName} Reflex:{PartyLog.Save(character, $"d20({save.Roll}) + {save.Modifier} = ", save.Total, save.NaturalSuffix)} vs DC {SaveDC}{save.NaturalSuffix} -> {(saveSucceeded ? "half" : "full")} {dealt.FinalDamage} fire damage{GameManager.DescribeMitigation(dealt)}{(evasionNote != null ? " (" + evasionNote + ")" : string.Empty)}.");
     }
 }

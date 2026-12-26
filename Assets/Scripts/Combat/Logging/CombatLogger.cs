@@ -97,6 +97,7 @@ public static class CombatLogger
     /// <summary>
     /// Format a saving throw result message.
     /// </summary>
+    /// <param name="owner">Who makes it, for the player's log (PartyLog.Save).</param>
     /// <param name="characterName">Name of the character making the save.</param>
     /// <param name="saveType">Type of save (Fortitude, Reflex, Will).</param>
     /// <param name="d20Roll">The raw d20 roll.</param>
@@ -105,16 +106,17 @@ public static class CombatLogger
     /// <param name="dc">The save DC.</param>
     /// <param name="succeeded">Whether the save succeeded.</param>
     /// <param name="effectName">Name of the effect being saved against (optional).</param>
+    /// <param name="naturalSuffix">SaveRoll.NaturalSuffix, or null.</param>
     /// <returns>Formatted saving throw message.</returns>
     public static string FormatSavingThrow(
-        string characterName, string saveType,
+        CharacterController owner, string characterName, string saveType,
         int d20Roll, int saveMod, int total, int dc,
-        bool succeeded, string effectName = null)
+        bool succeeded, string effectName = null, string naturalSuffix = null)
     {
         string effect = !string.IsNullOrEmpty(effectName) ? $" vs {effectName}" : "";
         string result = succeeded ? "SUCCESS" : "FAILURE";
         string icon = succeeded ? "🛡" : "❌";
-        return $"{icon} {characterName} {saveType} save{effect}: d20({d20Roll}) + {saveMod} = {total} vs DC {dc} — {result}";
+        return $"{icon} {characterName} {saveType} save{effect}:{PartyLog.Save(owner, $"d20({d20Roll}) + {saveMod} = ", total, naturalSuffix)} vs DC {dc} — {result}{naturalSuffix}";
     }
 
     // ========================================================================

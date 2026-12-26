@@ -381,13 +381,14 @@ public partial class GameManager
     /// Roll a Reflex save for a creature against the Wall of Ice disruption DC.
     /// Returns true if the save succeeds.
     /// </summary>
-    private bool RollWallOfIceReflexSave(CharacterController caster, CharacterController creature, int dc, out int roll, out int total)
+    private bool RollWallOfIceReflexSave(CharacterController caster, CharacterController creature, int dc, out int roll, out int total, out string naturalSuffix)
     {
         // The one save roll (SaveRollRules, D13) against the caster's spell (the protection ward, SPL-018).
         SaveRoll save = SaveRollRules.Roll(creature.Stats, SavingThrowType.Reflex, dc,
             SaveContext.ForSpellId(SpellNames.WALL_OF_ICE, caster != null ? caster.Stats : null), null); // CHR-018
         roll = save.Roll;
         total = save.Total;
+        naturalSuffix = save.NaturalSuffix;
         bool success = save.Succeeded;
 
         Debug.Log($"[WallOfIce] Reflex save: {creature.Stats.CharacterName} rolls d20({roll}) + {save.Modifier} = {total} vs DC {dc} → {SaveRollRules.Outcome(save, "SUCCESS", "FAILURE")}");
@@ -527,12 +528,12 @@ public partial class GameManager
 
         foreach (CharacterController aiCreature in aiCreatures)
         {
-            bool success = RollWallOfIceReflexSave(caster, aiCreature, saveDC, out int roll, out int total);
+            bool success = RollWallOfIceReflexSave(caster, aiCreature, saveDC, out int roll, out int total, out string natural);
             string name = aiCreature.Stats.CharacterName;
 
             if (success)
             {
-                saveLog.AppendLine($"🛡 {name} attempts Reflex save (DC {saveDC}): d20({roll}) + {total - roll} = {total} — SUCCESS!");
+                saveLog.AppendLine($"🛡 {name} attempts Reflex save (DC {saveDC}){PartyLog.Save(aiCreature, ": ", $"d20({roll}) + {total - roll} = ", total.ToString(), natural)} — SUCCESS!");
                 saveLog.AppendLine($"  💥 {name} disrupts the Wall of Ice by moving into the wall's space!");
                 aiDisruptor = aiCreature;
                 aiDisruptorTargetCell = FindClosestWallCell(aiCreature, aoeCells);
@@ -540,7 +541,7 @@ public partial class GameManager
             }
             else
             {
-                saveLog.AppendLine($"🛡 {name} attempts Reflex save (DC {saveDC}): d20({roll}) + {total - roll} = {total} — FAILURE!");
+                saveLog.AppendLine($"🛡 {name} attempts Reflex save (DC {saveDC}){PartyLog.Save(aiCreature, ": ", $"d20({roll}) + {total - roll} = ", total.ToString(), natural)} — FAILURE!");
                 saveLog.AppendLine($"  {name} fails to disrupt the wall.");
             }
         }
@@ -630,11 +631,11 @@ public partial class GameManager
                 if (selectedIndex == 0)
                 {
                     // Player chose to attempt save
-                    bool success = RollWallOfIceReflexSave(caster, pc, saveDC, out int roll, out int total);
+                    bool success = RollWallOfIceReflexSave(caster, pc, saveDC, out int roll, out int total, out string natural);
 
                     if (success)
                     {
-                        accumulatedLog.AppendLine($"🛡 {pcName} attempts Reflex save (DC {saveDC}): d20({roll}) + {total - roll} = {total} — SUCCESS!");
+                        accumulatedLog.AppendLine($"🛡 {pcName} attempts Reflex save (DC {saveDC}){PartyLog.Save(pc, ": ", $"d20({roll}) + {total - roll} = ", total.ToString(), natural)} — SUCCESS!");
                         accumulatedLog.AppendLine($"  💥 {pcName} disrupts the Wall of Ice by moving into the wall's space!");
 
                         Vector2Int targetCell = FindClosestWallCell(pc, aoeCells);
@@ -647,7 +648,7 @@ public partial class GameManager
                     }
                     else
                     {
-                        accumulatedLog.AppendLine($"🛡 {pcName} attempts Reflex save (DC {saveDC}): d20({roll}) + {total - roll} = {total} — FAILURE!");
+                        accumulatedLog.AppendLine($"🛡 {pcName} attempts Reflex save (DC {saveDC}){PartyLog.Save(pc, ": ", $"d20({roll}) + {total - roll} = ", total.ToString(), natural)} — FAILURE!");
                         accumulatedLog.AppendLine($"  {pcName} fails to disrupt the wall.");
                     }
                 }

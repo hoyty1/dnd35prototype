@@ -158,7 +158,7 @@ public partial class GameManager
             int targetHD = target.Stats.GetHitDice();
             if (hdSpent + targetHD > hdBudget)
             {
-                sb.AppendLine($"  {target.Stats.CharacterName} ({targetHD} HD) — skipped (insufficient HD budget remaining: {hdBudget - hdSpent})");
+                sb.AppendLine($"  {target.Stats.CharacterName}{PartyLog.Hd(target, $" ({targetHD} HD)")} — skipped (insufficient HD budget{PartyLog.Hd(null, $" remaining: {hdBudget - hdSpent}")})");
                 continue;
             }
             // The animal is one of the subjects: its Hit Dice count against the total whether or not it resists or saves
@@ -180,8 +180,8 @@ public partial class GameManager
             bool savePassed = will.Saved;
 
             sb.AppendLine(will.Forgone
-                ? $"  {target.Stats.CharacterName} ({targetHD} HD): gives up its Will save (PHB p.177) → FAILED"
-                : $"  {target.Stats.CharacterName} ({targetHD} HD): Will d20({will.Roll})+{will.Modifier}={will.Total} vs DC {saveDc} → {(savePassed ? "SAVED" : "FAILED")}");
+                ? $"  {target.Stats.CharacterName}{PartyLog.Hd(target, $" ({targetHD} HD)")}: gives up its Will save (PHB p.177) → FAILED"
+                : $"  {target.Stats.CharacterName}{PartyLog.Hd(target, $" ({targetHD} HD)")}: Will{PartyLog.Save(target, $"d20({will.Roll})+{will.Modifier}=", will.Total, will.NaturalSuffix)} vs DC {saveDc} → {(savePassed ? "SAVED" : "FAILED")}");
 
             if (!savePassed)
             {
@@ -202,7 +202,7 @@ public partial class GameManager
                     target.ApplyCondition(CombatConditionType.Fascinated, durationRounds, caster?.Stats?.CharacterName ?? "Calm Animals");
                 }
 
-                sb.AppendLine($"    🐾 {target.Stats.CharacterName} is calmed for {durationRounds} rounds! (HD spent: {hdSpent}/{hdBudget})");
+                sb.AppendLine($"    🐾 {target.Stats.CharacterName} is calmed for {durationRounds} rounds!{PartyLog.Hd(null, $" (HD spent: {hdSpent}/{hdBudget})")}");
             }
             sb.AppendLine();
         }
@@ -261,7 +261,7 @@ public partial class GameManager
 
             sb.AppendLine(will.Forgone
                 ? $"  {target.Stats.CharacterName}: gives up its Will save (PHB p.177) → FAILED"
-                : $"  {target.Stats.CharacterName}: Will d20({will.Roll})+{will.Modifier}={will.Total} vs DC {saveDc} → {(savePassed ? "SAVED" : "FAILED")}");
+                : $"  {target.Stats.CharacterName}: Will{PartyLog.Save(target, $"d20({will.Roll})+{will.Modifier}=", will.Total, will.NaturalSuffix)} vs DC {saveDc} → {(savePassed ? "SAVED" : "FAILED")}");
 
             if (!savePassed)
             {
@@ -380,7 +380,7 @@ public partial class GameManager
         string casterName = caster.Stats.CharacterName;
         var sb = new StringBuilder();
         sb.AppendLine($"<color=#FF6600>🔥 {casterName} hurls Produce Flame at {target.Stats.CharacterName}!</color>");
-        sb.AppendLine($"<color=#FFCC66>  Ranged Touch: d20({attackRoll})+{attackMod}={attackTotal} vs Touch AC {targetTouchAC} → {(hit ? "HIT" : string.IsNullOrEmpty(concealment) ? "MISS" : "HIT" + concealment)}</color>");
+        sb.AppendLine($"<color=#FFCC66>  Ranged Touch: d20({attackRoll})+{attackMod}={attackTotal}{PartyLog.Ac(target, $" vs Touch AC {targetTouchAC}")} → {(hit ? "HIT" : string.IsNullOrEmpty(concealment) ? "MISS" : "HIT" + concealment)}</color>");
 
         if (hit)
         {
@@ -597,7 +597,7 @@ public partial class GameManager
 
         if (targetHD > maxHD)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌿", $"{caster.Stats.CharacterName} casts Command Plants on {target.Stats.CharacterName} — no effect ({targetHD} HD exceeds budget of {maxHD} HD)!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌿", $"{caster.Stats.CharacterName} casts Command Plants on {target.Stats.CharacterName} — no effect{PartyLog.Hd(target, $" ({targetHD} HD exceeds budget of {maxHD} HD)")}!"));
             return true;
         }
 
@@ -619,7 +619,7 @@ public partial class GameManager
         target.ApplyCommandUndeadEffect(effectData);
 
         CombatUI?.ShowCombatLog(CombatLogHelper.Immune("🌿", $"{caster.Stats.CharacterName} commands {target.Stats.CharacterName}!"));
-        CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   The plant creature ({targetHD} HD) obeys for {durationRounds} rounds (~{durationRounds / 14400} days)."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   The plant creature{PartyLog.Hd(target, $" ({targetHD} HD)")} obeys for {durationRounds} rounds (~{durationRounds / 14400} days)."));
         LogControlSuppressedByWard(target, spell);
 
         Debug.Log($"[GameManager] Command Plants: {target.Stats.CharacterName} ({targetHD} HD) controlled by {caster.Stats.CharacterName} for {durationRounds} rounds");

@@ -126,7 +126,7 @@ public partial class GameManager
             if (fearSave.Succeeded)
             {
                 FrightfulPresenceLedger.GrantImmunity(target, bearer);
-                CombatUI?.ShowCombatLog(CombatLogHelper.Info("✅", $"  {targetName} resists the Frightful Presence (Will {fearSave.Roll}+{fearSave.Modifier}={fearSave.Total} vs DC {fp.SaveDC}{fearSave.NaturalSuffix}) and is immune to {bearerName}'s for 24 hours."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Info("✅", $"  {targetName} resists the Frightful Presence (Will{PartyLog.Save(target, $"{fearSave.Roll}+{fearSave.Modifier}=", fearSave.Total, fearSave.NaturalSuffix)} vs DC {fp.SaveDC}{fearSave.NaturalSuffix}) and is immune to {bearerName}'s for 24 hours."));
                 continue;
             }
 
@@ -136,7 +136,7 @@ public partial class GameManager
             ApplyCondition(target, fear, rounds, source: bearer, sourceNameOverride: bearerName,
                 sourceCategory: "Frightful presence", sourceId: FrightfulPresenceSourceId);
             CombatUI?.ShowCombatLog(CombatLogHelper.Info(panicked ? "😱" : "😰",
-                $"  {targetName} is <b>{(panicked ? "Panicked" : "Shaken")}</b> for {rounds} rounds! (Will {fearSave.Roll}+{fearSave.Modifier}={fearSave.Total} vs DC {fp.SaveDC}{fearSave.NaturalSuffix}, {targetHD} HD)"));
+                $"  {targetName} is <b>{(panicked ? "Panicked" : "Shaken")}</b> for {rounds} rounds! (Will{PartyLog.Save(target, $"{fearSave.Roll}+{fearSave.Modifier}=", fearSave.Total, fearSave.NaturalSuffix)} vs DC {fp.SaveDC}{fearSave.NaturalSuffix}{PartyLog.Hd(target, $", {targetHD} HD")})"));
         }
 
         UpdateAllStatsUI();

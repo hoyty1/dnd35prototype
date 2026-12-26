@@ -23,6 +23,8 @@ public struct SaveRoll
     public bool NaturalOne;
     /// <summary>The d20 came up 20.</summary>
     public bool NaturalTwenty;
+    /// <summary>Who made the save, for the player's log (PartyLog.Save); null for bare stats.</summary>
+    public CharacterController Owner;
     /// <summary>A bard's countersong result replaced the save (PHB p.29; BardicMusicRules.ApplyCountersong).</summary>
     public bool CountersongUsed;
 
@@ -129,6 +131,7 @@ public static class SaveRollRules
             OutcomeRecorder.OnSaveMade(saver != null ? saver : stats?.OwnerCharacter, ctx); // what the spell's caster learns (PHB p.177)
         return new SaveRoll
         {
+            Owner = saver != null ? saver : stats?.OwnerCharacter,
             Roll = roll,
             Modifier = modifier,
             Total = total,

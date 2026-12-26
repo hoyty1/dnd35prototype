@@ -68,6 +68,9 @@ public struct SaveResult
     /// <summary>" (natural 1)" or " (natural 20)" when the natural roll decided the save (SaveRoll.NaturalSuffix), else empty or null.</summary>
     public string NaturalSuffix;
 
+    /// <summary>Who made the save, for the player's log (PartyLog.Save); null for bare stats.</summary>
+    public CharacterController Owner;
+
     /// <summary>
     /// True when the target gave up its save (PHB p.177; SpellSaveRules.TargetForgoesSave): no die was rolled, and the
     /// save counts as failed.
@@ -100,7 +103,7 @@ public struct SaveResult
             sb.AppendLine($"  {TypeName}: save forgone (willing) vs DC {DC} → {fail}");
             return;
         }
-        sb.AppendLine($"  {TypeName}: d20({Roll}) + {Modifier} = {Total} vs DC {DC} → {(Saved ? success : fail)}{NaturalSuffix}");
+        sb.AppendLine($"  {TypeName}:{PartyLog.Save(Owner, $"d20({Roll}) + {Modifier} = ", Total, NaturalSuffix)} vs DC {DC} → {(Saved ? success : fail)}{NaturalSuffix}");
     }
 
     /// <summary>
@@ -115,7 +118,7 @@ public struct SaveResult
             sb.AppendLine($"  {TypeName} save: forgone (willing) vs DC {DC} → FAILED (full)");
             return;
         }
-        sb.AppendLine($"  {TypeName} save: d20({Roll}) + {Modifier} = {Total} vs DC {DC} → {(Saved ? "SAVED (half)" : "FAILED (full)")}{NaturalSuffix}");
+        sb.AppendLine($"  {TypeName} save:{PartyLog.Save(Owner, $"d20({Roll}) + {Modifier} = ", Total, NaturalSuffix)} vs DC {DC} → {(Saved ? "SAVED (half)" : "FAILED (full)")}{NaturalSuffix}");
     }
 }
 
@@ -145,6 +148,9 @@ public struct SRResult
     /// <summary>True if the target had no SR and the check was skipped.</summary>
     public bool Skipped;
 
+    /// <summary>Whose spell resistance it is, for the player's log (PartyLog); null when the check was rolled without controllers.</summary>
+    public CharacterController Target;
+
     /// <summary>
     /// Append a standard SR check line to the combat log.
     /// Format: "  SR Check: d20(14) + 7 = 21 vs SR 18 → OVERCAME SR"
@@ -153,7 +159,7 @@ public struct SRResult
     public void AppendToLog(StringBuilder sb)
     {
         if (sb == null || Skipped) return;
-        sb.AppendLine($"  SR Check: d20({Roll}) + {CasterLevel}{(PenetrationBonus > 0 ? $"+{PenetrationBonus}" : "")} = {Total} vs SR {TargetSR} → {(Overcame ? "OVERCAME SR" : "BLOCKED by SR")}");
+        sb.AppendLine($"  SR Check: d20({Roll}) + {CasterLevel}{(PenetrationBonus > 0 ? $"+{PenetrationBonus}" : "")} = {Total}{PartyLog.Defense(Target, $" vs SR {TargetSR}")} → {(Overcame ? "OVERCAME SR" : "BLOCKED by SR")}");
     }
 }
 
@@ -252,7 +258,8 @@ public static class SpellSaveResolver
             Saved = save.Succeeded,
             NaturalOne = save.NaturalOne,
             NaturalTwenty = save.NaturalTwenty,
-            NaturalSuffix = save.NaturalSuffix
+            NaturalSuffix = save.NaturalSuffix,
+            Owner = save.Owner
         };
     }
 
@@ -277,6 +284,7 @@ public static class SpellSaveResolver
     {
         int targetSR = target != null && target.Stats != null ? target.Stats.SpellResistance : 0;
         SRResult check = RollSpellResistance(casterLevel, FeatManager.GetSpellPenetrationBonus(caster?.Stats), targetSR, diceContext);
+        check.Target = target;
         OutcomeRecorder.OnSpellResistance(target, check);
         return check;
     }

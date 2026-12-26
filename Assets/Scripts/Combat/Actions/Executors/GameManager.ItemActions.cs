@@ -731,7 +731,7 @@ public partial class GameManager
         ConcentrationCheckResult check = ConcentrationManager.MakeSpellcastingConcentrationCheck(
             actor, dc, ConcentrationCheckType.DamagedWhileCasting, spell, damage);
         CombatUI?.ShowCombatLog(CombatLogHelper.Info("🧠",
-            $"{actor.Stats.CharacterName} Concentration to keep using {item.Name}: d20 {check.D20Roll} + {check.TotalBonus} = {check.TotalRoll} vs DC {dc} " +
+            $"{actor.Stats.CharacterName} Concentration to keep using {item.Name}: {PartyLog.Bonus(actor, $"d20 {check.D20Roll} + {check.TotalBonus} = ")}{check.TotalRoll} vs DC {dc} " +
             (check.Success ? "(success)" : "(failed)")));
         return check.Success;
     }

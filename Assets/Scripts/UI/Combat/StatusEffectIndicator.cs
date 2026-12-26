@@ -1356,7 +1356,7 @@ public class StatusEffectIndicator : MonoBehaviour
         StringBuilder sb = new StringBuilder();
         sb.Append(_character.Stats.CharacterName);
         sb.Append("\n• ");
-        sb.Append(hoveredIcon.Tooltip);
+        sb.Append(PartyLog.Filter(hoveredIcon.Tooltip)); // a detect spell's report names creatures (batch 17 step 22c)
 
         StatusEffectTooltipUI.Instance.ShowTooltip(sb.ToString(), GetMouseScreenPosition());
     }

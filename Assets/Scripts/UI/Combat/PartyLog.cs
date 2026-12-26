@@ -33,15 +33,23 @@ public static class PartyLog
         PreventedSome,
         /// <summary>The same when nothing got through.</summary>
         PreventedAll,
+        /// <summary>Why an effect did nothing to the creature: that it did nothing shows (step 22c).</summary>
+        Unaffected,
+        /// <summary>What a saving throw or a check of the creature adds, and its die: the total less the die is the bonus (step 22c).</summary>
+        Bonus,
+        HitDice,
+        /// <summary>Who a creature is, where only a spell told of it (the detect spells' report, step 22c).</summary>
+        Name,
     }
 
     public const string SomePrevented = "partly prevented";
     public const string AllPrevented = "no effect";
+    public const string NotAffected = "unaffected";
 
     private const string OpenTag = "<link=\"n:";
     private const string AnyLink = "<link";
     private const string CloseTag = "</link>";
-    private static readonly string[] KindCodes = { "ac", "hp", "def", "some", "all" };
+    private static readonly string[] KindCodes = { "ac", "hp", "def", "some", "all", "immune", "bonus", "hd", "name" };
     private static readonly string[] StyleTags = { "color", "b", "i", "size" };
 
     /// <summary>The creatures that a tag named, by EncounterEntityId.</summary>
@@ -72,6 +80,36 @@ public static class PartyLog
     /// <summary>A phrase with <paramref name="owner"/>'s hit points.</summary>
     public static string Hp(CharacterController owner, string text) => Hide(owner, Kind.HitPoints, text);
 
+    /// <summary>A phrase that tells a resistance, spell resistance, an immunity or a ward of <paramref name="owner"/>.</summary>
+    public static string Defense(CharacterController owner, string text) => Hide(owner, Kind.Defense, text);
+
+    /// <summary>A phrase with <paramref name="owner"/>'s Hit Dice, or a pool's remainder that tells them.</summary>
+    public static string Hd(CharacterController owner, string text) => Hide(owner, Kind.HitDice, text);
+
+    /// <summary>A phrase with what a saving throw or a check of <paramref name="owner"/> adds, or with its die.</summary>
+    public static string Bonus(CharacterController owner, string text) => Hide(owner, Kind.Bonus, text);
+
+    /// <summary>
+    /// A saving throw's roll with the space before it: " d20(14) + 5 = 19". <paramref name="dieAndBonus"/> ("d20(14) + 5 = ", empty for a
+    /// line that prints the total alone) is hidden and the total stays; when a natural 1 or 20 decided the save
+    /// (<paramref name="naturalSuffix"/>, SaveRoll.NaturalSuffix), the line says so, and the total goes too: with the die it is the bonus.
+    /// </summary>
+    public static string Save(CharacterController owner, string dieAndBonus, int total, string naturalSuffix)
+        => Save(owner, " ", dieAndBonus, total.ToString(CultureInfo.InvariantCulture), naturalSuffix);
+
+    /// <summary>
+    /// The same for a line worded another way: <paramref name="lead"/> + die and bonus + <paramref name="total"/> (", rolled " + "14+5=" + "19").
+    /// Beside a natural 1 or 20 that decided the save all three are hidden, whether or not the line itself names the natural roll.
+    /// </summary>
+    public static string Save(CharacterController owner, string lead, string dieAndBonus, string total, string naturalSuffix)
+        => string.IsNullOrEmpty(naturalSuffix) ? lead + Bonus(owner, dieAndBonus) + total : Bonus(owner, lead + dieAndBonus + total);
+
+    /// <summary>The name of <paramref name="owner"/> in a report that must not say who it is (a detect spell tells auras, PHB p.218).</summary>
+    public static string Name(CharacterController owner, string text) => Hide(owner, Kind.Name, text);
+
+    /// <summary>"immune to poison": why an effect did nothing to <paramref name="owner"/>; "unaffected" stands in its place.</summary>
+    public static string Unaffected(CharacterController owner, string why) => Hide(owner, Kind.Unaffected, why);
+
     /// <summary>"Goblin: 12 → 5 HP".</summary>
     public static string HpChange(CharacterController owner, string name, int before, int after)
         => Hp(owner, $"{name}: {before} → {after} HP");
@@ -94,6 +132,22 @@ public static class PartyLog
 
     /// <summary>The line without its tags and with every number: what open information shows. For tests that read a log text.</summary>
     public static string Plain(string message) => Render(message, false);
+
+    /// <summary>Whether <see cref="Filter"/> left nothing to read of a message that said something.</summary>
+    public static bool TookAll(string message, string drawn) => !ReferenceEquals(message, drawn) && IsBlank(drawn) && !IsBlank(Plain(message));
+
+    /// <summary>Whether a drawn text holds nothing but spaces and style tags.</summary>
+    private static bool IsBlank(string text)
+    {
+        for (int i = 0; i < (text?.Length ?? 0);)
+        {
+            int end = text[i] == '<' ? StyleTagEnd(text, i) : -1;
+            if (end < 0 && !char.IsWhiteSpace(text[i]))
+                return false;
+            i = end > 0 ? end : i + 1;
+        }
+        return true;
+    }
 
     private static string Render(string message, bool fair)
     {
@@ -172,7 +226,9 @@ public static class PartyLog
         if (_owners.TryGetValue(id, out CharacterController owner) && owner != null && owner.EncounterEntityId == id && PartyView.IsOwn(owner))
             return false;
         string code = message.Substring(colon + 1, end - colon - 1).TrimEnd('"');
-        instead = code == KindCodes[(int)Kind.PreventedSome] ? SomePrevented : code == KindCodes[(int)Kind.PreventedAll] ? AllPrevented : null;
+        instead = code == KindCodes[(int)Kind.PreventedSome] ? SomePrevented
+            : code == KindCodes[(int)Kind.PreventedAll] ? AllPrevented
+            : code == KindCodes[(int)Kind.Unaffected] ? NotAffected : null;
         return true;
     }
 

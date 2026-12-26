@@ -5876,12 +5876,12 @@ public partial class GameManager : MonoBehaviour
             int nonlethalHealed = Mathf.Max(nonlethalHealedAmount, Mathf.Max(0, oldNonlethal - newNonlethal));
             if (positiveEnergyNote != null)
             {
-                resultMessage = $"🪄 {usesText}: {positiveEnergyNote} ({oldHP} → {newCurrentHP}).{chargeInfo}{depletedNote}";
+                resultMessage = $"🪄 {usesText}: {positiveEnergyNote}{PartyLog.Hp(drinker, $" ({oldHP} → {newCurrentHP})")}.{chargeInfo}{depletedNote}";
                 if (IsCombatEncounterRunning()) // out of combat there is no fight to end
                     EvaluateCombatEnd("UseItem.PositiveEnergyOnUndead");
                 return true;
             }
-            resultMessage = $"🪄 {actor.Stats.CharacterName} uses {currentItem.Name}, healing {healedAmount} HP ({oldHP} → {newCurrentHP}) and removing {nonlethalHealed} nonlethal ({oldNonlethal} → {newNonlethal}).{chargeInfo}{depletedNote}";
+            resultMessage = $"🪄 {actor.Stats.CharacterName} uses {currentItem.Name}, healing{PartyLog.Hp(drinker, $" {healedAmount}")} HP{PartyLog.Hp(drinker, $" ({oldHP} → {newCurrentHP}) and removing {nonlethalHealed} nonlethal ({oldNonlethal} → {newNonlethal})")}.{chargeInfo}{depletedNote}";
             return true;
         }
 
@@ -5904,12 +5904,12 @@ public partial class GameManager : MonoBehaviour
         int nonlethalHealed2 = Mathf.Max(nonlethalHealedAmount, Mathf.Max(0, oldNonlethal - newNonlethal2));
         if (positiveEnergyNote != null)
         {
-            resultMessage = $"🧪 {usesText}: {positiveEnergyNote} ({oldHP} → {newCurrentHP2}). Item consumed.{stackInfo}";
+            resultMessage = $"🧪 {usesText}: {positiveEnergyNote}{PartyLog.Hp(drinker, $" ({oldHP} → {newCurrentHP2})")}. Item consumed.{stackInfo}";
             if (IsCombatEncounterRunning()) // out of combat there is no fight to end
                 EvaluateCombatEnd("UseItem.PositiveEnergyOnUndead");
             return true;
         }
-        resultMessage = $"🧪 {usesText}, healing {healedAmount} HP ({oldHP} → {newCurrentHP2}) and removing {nonlethalHealed2} nonlethal ({oldNonlethal} → {newNonlethal2}). Item consumed.{stackInfo}";
+        resultMessage = $"🧪 {usesText}, healing{PartyLog.Hp(drinker, $" {healedAmount}")} HP{PartyLog.Hp(drinker, $" ({oldHP} → {newCurrentHP2}) and removing {nonlethalHealed2} nonlethal ({oldNonlethal} → {newNonlethal2})")}. Item consumed.{stackInfo}";
         return true;
     }
 
@@ -6009,7 +6009,7 @@ public partial class GameManager : MonoBehaviour
             if (consumableSpell.Energy == SpellEnergy.Positive && SpellDiceRules.PositiveEnergyOutcome(actor.Stats) != SpellEnergyOutcome.Normal)
             {
                 ApplyPositiveEnergyToDrinker(actor, healingRoll, consumableSpell.SpellLevel, item.Name, out _, out string note);
-                summary = $"{note} ({oldHP} → {actor.Stats.CurrentHP}) at caster level {casterLevel}.";
+                summary = $"{note}{PartyLog.Hp(actor, $" ({oldHP} → {actor.Stats.CurrentHP})")} at caster level {casterLevel}.";
                 if (IsCombatEncounterRunning()) // out of combat there is no fight to end
                     EvaluateCombatEnd("UseItem.PositiveEnergyOnUndead");
                 return true;
@@ -6017,7 +6017,7 @@ public partial class GameManager : MonoBehaviour
             int nonlethalHealed;
             int hpHealed = actor.Stats.HealDamage(healingRoll, out nonlethalHealed);
             int newHP = actor.Stats.CurrentHP;
-            summary = $"{consumableSpell.Name} heals {hpHealed} HP ({oldHP} → {newHP}) and removes {nonlethalHealed} nonlethal ({oldNonlethal} → {actor.Stats.NonlethalDamage}) at caster level {casterLevel}.";
+            summary = $"{consumableSpell.Name} heals{PartyLog.Hp(actor, $" {hpHealed}")} HP{PartyLog.Hp(actor, $" ({oldHP} → {newHP}) and removes {nonlethalHealed} nonlethal ({oldNonlethal} → {actor.Stats.NonlethalDamage})")} at caster level {casterLevel}.";
             return true;
         }
 
@@ -6924,7 +6924,7 @@ public partial class GameManager : MonoBehaviour
                     int oldHP = actor.Stats.CurrentHP;
                     ApplyPositiveEnergyToDrinker(actor, healRoll, staffSpell.SpellLevel, staffName, out _, out string note,
                         saveDcOverride: SpellSaveDCRules.Compute(actor, staffSpell));
-                    CombatUI?.ShowCombatLog(CombatLogHelper.Damage("⚡", $"{spellEntry.SpellName}: {note} ({oldHP} → {actor.Stats.CurrentHP}) at CL {staffCL}."));
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Damage("⚡", $"{spellEntry.SpellName}: {note}{PartyLog.Hp(actor, $" ({oldHP} → {actor.Stats.CurrentHP})")} at CL {staffCL}."));
                     if (IsCombatEncounterRunning()) // out of combat there is no fight to end
                         EvaluateCombatEnd("UseItem.PositiveEnergyOnUndead");
                 }
@@ -6935,7 +6935,7 @@ public partial class GameManager : MonoBehaviour
                     int oldHP = actor.Stats.CurrentHP;
                     int hpHealed = actor.Stats.HealDamage(healRoll, out nonlethalHealed);
                     int newHP = actor.Stats.CurrentHP;
-                    CombatUI?.ShowCombatLog(CombatLogHelper.Damage("⚡", $"{spellEntry.SpellName} heals {hpHealed} HP ({oldHP} → {newHP}) at CL {staffCL}."));
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Damage("⚡", $"{spellEntry.SpellName} heals{PartyLog.Hp(actor, $" {hpHealed}")} HP{PartyLog.Hp(actor, $" ({oldHP} → {newHP})")} at CL {staffCL}."));
                 }
                 else if (staffSpell.EffectType == SpellEffectType.Buff || staffSpell.EffectType == SpellEffectType.Debuff ||
                          staffSpell.EffectType == SpellEffectType.Illusion || staffSpell.EffectType == SpellEffectType.Control)
@@ -11223,7 +11223,7 @@ public partial class GameManager : MonoBehaviour
         bool success = total >= dc;
 
         string icon = fromAnimateRope ? "🪢" : "🕸";
-        CombatUI?.ShowCombatLog(CombatLogHelper.Warning("", $"{icon} {actor.Stats.CharacterName} attempts to escape {sourceLabel} ({checkLabel}): d20 {roll} + {bonus} = {total} vs DC {dc}."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Warning("", $"{icon} {actor.Stats.CharacterName} attempts to escape {sourceLabel} ({checkLabel}): {PartyLog.Bonus(actor, $"d20 {roll} + {bonus} = ")}{total} vs DC {dc}."));
 
         if (success)
         {

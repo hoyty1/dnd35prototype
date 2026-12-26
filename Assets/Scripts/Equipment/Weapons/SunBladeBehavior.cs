@@ -106,7 +106,7 @@ public class SunBladeBehavior : SpecificItemBehavior
             if (!save.Succeeded)
             {
                 target.ApplyCondition(CombatConditionType.Blinded, 5, "Sun Blade radiance");
-                logNotes?.Add($"☀ <color=#FFD700>Sun Blade</color> radiance blinds {target.Stats.CharacterName}! (Will DC 14, rolled {save.Roll}+{save.Total - save.Roll}={save.Total})");
+                logNotes?.Add($"☀ <color=#FFD700>Sun Blade</color> radiance blinds {target.Stats.CharacterName}! (Will DC 14{PartyLog.Save(target, ", rolled ", $"{save.Roll}+{save.Total - save.Roll}=", save.Total.ToString(), save.NaturalSuffix)})");
                 Log($"Undead blinded on crit: {target.Stats.CharacterName}");
             }
             else

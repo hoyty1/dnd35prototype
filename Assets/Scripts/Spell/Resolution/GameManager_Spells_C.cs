@@ -75,7 +75,7 @@ public partial class GameManager
         // Check disease immunity
         if (target.Stats.IsImmuneToDisease())
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Immune("🛡", $"{target.Stats.CharacterName} is immune to disease!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Immune("🛡", $"{target.Stats.CharacterName} is {PartyLog.Unaffected(target, "immune to disease")}!"));
             return true;
         }
 

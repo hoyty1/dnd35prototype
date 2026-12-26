@@ -255,11 +255,11 @@ public partial class GameManager
                 if (remainingHd <= 0) break;
 
                 int targetHd = target.Stats.GetHitDice();
-                sb.AppendLine($"  --- {target.Stats.CharacterName} ({targetHd} HD) ---");
+                sb.AppendLine($"  --- {target.Stats.CharacterName}{PartyLog.Hd(target, $" ({targetHd} HD)")} ---");
 
                 if (targetHd > remainingHd)
                 {
-                    sb.AppendLine($"  Not enough HD remaining in pool ({remainingHd}) — skipped.");
+                    sb.AppendLine($"  Not enough HD remaining in pool{PartyLog.Hd(null, $" ({remainingHd})")} — skipped.");
                     sb.AppendLine();
                     continue;
                 }
@@ -292,7 +292,7 @@ public partial class GameManager
                 target.Stats.CurrentHP = -11;
                 target.OnDeath();
                 HandleSummonDeathCleanup(target);
-                sb.AppendLine($"  ☠ {target.Stats.CharacterName} is slain by Circle of Death! (HD pool remaining: {remainingHd})");
+                sb.AppendLine($"  ☠ {target.Stats.CharacterName} is slain by Circle of Death!{PartyLog.Hd(null, $" (HD pool remaining: {remainingHd})")}");
                 sb.AppendLine();
             }
         }
@@ -347,7 +347,7 @@ public partial class GameManager
 
                 if (SpellUtilities.IsImmuneToMindAffecting(target))
                 {
-                    sb.AppendLine($"  Immune to mind-affecting effects!");
+                    sb.AppendLine($"  {PartyLog.Unaffected(target, "Immune to mind-affecting effects")}!");
                     sb.AppendLine();
                     continue;
                 }
@@ -434,7 +434,7 @@ public partial class GameManager
 
                 if (SpellUtilities.IsImmuneToMindAffecting(target))
                 {
-                    sb.AppendLine($"  Immune to mind-affecting effects!");
+                    sb.AppendLine($"  {PartyLog.Unaffected(target, "Immune to mind-affecting effects")}!");
                     sb.AppendLine();
                     continue;
                 }
@@ -523,7 +523,7 @@ public partial class GameManager
 
                 if (SpellUtilities.IsImmuneToMindAffecting(target))
                 {
-                    sb.AppendLine($"  Immune to mind-affecting!");
+                    sb.AppendLine($"  {PartyLog.Unaffected(target, "Immune to mind-affecting")}!");
                     sb.AppendLine();
                     continue;
                 }
@@ -1186,7 +1186,7 @@ public partial class GameManager
         string amuletNote = effect != null && recipient.Stats.WondrousNaturalArmorBonus >= natArmorBonus
             ? $" (no AC gain: an amulet's +{recipient.Stats.WondrousNaturalArmorBonus} natural armor enhancement is as high)"
             : "";
-        CombatUI?.ShowCombatLog(CombatLogHelper.Success("", $"🌿 {casterName} casts Barkskin on {recipient.Stats.CharacterName}! +{natArmorBonus} enhancement to natural armor for {durationRounds} rounds (CL {casterLevel}){amuletNote}"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Success("", $"🌿 {casterName} casts Barkskin on {recipient.Stats.CharacterName}! {PartyLog.Ac(recipient, $"+{natArmorBonus} ")}enhancement to natural armor for {durationRounds} rounds (CL {casterLevel}){PartyLog.Ac(recipient, amuletNote)}"));
 
         UpdateAllStatsUI();
         return effect;
@@ -1288,14 +1288,14 @@ public partial class GameManager
         int attackMod = abilityMod + sizeMod;
         int attackRoll = DiceService.D20(TelekinesisBullRushContext);
         int attackTotal = attackRoll + attackMod;
-        sb.AppendLine($"  Telekinetic bull rush: d20({attackRoll}) + {abilityName}({abilityMod:+#;-#;+0}) + size({sizeMod:+#;-#;+0}) = {attackTotal}");
+        sb.AppendLine($"  Telekinetic bull rush: {PartyLog.Bonus(caster, $"d20({attackRoll}) + {abilityName}({abilityMod:+#;-#;+0}) + size({sizeMod:+#;-#;+0}) = ")}{attackTotal}");
 
         BullRushCheckResult defense = target.RollBullRushDefenderCheck();
         int defenseMod = defense.Total - defense.BaseRoll;
-        sb.AppendLine($"  {targetName} resists: d20({defense.BaseRoll}) + STR({defense.StrengthModifier:+#;-#;+0}) + size({defense.SizeModifier:+#;-#;+0})"
+        sb.AppendLine($"  {targetName} resists: " + PartyLog.Bonus(target, $"d20({defense.BaseRoll}) + STR({defense.StrengthModifier:+#;-#;+0}) + size({defense.SizeModifier:+#;-#;+0})"
             + (defense.StabilityBonus != 0 ? $" + stability({defense.StabilityBonus:+#;-#;+0})" : "")
             + (defense.MiscModifier != 0 ? $" + other({defense.MiscModifier:+#;-#;+0})" : "")
-            + $" = {defense.Total}");
+            + " = ") + defense.Total);
 
         bool success = CharacterController.DoesAttackerWinOpposedCheck(attackTotal, attackMod, defense.Total, defenseMod);
         if (success)

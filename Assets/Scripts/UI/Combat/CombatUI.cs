@@ -340,7 +340,10 @@ public class CombatUI : MonoBehaviour
     {
         // The scenario hook stays the first statement: it runs at rules time, whatever the presentation does.
         ScenarioHooks.CombatLog?.Invoke(message);
-        message = PartyLog.Filter(message); // what the party may read, by what it knows now (batch 17 step 22b)
+        string drawn = PartyLog.Filter(message); // what the party may read, by what it knows now (batch 17 step 22b)
+        if (PartyLog.TookAll(message, drawn))
+            return; // no blank row in place of a line that told only hidden numbers
+        message = drawn;
         if (CombatPresentation.Queueing)
         {
             CombatPresentation.Enqueue(new PresentationBeat { Kind = BeatKind.Log, Ui = this, Text = message });

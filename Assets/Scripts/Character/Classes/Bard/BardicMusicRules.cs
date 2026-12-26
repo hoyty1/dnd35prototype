@@ -625,7 +625,7 @@ public static class BardicMusicRules
                     SRResult sr = SpellSaveResolver.RollSpellResistance(bard, t, casterLevel);
                     if (!sr.Overcame)
                     {
-                        log.Append($"{tName}: spell resistance {sr.TargetSR} holds (d20 {sr.Roll} + {casterLevel} = {sr.Total}). ");
+                        log.Append($"{tName}: spell resistance {PartyLog.Defense(t, $"{sr.TargetSR} ")}holds (d20 {sr.Roll} + {casterLevel} = {sr.Total}). ");
                         continue;
                     }
                     SaveResult save = SpellSaveResolver.RollSave(t, SaveType.Will, d.LastPerformCheck, FascinateSaveContext());
@@ -694,7 +694,7 @@ public static class BardicMusicRules
 
         SRResult sr = SpellSaveResolver.RollSpellResistance(bard, target, d.BardLevel);
         if (!sr.Overcame)
-            return BardicMusicResult.Done(log.Append($"spell resistance {sr.TargetSR} holds (d20 {sr.Roll} + {d.BardLevel} = {sr.Total}).").ToString());
+            return BardicMusicResult.Done(log.Append($"spell resistance {PartyLog.Defense(target, $"{sr.TargetSR} ")}holds (d20 {sr.Roll} + {d.BardLevel} = {sr.Total}).").ToString());
 
         int dc = SuggestionDC(bard.Stats);
         SaveResult save = SpellSaveResolver.RollSave(target, SaveType.Will, dc, EnchantmentContext("Suggestion", languageDependent: true));
@@ -843,7 +843,8 @@ public static class BardicMusicRules
             return false;
         string saveNote = automaticFailureDC.HasValue ? $"{saveTotal}, natural 1" : saveTotal.ToString();
         Debug.Log($"[BardicMusic] {target.Stats.CharacterName} uses a countersong result {result.Value} in place of save {saveNote} ({context.Label})");
-        gm?.CombatUI?.ShowCombatLog(CombatLogHelper.Info("♪", $"{target.Stats.CharacterName} uses the countersong (Perform {result.Value}) in place of its save ({saveNote}) against {context.Label ?? "the effect"}."));
+        string shownNote = automaticFailureDC.HasValue ? PartyLog.Bonus(target, $"{saveTotal}, ") + "natural 1" : saveNote; // the total less 1 is the bonus
+        gm?.CombatUI?.ShowCombatLog(CombatLogHelper.Info("♪", $"{target.Stats.CharacterName} uses the countersong (Perform {result.Value}) in place of its save ({shownNote}) against {context.Label ?? "the effect"}."));
         total = result.Value;
         return true;
     }

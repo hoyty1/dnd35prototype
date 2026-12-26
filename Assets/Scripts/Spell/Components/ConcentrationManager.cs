@@ -317,7 +317,7 @@ public class ConcentrationManager : MonoBehaviour
             DC = dc,
             SpellName = heldSpell.Name,
             LogMessage = $"⚡ Concentration check (held {heldSpell.Name}) — DC {dc} (taking {damageTaken} damage)\n" +
-                        $"  Rolls d20({d20}) {bonusBreakdown} = {totalRoll}. {resultStr}\n" +
+                        $"  Rolls {PartyLog.Bonus(Caster, $"d20({d20}) {bonusBreakdown} = ")}{totalRoll}. {resultStr}\n" +
                         (success
                             ? $"  ✅ Held charge maintained ({heldSpell.Name})."
                             : $"  ❌ Held charge lost ({heldSpell.Name}).")
@@ -414,7 +414,7 @@ public class ConcentrationManager : MonoBehaviour
         result.SpellName = spellName;
 
         string logLine1 = $"⚡ Concentration check ({spellName}) — DC {dc} ({reason})";
-        string logLine2 = $"  Rolls d20({d20}) {bonusBreakdown} = {totalRoll}. {resultStr}";
+        string logLine2 = $"  Rolls {PartyLog.Bonus(Caster, $"d20({d20}) {bonusBreakdown} = ")}{totalRoll}. {resultStr}";
 
         if (success)
         {

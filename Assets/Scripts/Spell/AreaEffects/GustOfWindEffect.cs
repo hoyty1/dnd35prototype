@@ -64,7 +64,7 @@ public class GustOfWindEffect
             {
                 SRResult sr = SpellSaveRules.RollSpellResistance(caster, target, spell, null, casterLevel);
                 string penetration = sr.PenetrationBonus != 0 ? $" + {sr.PenetrationBonus} Spell Penetration" : string.Empty;
-                log.AppendLine($"    SR check: d20({sr.Roll}) + CL {sr.CasterLevel}{penetration} = {sr.Total} vs SR {sr.TargetSR} {(sr.Overcame ? "PASS" : "BLOCKED")}");
+                log.AppendLine($"    SR check: d20({sr.Roll}) + CL {sr.CasterLevel}{penetration} = {sr.Total}{PartyLog.Defense(target, $" vs SR {sr.TargetSR}")} {(sr.Overcame ? "PASS" : "BLOCKED")}");
                 if (!sr.Overcame)
                     continue;
             }
@@ -75,7 +75,7 @@ public class GustOfWindEffect
             if (save.Forgone)
                 log.AppendLine($"    Gives up its Fortitude save (PHB p.177).");
             else
-                log.AppendLine($"    Fortitude save: d20({save.Roll}) + {save.Modifier} = {save.Total} vs DC {saveDC} {(saveSucceeded ? "SUCCESS" : "FAIL")}");
+                log.AppendLine($"    Fortitude save:{PartyLog.Save(target, $"d20({save.Roll}) + {save.Modifier} = ", save.Total, save.NaturalSuffix)} vs DC {saveDC} {(saveSucceeded ? "SUCCESS" : "FAIL")}");
 
             if (saveSucceeded)
             {

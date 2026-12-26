@@ -149,7 +149,7 @@ public partial class GameManager
         // Check if target has Neutralize Poison immunity
         if (target.Stats.NeutralizePoisonImmunityActive)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Success("🛡", $"{targetName} is immune to poison (Neutralize Poison)!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Success("🛡", $"{targetName} is {PartyLog.Unaffected(target, "immune to poison (Neutralize Poison)")}!"));
             return true;
         }
 
@@ -225,8 +225,8 @@ public partial class GameManager
         if (target.Stats.IsImmuneToMindAffecting())
         {
             result.Success = false;
-            result.NoEffectReason = $"{targetName} is immune to mind-affecting effects.";
-            CombatUI?.ShowCombatLog(CombatLogHelper.Immune("🛡", $"{targetName} is immune to mind-affecting effects!"));
+            result.NoEffectReason = $"{targetName} is {PartyLog.Unaffected(target, "immune to mind-affecting effects")}.";
+            CombatUI?.ShowCombatLog(CombatLogHelper.Immune("🛡", $"{targetName} is {PartyLog.Unaffected(target, "immune to mind-affecting effects")}!"));
             return true;
         }
 
@@ -256,7 +256,7 @@ public partial class GameManager
         SavingThrowResolver.SaveResult fortSave = SavingThrowResolver.ResolveFortitudeSave(target.Stats, saveDc, "Phantasmal Killer (Fort)",
             SaveContext.ForSpell(spell, caster != null ? caster.Stats : null));
 
-        string fortRollStr = $"d20({fortSave.Roll}) + {fortSave.Modifier} = {fortSave.Total} vs DC {saveDc}";
+        string fortRollStr = $"{PartyLog.Save(target, $"d20({fortSave.Roll}) + {fortSave.Modifier} = ", fortSave.Total, fortSave.NaturalSuffix)} vs DC {saveDc}";
 
         if (fortSave.Succeeded)
         {
@@ -274,7 +274,7 @@ public partial class GameManager
             // Apply Shaken for 1 round
             target.ApplyCondition(CombatConditionType.Shaken, 1, "Phantasmal Killer");
 
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("", $"   Fort save: {fortRollStr} → SUCCESS!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("", $"   Fort save:{fortRollStr} → SUCCESS!"));
             CombatUI?.ShowCombatLog(CombatLogHelper.Warning("", $"   Takes {damage} damage{PartyLog.Hp(target, $" ({hpBefore} → {hpAfter} HP)")} and is shaken for 1 round."));
 
             // Check if damage killed the target (dead at -10 or lower, PHB p.145; 0 or below is disabled or dying)
@@ -291,7 +291,7 @@ public partial class GameManager
             // Fort failed: TARGET DIES
             result.TargetKilled = true;
 
-            CombatUI?.ShowCombatLog(CombatLogHelper.Death("", $"  Fort save: {fortRollStr} → FAILED!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Death("", $"  Fort save:{fortRollStr} → FAILED!"));
             CombatUI?.ShowCombatLog(CombatLogHelper.Death("💀", $"{targetName} DIES FROM FEAR! The phantasm's terror stops their heart!"));
 
             Debug.Log($"[PhantasmalKiller] {casterName} -> {targetName}: Will failed, Fort failed. TARGET DIES.");

@@ -188,7 +188,7 @@ public partial class GameManager
             if (ctx.IsHeldChargeDelivery)
                 ctx.SpellComp?.ClearHeldTouchCharge("touch struck a Mirror Image");
             traceDetail = "struck-image";
-            logLine = CombatLogHelper.Color($"🪞 {casterName}'s {spell.Name}: {touchKind} attack {roll}{FormatModifier(modifier)} = {total} vs image AC {imageAc} - strikes an image of {targetName}, which vanishes; the spell is spent.", "B7A8FF");
+            logLine = CombatLogHelper.Color($"🪞 {casterName}'s {spell.Name}: {touchKind} attack {roll}{FormatModifier(modifier)} = {total}{PartyLog.Ac(target, $" vs image AC {imageAc}")} - strikes an image of {targetName}, which vanishes; the spell is spent.", "B7A8FF");
             return true;
         }
 
@@ -207,7 +207,7 @@ public partial class GameManager
             HoldChargeAfterMissedTouch(ctx);
             charge = $" {casterName} holds the {spell.Name} charge.";
         }
-        logLine = CombatLogHelper.Color($"🪞 {casterName}'s {spell.Name}: {touchKind} attack {roll}{FormatModifier(modifier)} = {total} vs image AC {imageAc} - misses an image of {targetName}.{charge}", "B7A8FF");
+        logLine = CombatLogHelper.Color($"🪞 {casterName}'s {spell.Name}: {touchKind} attack {roll}{FormatModifier(modifier)} = {total}{PartyLog.Ac(target, $" vs image AC {imageAc}")} - misses an image of {targetName}.{charge}", "B7A8FF");
         return true;
     }
 

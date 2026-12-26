@@ -860,7 +860,7 @@ public partial class GameManager
             sb.AppendLine("═══════════════════════════════════");
             sb.AppendLine($"💪 {actor.Stats.CharacterName} attempts to break through Wall of Ice at ({cell.x},{cell.y})!");
             sb.AppendLine($"  Strength Check DC {dc} (15 + CL {wall.CasterLevel})");
-            sb.AppendLine($"  STR modifier: {(strMod >= 0 ? "+" : "")}{strMod}");
+            sb.AppendLine(PartyLog.Bonus(actor, $"  STR modifier: {(strMod >= 0 ? "+" : "")}{strMod}"));
             sb.AppendLine(success ? "  ✅ Success! The ice cracks open — cell breached!" : "  ❌ Failed! The wall holds firm.");
             sb.Append("═══════════════════════════════════");
             o.CoreOutcome = success;

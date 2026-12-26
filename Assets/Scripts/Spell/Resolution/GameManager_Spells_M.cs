@@ -99,7 +99,7 @@ public partial class GameManager
                     // Log SR check via CombatUI (no sb in this method)
                     if (!srResult.Skipped)
                     {
-                        string srLog = $"  SR Check ({target.Stats.CharacterName}): d20({srResult.Roll}) + {srResult.CasterLevel}{(srResult.PenetrationBonus > 0 ? $"+{srResult.PenetrationBonus}" : "")} = {srResult.Total} vs SR {srResult.TargetSR} → {(srResult.Overcame ? "OVERCAME SR" : "BLOCKED by SR")}";
+                        string srLog = $"  SR Check ({target.Stats.CharacterName}): d20({srResult.Roll}) + {srResult.CasterLevel}{(srResult.PenetrationBonus > 0 ? $"+{srResult.PenetrationBonus}" : "")} = {srResult.Total}{PartyLog.Defense(target, $" vs SR {srResult.TargetSR}")} → {(srResult.Overcame ? "OVERCAME SR" : "BLOCKED by SR")}";
                         CombatUI?.ShowCombatLog(srLog);
                     }
 
@@ -122,7 +122,7 @@ public partial class GameManager
                 }
                 else
                 {
-                    CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"  Fort Save ({target.Stats.CharacterName}): d20({saveResult.Roll}) + {saveResult.Modifier} = {saveResult.Total} vs DC {saveDc} → {(saveResult.Saved ? "SAVED" : "FAILED")}"));
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"  Fort Save ({target.Stats.CharacterName}):{PartyLog.Save(target, $"d20({saveResult.Roll}) + {saveResult.Modifier} = ", saveResult.Total, saveResult.NaturalSuffix)} vs DC {saveDc} → {(saveResult.Saved ? "SAVED" : "FAILED")}"));
 
                     if (saveResult.Saved)
                     {
@@ -243,7 +243,7 @@ public partial class GameManager
         string targetName = selfCast ? "self" : recipient.Stats.CharacterName;
 
         CombatUI?.ShowCombatLog(CombatLogHelper.Success("🛡", $"{casterName} casts Magic Vestment on {targetName}!"));
-        CombatUI?.ShowCombatLog(CombatLogHelper.Success("", $"   +{enhBonus} enhancement bonus to armor (CL {casterLevel})"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Success("", $"   {PartyLog.Ac(recipient, $"+{enhBonus} ")}enhancement bonus to armor (CL {casterLevel})"));
         CombatUI?.ShowCombatLog(CombatLogHelper.Success("", $"   Duration: {durationRounds} rounds ({durationRounds / 600} hours)"));
 
         UpdateAllStatsUI();

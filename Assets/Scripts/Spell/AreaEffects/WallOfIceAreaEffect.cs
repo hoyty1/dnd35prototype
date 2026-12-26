@@ -568,12 +568,12 @@ public class WallOfIceAreaEffect : PersistentAreaEffect, ILineOfEffectBlocker
 
         if (success)
         {
-            LogEffect($"💪 {charName} smashes through Wall of Ice at ({cell.x},{cell.y})! Strength check: d20({roll}) + {strMod} = {total} vs DC {dc} — SUCCESS!");
+            LogEffect($"💪 {charName} smashes through Wall of Ice at ({cell.x},{cell.y})! Strength check: {PartyLog.Bonus(character, $"d20({roll}) + {strMod} = ")}{total} vs DC {dc} — SUCCESS!");
             BreachCell(cell);
         }
         else
         {
-            LogEffect($"💪 {charName} fails to breach Wall of Ice at ({cell.x},{cell.y}). Strength check: d20({roll}) + {strMod} = {total} vs DC {dc} — FAILURE!");
+            LogEffect($"💪 {charName} fails to breach Wall of Ice at ({cell.x},{cell.y}). Strength check: {PartyLog.Bonus(character, $"d20({roll}) + {strMod} = ")}{total} vs DC {dc} — FAILURE!");
         }
 
         return success;

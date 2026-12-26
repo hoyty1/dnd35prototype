@@ -337,7 +337,7 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine($"<color=#8B008B>💀 {cleric.Stats.CharacterName} reaches out with Death Touch against {target.Stats.CharacterName}!</color>");
-        sb.AppendLine($"   Melee Touch: d20({attackRoll})+{attackMod}={attackTotal} vs Touch AC {targetTouchAC} → {(hit ? "HIT" : string.IsNullOrEmpty(concealment) ? "MISS" : "HIT" + concealment)}");
+        sb.AppendLine($"   Melee Touch: d20({attackRoll})+{attackMod}={attackTotal}{PartyLog.Ac(target, $" vs Touch AC {targetTouchAC}")} → {(hit ? "HIT" : string.IsNullOrEmpty(concealment) ? "MISS" : "HIT" + concealment)}");
 
         if (!hit)
         {
@@ -366,19 +366,19 @@ public partial class GameManager
         }
 
         string diceStr = string.Join("+", diceResults);
-        sb.AppendLine($"   Death Touch: {numDice}d6 = [{diceStr}] = {totalRoll} vs {target.Stats.CurrentHP} HP");
+        sb.AppendLine($"   Death Touch: {numDice}d6 = [{diceStr}] = {totalRoll}{PartyLog.Hp(target, $" vs {target.Stats.CurrentHP} HP")}");
 
         if (totalRoll >= target.Stats.CurrentHP)
         {
             // Instant death — no save
             int hpBefore = target.Stats.CurrentHP;
             target.Stats.CurrentHP = -10;
-            sb.AppendLine($"<color=#FF0000>   {target.Stats.CharacterName} is slain! ({totalRoll} ≥ {hpBefore} HP — no save)</color>");
+            sb.AppendLine($"<color=#FF0000>   {target.Stats.CharacterName} is slain! ({PartyLog.Hp(target, $"{totalRoll} ≥ {hpBefore} HP — ")}no save)</color>");
         }
         else
         {
             // Death Touch fails — no damage dealt per PHB
-            sb.AppendLine($"   Death Touch fails — {totalRoll} < {target.Stats.CurrentHP} HP. No effect.");
+            sb.AppendLine($"   Death Touch fails{PartyLog.Hp(target, $" — {totalRoll} < {target.Stats.CurrentHP} HP")}. No effect.");
         }
 
         CombatUI?.ShowCombatLog(sb.ToString().TrimEnd());
@@ -787,8 +787,8 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine($"<color=#228B22>🌿 {cleric.Stats.CharacterName} channels energy to rebuke plant creatures!</color>");
-        sb.AppendLine($"   Rebuke Check: d20({checkRoll}) + CHA {CharacterStats.FormatMod(cleric.Stats.CHAMod)} = {checkTotal} → affects plants up to {maxHD} HD");
-        sb.AppendLine($"   Rebuke Pool: 2d6({turnDamageRoll}) + level {clericLevel} + CHA {CharacterStats.FormatMod(cleric.Stats.CHAMod)} = {turnPoolHd} total HD");
+        sb.AppendLine($"   Rebuke Check: {PartyLog.Bonus(cleric, $"d20({checkRoll}) + CHA {CharacterStats.FormatMod(cleric.Stats.CHAMod)} = ")}{checkTotal} → affects plants up to {maxHD} HD");
+        sb.AppendLine($"   Rebuke Pool: {PartyLog.Bonus(cleric, $"2d6({turnDamageRoll}) + level {clericLevel} + CHA {CharacterStats.FormatMod(cleric.Stats.CHAMod)} = ")}{turnPoolHd} total HD");
 
         // Apply rebuke to plants (by HD, lowest first)
         plants.Sort((a, b) => a.Stats.GetHitDice().CompareTo(b.Stats.GetHitDice()));
@@ -799,19 +799,19 @@ public partial class GameManager
             int plantHD = plant.Stats.GetHitDice();
             if (plantHD > maxHD)
             {
-                sb.AppendLine($"   {plant.Stats.CharacterName} ({plantHD} HD) is too powerful to rebuke.");
+                sb.AppendLine($"   {plant.Stats.CharacterName}{PartyLog.Hd(plant, $" ({plantHD} HD)")} is too powerful to rebuke.");
                 continue;
             }
             if (hdUsed + plantHD > turnPoolHd)
             {
-                sb.AppendLine($"   Insufficient HD pool for {plant.Stats.CharacterName} ({plantHD} HD).");
+                sb.AppendLine($"   Insufficient HD pool for {plant.Stats.CharacterName}{PartyLog.Hd(plant, $" ({plantHD} HD)")}.");
                 break;
             }
             hdUsed += plantHD;
             rebuked++;
 
             // Rebuke: plant cowers for 10 rounds (like evil rebuke of undead)
-            sb.AppendLine($"<color=#00CC00>   {plant.Stats.CharacterName} ({plantHD} HD) is rebuked! (Cowers for 10 rounds)</color>");
+            sb.AppendLine($"<color=#00CC00>   {plant.Stats.CharacterName}{PartyLog.Hd(plant, $" ({plantHD} HD)")} is rebuked! (Cowers for 10 rounds)</color>");
             // Apply cowering condition via the standard condition system
             plant.ApplyCondition(CombatConditionType.Cowering, 10, cleric.Stats.CharacterName);
         }
@@ -946,8 +946,8 @@ public partial class GameManager
         string color = GetElementalColor(domain);
         var sb = new StringBuilder();
         sb.AppendLine($"<color={color}>{emoji2} {cleric.Stats.CharacterName} channels energy to {actionVerb} {domain.ToLower()} creatures!</color>");
-        sb.AppendLine($"   {actionVerbCap} Check: d20({checkRoll}) + CHA {CharacterStats.FormatMod(cleric.Stats.CHAMod)} = {checkTotal} → affects creatures up to {maxHD} HD");
-        sb.AppendLine($"   {actionVerbCap} Pool: 2d6({turnDamageRoll}) + level {clericLevel} + CHA {CharacterStats.FormatMod(cleric.Stats.CHAMod)} = {turnPoolHd} total HD");
+        sb.AppendLine($"   {actionVerbCap} Check: {PartyLog.Bonus(cleric, $"d20({checkRoll}) + CHA {CharacterStats.FormatMod(cleric.Stats.CHAMod)} = ")}{checkTotal} → affects creatures up to {maxHD} HD");
+        sb.AppendLine($"   {actionVerbCap} Pool: {PartyLog.Bonus(cleric, $"2d6({turnDamageRoll}) + level {clericLevel} + CHA {CharacterStats.FormatMod(cleric.Stats.CHAMod)} = ")}{turnPoolHd} total HD");
 
         // Apply turning/rebuking to elementals (by HD, lowest first)
         elementals.Sort((a, b) => a.Stats.GetHitDice().CompareTo(b.Stats.GetHitDice()));
@@ -958,12 +958,12 @@ public partial class GameManager
             int elemHD = elemental.Stats.GetHitDice();
             if (elemHD > maxHD)
             {
-                sb.AppendLine($"   {elemental.Stats.CharacterName} ({elemHD} HD) is too powerful to {actionVerb}.");
+                sb.AppendLine($"   {elemental.Stats.CharacterName}{PartyLog.Hd(elemental, $" ({elemHD} HD)")} is too powerful to {actionVerb}.");
                 continue;
             }
             if (hdUsed + elemHD > turnPoolHd)
             {
-                sb.AppendLine($"   Insufficient HD pool for {elemental.Stats.CharacterName} ({elemHD} HD).");
+                sb.AppendLine($"   Insufficient HD pool for {elemental.Stats.CharacterName}{PartyLog.Hd(elemental, $" ({elemHD} HD)")}.");
                 break;
             }
             hdUsed += elemHD;
@@ -975,7 +975,7 @@ public partial class GameManager
                 // Command: if HD <= clericLevel / 2, creature is commanded instead
                 if (elemHD <= clericLevel / 2)
                 {
-                    sb.AppendLine($"<color={color}>   {elemental.Stats.CharacterName} ({elemHD} HD) is commanded! (Under cleric's control)</color>");
+                    sb.AppendLine($"<color={color}>   {elemental.Stats.CharacterName}{PartyLog.Hd(elemental, $" ({elemHD} HD)")} is commanded! (Under cleric's control)</color>");
                     // With the cleric as the tracked source, so the combat end sees who commands it (CORE-038).
                     if (_conditionService != null)
                         ApplyCondition(elemental, CombatConditionType.Commanded, 100, source: cleric,
@@ -985,7 +985,7 @@ public partial class GameManager
                 }
                 else
                 {
-                    sb.AppendLine($"<color={color}>   {elemental.Stats.CharacterName} ({elemHD} HD) is rebuked! (Cowers for 10 rounds)</color>");
+                    sb.AppendLine($"<color={color}>   {elemental.Stats.CharacterName}{PartyLog.Hd(elemental, $" ({elemHD} HD)")} is rebuked! (Cowers for 10 rounds)</color>");
                     elemental.ApplyCondition(CombatConditionType.Cowering, 10, cleric.Stats.CharacterName);
                 }
             }
@@ -997,11 +997,11 @@ public partial class GameManager
                 {
                     int hpBefore = elemental.Stats.CurrentHP;
                     elemental.Stats.CurrentHP = -10;
-                    sb.AppendLine($"<color=#FF0000>   {elemental.Stats.CharacterName} ({elemHD} HD) is destroyed! ({hpBefore} HP → -10)</color>");
+                    sb.AppendLine($"<color=#FF0000>   {elemental.Stats.CharacterName}{PartyLog.Hd(elemental, $" ({elemHD} HD)")} is destroyed!{PartyLog.Hp(elemental, $" ({hpBefore} HP → -10)")}</color>");
                 }
                 else
                 {
-                    sb.AppendLine($"<color={color}>   {elemental.Stats.CharacterName} ({elemHD} HD) is turned! (Flees for 10 rounds)</color>");
+                    sb.AppendLine($"<color={color}>   {elemental.Stats.CharacterName}{PartyLog.Hd(elemental, $" ({elemHD} HD)")} is turned! (Flees for 10 rounds)</color>");
                     elemental.ApplyCondition(CombatConditionType.Turned, 10, cleric.Stats.CharacterName);
                 }
             }

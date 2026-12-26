@@ -220,8 +220,8 @@ public static class LayOnHandsRules
             result.HitPointsHealed = target.Stats.HealDamage(result.PointsSpent, out int nonlethalHealed);
             result.NonlethalHealed = nonlethalHealed;
             result.PoolRemaining = pool.RemainingPool;
-            result.Log = $"{actorName} lays on hands on {targetName}: {result.PointsSpent} points heal {result.HitPointsHealed} hit points"
-                + (nonlethalHealed > 0 ? $" and {nonlethalHealed} nonlethal damage" : string.Empty)
+            result.Log = $"{actorName} lays on hands on {targetName}: {result.PointsSpent} points heal {PartyLog.Hp(target, $"{result.HitPointsHealed} ")}hit points"
+                + (nonlethalHealed > 0 ? PartyLog.Hp(target, $" and {nonlethalHealed} nonlethal damage") : string.Empty)
                 + $" ({result.PoolRemaining}/{pool.MaxPool} left today).";
             return result;
         }
@@ -247,7 +247,7 @@ public static class LayOnHandsRules
         result.TouchTotal = total;
         result.TouchArmorClass = touchAC;
         result.TouchHit = hit;
-        string touchLine = $"melee touch d20 {roll} {CharacterStats.FormatMod(modifier)} = {total} vs touch AC {touchAC}{concealment}";
+        string touchLine = $"melee touch d20 {roll} {CharacterStats.FormatMod(modifier)} = {total}{PartyLog.Ac(target, $" vs touch AC {touchAC}")}{concealment}";
         if (!hit)
         {
             result.PoolRemaining = pool.RemainingPool;

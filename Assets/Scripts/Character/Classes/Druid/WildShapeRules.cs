@@ -618,7 +618,7 @@ public static class WildShapeRules
         if (intoForm)
         {
             sb.Append($"{stats.CharacterName} takes the shape of a {state.FormName} (Wild Shape, standard action; {UsesLeft(stats)}/{UsesPerDay(stats)} uses left): ");
-            sb.Append($"Str {stats.STR}, Dex {stats.DEX}, Con {stats.CON}, {stats.CurrentSizeCategory}, AC {stats.ArmorClass}, speed {stats.BaseSpeed * 5} ft");
+            sb.Append($"Str {stats.STR}, Dex {stats.DEX},{PartyLog.Hp(actor, $" Con {stats.CON},")} {stats.CurrentSizeCategory},{PartyLog.Ac(actor, $" AC {stats.ArmorClass},")} speed {stats.BaseSpeed * 5} ft");
             if (stats.FlySpeedFeet > 0)
                 sb.Append(", " + AerialMovementRules.Describe(stats.FlySpeedFeet, stats.FlyManeuverability));
             if (stats.NaturalAttacks != null && stats.NaturalAttacks.Count > 0)
@@ -629,17 +629,17 @@ public static class WildShapeRules
                 sb.Append("; attacks: " + string.Join(", ", names));
             }
             if (state.HitPointDelta != 0)
-                sb.Append($"; {CharacterStats.FormatMod(state.HitPointDelta)} max hp from Constitution");
+                sb.Append(PartyLog.Hp(actor, $"; {CharacterStats.FormatMod(state.HitPointDelta)} max hp from Constitution"));
             if (state.HitPointsHealed > 0)
-                sb.Append($"; heals {state.HitPointsHealed} hp as from a night's rest");
+                sb.Append($"; heals {PartyLog.Hp(actor, $"{state.HitPointsHealed} ")}hp as from a night's rest");
             if (state.MeldedEquipment != null && state.MeldedEquipment.Count > 0)
                 sb.Append($"; {state.MeldedEquipment.Count} worn or held item(s) meld into the form");
-            sb.Append($" (HP {stats.CurrentHP}/{stats.TotalMaxHP}).");
+            sb.Append(PartyLog.Hp(actor, $" (HP {stats.CurrentHP}/{stats.TotalMaxHP})") + ".");
         }
         else
         {
             sb.Append($"{stats.CharacterName} changes back from {state.FormName} form to its own (standard action): ");
-            sb.Append($"Str {stats.STR}, Dex {stats.DEX}, Con {stats.CON}, AC {stats.ArmorClass} (HP {stats.CurrentHP}/{stats.TotalMaxHP}).");
+            sb.Append($"Str {stats.STR}, Dex {stats.DEX}{PartyLog.Hp(actor, $", Con {stats.CON}")}{PartyLog.Ac(actor, $", AC {stats.ArmorClass}")}{PartyLog.Hp(actor, $" (HP {stats.CurrentHP}/{stats.TotalMaxHP})")}.");
         }
         return sb.ToString();
     }

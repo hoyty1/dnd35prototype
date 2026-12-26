@@ -1173,7 +1173,7 @@ public static class CastCoreStageOrderTests
             gm.ExecuteCast(ctx, null);
             bool lost = 1 + bonus < 16;
             Assert(labels.Contains(GameManager.EntangledConcentrationDiceContext)
-                   && logs.Exists(l => l != null && l.Contains("d20 1 + conc " + bonus + " = " + (1 + bonus) + " vs DC 16")),
+                   && logs.Exists(l => l != null && PartyLog.Plain(l).Contains("d20 1 + conc " + bonus + " = " + (1 + bonus) + " vs DC 16")),
                 "Step 13: an entangled caster makes a Concentration check (d20 + Concentration " + bonus + ", no Combat Casting, PHB p.92) against DC 15 + spell level 1, for a spell with no somatic component too (PHB p.308, p.70; SPL-145)",
                 string.Join(" | ", logs));
             Assert(ctx.Outcome != null && (lost

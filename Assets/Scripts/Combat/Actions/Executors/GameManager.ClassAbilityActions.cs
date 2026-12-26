@@ -64,7 +64,7 @@ public partial class GameManager
         int checkTotal = checkRoll + cha + synergy;
         int maxHd = ComputeTurnUndeadMaxHitDice(checkTotal, level);
         string synergyText = synergy != 0 ? $" + Knowledge (religion) {CharacterStats.FormatMod(synergy)}" : string.Empty;
-        CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   Turning Check: d20 ({checkRoll}) + CHA {CharacterStats.FormatMod(cha)}{synergyText} = {checkTotal} → affects undead up to {maxHd} HD"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   Turning Check: {PartyLog.Bonus(turner, $"d20 ({checkRoll}) + CHA {CharacterStats.FormatMod(cha)}{synergyText} = ")}{checkTotal} → affects undead up to {maxHd} HD"));
 
         List<CharacterController> candidates = GetTurnUndeadCandidates(turner, out List<CharacterController> blocked);
         foreach (CharacterController undead in blocked)
@@ -82,7 +82,7 @@ public partial class GameManager
             }
             if (hd > maxHd)
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   {undead.Stats.CharacterName} ({hd} HD) is too powerful to be turned."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   {undead.Stats.CharacterName}{PartyLog.Hd(undead, $" ({hd} HD)")} is too powerful to be turned."));
                 continue;
             }
             order.Add(undead);
@@ -98,7 +98,7 @@ public partial class GameManager
             // Turning damage only when the check can affect some undead in range (PHB p.159).
             int damageRoll = DiceService.RollMultiple(2, 6, "Turning damage");
             pool = Mathf.Max(0, damageRoll + level + cha);
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   Turning Damage: 2d6 ({damageRoll}) + turning level {level} + CHA {CharacterStats.FormatMod(cha)} = {pool} total HD"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   Turning Damage: {PartyLog.Bonus(turner, $"2d6 ({damageRoll}) + turning level {level} + CHA {CharacterStats.FormatMod(cha)} = ")}{pool} total HD"));
 
             for (int i = 0; i < order.Count; i++)
             {
@@ -106,7 +106,7 @@ public partial class GameManager
                 int hd = undead.Stats.GetHitDice();
                 if (hd > pool)
                 {
-                    CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   {undead.Stats.CharacterName} ({hd} HD) needs more than the {pool} HD left: the turning stops here."));
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   {undead.Stats.CharacterName}{PartyLog.Hd(undead, $" ({hd} HD)")} needs more than the {PartyLog.Hd(null, $"{pool} ")}HD left: the turning stops here."));
                     break;
                 }
                 pool -= hd;
@@ -119,7 +119,7 @@ public partial class GameManager
                     HandleSummonDeathCleanup(undead);
                     destroyed++;
                     string source = greater && !canDestroy ? "Greater Turning" : "holy power";
-                    CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   💥 {undead.Stats.CharacterName} is destroyed by {source}! ({hd} HD)"));
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   💥 {undead.Stats.CharacterName} is destroyed by {source}!{PartyLog.Hd(undead, $" ({hd} HD)")}"));
                 }
                 else
                 {
@@ -130,7 +130,7 @@ public partial class GameManager
 
                     RegisterTurnUndeadTracker(undead, turner);
                     turned++;
-                    CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   ↩ {undead.Stats.CharacterName} is turned for 10 rounds and flees! ({hd} HD)"));
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   ↩ {undead.Stats.CharacterName} is turned for 10 rounds and flees!{PartyLog.Hd(undead, $" ({hd} HD)")}"));
                 }
             }
 
@@ -142,7 +142,7 @@ public partial class GameManager
         if (greater)
             turner.Stats.GreaterTurningActive = false;
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   Results: {destroyed} destroyed, {turned} turned, {pool} HD turning power unspent."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   Results: {destroyed} destroyed, {turned} turned{PartyLog.Hd(null, $", {pool} HD turning power unspent")}."));
         CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   Remaining Turn Undead attempts today: {attemptsLeft}"));
         o.CoreOutcome = turned + destroyed;
 

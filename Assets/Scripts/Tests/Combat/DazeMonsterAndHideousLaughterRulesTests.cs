@@ -177,7 +177,7 @@ public static class DazeMonsterAndHideousLaughterRulesTests
             SpellResult result = SpellCaster.Cast(spell, caster.Stats, target.Stats, null, false, false, caster, target);
 
             Assert(!result.Success, "Daze Monster fails against 7+ HD targets");
-            Assert(!string.IsNullOrWhiteSpace(result.NoEffectReason) && result.NoEffectReason.Contains("Immune (7+ HD)"),
+            Assert(!string.IsNullOrWhiteSpace(result.NoEffectReason) && PartyLog.Plain(result.NoEffectReason).Contains("Immune (7+ HD)"),
                 "Daze Monster logs HD immunity message",
                 $"reason={result.NoEffectReason}");
             Assert(!result.RequiredSave, "Daze Monster HD immunity bypasses saving throw");
@@ -246,7 +246,7 @@ public static class DazeMonsterAndHideousLaughterRulesTests
             SpellResult result = SpellCaster.Cast(spell, caster.Stats, target.Stats, null, false, false, caster, target);
 
             Assert(!result.Success, "Tasha's fails against Int 2 or less targets");
-            Assert(!string.IsNullOrWhiteSpace(result.NoEffectReason) && result.NoEffectReason.Contains("Immune (Int 2 or less)"),
+            Assert(!string.IsNullOrWhiteSpace(result.NoEffectReason) && PartyLog.Plain(result.NoEffectReason).Contains("Immune (Int 2 or less)"),
                 "Tasha's logs Int-based immunity",
                 $"reason={result.NoEffectReason}");
         }

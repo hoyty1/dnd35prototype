@@ -253,7 +253,7 @@ public static class SpellCaster
             result.TargetHPBefore = targetStats != null ? targetStats.CurrentHP : 0;
             result.TargetHPAfter = result.TargetHPBefore;
             string touchText = result.RequiredAttackRoll
-                ? $"The touch lands (d20 {result.AttackRoll}, total {result.AttackTotal} vs touch AC {result.TouchAC})"
+                ? $"The touch lands (d20 {result.AttackRoll}, total {result.AttackTotal}{PartyLog.Ac(result.Target, $" vs touch AC {result.TouchAC}")})"
                 : "The touch lands";
             result.NoEffectReason = $"{touchText}, but {LesserGlobeOfInvulnerabilityAreaEffect.DescribeBlock(globeAgainstTouch)} around {targetStats?.CharacterName} keeps the spell out: it is discharged with no effect (PHB p.236).";
             return result;
@@ -271,7 +271,7 @@ public static class SpellCaster
             result.TargetHPBefore = targetStats != null ? targetStats.CurrentHP : 0;
             result.TargetHPAfter = result.TargetHPBefore;
             string touchText = result.RequiredAttackRoll
-                ? $"The touch lands (d20 {result.AttackRoll}, total {result.AttackTotal} vs touch AC {result.TouchAC})"
+                ? $"The touch lands (d20 {result.AttackRoll}, total {result.AttackTotal}{PartyLog.Ac(result.Target, $" vs touch AC {result.TouchAC}")})"
                 : "The touch lands";
             result.NoEffectReason = $"{touchText}, but {targetStats?.CharacterName} is a swarm, immune to spells that target specific creatures: the spell is discharged with no effect (MM p.316).";
             return result;
@@ -305,8 +305,8 @@ public static class SpellCaster
             result.MindAffectingImmunityBlocked = true;
             result.Success = false;
             result.NoEffectReason = targetStats != null && targetStats.IsMindless
-                ? "Target is mindless and immune to mind-affecting effects."
-                : "Target is immune to mind-affecting effects.";
+                ? $"Target is {PartyLog.Unaffected(result.Target, "mindless and immune to mind-affecting effects")}."
+                : $"Target is {PartyLog.Unaffected(result.Target, "immune to mind-affecting effects")}.";
             return result;
         }
 
@@ -325,7 +325,7 @@ public static class SpellCaster
             result.LanguageProblem = languageProblem;
             result.TargetHPBefore = targetStats.CurrentHP;
             result.TargetHPAfter = targetStats.CurrentHP;
-            result.NoEffectReason = $"{targetStats.CharacterName} {languageProblem}: {spell.Name} has no effect (PHB p.174).";
+            result.NoEffectReason = $"{targetStats.CharacterName}{PartyLog.Defense(result.Target, " " + languageProblem)}: {spell.Name} has no effect (PHB p.174).";
             return result;
         }
 
@@ -365,7 +365,7 @@ public static class SpellCaster
             if (hitDice > 6)
             {
                 result.Success = false;
-                result.NoEffectReason = $"Immune (7+ HD). Target has {hitDice} HD.";
+                result.NoEffectReason = $"Immune{PartyLog.Hd(result.Target, $" (7+ HD). Target has {hitDice} HD")}.";
                 result.TargetHPBefore = targetStats.CurrentHP;
                 result.TargetHPAfter = targetStats.CurrentHP;
                 return result;
@@ -390,7 +390,7 @@ public static class SpellCaster
             if (targetStats.IsMindless || effectiveInt <= 2)
             {
                 result.Success = false;
-                result.NoEffectReason = $"Immune (Int 2 or less). Target Int: {effectiveInt}.";
+                result.NoEffectReason = $"Immune{PartyLog.Defense(result.Target, $" (Int 2 or less). Target Int: {effectiveInt}")}.";
                 result.TargetHPBefore = targetStats.CurrentHP;
                 result.TargetHPAfter = targetStats.CurrentHP;
                 return result;
@@ -682,7 +682,7 @@ public static class SpellCaster
             result.BuffApplied = !debuffNegatedBySave;
 
             if (spell.SpellId == SpellNames.MAGE_ARMOR)
-                result.BuffDescription = $"+{spell.BuffACBonus} armor AC bonus (Mage Armor)";
+                result.BuffDescription = $"{PartyLog.Ac(result.Target, $"+{spell.BuffACBonus} ")}armor AC bonus (Mage Armor)";
             else if (spell.EffectType == SpellEffectType.Debuff)
                 result.BuffDescription = debuffNegatedBySave
                     ? $"Debuff negated by save: {spell.Description}"

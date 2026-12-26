@@ -60,14 +60,14 @@ public class NineLivesStealerBehavior : SpecificItemBehavior
         // Creatures immune to critical hits are immune to the death effect
         if (target.Stats.Immunities != null && target.Stats.Immunities.immuneToCriticalHits)
         {
-            logNotes.Add($"☠️ Nine Lives Stealer: {target.Stats.CharacterName} is immune to critical hit effects.");
+            logNotes.Add($"☠️ Nine Lives Stealer: {target.Stats.CharacterName} is {PartyLog.Unaffected(target, "immune to critical hit effects")}.");
             return;
         }
 
         // Only affects creatures with ≤100 current HP
         if (target.Stats.TotalMaxHP > HPThreshold)
         {
-            logNotes.Add($"☠️ Nine Lives Stealer: {target.Stats.CharacterName} has too many HP ({target.Stats.TotalMaxHP} > {HPThreshold}) — no death effect.");
+            logNotes.Add($"☠️ Nine Lives Stealer: {target.Stats.CharacterName} has too many HP{PartyLog.Hp(target, $" ({target.Stats.TotalMaxHP} > {HPThreshold})")} — no death effect.");
             return;
         }
 
@@ -80,7 +80,7 @@ public class NineLivesStealerBehavior : SpecificItemBehavior
             _chargesRemaining--;
 
             logNotes.Add($"☠️💀 <color=#8B0000>Nine Lives Stealer SLAYS {target.Stats.CharacterName}!</color> " +
-                         $"(Fort DC {InstantDeathDC}: roll {save.Roll}, total {save.Total})");
+                         $"(Fort DC {InstantDeathDC}{PartyLog.Save(target, ": ", $"roll {save.Roll}, ", $"total {save.Total}", save.NaturalSuffix)})");
             logNotes.Add($"☠️ Nine Lives Stealer charges remaining: {_chargesRemaining}");
             Log($"{target.Stats.CharacterName} slain (Fort {save.Total} < DC {InstantDeathDC}). Charges: {_chargesRemaining}");
 
@@ -90,7 +90,7 @@ public class NineLivesStealerBehavior : SpecificItemBehavior
         else
         {
             logNotes.Add($"☠️ {target.Stats.CharacterName} resists Nine Lives Stealer! " +
-                         $"(Fort DC {InstantDeathDC}: roll {save.Roll}, total {save.Total})");
+                         $"(Fort DC {InstantDeathDC}{PartyLog.Save(target, ": ", $"roll {save.Roll}, ", $"total {save.Total}", save.NaturalSuffix)})");
             Log($"{target.Stats.CharacterName} survives (Fort {save.Total} >= DC {InstantDeathDC})");
         }
     }

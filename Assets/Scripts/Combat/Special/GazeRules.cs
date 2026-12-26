@@ -588,7 +588,7 @@ public static class GazeRules
         {
             Debug.Log($"[Gaze] {lookerName} vs {gazerName}'s {gaze.Name}{(active ? " (active)" : "")}: no save, {immune}");
             if (active)
-                gm.CombatUI?.ShowCombatLog(CombatLogHelper.Info("👁", $"{lookerName} is unaffected by {gazerName}'s {gaze.Name}: {immune}."));
+                gm.CombatUI?.ShowCombatLog(CombatLogHelper.Info("👁", $"{lookerName} is unaffected by {gazerName}'s {gaze.Name}{PartyLog.Defense(looker, $": {immune}")}."));
             return false;
         }
 
@@ -642,11 +642,11 @@ public static class GazeRules
         CombatConditionType? condition = AuraEffectRules.ConditionFor(gaze.Effect);
         SaveContext ctx = AIService.AuraSaveContext(gaze, condition ?? CombatConditionType.Confused, gazer);
         SaveResult save = SpellSaveResolver.RollSave(looker, saveType, gaze.SaveDC, ctx, SaveDiceContext);
-        string roll = $"{save.TypeName} {save.Roll}+{save.Modifier}={save.Total} vs DC {gaze.SaveDC}{save.NaturalSuffix}";
+        string roll = $"{save.TypeName}{PartyLog.Save(looker, $"{save.Roll}+{save.Modifier}=", save.Total, save.NaturalSuffix)} vs DC {gaze.SaveDC}{save.NaturalSuffix}";
         if (ScenarioHooks.Special != null)
             SpecialTrace.Mark(SpecialTrace.GazeSave, looker, gazerName + "|" + gaze.Name + "|" + look.Reason
                 + (ally ? "|ally, did not avert" : averted ? "|opponent, averted, did not avert" : "|opponent") + activeTag
-                + "|stance " + StanceLabel(stance) + "|" + roll + "|" + (save.Saved ? "saved" : "failed"));
+                + "|stance " + StanceLabel(stance) + "|" + PartyLog.Plain(roll) + "|" + (save.Saved ? "saved" : "failed"));
 
         if (gaze.ImmuneAfterAnySave || (gaze.GrantsImmunityOnSave && save.Saved))
             AIService.GrantAuraSaveImmunity(looker, gazer, gaze.Name);

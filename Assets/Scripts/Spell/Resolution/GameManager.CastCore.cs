@@ -2184,7 +2184,7 @@ public partial class GameManager
             CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("🛡", $"{target.Stats.CharacterName} resists {spell.Name} with a successful {result.SaveType} save."));
 
         if (result.MindAffectingImmunityBlocked)
-            CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("🧠", $"{target.Stats.CharacterName} is immune to mind-affecting effects. {spell.Name} has no effect."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("🧠", $"{target.Stats.CharacterName} is {PartyLog.Unaffected(target, "immune to mind-affecting effects")}. {spell.Name} has no effect."));
 
         CastStageHandlers(ctx);
     }

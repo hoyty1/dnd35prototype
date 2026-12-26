@@ -203,7 +203,7 @@ public class GreaseAreaEffect : PersistentAreaEffect
             return;
 
         SaveRoll save = RollSpellSave(character, SavingThrowType.Reflex, SaveDC, ReflexDiceContext); // SaveRollRules, D13
-        LogEffect($"{character.Stats.CharacterName} {timing} grease: Reflex d20({save.Roll}) + {save.Modifier} = {save.Total} vs DC {SaveDC} {SaveRollRules.Outcome(save)}");
+        LogEffect($"{character.Stats.CharacterName} {timing} grease: Reflex{PartyLog.Save(character, $"d20({save.Roll}) + {save.Modifier} = ", save.Total, save.NaturalSuffix)} vs DC {SaveDC} {SaveRollRules.Outcome(save)}");
 
         if (!save.Succeeded)
         {

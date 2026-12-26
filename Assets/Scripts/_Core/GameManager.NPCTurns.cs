@@ -1790,7 +1790,7 @@ public partial class GameManager
                     damageRolled = SpellSaveResolver.ApplyEvasion(damageRolled, target.Stats, saved, out evasionNote);
 
                 string saveResult = saved ? "SAVED" : "FAILED";
-                log.AppendLine($"  {saveName} save DC {bw.SaveDC}: d20={saveRoll}+{saveBonus}={saveTotal} - {saveResult}{breathSave.NaturalSuffix}!");
+                log.AppendLine($"  {saveName} save DC {bw.SaveDC}:{PartyLog.Save(target, $"d20={saveRoll}+{saveBonus}=", saveTotal, breathSave.NaturalSuffix)} - {saveResult}{breathSave.NaturalSuffix}!");
                 if (evasionNote != null)
                     log.AppendLine($"  {evasionNote}");
 
@@ -1817,7 +1817,7 @@ public partial class GameManager
                 {
                     string immune = BreathEffectRules.Immunity(effect, bw, npc, target, energyHarmedIt);
                     if (immune != null)
-                        log.AppendLine($"  {target.Stats.CharacterName} is unaffected by the {effect.Name ?? "breath"}: {immune}.");
+                        log.AppendLine($"  {target.Stats.CharacterName} is unaffected by the {effect.Name ?? "breath"}{PartyLog.Defense(target, $": {immune}")}.");
                     else
                     {
                         log.AppendLine($"  {ApplyBreathEffect(npc, target, bw, effect, effectRounds)}");

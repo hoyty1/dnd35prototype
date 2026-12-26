@@ -161,9 +161,9 @@ public static class AuraTriggerRules
         }
 
         SaveResult save = RollSave(viewer, bearer, aura, SightSaveDiceContext);
-        string roll = $"{save.TypeName} {save.Roll}+{save.Modifier}={save.Total} vs DC {aura.SaveDC}{save.NaturalSuffix}";
+        string roll = $"{save.TypeName}{PartyLog.Save(viewer, $"{save.Roll}+{save.Modifier}=", save.Total, save.NaturalSuffix)} vs DC {aura.SaveDC}{save.NaturalSuffix}";
         if (ScenarioHooks.Special != null)
-            SpecialTrace.Mark(SpecialTrace.AuraSave, viewer, bearerName + "|" + aura.FullName + "|sight|" + sight.Reason + "|" + roll + "|" + (save.Saved ? "saved" : "failed"));
+            SpecialTrace.Mark(SpecialTrace.AuraSave, viewer, bearerName + "|" + aura.FullName + "|sight|" + sight.Reason + "|" + PartyLog.Plain(roll) + "|" + (save.Saved ? "saved" : "failed"));
         RecordImmunity(viewer, bearer, aura, save.Saved);
 
         if (save.Saved)
@@ -441,7 +441,7 @@ public static class AuraTriggerRules
             string immune = AuraEffectRules.Immunity(c, user, mode);
             if (immune != null)
             {
-                gm.CombatUI?.ShowCombatLog(CombatLogHelper.Info("🛡", $"  {name} is unaffected: {immune}."));
+                gm.CombatUI?.ShowCombatLog(CombatLogHelper.Info("🛡", $"  {name} is unaffected{PartyLog.Defense(c, $": {immune}")}."));
                 continue;
             }
 
@@ -458,9 +458,9 @@ public static class AuraTriggerRules
             }
 
             SaveResult result = RollSave(c, user, mode, ActionSaveDiceContext);
-            string roll = $"{result.TypeName} {result.Roll}+{result.Modifier}={result.Total} vs DC {mode.SaveDC}{result.NaturalSuffix}";
+            string roll = $"{result.TypeName}{PartyLog.Save(c, $"{result.Roll}+{result.Modifier}=", result.Total, result.NaturalSuffix)} vs DC {mode.SaveDC}{result.NaturalSuffix}";
             if (ScenarioHooks.Special != null)
-                SpecialTrace.Mark(SpecialTrace.AuraSave, c, userName + "|" + mode.FullName + "|action|" + roll + "|" + (result.Saved ? "saved" : "failed"));
+                SpecialTrace.Mark(SpecialTrace.AuraSave, c, userName + "|" + mode.FullName + "|action|" + PartyLog.Plain(roll) + "|" + (result.Saved ? "saved" : "failed"));
             RecordImmunity(c, user, mode, result.Saved);
 
             if (result.Saved)

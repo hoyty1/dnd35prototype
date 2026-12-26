@@ -81,8 +81,8 @@ public static class BloodDrainRules
             int before = pinner.Stats.TempHP;
             pinner.Stats.TempHP = Mathf.Max(before, drain.TempHitPoints);
             temp = pinner.Stats.TempHP > before
-                ? $" and gains {drain.TempHitPoints} temporary hit points."
-                : $"; its {before} temporary hit points do not stack with {drain.TempHitPoints} more.";
+                ? $" and gains {PartyLog.Hp(pinner, $"{drain.TempHitPoints} ")}temporary hit points."
+                : PartyLog.Hp(pinner, $"; its {before} temporary hit points do not stack with {drain.TempHitPoints} more") + ".";
         }
         return $"{pinner.Stats.CharacterName} feeds on {victim.Stats.CharacterName}'s blood{temp}";
     }

@@ -62,7 +62,7 @@ public class HolyAvengerBehavior : SpecificItemBehavior
             _srValue = SRBase + _paladinLevel;
 
             GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.Special("✨", $"HOLY AVENGER awakens to its full power in {character.Stats.CharacterName}'s hands!"));
-            GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.Special("✨", $"+{PaladinEnhancement} holy cold iron longsword | SR {_srValue} aura | Greater Dispel Magic at will"));
+            GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.Special("✨", $"+{PaladinEnhancement} holy cold iron longsword |{PartyLog.Defense(character, $" SR {_srValue} aura |")} Greater Dispel Magic at will"));
 
             Log($"Paladin wielder: level {_paladinLevel}, SR {_srValue}, enhancement +{PaladinEnhancement}");
         }

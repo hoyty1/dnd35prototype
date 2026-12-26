@@ -48,7 +48,7 @@ public class EntangleAreaEffect : PersistentAreaEffect
         bool saved = save.Succeeded;
 
         string timing = isInitial ? "is in" : "enters";
-        LogEffect($"{character.Stats.CharacterName} {timing} Entangle: Reflex d20({save.Roll})+{save.Modifier}={save.Total} vs DC {SaveDC} → {(saved ? "SAVED (half speed)" : "ENTANGLED")}{save.NaturalSuffix}");
+        LogEffect($"{character.Stats.CharacterName} {timing} Entangle: Reflex{PartyLog.Save(character, $"d20({save.Roll})+{save.Modifier}=", save.Total, save.NaturalSuffix)} vs DC {SaveDC} → {(saved ? "SAVED (half speed)" : "ENTANGLED")}{save.NaturalSuffix}");
 
         if (!saved)
         {
@@ -72,7 +72,7 @@ public class EntangleAreaEffect : PersistentAreaEffect
             int strCheck = DiceRoller.D20() + character.Stats.STRMod;
             bool breakFree = strCheck >= BreakFreeDC;
 
-            LogEffect($"{character.Stats.CharacterName} tries to break free: Str d20+{character.Stats.STRMod}={strCheck} vs DC {BreakFreeDC} → {(breakFree ? "FREED" : "STILL ENTANGLED")}");
+            LogEffect($"{character.Stats.CharacterName} tries to break free: Str {PartyLog.Bonus(character, $"d20+{character.Stats.STRMod}=")}{strCheck} vs DC {BreakFreeDC} → {(breakFree ? "FREED" : "STILL ENTANGLED")}");
 
             if (breakFree)
             {
@@ -89,7 +89,7 @@ public class EntangleAreaEffect : PersistentAreaEffect
             if (!save.Succeeded)
             {
                 character.ApplyCondition(CombatConditionType.Entangled, 1, "Entangle");
-                LogEffect($"🌿 {character.Stats.CharacterName} becomes entangled again! Reflex {save.Total} vs DC {SaveDC}{save.NaturalSuffix}");
+                LogEffect($"🌿 {character.Stats.CharacterName} becomes entangled again! Reflex{PartyLog.Save(character, string.Empty, save.Total, save.NaturalSuffix)} vs DC {SaveDC}{save.NaturalSuffix}");
             }
         }
     }

@@ -180,7 +180,7 @@ public static class ManeuverOddsTests
             bool wasInvisible = tripper.HasActiveInvisibilityEffect;
             SpecialAttackResult unseen = tripper.ExecuteSpecialAttack(SpecialAttackType.Trip, target, tripAttackBonusOverride: bab);
             string want = "Touch attack: d20 10 " + CharacterStats.FormatMod(plainMod + 2) + " = " + (10 + plainMod + 2) + " vs touch AC " + (plainAc - dex);
-            Assert(wasInvisible && dex > 0 && unseen != null && unseen.Log != null && unseen.Log.Contains(want) && !tripper.HasActiveInvisibilityEffect,
+            Assert(wasInvisible && dex > 0 && unseen != null && unseen.Log != null && PartyLog.Plain(unseen.Log).Contains(want) && !tripper.HasActiveInvisibilityEffect,
                 "an invisible tripper's touch gets +2 and the target loses its Dexterity bonus, read before the trip ends the invisibility (PHB p.151, p.245)",
                 "want '" + want + "' in '" + (unseen != null ? unseen.Log : "null") + "', dex " + dex + ", invisible after " + tripper.HasActiveInvisibilityEffect);
             target.RemoveCondition(CombatConditionType.Prone);

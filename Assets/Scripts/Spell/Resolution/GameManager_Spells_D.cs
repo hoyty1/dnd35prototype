@@ -104,7 +104,7 @@ public partial class GameManager
             }
         }
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Special("⚔✨", $"Divine Power! {casterName} gains +{strBonus} STR, +{tempHP} temp HP, BAB +{babBonus} for {durationRounds} rounds."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Special("⚔✨", $"Divine Power! {casterName} gains +{strBonus} STR,{PartyLog.Hp(caster, $" +{tempHP} temp HP,")} BAB +{babBonus} for {durationRounds} rounds."));
         Debug.Log($"[DivinePower] {casterName}: STR+{strBonus}, tempHP+{tempHP}, BAB+{babBonus}, duration {durationRounds} rounds");
 
         result.BuffApplied = true;
@@ -352,7 +352,7 @@ public partial class GameManager
         if (!isDying)
         {
             // Target is not dying — spell has no valid target
-            CombatUI?.ShowCombatLog(CombatLogHelper.Failure("☠", $"Death Knell fizzles — {target.Stats.CharacterName} is not dying (HP: {targetHP})."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Failure("☠", $"Death Knell fizzles — {target.Stats.CharacterName} is not dying{PartyLog.Hp(target, $" (HP: {targetHP})")}."));
             Debug.Log($"[DeathKnell] Target {target.Stats.CharacterName} HP={targetHP}, not in dying range (-1 to -9)");
             return true; // Handled, but no effect
         }
@@ -376,7 +376,7 @@ public partial class GameManager
         if (!newlyApplied)
             Debug.Log($"[DeathKnell] {caster.Stats.CharacterName} already has Death Knell: duration and temp HP refreshed, no extra STR");
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Color($"☠ Death Knell! {caster.Stats.CharacterName} kills {target.Stats.CharacterName} and gains {tempHP} temp HP, +2 STR, +1 caster level for {buffRounds} rounds ({targetHD * 10} minutes)!", "CC33FF"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Color($"☠ Death Knell! {caster.Stats.CharacterName} kills {target.Stats.CharacterName} and gains {PartyLog.Hp(caster, $"{tempHP} ")}temp HP, +2 STR, +1 caster level{PartyLog.Hd(target, $" for {buffRounds} rounds ({targetHD * 10} minutes)")}!", "CC33FF"));
         Debug.Log($"[DeathKnell] {caster.Stats.CharacterName} gains {tempHP} temp HP, +2 STR, +1 CL for {buffRounds} rounds");
 
         return true;

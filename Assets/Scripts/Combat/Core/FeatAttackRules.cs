@@ -422,11 +422,11 @@ public static class StunningFistRules
             using (TurnDurations.Anchor(attacker))
                 target.ApplyCondition(CombatConditionType.Stunned, 1, FeatName);
             o.Stunned = true;
-            o.Note = $"Stunning Fist: {targetName} fails its Fortitude save ({save.Total} vs DC {o.Dc}{save.NaturalSuffix}) and is stunned for 1 round.";
+            o.Note = $"Stunning Fist: {targetName} fails its Fortitude save ({PartyLog.Save(target, string.Empty, string.Empty, $"{save.Total} ", save.NaturalSuffix)}vs DC {o.Dc}{save.NaturalSuffix}) and is stunned for 1 round.";
         }
         else
         {
-            o.Note = $"Stunning Fist: {targetName} resists (Fortitude {save.Total} vs DC {o.Dc}{save.NaturalSuffix}).";
+            o.Note = $"Stunning Fist: {targetName} resists (Fortitude{PartyLog.Save(target, string.Empty, save.Total, save.NaturalSuffix)} vs DC {o.Dc}{save.NaturalSuffix}).";
         }
         Debug.Log($"[Stunning Fist] {attacker.Stats.CharacterName} -> {targetName}: {o.Note} [{attacker.Stats.StunningFistUsesRemaining} attempts left]");
         return o;

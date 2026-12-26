@@ -231,6 +231,7 @@ public class AlignmentDetectionEffectData
     ///   Round 1: Presence or absence
     ///   Round 2: Number of auras and strength of strongest
     ///   Round 3+: Location and strength of each aura
+    /// The names and Hit Dice, which no detect spell tells, are tagged for PartyLog: draw the text through PartyLog.Filter.
     /// </summary>
     public string GetDetectionSummary()
     {
@@ -263,7 +264,7 @@ public class AlignmentDetectionEffectData
             sb.AppendLine($"{count} {typeLabel} aura(s) detected:");
             foreach (var dc in DetectedCreatures)
             {
-                sb.AppendLine($"  • {dc.CreatureName}: {dc.AuraStrength} aura (HD {dc.HitDice})");
+                sb.AppendLine($"  • {PartyLog.Name(dc.Creature, $"{dc.CreatureName}: ")}{dc.AuraStrength} aura{PartyLog.Hd(dc.Creature, $" (HD {dc.HitDice})")}");
             }
             return sb.ToString().TrimEnd();
         }

@@ -906,7 +906,8 @@ namespace Tests.Scenarios
         {
             if (Closed)
                 return;
-            string text = TagRegex.Replace(message ?? "", "").Trim();
+            // PartyLog's tags first, by name: a "<" in the text ("16 < 350 HP") would take the text up to the next tag with it.
+            string text = TagRegex.Replace(PartyLog.Plain(message) ?? "", "").Trim();
             Emit("log").Set("text", text);
             if (text != _lastLog)
                 MarkProgress();
