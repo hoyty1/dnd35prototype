@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using DND35.AI.Knowledge;
 using DND35.AI.Valuation;
 using UnityEngine;
 
@@ -204,9 +205,7 @@ public static class AiMoveAttackMoveChoice
                 _offsets.Add(mine[i] - npc.GridPosition);
             if (_offsets.Count == 0)
                 _offsets.Add(Vector2Int.zero);
-            List<CharacterController> all = gm.GetAllCharactersForAI();
-            if (all == null)
-                return;
+            List<CharacterController> all = KnowledgeService.KnownTo(npc);
             for (int i = 0; i < all.Count; i++)
             {
                 CharacterController c = all[i];

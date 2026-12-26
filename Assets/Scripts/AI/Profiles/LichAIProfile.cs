@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using DND35.AI.Knowledge;
 using UnityEngine;
 
 namespace DND35.AI.Profiles
@@ -228,9 +229,7 @@ namespace DND35.AI.Profiles
             if (gm == null)
                 return 0;
 
-            List<CharacterController> all = gm.GetAllCharactersForAI();
-            if (all == null)
-                return 0;
+            List<CharacterController> all = KnowledgeService.RulesRoster(self);
 
             int count = 0;
             for (int i = 0; i < all.Count; i++)

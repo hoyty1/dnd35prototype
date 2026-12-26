@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using DND35.AI.Knowledge;
 using UnityEngine;
 using UnityEngine.UI;
 using DND35.AI.Profiles;
@@ -770,7 +771,10 @@ public partial class GameManager
             return true; // the UI selection is open
 
         if (!pickedNow.HasValue)
-            pickedNow = DND35.AI.AIProfile.DefaultChooseGrappleEscapeSquare(actor, validSquares, formerOpponent, GetAllCharactersForAI());
+        {
+            using (AiDecision.Open(AiTimeBucket.Movement, actor))
+                pickedNow = DND35.AI.AIProfile.DefaultChooseGrappleEscapeSquare(actor, validSquares, formerOpponent, KnowledgeService.KnownTo(actor));
+        }
         if (pickedNow.HasValue)
             autoMove = ExecuteFreeAdjacentGrappleMovement(actor, pickedNow.Value, formerOpponent, showActionChoicesAfterMove: false);
         return false;
@@ -2921,7 +2925,7 @@ public partial class GameManager
 
         bool hasAbleAlly = false;
         bool allyAdjacentToTarget = false;
-        List<CharacterController> all = GetAllCharacters();
+        List<CharacterController> all = KnowledgeService.KnownTo(npc);
         for (int i = 0; i < all.Count; i++)
         {
             CharacterController other = all[i];

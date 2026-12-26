@@ -261,7 +261,7 @@ public static class HidingRules
             return;
         }
         GameManager gm = gameManager != null ? gameManager : GameManager.Instance;
-        all ??= gm != null ? gm.GetAllCharactersForAI() : null;
+        all ??= gm != null ? gm.GetCombatantsForRules() : null;
         if (all == null)
             return;
         DropLostPlaces(c, all);
@@ -301,7 +301,7 @@ public static class HidingRules
     private static void GivesItselfAway(CharacterController c, IList<CharacterController> all, GameManager gameManager)
     {
         GameManager gm = gameManager != null ? gameManager : GameManager.Instance;
-        all ??= gm != null ? gm.GetAllCharactersForAI() : null;
+        all ??= gm != null ? gm.GetCombatantsForRules() : null;
         bool news = false;
         for (int i = 0; all != null && i < all.Count && !news; i++)
             news = all[i] != null && c.Hiding.IsUnnoticedBy(all[i], c);

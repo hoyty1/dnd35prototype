@@ -133,7 +133,7 @@ namespace Tests.Scenarios
         /// </summary>
         public void SideState(out bool playersOut, out bool enemiesOut, out string detail)
         {
-            List<CharacterController> all = _gm.GetAllCharactersForAI();
+            List<CharacterController> all = _gm.GetCombatantsForRules();
             CombatEndRules.SideCounts sides = _gm.GetCombatEndSides();
             var parts = new List<string>();
             foreach (CharacterController c in all)

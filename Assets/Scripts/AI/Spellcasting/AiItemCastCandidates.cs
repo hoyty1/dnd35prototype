@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using DND35.AI.Knowledge;
 using UnityEngine;
 
 /// <summary>
@@ -156,7 +157,7 @@ public static class AiItemCastCandidates
             return null;
         }
 
-        if (scroll && all != null && ThreatSystem.GetActionAoOProvokers(caster, all).Count > 0)
+        if (scroll && all != null && ThreatSystem.GetActionAoOProvokers(caster, KnowledgeService.SeenOf(caster, all)).Count > 0)
         {
             refusal = "no scroll is read while threatened (the retrieval and the reading provoke, PHB p.141, DMG p.213)";
             return null;

@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using DND35.AI.Knowledge;
 using DND35.AI.Valuation;
 using UnityEngine;
 
@@ -42,7 +43,7 @@ public static class AiReadyChoice
         int moveSquares = Mathf.Max(0, gm.GetCurrentMoveRangeSquares(npc));
         int reachSquares = Mathf.Max(1, npc.GetCurrentNaturalReachSquares()) * (weapon.IsReachWeapon ? 2 : 1);
         CharacterController charger = null;
-        foreach (CharacterController e in LivingEnemies(gm, npc))
+        foreach (CharacterController e in LivingEnemies(npc))
         {
             int d = npc.GetMinimumDistanceToTarget(e);
             if (d - reachSquares <= moveSquares)
@@ -76,7 +77,7 @@ public static class AiReadyChoice
         if (!ReadyRules.ThreatensAnySquare(npc) || ai.SelectGuardPassingTarget(npc, null, allowThrow) != null)
             return null;
         int foes = 0;
-        foreach (CharacterController e in LivingEnemies(gm, npc))
+        foreach (CharacterController e in LivingEnemies(npc))
         {
             if (!ai.ApproachCannotReach(npc, e))
                 return null;
@@ -115,10 +116,10 @@ public static class AiReadyChoice
         int spellcraft = ranks > 0 ? npc.Stats.GetSkillBonus("Spellcraft") : 0;
         int casterLevel = Mathf.Max(1, npc.Stats.GetCasterLevel());
 
-        List<CharacterController> all = gm.GetAllCharactersForAI();
+        List<CharacterController> all = KnowledgeService.KnownTo(npc);
         CharacterController best = null;
         float bestWorth = 0f;
-        foreach (CharacterController e in LivingEnemies(gm, npc))
+        foreach (CharacterController e in LivingEnemies(npc))
         {
             SpellcastingComponent theirs = e.Spellcasting;
             if (e.Stats == null || !e.Stats.IsSpellcaster || theirs == null || !theirs.CanCastSpells)
@@ -188,12 +189,9 @@ public static class AiReadyChoice
     /// <summary>The chance a d20 roll is at least <paramref name="need"/> (a natural 1 or 20 is no automatic result on a check).</summary>
     private static float ChanceAtLeast(int need) => Mathf.Clamp01((21 - need) / 20f);
 
-    private static IEnumerable<CharacterController> LivingEnemies(GameManager gm, CharacterController npc)
+    private static IEnumerable<CharacterController> LivingEnemies(CharacterController npc)
     {
-        List<CharacterController> all = gm.GetAllCharactersForAI();
-        if (all == null)
-            yield break;
-        foreach (CharacterController c in all)
+        foreach (CharacterController c in KnowledgeService.KnownTo(npc))
         {
             if (c == null || c.Stats == null || c.Stats.IsDead || c.IsRemovedFromPlay || ReferenceEquals(c, npc))
                 continue;

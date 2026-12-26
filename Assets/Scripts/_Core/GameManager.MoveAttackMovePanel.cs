@@ -227,7 +227,7 @@ public partial class GameManager
     private List<CharacterController> MoveAttackMoveTargetsFrom(CharacterController pc, Vector2Int square)
     {
         var result = new List<CharacterController>();
-        List<CharacterController> all = GetAllCharactersForAI();
+        List<CharacterController> all = GetAllCharacters();
         if (all == null)
             return result;
         for (int i = 0; i < all.Count; i++)
@@ -284,7 +284,7 @@ public partial class GameManager
         }
         if (req.Kind == MoveAttackMoveKind.ShotOnTheRun)
         {
-            List<CharacterController> atSquare = ThreatSystem.GetThreateningEnemies(req.AttackSquare, pc, GetAllCharactersForAI());
+            List<CharacterController> atSquare = ThreatSystem.GetThreateningEnemies(req.AttackSquare, pc, GetAllCharacters());
             if (atSquare != null)
                 foreach (CharacterController c in atSquare)
                     Add(c);

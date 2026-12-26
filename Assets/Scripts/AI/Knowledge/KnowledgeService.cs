@@ -81,6 +81,12 @@ namespace DND35.AI.Knowledge
         /// <summary>Where <paramref name="observer"/> has <paramref name="subject"/>; <see cref="Sighting.None"/> without a subject.</summary>
         Sighting Where(CharacterController observer, CharacterController subject);
 
+        /// <summary>
+        /// Of <paramref name="list"/>, the creatures <paramref name="observer"/> sees, itself included, in the same order; never null. It may be
+        /// <paramref name="list"/> itself.
+        /// </summary>
+        List<CharacterController> SeenOf(CharacterController observer, IList<CharacterController> list);
+
         /// <summary>The numbers <paramref name="observer"/> goes by for <paramref name="subject"/>; never null, also without a subject.</summary>
         SubjectNumbers Numbers(CharacterController observer, CharacterController subject);
     }
@@ -154,9 +160,14 @@ namespace DND35.AI.Knowledge
         public static List<CharacterController> RulesRoster(CharacterController observer)
         {
             KnowledgeFrame frame = AiDecision.Frame;
-            return frame != null ? frame.Seen(observer)
-                : Provider.Roster(observer).FindAll(c => Provider.Where(observer, c).Kind == LocationKind.Seen);
+            return frame != null ? frame.Seen(observer) : Provider.SeenOf(observer, Provider.Roster(observer));
         }
+
+        /// <summary>
+        /// Of <paramref name="list"/>, the creatures <paramref name="observer"/> sees: <see cref="RulesRoster"/> for a method that is handed its
+        /// creatures. The list may be <paramref name="list"/> itself, so do not change it.
+        /// </summary>
+        public static List<CharacterController> SeenOf(CharacterController observer, IList<CharacterController> list) => Provider.SeenOf(observer, list);
 
         /// <summary>
         /// Where <paramref name="observer"/> has <paramref name="subject"/> (<see cref="IKnowledgeProvider.Where"/>). It
@@ -222,7 +233,7 @@ namespace DND35.AI.Knowledge
         /// <summary>
         /// The omniscient provider. <paramref name="roster"/> gives the creatures of the fight for the relational facts
         /// (ThreatensAllyInNeed, EngagedByAlly, FoesNear, FlankingNow); null reads the scene's combatants
-        /// (GameManager.GetAllCharactersForAI), and none without a GameManager. A static suite passes its own creatures.
+        /// (GameManager.GetCombatantsForRules), and none without a GameManager. A static suite passes its own creatures.
         /// </summary>
         public OmniscientKnowledgeProvider(Func<List<CharacterController>> roster = null)
         {
@@ -237,7 +248,7 @@ namespace DND35.AI.Knowledge
             if (_roster != null)
                 return _roster() ?? new List<CharacterController>();
             GameManager gm = GameManager.Instance;
-            return gm != null ? gm.GetAllCharactersForAI() : new List<CharacterController>();
+            return gm != null ? gm.GetCombatantsForRules() : new List<CharacterController>();
         }
 
         /// <summary>
@@ -253,6 +264,10 @@ namespace DND35.AI.Knowledge
             int concealment = observer != null && observer != subject ? SightRules.Look(observer, subject).Concealment : 0;
             return new Sighting(LocationKind.Seen, subject.GridPosition, subject.ElevationFeet, gm != null ? gm.CurrentRound : 0, concealment);
         }
+
+        /// <summary>Everybody on the list, without a look at anyone.</summary>
+        public List<CharacterController> SeenOf(CharacterController observer, IList<CharacterController> list)
+            => list as List<CharacterController> ?? (list != null ? new List<CharacterController>(list) : new List<CharacterController>());
 
         public SubjectNumbers Numbers(CharacterController observer, CharacterController subject) => new TrueNumbers(observer, subject);
 

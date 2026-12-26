@@ -75,9 +75,10 @@ namespace DND35.AI.Knowledge
         private Sighting Place(CharacterController observer, CharacterController subject)
             => ReferenceEquals(KnowledgeService.Provider, this) ? KnowledgeService.Where(observer, subject) : Where(observer, subject);
 
-        /// <summary>Of <paramref name="list"/>, the creatures <paramref name="observer"/> sees, itself included, in the same order.</summary>
-        internal List<CharacterController> SeenOf(CharacterController observer, IList<CharacterController> list)
+        public List<CharacterController> SeenOf(CharacterController observer, IList<CharacterController> list)
         {
+            if (observer == null)
+                return _truth.SeenOf(null, list);
             var seen = new List<CharacterController>();
             for (int i = 0; list != null && i < list.Count; i++)
                 if (list[i] != null && Place(observer, list[i]).Kind == LocationKind.Seen)

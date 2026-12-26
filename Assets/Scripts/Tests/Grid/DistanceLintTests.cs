@@ -63,8 +63,6 @@ public static class DistanceLintTests
         { "AI/Profiles/VampireAIProfile.cs", 1 },
         { "AI/Valuation/TargetNumbers.cs", 1 },
         { "Services/AIService.cs", 11 }, // 12 until batch 17 step 7 (the old scent score), 13 until batch 17 step 6b (the summon's nearest foe, where it was noticed), 14 until combat basics step 17 (the readied counterspell's range in 3D)
-        // The AI's Dimension Door escape (the nearest foe and a destination next to none, on the ground).
-        { "Spell/Resolution/GameManager_Spells_D.cs", 2 },
         // The NPC 5-foot step's reach estimate (anchor, 5-10-5 count; AI-103), checked again by the 3D legality.
         { "_Core/GameManager.NPCTurns.cs", 1 },
         // Spiritual Weapon's retarget preference (the nearest foe, Euclidean), not a range or reach test.

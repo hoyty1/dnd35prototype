@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using DND35.AI.Knowledge;
 using DND35.Magic;
 using DND35e.Identifiers;
 using UnityEngine;
@@ -246,7 +247,7 @@ public partial class GameManager
             : SummonCommandType.AttackNearest;
         CharacterController caster = summonData != null ? summonData.Caster : null;
         using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Target, summon);
-        return AIService.SelectSummonTarget(summon, caster, cmd, GetAllCharacters());
+        return AIService.SelectSummonTarget(summon, caster, cmd, KnowledgeService.KnownTo(summon));
     }
 
     /// <summary>
@@ -332,7 +333,7 @@ public partial class GameManager
     /// action is free (PHB p.153). The choice to take it is the caller's (AIService.UsesCoupDeGrace, asked once per step by
     /// DND35.AI.AiManeuverChooser.Decide since batch 14 step 9, AI-025), so the executor does not ask it again.
     /// </summary>
-    private static bool HasNPCCoupDeGraceOption(CharacterController npc, List<CharacterController> coupTargets)
+    internal static bool HasNPCCoupDeGraceOption(CharacterController npc, List<CharacterController> coupTargets)
     {
         if (coupTargets == null || coupTargets.Count == 0 || npc.Actions == null)
             return false;
@@ -342,6 +343,13 @@ public partial class GameManager
         CharacterController startedOn = StartedFullRoundRules.CompletableCoupDeGraceTarget(npc);
         return startedOn != null && coupTargets.Contains(startedOn);
     }
+
+    /// <summary>
+    /// The adjacent helpless foes a coup de grace may take (the rule's list) that <paramref name="npc"/> sees: the list goes by a foe's
+    /// true place and state, and a foe out of sight would betray both.
+    /// </summary>
+    internal List<CharacterController> CoupDeGraceTargetsForAI(CharacterController npc)
+        => KnowledgeService.SeenOf(npc, GetAdjacentHelplessEnemiesForCoupDeGrace(npc));
 
     /// <summary>
     /// The no-profile proposer (batch 14 step 9, AI-025: the one copy of the no-profile choice; AIService.ShouldUseManeuver's
@@ -410,7 +418,7 @@ public partial class GameManager
         if (choice == SpecialAttackType.CoupDeGrace)
         {
             using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Maneuver, npc);
-            List<CharacterController> coupTargets = GetAdjacentHelplessEnemiesForCoupDeGrace(npc);
+            List<CharacterController> coupTargets = CoupDeGraceTargetsForAI(npc);
             if (!HasNPCCoupDeGraceOption(npc, coupTargets))
                 return false;
 
@@ -525,7 +533,7 @@ public partial class GameManager
     internal ImprovedGrabChoice ChooseImprovedGrabForAI(CharacterController attacker, CharacterController target)
     {
         using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Maneuver, attacker);
-        List<CharacterController> all = GetAllCharacters();
+        List<CharacterController> all = KnowledgeService.KnownTo(attacker);
         bool skip = attacker != null && attacker.aiProfile != null
             ? attacker.aiProfile.ShouldSkipImprovedGrab(attacker, target, all)
             : DND35.AI.AIProfile.DefaultShouldSkipImprovedGrab(attacker, target, all);
@@ -851,7 +859,7 @@ public partial class GameManager
         bool requireInRange,
         Func<CharacterController, bool> inRange = null)
         => _aiService != null
-            ? _aiService.SelectAdaptiveFullAttackTarget(attacker, profile, GetAllCharacters(), requireInRange, inRange)
+            ? _aiService.SelectAdaptiveFullAttackTarget(attacker, profile, KnowledgeService.KnownTo(attacker), requireInRange, inRange)
             : null;
 
     private bool TryTakeFiveFootStepForAdaptiveFullAttack(
@@ -885,7 +893,7 @@ public partial class GameManager
         var enemies = new List<CharacterController>();
         bool hasConsciousEnemy = false;
 
-        foreach (CharacterController candidate in GetAllCharacters())
+        foreach (CharacterController candidate in KnowledgeService.KnownTo(attacker))
         {
             if (candidate == null || candidate == attacker || candidate.Stats == null || candidate.Stats.IsDead)
                 continue;

@@ -436,7 +436,7 @@ public sealed class SonicAttackActionExecutor : IActionExecutor
         o.Performed = true;
         AuraAbilityDefinition mode = AuraTriggerRules.ModeOf(ctx.Actor, ctx.Variant);
         // Each subject's save is marked SpecialTrace.AuraSave with "|action|" (AuraTriggerRules.Use).
-        bool affected = AuraTriggerRules.Use(ctx.Actor, mode, AuraTriggerRules.NeedsTarget(mode) ? ctx.Target : null, gm.GetAllCharactersForAI(), gm);
+        bool affected = AuraTriggerRules.Use(ctx.Actor, mode, AuraTriggerRules.NeedsTarget(mode) ? ctx.Target : null, gm.GetCombatantsForRules(), gm);
         gm.Combat_UpdateAllStatsUI();
         if (affected)
             gm.EvaluateCombatEnd("sonic attack");

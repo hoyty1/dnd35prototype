@@ -144,7 +144,7 @@ public sealed class WhirlwindAttackActionExecutor : IActionExecutor
     public Legality CanStart(CharacterController actor)
     {
         GameManager gm = ExecutorUtil.Gm;
-        return WhirlwindAttackRules.StartRefusal(actor, gm != null ? gm.GetAllCharactersForAI() : null);
+        return WhirlwindAttackRules.StartRefusal(actor, gm != null ? gm.GetCombatantsForRules() : null);
     }
 
     public Legality CanExecute(ActionContext ctx)

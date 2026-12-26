@@ -384,5 +384,5 @@ internal static class SquareAttackRules
     }
 
     private static IList<CharacterController> Combatants()
-        => GameManager.Instance != null ? GameManager.Instance.GetAllCharactersForAI() : (IList<CharacterController>)System.Array.Empty<CharacterController>();
+        => GameManager.Instance != null ? GameManager.Instance.GetCombatantsForRules() : (IList<CharacterController>)System.Array.Empty<CharacterController>();
 }

@@ -15778,7 +15778,7 @@ public class CharacterController : MonoBehaviour
         }
 
         GameManager gm = GameManager.Instance;
-        List<CharacterController> combatants = gm != null ? gm.GetAllCharactersForAI() : null;
+        List<CharacterController> combatants = gm != null ? gm.GetCombatantsForRules() : null;
         CharacterController flankPartner = null;
         bool isFlanking = combatants != null && CombatUtils.IsAttackerFlanking(this, target, combatants, out flankPartner);
         int flankBonus = isFlanking ? CombatUtils.FlankingAttackBonus : 0;

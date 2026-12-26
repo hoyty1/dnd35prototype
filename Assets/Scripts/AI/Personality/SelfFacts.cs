@@ -16,8 +16,8 @@ namespace DND35.AI.Personality
         /// <summary>
         /// The vote context of <paramref name="self"/>: its own wound band (KnowledgeFacts.WoundBandOf); whether a foe
         /// threatens its space (as ThreatSystem.GetThreateningEnemies: KnowledgeFacts.ThreatensSpaceOf); whether a standing
-        /// foe (not Down) is in its own reach (it threatens that foe's space). <paramref name="roster"/> is the fight's
-        /// creatures (null: GameManager.GetAllCharactersForAI, none without a GameManager). The difficulty is left null, so
+        /// foe (not Down) is in its own reach (it threatens that foe's space). <paramref name="roster"/> is the
+        /// creatures it sees, since both tests read true places (null: KnowledgeService.RulesRoster). The difficulty is left null, so
         /// AiBlend fills it from the setting.
         /// </summary>
         public static JudgeContext JudgeContextOf(CharacterController self, List<CharacterController> roster = null)
@@ -27,13 +27,7 @@ namespace DND35.AI.Personality
                 return ctx;
             ctx.SelfWound = KnowledgeFacts.WoundBandOf(self.Stats.CurrentHP, self.Stats.TotalMaxHP);
 
-            if (roster == null)
-            {
-                GameManager gm = GameManager.Instance;
-                roster = gm != null ? gm.GetAllCharactersForAI() : null;
-            }
-            if (roster == null)
-                return ctx;
+            roster ??= KnowledgeService.RulesRoster(self);
 
             for (int i = 0; i < roster.Count; i++)
             {

@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using DND35.AI;
+using DND35.AI.Knowledge;
 using DND35.AI.Profiles;
 using DND35.AI.Valuation;
 using DND35.Magic;
@@ -237,20 +238,30 @@ public class AIService : MonoBehaviour
         if (CombatEnded() || npc.IsRemovedFromPlay || npc.Stats == null || !npc.CanTakeTurnActions()
             || !npc.Actions.HasFullRoundAction || !AiLegal.CanUse(npc, ActionIds.MinimumMove, _gameManager))
             yield break;
-        CharacterController focus = SelectBestTarget(npc, _gameManager.GetAllCharactersForAI());
+        Vector2Int? square = ChooseMinimumMoveSquare(npc);
+        if (square.HasValue)
+            yield return _gameManager.StartCoroutine(_gameManager.ExecuteMinimumMoveForAI(npc, square.Value, _gameManager.GetPlayerMoveSecondsPerStepForAI()));
+    }
+
+    /// <summary>The choice of <see cref="TryMinimumMoveTurn"/>: the square to go to, null for none.</summary>
+    private Vector2Int? ChooseMinimumMoveSquare(CharacterController npc)
+    {
+        using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Movement, npc);
+        CharacterController focus = SelectBestTarget(npc, KnowledgeService.KnownTo(npc));
         if (focus == null || AiAttackGuard.Passes(npc, focus) || ApproachCannotReach(npc, focus) || _gameManager.IsTurnedByForAI(focus, npc))
-            yield break;
+            return null;
         AIProfile profile = GetProfile(npc);
         bool neverProvokes = DND35.AI.Personality.AiBlend.AoOCost(npc, AvoidsAoOs(npc, profile)
             ? DND35.AI.Personality.AiBlend.AoOForbidPrice
             : DND35.AI.Personality.AiBlend.AoOForCeiling) >= DND35.AI.Personality.AiBlend.AoOForbidPrice;
-        Vector2Int? square = MinimumMoveRules.BestSquare(npc, c =>
-            _gameManager.WouldBreakTurningAtForAI(npc, c) || (neverProvokes && _gameManager.CheckForAoO(npc, new List<Vector2Int> { c }).Count > 0)
+        // It shuns only the threats it sees: one it does not see strikes all the same.
+        List<CharacterController> seen = neverProvokes ? KnowledgeService.RulesRoster(npc) : null;
+        return MinimumMoveRules.BestSquare(npc, c =>
+            _gameManager.WouldBreakTurningAtForAI(npc, c)
+                || (seen != null && _gameManager.CheckForAoO(npc, new List<Vector2Int> { c }).Exists(a => seen.Contains(a.Threatener)))
                 ? float.NegativeInfinity
                 : -MoveAttackMoveRules.DistanceFrom(npc, c, npc.ElevationFeet, focus, chebyshev: false),
             -npc.GetMinimumDistanceToTarget(focus, chebyshev: false));
-        if (square.HasValue)
-            yield return _gameManager.StartCoroutine(_gameManager.ExecuteMinimumMoveForAI(npc, square.Value, _gameManager.GetPlayerMoveSecondsPerStepForAI()));
     }
 
     /// <summary>
@@ -477,7 +488,7 @@ public class AIService : MonoBehaviour
         // within reach to fight; otherwise it lets go (a free action on its turn, delegated RAW reading 2026-10-14, CMB-163)
         // and acts normally. When to let go is an AI design item (AI-064).
         if (npc.TryGetImprovedGrabHold(out CharacterController heldFoe, out _)
-            && !AIProfile.HasOtherEnemyInReach(npc, heldFoe, _gameManager.GetAllCharactersForAI()))
+            && !AIProfile.HasOtherEnemyInReach(npc, heldFoe, KnowledgeService.KnownTo(npc)))
         {
             string released = npc.ReleaseImprovedGrabHold("no other foe within reach");
             if (!string.IsNullOrEmpty(released))
@@ -508,13 +519,13 @@ public class AIService : MonoBehaviour
             yield break;
         }
 
-        CharacterController targetPC = SelectBestTarget(npc, _gameManager.GetAllCharactersForAI());
+        CharacterController targetPC = SelectBestTarget(npc, KnowledgeService.KnownTo(npc));
         if (targetPC == null)
         {
             yield return _gameManager.StartCoroutine(ExecuteSearchTurnWhenNoTargets(npc));
             if (CombatEnded())
                 yield break;
-            targetPC = SelectBestTarget(npc, _gameManager.GetAllCharactersForAI());
+            targetPC = SelectBestTarget(npc, KnowledgeService.KnownTo(npc));
             if (targetPC == null)
             {
                 var groped = new ActionOutcome();
@@ -669,7 +680,7 @@ public class AIService : MonoBehaviour
         // drink in a grapple must be one of that turn's options, as TryGrappledSpellcastForAI is (an AI limit, AI-098).
         if (!npc.IsGrappling())
         {
-            AiConsumableChoice consumable = AiConsumableChooser.Choose(npc, _gameManager, _gameManager.GetAllCharactersForAI(), out string consumableWhy,
+            AiConsumableChoice consumable = AiConsumableChooser.Choose(npc, _gameManager, KnowledgeService.KnownTo(npc), out string consumableWhy,
                 (CharacterController self, out string spellName) => BestSpellValueThisTurn(self, targetPC, out spellName));
             AiConsumableChooser.Trace(npc, consumable, consumableWhy);
             if (consumable != null)
@@ -752,7 +763,7 @@ public class AIService : MonoBehaviour
         {
             if (profile is HealerAIProfile healerProfile)
             {
-                List<CharacterController> allCombatants = _gameManager.GetAllCharactersForAI();
+                List<CharacterController> allCombatants = KnowledgeService.KnownTo(npc);
                 bool hasCastableSpells = HasCastablePreparedSpells(npc);
                 // Healing only with a castable cure (batch 14 step 12, AI-063): without one the healer fights instead. An undead
                 // ally is a patient of a healer with a castable inflict spell (PHB p.244; batch 15 step 13, AI-062).
@@ -981,7 +992,7 @@ public class AIService : MonoBehaviour
     private bool TryLookAgainForAI(CharacterController npc)
     {
         LastKnownPositionTracker tracker = npc.GetComponent<LastKnownPositionTracker>();
-        List<CharacterController> all = _gameManager.GetAllCharactersForAI();
+        List<CharacterController> all = KnowledgeService.KnownTo(npc);
         if (tracker == null || !GropeRules.TryFindPresence(npc, tracker, all, out Vector2Int? way, out _) || way.HasValue || !AiLegal.CanUse(npc, ActionIds.LookAgain, _gameManager))
             return false;
         bool spot = NoticeRules.TryAgainRefusal(npc, NoticeRules.SpotVariant) == null, listen = NoticeRules.TryAgainRefusal(npc, NoticeRules.ListenVariant) == null;
@@ -1000,7 +1011,7 @@ public class AIService : MonoBehaviour
     {
         if (npc == null || npc.Stats == null || !npc.CanTakeTurnActions() || !AiLegal.CanUse(npc, ActionIds.Grope, _gameManager))
             yield break;
-        GropeRequest squares = GropeRules.AimFor(npc, _gameManager.GetAllCharactersForAI());
+        GropeRequest squares = GropeRules.AimFor(npc, KnowledgeService.KnownTo(npc));
         if (squares == null)
             yield break;
         ActionContext ctx = ActionContext.For(ActionIds.Grope, npc, ActorSource.AI);
@@ -1020,7 +1031,7 @@ public class AIService : MonoBehaviour
     internal IEnumerator SearchForSummon(CharacterController summon, System.Func<CharacterController> selectTarget)
     {
         LastKnownPositionTracker tracker = summon != null ? summon.GetComponent<LastKnownPositionTracker>() : null;
-        if (tracker == null || !GropeRules.TryFindPresence(summon, tracker, _gameManager.GetAllCharactersForAI(), out _, out _))
+        if (tracker == null || !GropeRules.TryFindPresence(summon, tracker, KnowledgeService.KnownTo(summon), out _, out _))
             yield break;
         yield return _gameManager.StartCoroutine(ExecuteSearchTurnWhenNoTargets(summon));
         if (!CombatEnded() && summon.CanTakeTurnActions() && selectTarget() == null)
@@ -1059,9 +1070,10 @@ public class AIService : MonoBehaviour
         if (npc == null || npc.Stats == null || _gameManager == null || _gameManager.Grid == null)
             return false;
 
+        using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Movement, npc);
         LastKnownPositionTracker tracker = npc.GetComponent<LastKnownPositionTracker>();
         AIProfile profile = GetProfile(npc);
-        List<CharacterController> allCombatants = _gameManager.GetAllCharactersForAI();
+        List<CharacterController> allCombatants = KnowledgeService.KnownTo(npc);
 
         SquareCell bestTrackedCell = null;
         int bestTrackedDistance = int.MaxValue;
@@ -1168,7 +1180,7 @@ public class AIService : MonoBehaviour
                 if (string.IsNullOrWhiteSpace(condition.SourceName))
                     break;
 
-                List<CharacterController> all = _gameManager.GetAllCharactersForAI();
+                List<CharacterController> all = _gameManager.GetCombatantsForRules();
                 for (int c = 0; c < all.Count; c++)
                 {
                     CharacterController candidate = all[c];
@@ -1187,7 +1199,7 @@ public class AIService : MonoBehaviour
         }
 
         if (source == null)
-            source = _gameManager.GetClosestAliveEnemyToForAI(npc);
+            source = FindClosestAliveEnemy(npc, _gameManager.GetCombatantsForRules()); // as FlightRules.Turner, which the turn's compulsion read
 
         var flight = new FrightenedBehaviorController.FlightResult();
         if (source != null)
@@ -1214,7 +1226,7 @@ public class AIService : MonoBehaviour
         if (npc.Stats.MovementBlockedByCondition)
             yield break;
 
-        CharacterController target = SelectBestTarget(npc, _gameManager.GetAllCharactersForAI());
+        CharacterController target = SelectBestTarget(npc, KnowledgeService.KnownTo(npc));
         if (target == null || target.Stats == null || SquareAttackRules.InWeaponRange(npc, target))
             yield break;
 
@@ -1274,11 +1286,11 @@ public class AIService : MonoBehaviour
         if (!ctx.CanMove)
         {
             if (ctx.CanDirectEffect)
-                ctx.Threatened = ThreatSystem.IsSquareThreatened(npc.GridPosition, npc, _gameManager.GetAllCharactersForAI());
+                ctx.Threatened = ThreatSystem.IsSquareThreatened(npc.GridPosition, npc, KnowledgeService.RulesRoster(npc));
             return ctx;
         }
 
-        List<CharacterController> all = _gameManager.GetAllCharactersForAI();
+        List<CharacterController> all = KnowledgeService.KnownTo(npc);
         ctx.FocusOutOfReach = focus != null && focus.Stats != null && !focus.IsDead && !SquareAttackRules.InWeaponRange(npc, focus)
             // A focus the creature has turned is no approach target: approaching within 10 feet ends the turning (PHB p.159).
             && !_gameManager.IsTurnedByForAI(focus, npc);
@@ -1298,11 +1310,12 @@ public class AIService : MonoBehaviour
             }
         }
         ctx.FoeWithinKeepAway = nearestFoe != null && nearest <= keepAway;
-        ctx.Threatened = ThreatSystem.IsSquareThreatened(npc.GridPosition, npc, all);
+        List<CharacterController> seen = KnowledgeService.RulesRoster(npc);
+        ctx.Threatened = ThreatSystem.IsSquareThreatened(npc.GridPosition, npc, seen);
         if (ctx.FoeWithinKeepAway || ctx.Threatened)
             ctx.CanFightFromRange = CanFightFromRange(npc, focus != null && !focus.IsDead ? focus : nearestFoe, all);
         if (ctx.CanDirectEffect && ctx.Threatened)
-            ctx.ThreatenedDamage = ThreatenersRoundDamage(npc, all);
+            ctx.ThreatenedDamage = ThreatenersRoundDamage(npc, seen);
         return ctx;
     }
 
@@ -1513,7 +1526,7 @@ public class AIService : MonoBehaviour
         int budget = _gameManager.GetCurrentMoveRangeSquares(npc);
         using (AiDecision.Open(AiTimeBucket.Movement, npc))
         {
-            var heights = new AiHeightChoice(npc, null, _gameManager.GetAllCharactersForAI(), true, budget);
+            var heights = new AiHeightChoice(npc, null, KnowledgeService.KnownTo(npc), true, budget);
             options = heights.Options(npc.GridPosition, null);
             best = heights.Best(options);
             if (best.Feet == npc.ElevationFeet || best.Value <= options[0].Value + HeightOnlyMargin)
@@ -1567,9 +1580,15 @@ public class AIService : MonoBehaviour
     {
         if (npc == null || from == null || _gameManager == null || _gameManager.Grid == null || !_gameManager.CanTakeFiveFootStepForAI(npc))
             return false;
-        List<CharacterController> all = _gameManager.GetAllCharactersForAI();
-        bool found = false;
-        Vector2Int best = npc.GridPosition;
+        return ChooseFiveFootStepOutOfThreat(npc, from, rejectCell) is Vector2Int best && _gameManager.TryTakeFiveFootStepForAI(npc, best);
+    }
+
+    /// <summary>The choice of <see cref="TryFiveFootStepOutOfThreat"/>: the square to step to, null for none.</summary>
+    private Vector2Int? ChooseFiveFootStepOutOfThreat(CharacterController npc, CharacterController from, Func<Vector2Int, bool> rejectCell)
+    {
+        using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Movement, npc);
+        List<CharacterController> all = KnowledgeService.RulesRoster(npc);
+        Vector2Int? best = null;
         int bestDist = int.MinValue;
         Vector2Int[] neighbors = SquareGridUtils.GetNeighbors(npc.GridPosition);
         for (int i = 0; i < neighbors.Length; i++)
@@ -1586,10 +1605,9 @@ public class AIService : MonoBehaviour
             {
                 bestDist = d;
                 best = candidate;
-                found = true;
             }
         }
-        return found && _gameManager.TryTakeFiveFootStepForAI(npc, best);
+        return best;
     }
 
     // ── Aid another, total defense and posture (batch 14 step 13, AI-063, batch 13's C5; decisions D3-D5, design choice C8) ──
@@ -1599,7 +1617,7 @@ public class AIService : MonoBehaviour
     {
         side = new List<CharacterController>();
         foes = new List<DND35.AI.Valuation.TurnOptionValue.FoeReach>();
-        List<CharacterController> all = _gameManager.GetAllCharactersForAI();
+        List<CharacterController> all = KnowledgeService.KnownTo(npc);
         for (int i = 0; i < all.Count; i++)
         {
             CharacterController c = all[i];
@@ -1622,7 +1640,7 @@ public class AIService : MonoBehaviour
         if (npc == null || npc.Stats == null || _gameManager == null)
             return false;
         using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Action, npc);
-        List<CharacterController> all = _gameManager.GetAllCharactersForAI();
+        List<CharacterController> all = KnowledgeService.KnownTo(npc);
         for (int i = 0; i < all.Count; i++)
         {
             CharacterController c = all[i];
@@ -1884,7 +1902,7 @@ public class AIService : MonoBehaviour
                 ctx.AttackValue = npc.Actions.HasFullRoundAction
                     ? DND35.AI.Valuation.AttackValue.ExpectedRoundDamage(npc, targetAC, observer: npc)
                     : DND35.AI.Valuation.TurnOptionValue.SingleAttackDamage(npc, npc, targetAC);
-                List<CharacterController> all = _gameManager.GetAllCharactersForAI();
+                List<CharacterController> all = KnowledgeService.KnownTo(npc);
                 for (int i = 0; i < all.Count; i++)
                 {
                     CharacterController foe = all[i];
@@ -2009,7 +2027,7 @@ public class AIService : MonoBehaviour
         if (npc == null || npc.Stats == null || _gameManager == null)
             return ctx;
         using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Action, npc);
-        List<CharacterController> all = _gameManager.GetAllCharactersForAI();
+        List<CharacterController> all = KnowledgeService.RulesRoster(npc);
         // Every square of its space: a Large creature threatened on any of them is threatened (PHB p.137).
         List<Vector2Int> mine = npc.GetOccupiedSquares();
         for (int s = 0; s < mine.Count && !ctx.Threatened; s++)
@@ -2112,7 +2130,7 @@ public class AIService : MonoBehaviour
             bool hasCastableSpells = HasCastablePreparedSpells(npc);
             bool hasCastableCure = hasCastableSpells && HealerAIProfile.HasCastableCure(npc, _gameManager);
             bool hasCastableUndeadHeal = hasCastableSpells && HealerAIProfile.HasCastableUndeadHeal(npc, _gameManager);
-            if (healer.DetermineActionPriority(npc, _gameManager.GetAllCharactersForAI(), hasCastableSpells, hasCastableCure, hasCastableUndeadHeal) != HealerActionType.OffensiveSpell)
+            if (healer.DetermineActionPriority(npc, KnowledgeService.KnownTo(npc), hasCastableSpells, hasCastableCure, hasCastableUndeadHeal) != HealerActionType.OffensiveSpell)
                 return false;
         }
         if (focus == null || !HasCastableRangedSpell(npc, focus))
@@ -2185,7 +2203,7 @@ public class AIService : MonoBehaviour
         if (ctx.Distance <= 1)
             return ctx; // in reach already: the cure's failure is not the distance
 
-        List<CharacterController> all = _gameManager.GetAllCharactersForAI();
+        List<CharacterController> all = KnowledgeService.RulesRoster(npc);
         bool castsWhenThreatened = CanCastCureWhileThreatened(npc, patient);
         Func<Vector2Int, bool> threatened = c => ThreatSystem.IsSquareThreatened(c, npc, all);
 
@@ -2445,7 +2463,7 @@ public class AIService : MonoBehaviour
         float price = DND35.AI.Personality.AiBlend.AoOCost(npc, Mathf.Min(rolePrice, DND35.AI.Personality.AiBlend.AoOAgainstFloor));
         int maxProvokers = MaxTouchPathProvokers(price);
         float pricePerProvoker = maxProvokers == 0 ? 0f : price;
-        Func<Vector2Int, int> kneelProvokers = c => ThreatSystem.GetThreateningEnemies(c, npc, all).Count;
+        Func<Vector2Int, int> kneelProvokers = c => ThreatSystem.GetThreateningEnemies(c, npc, KnowledgeService.SeenOf(npc, all)).Count;
 
         string name = npc.Stats.CharacterName;
         CharacterController patient = null;
@@ -2855,7 +2873,7 @@ public class AIService : MonoBehaviour
 
         // The attack target is chosen among the targets the attack guard allows (batch 13 step 5, D1): another foe in reach
         // when the one it closed on is out of reach; without one, the routine's other options, then the profile's (C1).
-        List<CharacterController> attackPool = _gameManager.GetAllCharactersForAI();
+        List<CharacterController> attackPool = KnowledgeService.KnownTo(npc);
         CharacterController attackTarget = SelectGuardPassingTarget(npc, attackPool, allowThrow: false);
         target = attackTarget ?? SelectBestTarget(npc, attackPool);
         if (target == null)
@@ -3033,7 +3051,7 @@ public class AIService : MonoBehaviour
         if (CombatEnded() || !npc.CanTakeTurnActions() || !AiLegal.CanUse(npc, ActionIds.BreathWeapon, _gameManager))
             yield break;
 
-        List<CharacterController> all = _gameManager.GetAllCharactersForAI();
+        List<CharacterController> all = KnowledgeService.KnownTo(npc);
         // A Dragon-profile creature reaches this as a summon (the hell hound, Summon Monster III: a summon takes the
         // summoned creature's routine, never ExecuteDragonTurn) or from TrySecondApproach: it keeps its profile's thresholds
         // (batch 16 step 11 review).
@@ -3167,7 +3185,7 @@ public class AIService : MonoBehaviour
         if (CombatEnded() || !npc.CanTakeTurnActions() || !AiLegal.CanUse(npc, ActionIds.Gaze, _gameManager))
             yield break;
 
-        List<CharacterController> all = _gameManager.GetAllCharactersForAI();
+        List<CharacterController> all = KnowledgeService.KnownTo(npc);
         CharacterController bestTarget = null;
         float gazeValue = 0f;
         float attackValue = 0f;
@@ -3239,7 +3257,7 @@ public class AIService : MonoBehaviour
         if (CombatEnded() || !npc.CanTakeTurnActions() || !AiLegal.CanUse(npc, ActionIds.SonicAttack, _gameManager))
             yield break;
 
-        List<CharacterController> all = _gameManager.GetAllCharactersForAI();
+        List<CharacterController> all = KnowledgeService.KnownTo(npc);
         SonicAttackPlan? plan;
         float attackValue = 0f;
         string attackWhy = "not weighed";
@@ -3302,7 +3320,7 @@ public class AIService : MonoBehaviour
     {
         if (npc == null || npc.Stats == null || npc.IsDead || !npc.CanTakeTurnActions())
             return;
-        List<CharacterController> all = _gameManager.GetAllCharactersForAI();
+        List<CharacterController> all = KnowledgeService.KnownTo(npc);
         if (all == null)
             return;
         GazeStance current = npc.GazeStance;
@@ -3388,25 +3406,26 @@ public class AIService : MonoBehaviour
         if (gaze == null || npc.Stats == null || npc.IsDead || !npc.CanTakeTurnActions()
             || npc.GazeStance == GazeStance.Shut || npc.HasCondition(CombatConditionType.Blinded) || SightRules.IsInvisibleTo(null, npc))
             return;
-        List<CharacterController> all = _gameManager.GetAllCharactersForAI();
-        if (all == null)
-            return;
-        int range = Mathf.Max(1, gaze.RangeFeet / 5);
         float allies = 0f, foes = 0f;
-        for (int i = 0; i < all.Count; i++)
+        using (AiDecision.Open(AiTimeBucket.Action, npc))
         {
-            CharacterController c = all[i];
-            if (c == null || c == npc || c.Stats == null || CombatEndRules.IsOutOfFight(c))
-                continue;
-            bool foe = TeamUtility.IsEnemy(npc, c);
-            int distance = npc.GetMinimumDistanceToTarget(c, chebyshev: false);
-            if (distance > range + (foe ? Mathf.Max(0, npc.Stats.MoveRange) : 0) || (foe && !npc.CanVisuallyPerceive(c)))
-                continue;
-            float v = GazeValue.PassiveValue(npc, c);
-            if (foe)
-                foes += TargetNumbers.GazeStanceOf(npc, c) == GazeStance.Averted ? v * (1f - GazeRules.AllyAvertChancePercent / 100f) : v;
-            else
-                allies += v * (1f - GazeRules.AllyAvertChancePercent / 100f);
+            List<CharacterController> all = KnowledgeService.KnownTo(npc);
+            int range = Mathf.Max(1, gaze.RangeFeet / 5);
+            for (int i = 0; i < all.Count; i++)
+            {
+                CharacterController c = all[i];
+                if (c == null || c == npc || c.Stats == null || CombatEndRules.IsOutOfFight(c))
+                    continue;
+                bool foe = TeamUtility.IsEnemy(npc, c);
+                int distance = npc.GetMinimumDistanceToTarget(c, chebyshev: false);
+                if (distance > range + (foe ? Mathf.Max(0, npc.Stats.MoveRange) : 0) || (foe && !npc.CanVisuallyPerceive(c)))
+                    continue;
+                float v = GazeValue.PassiveValue(npc, c);
+                if (foe)
+                    foes += TargetNumbers.GazeStanceOf(npc, c) == GazeStance.Averted ? v * (1f - GazeRules.AllyAvertChancePercent / 100f) : v;
+                else
+                    allies += v * (1f - GazeRules.AllyAvertChancePercent / 100f);
+            }
         }
         if (allies <= 0f && !npc.GazeTurnedOff)
             return;
@@ -3525,7 +3544,7 @@ public class AIService : MonoBehaviour
     {
         if (npc == null || _gameManager == null || !ConcentrationRules.CanMaintain(npc, out _))
             return false;
-        List<CharacterController> all = _gameManager.GetAllCharactersForAI();
+        List<CharacterController> all = KnowledgeService.KnownTo(npc);
         int otherSpellLevel = -1;
         bool canAttackNow = true;
         if (!grappling)
@@ -3568,7 +3587,7 @@ public class AIService : MonoBehaviour
             yield break;
         }
 
-        List<CharacterController> allCombatants = _gameManager.GetAllCharactersForAI();
+        List<CharacterController> allCombatants = KnowledgeService.KnownTo(npc);
 
         // ── The comparison (batch 15 step 14, AI-037 narrowed; every breath mode since batch 16 step 11, AI-008) ──
         // The dragon weighs its best spell, its breath and its melee in expected hit points, AttackValue's unit (AI choice,
@@ -3835,7 +3854,7 @@ public class AIService : MonoBehaviour
         }
 
         AIProfile profile = GetProfile(npc);
-        List<CharacterController> allCombatants = _gameManager.GetAllCharactersForAI();
+        List<CharacterController> allCombatants = KnowledgeService.KnownTo(npc);
 
         CharacterController closestPC = SelectBestTarget(npc, allCombatants);
         if (closestPC == null)
@@ -3859,7 +3878,7 @@ public class AIService : MonoBehaviour
                 // search as with none. Never a move toward where the foe really is (DR11).
                 if (closestPC == null || closestPC.Stats == null || closestPC.Stats.IsDead || !SightRules.Sees(npc, closestPC) && !tracker.HasLastKnownPosition(closestPC))
                 {
-                    closestPC = SelectBestTarget(npc, _gameManager.GetAllCharactersForAI());
+                    closestPC = SelectBestTarget(npc, KnowledgeService.KnownTo(npc));
                     if (closestPC == null)
                         yield return _gameManager.StartCoroutine(ExecuteSearchTurnWhenNoTargets(npc));
                     else if (SightRules.Sees(npc, closestPC))
@@ -4031,7 +4050,7 @@ public class AIService : MonoBehaviour
             yield break;
         }
 
-        List<CharacterController> attackPool = _gameManager.GetAllCharactersForAI();
+        List<CharacterController> attackPool = KnowledgeService.KnownTo(npc);
         CharacterController rangedTarget = SelectBestTarget(npc, attackPool);
         if (rangedTarget == null)
             yield break;
@@ -4135,7 +4154,7 @@ public class AIService : MonoBehaviour
         if (npc == null || npc.Stats == null)
             return assessment;
 
-        List<CharacterController> threateningEnemies = ThreatSystem.GetThreateningEnemies(npc.GridPosition, npc, allCombatants);
+        List<CharacterController> threateningEnemies = ThreatSystem.GetThreateningEnemies(npc.GridPosition, npc, KnowledgeService.SeenOf(npc, allCombatants));
         threateningEnemies.RemoveAll(enemy => !ThreatSystem.CanMakeAoOAgainst(enemy, npc));
 
         assessment.ThreatCount = threateningEnemies.Count;
@@ -4207,6 +4226,7 @@ public class AIService : MonoBehaviour
             ? Mathf.Max(1, AiRangeRules.ProfilePreferredRange(npc, profile))
             : 4;
         int maxRange = GetMaximumAttackRangeInSquares(npc);
+        List<CharacterController> seen = KnowledgeService.SeenOf(npc, allCombatants);
 
         Vector2Int bestCell = npc.GridPosition;
         float bestScore = float.NegativeInfinity;
@@ -4224,9 +4244,9 @@ public class AIService : MonoBehaviour
                 continue;
 
             // The AoO test at the candidate square: cover is judged where the NPC would stand (combat basics step 10).
-            List<CharacterController> threatsAfterStep = ThreatSystem.GetThreateningEnemies(candidate, npc, allCombatants);
+            List<CharacterController> threatsAfterStep = ThreatSystem.GetThreateningEnemies(candidate, npc, seen);
             int bottomFeet = npc.ElevationFeet;
-            threatsAfterStep.RemoveAll(enemy => !ThreatSystem.CanMakeAoOAgainstAt(enemy, npc, candidate, bottomFeet, allCombatants));
+            threatsAfterStep.RemoveAll(enemy => !ThreatSystem.CanMakeAoOAgainstAt(enemy, npc, candidate, bottomFeet, seen));
 
             float expectedAfterStep = ThreatSystem.CalculateExpectedAoODamageForRangedAttack(npc, threatsAfterStep, alreadyFiltered: true);
             float rangeScore = -Mathf.Abs(distToTarget - preferredRange);
@@ -4422,7 +4442,7 @@ public class AIService : MonoBehaviour
         }
 
         // The attack target among the targets the attack guard allows (batch 13 step 5, D1).
-        List<CharacterController> attackPool = _gameManager.GetAllCharactersForAI();
+        List<CharacterController> attackPool = KnowledgeService.KnownTo(npc);
         CharacterController attackTarget = SelectGuardPassingTarget(npc, attackPool, allowThrow: false);
         target = attackTarget ?? SelectBestTarget(npc, attackPool);
         if (target == null)
@@ -4686,7 +4706,7 @@ public class AIService : MonoBehaviour
             return 0;
         int harmed = 0;
         List<Vector2Int> squares = swarm.GetOccupiedSquaresAt(anchor);
-        foreach (CharacterController c in _gameManager.GetAllCharactersForAI())
+        foreach (CharacterController c in KnowledgeService.RulesRoster(swarm))
         {
             if (c == null || c == swarm || c.Stats == null || c.Stats.IsDead || TeamUtility.IsEnemy(swarm, c) || !SwarmRules.CanHarm(swarm, c))
                 continue;
@@ -4711,7 +4731,7 @@ public class AIService : MonoBehaviour
         if (traits == null || !traits.IsSwarm)
             yield break;
 
-        List<CharacterController> allChars = _gameManager.GetAllCharactersForAI();
+        List<CharacterController> allChars = _gameManager.GetCombatantsForRules();
         if (allChars == null)
             yield break;
 
@@ -4792,18 +4812,21 @@ public class AIService : MonoBehaviour
     /// <summary>
     /// The living creatures <paramref name="swarm"/> may go after: those it lies on or has noticed (AiTargetFilter.Notices; AI-050)
     /// and can get at. Wards against attacks do not count, since its damage is none (DR28). The source of its own fear is none
-    /// (AiTargetFilter.IsFrightenedOf). <paramref name="unnoticed"/>: there is prey it has not noticed, so it goes looking.
+    /// (AiTargetFilter.IsFrightenedOf). <paramref name="unnoticed"/>: there is prey it has not noticed, so it goes looking. That is why
+    /// the whole fight is walked here: of a creature it does not know of (<see cref="KnowledgeService.KnownTo"/>) it learns only that
+    /// the fight is not over, not who or where it is; one it lies on it feels.
     /// </summary>
     private List<CharacterController> BuildSwarmTargetCandidates(CharacterController swarm, bool indiscriminate, out bool unnoticed)
     {
         unnoticed = false;
         List<CharacterController> allCombatants = _gameManager != null
-            ? _gameManager.GetAllCharactersForAI()
+            ? _gameManager.GetCombatantsForRules()
             : null;
 
         var candidates = new List<CharacterController>();
         if (allCombatants == null)
             return candidates;
+        List<CharacterController> known = KnowledgeService.KnownTo(swarm);
 
         for (int i = 0; i < allCombatants.Count; i++)
         {
@@ -4815,6 +4838,12 @@ public class AIService : MonoBehaviour
             // No friend/foe distinction - purely distance-based targeting
             if (!indiscriminate && !TeamUtility.IsEnemy(swarm, candidate))
                 continue;
+
+            if (!known.Contains(candidate) && !SwarmRules.Covers(swarm, candidate))
+            {
+                unnoticed = true;
+                continue;
+            }
 
             // One its attack cannot harm (SwarmRules.CanHarm) is no prey: it would lie on it for nothing. Summon Swarm's swarm
             // goes for the nearest creature whatever it is (PHB p.289).
@@ -5012,7 +5041,7 @@ public class AIService : MonoBehaviour
             return null;
         if (!AiLegal.CanAttackNow(npc, _gameManager))
             return null;
-        return SelectBestTarget(npc, allCombatants ?? _gameManager.GetAllCharactersForAI(), c => AiAttackGuard.Passes(npc, c, allowThrow));
+        return SelectBestTarget(npc, allCombatants ?? KnowledgeService.KnownTo(npc), c => AiAttackGuard.Passes(npc, c, allowThrow));
     }
 
     /// <summary>
@@ -5345,7 +5374,7 @@ public class AIService : MonoBehaviour
 
         // Flanking (PHB p.153): the creature and an ally threaten the target from opposite sides, where it stands now
         // (CombatUtils.IsAttackerFlanking, the attack's own test). Until batch 13 step 7 this term only tested threat (AI-053).
-        bool flanking = CombatUtils.IsAttackerFlanking(npc, target, _gameManager != null ? _gameManager.GetAllCharactersForAI() : null, out _);
+        bool flanking = CombatUtils.IsAttackerFlanking(npc, target, KnowledgeService.RulesRoster(npc), out _);
         float flankingBonus = flanking ? 2.5f : 0f;
 
         // The CreatureType fact through the knowledge provider (batch 13 step 7).
@@ -5399,7 +5428,7 @@ public class AIService : MonoBehaviour
 
         int moverMoveRange = _gameManager.GetCurrentMoveRangeSquares(mover);
         List<SquareCell> moveCells = _gameManager.Grid.GetCellsInRange(mover.GridPosition, moverMoveRange);
-        List<CharacterController> allCombatants = targetCharacter != null ? _gameManager.GetAllCharactersForAI() : null;
+        List<CharacterController> seen = targetCharacter != null ? KnowledgeService.RulesRoster(mover) : null;
 
         SquareCell bestCell = null;
         float bestScore = float.NegativeInfinity;
@@ -5431,7 +5460,7 @@ public class AIService : MonoBehaviour
         // points (AiHeightChoice); the best one is planned for the move that follows (ApplyPlannedHeight).
         _heightPlans.Remove(mover);
         AiHeightChoice heights = AiHeightChoice.ConsidersHeight(mover)
-            ? new AiHeightChoice(mover, retreat ? null : targetCharacter, allCombatants ?? _gameManager.GetAllCharactersForAI(),
+            ? new AiHeightChoice(mover, retreat ? null : targetCharacter, KnowledgeService.KnownTo(mover),
                 HasHeightIndependentAttack(mover, targetCharacter), moverMoveRange)
             : null;
         AiHeightOption bestHeight = default;
@@ -5496,7 +5525,7 @@ public class AIService : MonoBehaviour
                         mover,
                         cell.Coords,
                         targetCharacter,
-                        allCombatants,
+                        seen,
                         out flankPartner);
                 }
             }
@@ -5946,8 +5975,12 @@ public class AIService : MonoBehaviour
         List<StartedFullRoundAction> candidates = StartedFullRoundRules.Candidates(npc);
         StartedFullRoundAction pick = null;
         if (UsesCoupDeGrace(npc))
+        {
+            List<CharacterController> known = _gameManager.CoupDeGraceTargetsForAI(npc);
+            candidates.RemoveAll(c => c.Kind == StartedFullRoundKind.CoupDeGrace && !known.Contains(c.Target));
             pick = candidates.Find(c => c.Kind == StartedFullRoundKind.CoupDeGrace && c.Target == focus)
                 ?? candidates.Find(c => c.Kind == StartedFullRoundKind.CoupDeGrace);
+        }
         if (pick == null)
             pick = candidates.Find(c => c.Kind == StartedFullRoundKind.Reload);
         if (pick == null)
@@ -6162,7 +6195,7 @@ public class AIService : MonoBehaviour
 
     private IEnumerable<AiSpellCandidate> RankedSpellCandidatesBody(CharacterController caster, CharacterController fallbackTarget, List<AiScoredSpell> scored)
     {
-        List<CharacterController> allCombatants = _gameManager.GetAllCharactersForAI();
+        List<CharacterController> allCombatants = KnowledgeService.KnownTo(caster);
         for (int i = 0; i < scored.Count; i++)
         {
             SpellData spell = scored[i].Spell;
@@ -6259,7 +6292,7 @@ public class AIService : MonoBehaviour
 
         CharacterController best = null;
         int bestDistance = int.MaxValue;
-        foreach (CharacterController c in _gameManager.GetAllCharactersForAI())
+        foreach (CharacterController c in KnowledgeService.KnownTo(caster))
         {
             if (c == null || c == caster || c.Stats == null || c.Stats.IsDead || !TeamUtility.IsEnemy(caster, c))
                 continue;
@@ -6304,7 +6337,7 @@ public class AIService : MonoBehaviour
         CharacterController target = null;
         int bestHp = int.MaxValue;
         var reachable = new List<CharacterController>();
-        foreach (CharacterController c in _gameManager.GetAllCharactersForAI())
+        foreach (CharacterController c in KnowledgeService.KnownTo(npc))
         {
             if (c == null || c.Stats == null || c.Stats.IsDead)
                 continue;
@@ -6391,7 +6424,7 @@ public class AIService : MonoBehaviour
         if (_gameManager == null || caster == null || spell == null)
             return fallbackTarget;
 
-        List<CharacterController> allCombatants = _gameManager.GetAllCharactersForAI();
+        List<CharacterController> allCombatants = KnowledgeService.KnownTo(caster);
         if (allCombatants == null || allCombatants.Count == 0)
             return fallbackTarget;
 
@@ -6521,7 +6554,7 @@ public class AIService : MonoBehaviour
         if (_gameManager == null || caster == null || caster.Stats == null || !AiSpellLikeCandidates.CanCastAnything(caster)
             || caster.Actions == null || !caster.Actions.HasStandardAction)
             return 0f;
-        List<CharacterController> allCombatants = _gameManager.GetAllCharactersForAI();
+        List<CharacterController> allCombatants = KnowledgeService.KnownTo(caster);
         // The dragon routine casts nothing while too close (ExecuteDragonTurn's gate), so no spell outweighs its drink then.
         if (GetProfile(caster) is DragonAIProfile dragon && dragon.IsTooCloseForCasting(caster, allCombatants, _gameManager))
             return 0f;
@@ -6600,7 +6633,7 @@ public class AIService : MonoBehaviour
         SpellcasterAIProfile spellcasterProfile = profile as SpellcasterAIProfile;
 
         List<CharacterController> allCombatants = _gameManager != null
-            ? _gameManager.GetAllCharactersForAI()
+            ? KnowledgeService.KnownTo(caster)
             : new List<CharacterController>();
         bool traceTerms = logAreaSkips && AiDecisionTrace.Enabled && AiDecisionTrace.HasOpenTurn(caster);
         var termsBySpell = new Dictionary<SpellData, SpellScoreTerms>();
@@ -6864,7 +6897,7 @@ public class AIService : MonoBehaviour
     private CharacterController SelectLowestHPEnemy(CharacterController npc)
     {
         using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Target, npc);
-        List<CharacterController> all = _gameManager.GetAllCharactersForAI();
+        List<CharacterController> all = KnowledgeService.KnownTo(npc);
         CharacterController weakest = null;
         (int Class, int HP) lowest = (int.MaxValue, int.MaxValue);
 
@@ -7057,7 +7090,7 @@ public class AIService : MonoBehaviour
     {
         if (source == null || _gameManager == null) return null;
 
-        List<CharacterController> allCharacters = _gameManager.GetAllCharactersForAI();
+        List<CharacterController> allCharacters = KnowledgeService.KnownTo(source);
         if (allCharacters == null) return null;
 
         int rangeSquares = rangeFeet / 5;
@@ -7830,7 +7863,7 @@ public class AIService : MonoBehaviour
             foreach (AiScoredSpell s in scored)
             {
                 // The walk's defensive-casting gate (RankedSpellCandidatesBody): a spell it would not cast while threatened.
-                if (AISpellcastingStrategist.EvaluateDefensiveCasting(npc, s.Spell, _gameManager.GetAllCharactersForAI()) == 0)
+                if (AISpellcastingStrategist.EvaluateDefensiveCasting(npc, s.Spell, KnowledgeService.KnownTo(npc)) == 0)
                     continue;
                 if (bestId == null || s.Score > bestScore)
                 {

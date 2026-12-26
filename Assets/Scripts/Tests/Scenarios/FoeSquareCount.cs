@@ -46,7 +46,7 @@ namespace Tests.Scenarios
         {
             try
             {
-                Sample(gm.CurrentRound, gm.GetAllCharactersForAI());
+                Sample(gm.CurrentRound, gm.GetCombatantsForRules());
                 return null;
             }
             catch (Exception ex)

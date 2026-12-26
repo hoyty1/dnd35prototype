@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
+using DND35.AI.Knowledge;
 using DND35.AI.Valuation;
 using UnityEngine;
 
@@ -48,7 +49,7 @@ public static class AiFeatAttackChoice
         using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Action, npc);
         // The rule attacks every opponent within reach, a downed one too (PHB p.102); the choice counts and scores only those
         // still in the fight (CombatEndRules.IsOutOfFight), as the normal attack's target picker does (step 19 review).
-        List<CharacterController> targets = WhirlwindAttackRules.Targets(npc, gm.GetAllCharactersForAI());
+        List<CharacterController> targets = WhirlwindAttackRules.Targets(npc, KnowledgeService.KnownTo(npc));
         targets.RemoveAll(CombatEndRules.IsOutOfFight);
         if (targets.Count < 2)
             return null;
@@ -89,7 +90,7 @@ public static class AiFeatAttackChoice
         if (!AiLegal.CanUse(npc, ActionIds.Manyshot, gm))
             return null;
         using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Action, npc);
-        List<CharacterController> all = gm.GetAllCharactersForAI();
+        List<CharacterController> all = KnowledgeService.KnownTo(npc);
         List<CharacterController> targets = ManyshotRules.Targets(npc, all);
         targets.RemoveAll(t => CombatEndRules.IsOutOfFight(t) || (attackTarget != null && t != attackTarget) || !SightRules.Sees(npc, t));
         if (targets.Count == 0)

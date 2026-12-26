@@ -6,6 +6,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using DND35.AI.Knowledge;
 using UnityEngine;
 using DND35e.Identifiers;
 using Random = UnityEngine.Random;
@@ -547,30 +548,31 @@ public partial class GameManager
 
     /// <summary>
     /// The escape square: a free square within range, at least 2 squares away, that maximizes the distance from the
-    /// nearest foe (team allegiance, TeamUtility.IsEnemy) and prefers one beside no foe. Null when there is none.
+    /// nearest foe and prefers one beside no foe (team allegiance, TeamUtility.IsEnemy). It goes by the squares where the caster
+    /// has its foes (KnowledgeService.Where). Null when there is none.
     /// </summary>
     private Vector2Int? FindDimensionDoorEscapeDestination(
         CharacterController caster, Vector2Int casterPos, int maxRange,
         int casterSize, SquareGrid grid, System.Collections.Generic.IList<CharacterController> fleeFrom = null)
     {
-        // Find nearest enemy
+        // The foes' squares as the caster has them, and the nearest of them
+        var foeSquares = new List<Vector2Int>();
         Vector2Int? nearestEnemyPos = null;
         int nearestDist = int.MaxValue;
 
-        var allChars = GetAllCharacters();
-        if (allChars != null)
+        foreach (CharacterController ch in KnowledgeService.KnownTo(caster))
         {
-            foreach (var ch in allChars)
-            {
-                if (ch == null || ch == caster || ch.Stats == null || ch.Stats.IsDead) continue;
-                if (!TeamUtility.IsEnemy(caster, ch)) continue; // not a foe (team allegiance, not control)
+            if (ch == null || ch == caster || ch.Stats == null || ch.Stats.IsDead) continue;
+            if (!TeamUtility.IsEnemy(caster, ch)) continue; // not a foe (team allegiance, not control)
 
-                int dist = SquareGridUtils.ChebyshevDistance(casterPos, ch.GridPosition);
-                if (dist < nearestDist)
-                {
-                    nearestDist = dist;
-                    nearestEnemyPos = ch.GridPosition;
-                }
+            Sighting at = KnowledgeService.Where(caster, ch);
+            if (!at.HasSquare) continue; // noticed, but it could be anywhere
+            foeSquares.Add(at.Square);
+            int dist = SquareGridUtils.ChebyshevDistance(casterPos, at.Square);
+            if (dist < nearestDist)
+            {
+                nearestDist = dist;
+                nearestEnemyPos = at.Square;
             }
         }
 
@@ -603,17 +605,12 @@ public partial class GameManager
 
                 // Prefer positions not adjacent to any enemy
                 bool adjacentToEnemy = false;
-                if (allChars != null)
+                foreach (Vector2Int foeSquare in foeSquares)
                 {
-                    foreach (var ch in allChars)
+                    if (SquareGridUtils.ChebyshevDistance(candidate, foeSquare) <= 1)
                     {
-                        if (ch == null || ch == caster || ch.Stats == null || ch.Stats.IsDead) continue;
-                        if (!TeamUtility.IsEnemy(caster, ch)) continue;
-                        if (SquareGridUtils.ChebyshevDistance(candidate, ch.GridPosition) <= 1)
-                        {
-                            adjacentToEnemy = true;
-                            break;
-                        }
+                        adjacentToEnemy = true;
+                        break;
                     }
                 }
                 if (!adjacentToEnemy) score += 50;

@@ -52,7 +52,7 @@ public static class LightSensitivityRules
     internal static void LightChanged()
     {
         GameManager gm = GameManager.Instance;
-        System.Collections.Generic.List<CharacterController> all = gm != null ? gm.GetAllCharactersForAI() : null;
+        System.Collections.Generic.List<CharacterController> all = gm != null ? gm.GetCombatantsForRules() : null;
         for (int i = 0; all != null && i < all.Count; i++)
             Update(all[i], gm);
     }

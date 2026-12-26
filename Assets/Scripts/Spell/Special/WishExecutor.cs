@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using DND35.AI.Knowledge;
 using UnityEngine;
 using DND35e.Identifiers;
 
@@ -613,10 +614,10 @@ public static class WishExecutor
         if (caster == null)
             return (WishOption.RemoveInjuriesAfflictions, null, AbilityType.STR, WishAfflictionType.HitPointDamage, null);
 
-        var allChars = GameManager.Instance?.GetAllCharactersForAI();
-        if (allChars == null)
+        if (GameManager.Instance == null)
             return (WishOption.GrantInherentAbilityBonus, caster, AbilityType.STR, WishAfflictionType.HitPointDamage, null);
 
+        List<CharacterController> allChars = KnowledgeService.KnownTo(caster);
         bool isCasterPC = caster.IsPlayerControlled;
 
         // Priority 1: Revive dead ally

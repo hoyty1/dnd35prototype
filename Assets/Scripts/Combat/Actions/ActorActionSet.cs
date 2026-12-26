@@ -62,7 +62,7 @@ public sealed class ActorActionSet
         if (actor == null || actor.Stats == null)
             return set;
 
-        List<CharacterController> all = gm != null ? gm.GetAllCharactersForAI() : null;
+        List<CharacterController> all = gm != null ? gm.GetCombatantsForRules() : null;
         bool threatened = all != null && ThreatSystem.GetActionAoOProvokers(actor, all).Count > 0;
 
         foreach (ActionDefinition d in ActionCatalog.AvailableTo(actor))
@@ -154,7 +154,7 @@ public sealed class ActorActionSet
         ActionOption o = Get(id);
         if (o == null || !o.Legality.Ok || o.Definition.Target != ActionTargetKind.Creature || _gm == null)
             return result;
-        foreach (CharacterController c in _gm.GetAllCharactersForAI())
+        foreach (CharacterController c in _gm.GetCombatantsForRules())
         {
             if (c == null || c == Actor || c.Stats == null || c.Stats.IsDead)
                 continue;

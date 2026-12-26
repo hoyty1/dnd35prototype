@@ -1659,7 +1659,7 @@ namespace Tests.Scenarios
         {
             SpellData searched = gm.BuildAiAreaRequest(caster, spell, null, metamagic).Spell;
             AreaPlacement best = null;
-            foreach (AreaPlacement p in AreaAimSearch.Search(searched, caster, gm.GetAllCharactersForAI(), gm.Grid))
+            foreach (AreaPlacement p in AreaAimSearch.Search(searched, caster, gm.GetCombatantsForRules(), gm.Grid))
                 if (AoESystem.IsCreatureInArea(p.Cells, p.Volume, target) && (best == null || AreaAimSearch.IsBetter(p, best)))
                     best = p;
             return best;

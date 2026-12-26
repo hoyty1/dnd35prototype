@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using DND35.AI.Knowledge;
 using DND35.AI.Profiles;
 using DND35.Magic;
 using UnityEngine;
@@ -708,10 +709,6 @@ public partial class GameManager : MonoBehaviour
     }
 
 
-
-    /// <summary>Delegates to AIService.FindClosestAliveEnemy for centralized AI decision logic.</summary>
-    private CharacterController GetClosestAliveEnemyTo(CharacterController source)
-        => AIService.FindClosestAliveEnemy(source, GetAllCharacters());
 
     /// <summary>Get the 1-based PC index (1-4) for a given character, or 0 if not a PC.</summary>
     private int GetPCIndex(CharacterController c)
@@ -10278,7 +10275,7 @@ public partial class GameManager : MonoBehaviour
         bool wants;
         using (AiDecision.Open(AiTimeBucket.Action, npc))
         {
-            List<CharacterController> all = GetAllCharacters();
+            List<CharacterController> all = KnowledgeService.KnownTo(npc);
             wants = npc.aiProfile != null ? npc.aiProfile.ShouldRage(npc, all) : DND35.AI.AIProfile.DefaultShouldRage(npc, all);
         }
         if (!wants)
@@ -12340,7 +12337,11 @@ public partial class GameManager : MonoBehaviour
     public bool HasActiveShieldSpellForAI(CharacterController target)
         => HasActiveShieldSpell(target);
 
-    public List<CharacterController> GetAllCharactersForAI()
+    /// <summary>
+    /// Everybody in the fight, the party first: for rules, which read the truth. An AI choice asks KnowledgeService.KnownTo for the
+    /// creatures the chooser knows of (batch 17 step 17). The caller's own list.
+    /// </summary>
+    public List<CharacterController> GetCombatantsForRules()
         => GetAllCharacters();
 
     public bool IsEnemyTeamForAI(CharacterController source, CharacterController target)
@@ -12351,12 +12352,6 @@ public partial class GameManager : MonoBehaviour
 
     public void RegisterTurnUndeadTrackerForAI(CharacterController undead, CharacterController turner)
         => RegisterTurnUndeadTracker(undead, turner);
-
-    public CharacterController GetClosestAliveEnemyToForAI(CharacterController source)
-    {
-        using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Target, source);
-        return GetClosestAliveEnemyTo(source);
-    }
 
     public float GetPlayerMoveSecondsPerStepForAI()
         => PlayerMoveSecondsPerStep;
@@ -12887,7 +12882,8 @@ public partial class GameManager : MonoBehaviour
     }
 
     /// <summary>
-    /// Get all active characters in combat for AoO threat calculations.
+    /// Everybody in the fight, the party first, for the rules and the screen in this class (<see cref="GetCombatantsForRules"/> outside
+    /// it). An AI choice asks KnowledgeService.KnownTo instead (batch 17 step 17).
     /// </summary>
     private List<CharacterController> GetAllCharacters()
     {

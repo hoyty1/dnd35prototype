@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using DND35.AI.Knowledge;
 using UnityEngine;
 
 /// <summary>
@@ -349,7 +350,8 @@ public sealed class CharmedBehaviorController
         if (gameManager == null || actor == null || caster == null)
             return null;
 
-        List<CharacterController> all = gameManager.GetAllCharactersForAI();
+        using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Target, actor);
+        List<CharacterController> all = KnowledgeService.KnownTo(actor);
         CharacterController best = null;
         int bestDistance = int.MaxValue;
 
@@ -380,7 +382,7 @@ public sealed class CharmedBehaviorController
         if (gameManager == null || string.IsNullOrWhiteSpace(characterName))
             return null;
 
-        List<CharacterController> all = gameManager.GetAllCharactersForAI();
+        List<CharacterController> all = gameManager.GetCombatantsForRules();
         for (int i = 0; i < all.Count; i++)
         {
             CharacterController candidate = all[i];

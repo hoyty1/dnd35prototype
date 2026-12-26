@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using DND35.AI.Knowledge;
 using UnityEngine;
 
 /// <summary>
@@ -195,7 +196,7 @@ public partial class GameManager
         NPCDefinition form;
         using (AiDecision.Open(AiTimeBucket.Action, npc))
         {
-            List<CharacterController> all = GetAllCharacters();
+            List<CharacterController> all = KnowledgeService.KnownTo(npc);
             form = npc.aiProfile != null
                 ? npc.aiProfile.ChooseWildShapeForm(npc, all)
                 : DND35.AI.AIProfile.DefaultWildShapeForm(npc, all);

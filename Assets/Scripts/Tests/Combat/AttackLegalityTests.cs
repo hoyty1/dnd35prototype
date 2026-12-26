@@ -836,7 +836,7 @@ public static class AttackLegalityTests
             Assert(!GropeRules.Check(a, Grope(-40, -150, -39, -150)).Ok, "Grope: nor its own");
             Assert(GropeRules.Check(a, Grope(-39, -150, -38, -150)).Bar == LegalityBar.Reach, "Grope: nor one out of reach");
             Assert(GropeRules.Check(a, Grope(-39, -150, -39, -150, 0, 5)).Ok, "Grope: a square and the one above it are adjacent");
-            Assert(GropeRules.AimFor(a, gm.GetAllCharactersForAI()) == null, "Grope: the AI has no cause to, though a foe stands beside it");
+            Assert(GropeRules.AimFor(a, gm.GetCombatantsForRules()) == null, "Grope: the AI has no cause to, though a foe stands beside it");
 
             int d20 = 19, d100 = 90;
             var rolled = new List<int>();

@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using DND35.AI.Knowledge;
 using UnityEngine;
 using DND35.AI;
 
@@ -312,7 +313,7 @@ public partial class GameManager
         BardicMusicChoice choice;
         using (AiDecision.Open(AiTimeBucket.Action, npc))
         {
-            List<CharacterController> all = GetAllCharacters();
+            List<CharacterController> all = KnowledgeService.KnownTo(npc);
             choice = npc.aiProfile != null
                 ? npc.aiProfile.ChooseBardicMusic(npc, all)
                 : AIProfile.DefaultBardicMusicChoice(npc, all);

@@ -196,6 +196,8 @@ public static class KnowledgeFactsTests
         public readonly List<CharacterController> AskedNumbersBy = new List<CharacterController>();
 
         public List<CharacterController> Roster(CharacterController observer) => Known.ConvertAll(k => k.Key);
+        public List<CharacterController> SeenOf(CharacterController observer, IList<CharacterController> list)
+            => list.Where(c => Where(observer, c).Kind == LocationKind.Seen).ToList();
         public Sighting Where(CharacterController observer, CharacterController subject) => Known.Find(k => k.Key == subject).Value;
         public SubjectNumbers Numbers(CharacterController observer, CharacterController subject)
         {

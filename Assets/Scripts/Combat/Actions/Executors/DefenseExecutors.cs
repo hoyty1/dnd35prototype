@@ -148,7 +148,7 @@ public sealed class GazeStanceActionExecutor : IActionExecutor
         GameManager gm = ExecutorUtil.Gm;
         if (gm == null)
             return Legality.Refused(LegalityBar.Other, "no game");
-        return StartGate(actor, gm.GetAllCharactersForAI(), gm.CurrentCharacter);
+        return StartGate(actor, gm.GetCombatantsForRules(), gm.CurrentCharacter);
     }
 
     /// <summary>

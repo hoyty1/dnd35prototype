@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using DND35.AI.Knowledge;
 using UnityEngine;
 
 // The maneuver core (batch 12 step 19, docs/designs/pc_npc_parity_batch12.md; CMB-102, CMB-098, CMB-103, D10, D15): one
@@ -290,10 +291,14 @@ public sealed class AiManeuverDecider : IManeuverDecider
         IList<CharacterController> opponents, Action<Vector2Int?> answer)
     {
         DND35.AI.AIProfile profile = actor != null ? actor.aiProfile : null;
-        IList<CharacterController> all = gm != null ? (IList<CharacterController>)gm.GetAllCharactersForAI() : new List<CharacterController>();
-        Vector2Int? pick = profile != null
-            ? profile.ChooseGrappleMoveDestination(actor, paths, opponents, all)
-            : DND35.AI.AIProfile.DefaultChooseGrappleMoveDestination(actor, paths, opponents, all);
+        Vector2Int? pick;
+        using (AiDecision.Open(AiTimeBucket.Movement, actor))
+        {
+            List<CharacterController> all = KnowledgeService.KnownTo(actor);
+            pick = profile != null
+                ? profile.ChooseGrappleMoveDestination(actor, paths, opponents, all)
+                : DND35.AI.AIProfile.DefaultChooseGrappleMoveDestination(actor, paths, opponents, all);
+        }
         answer?.Invoke(pick);
     }
 
@@ -301,10 +306,14 @@ public sealed class AiManeuverDecider : IManeuverDecider
         Action<Vector2Int?> answer)
     {
         DND35.AI.AIProfile profile = escaper != null ? escaper.aiProfile : null;
-        IList<CharacterController> all = gm != null ? (IList<CharacterController>)gm.GetAllCharactersForAI() : new List<CharacterController>();
-        Vector2Int? pick = profile != null
-            ? profile.ChooseGrappleEscapeSquare(escaper, squares, formerOpponent, all)
-            : DND35.AI.AIProfile.DefaultChooseGrappleEscapeSquare(escaper, squares, formerOpponent, all);
+        Vector2Int? pick;
+        using (AiDecision.Open(AiTimeBucket.Movement, escaper))
+        {
+            List<CharacterController> all = KnowledgeService.KnownTo(escaper);
+            pick = profile != null
+                ? profile.ChooseGrappleEscapeSquare(escaper, squares, formerOpponent, all)
+                : DND35.AI.AIProfile.DefaultChooseGrappleEscapeSquare(escaper, squares, formerOpponent, all);
+        }
         answer?.Invoke(pick);
     }
 

@@ -344,7 +344,7 @@ public static class MirrorImageRules
         var observers = new List<CharacterController>();
         if (striker != null)
             observers.Add(striker);
-        List<CharacterController> all = GameManager.Instance != null ? GameManager.Instance.GetAllCharactersForAI() : null;
+        List<CharacterController> all = GameManager.Instance != null ? GameManager.Instance.GetCombatantsForRules() : null;
         if (all != null)
             observers.AddRange(all);
 

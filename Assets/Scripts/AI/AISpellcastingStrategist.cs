@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using DND35.AI;
+using DND35.AI.Knowledge;
 using DND35.AI.Profiles;
 using DND35.Magic;
 using DND35e.Identifiers;
@@ -1911,6 +1912,7 @@ public static class AISpellcastingStrategist
     private static bool HasAdjacentEnemy(CharacterController caster, List<CharacterController> allCombatants, bool skipGrappling = false)
     {
         if (caster == null || allCombatants == null) return false;
+        allCombatants = KnowledgeService.SeenOf(caster, allCombatants);
         for (int i = 0; i < allCombatants.Count; i++)
         {
             var c = allCombatants[i];
@@ -1927,6 +1929,7 @@ public static class AISpellcastingStrategist
     private static int CountAdjacentEnemies(CharacterController caster, List<CharacterController> allCombatants)
     {
         if (caster == null || allCombatants == null) return 0;
+        allCombatants = KnowledgeService.SeenOf(caster, allCombatants);
         int count = 0;
         for (int i = 0; i < allCombatants.Count; i++)
         {

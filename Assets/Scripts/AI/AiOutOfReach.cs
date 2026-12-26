@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using DND35.AI;
+using DND35.AI.Knowledge;
 using UnityEngine;
 
 /// <summary>What <see cref="AiOutOfReach.Run"/> did.</summary>
@@ -103,7 +104,7 @@ public static class AiOutOfReach
         if (alternatives == null || alternatives.Count == 0)
             yield break;
         if (focus == null || focus.Stats == null || focus.Stats.IsDead)
-            focus = ai.SelectBestTarget(npc, gm.GetAllCharactersForAI());
+            focus = ai.SelectBestTarget(npc, KnowledgeService.KnownTo(npc));
         bool weaponCanShoot = AiAttackGuard.CheckWeapon(npc, null).Ok;
         bool hasRangedMeans = ai.HasRangedMeans(npc, focus);
         Debug.Log($"[AI][OutOfReach] {name}: no target passes the attack guard; alternatives {string.Join(",", alternatives)} (focus {(focus != null && focus.Stats != null ? focus.Stats.CharacterName : "none")})");

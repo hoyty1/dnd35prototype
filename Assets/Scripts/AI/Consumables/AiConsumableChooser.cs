@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Globalization;
+using DND35.AI.Knowledge;
 using DND35.AI.Personality;
 using DND35.AI.Profiles;
 using DND35.AI.Valuation;
@@ -284,7 +285,7 @@ public static class AiConsumableChooser
 
     /// <summary>
     /// The AI's consumable this turn for <paramref name="self"/>, or null: a drink first (DC4), else an administer to an
-    /// adjacent unconscious ally. <paramref name="all"/> is the field (GameManager.GetAllCharactersForAI).
+    /// adjacent unconscious ally. <paramref name="all"/> is whom the creature knows of (null: KnowledgeService.KnownTo).
     /// <paramref name="bestSpell"/> values its best castable spell this turn (AIService.BestSpellValueThisTurn; null weighs
     /// no spell). <paramref name="why"/> says why nothing was chosen, or what was. Pure (the probe only scores).
     /// </summary>
@@ -295,7 +296,7 @@ public static class AiConsumableChooser
         if (self == null || self.Stats == null || gm == null || self.IsDead)
             return null;
         if (all == null)
-            all = gm.GetAllCharactersForAI();
+            all = KnowledgeService.KnownTo(self);
         using (AiDecision.Open(AiTimeBucket.Action, self))
         {
             AiConsumableChoice drink = ChooseDrink(self, gm, all, out string drinkWhy, bestSpell, out float spellValue, out string spellName);
@@ -470,7 +471,7 @@ public static class AiConsumableChooser
     {
         if (self == null || self.Stats == null || all == null)
             return 0f;
-        List<CharacterController> provokers = ThreatSystem.GetActionAoOProvokers(self, all);
+        List<CharacterController> provokers = ThreatSystem.GetActionAoOProvokers(self, KnowledgeService.SeenOf(self, all));
         if (provokers.Count == 0)
             return 0f;
         float legacy = AIService.AvoidsAoOs(self, self.aiProfile) ? AiBlend.AoOForbidPrice : AiBlend.AoOForCeiling;

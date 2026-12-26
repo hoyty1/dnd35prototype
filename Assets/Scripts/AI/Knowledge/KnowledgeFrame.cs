@@ -91,10 +91,7 @@ namespace DND35.AI.Knowledge
             var key = new Pair(observer, null);
             if (!_seen.TryGetValue(key, out List<CharacterController> kept))
             {
-                kept = new List<CharacterController>(known.Count);
-                for (int i = 0; i < known.Count; i++)
-                    if (Where(observer, known[i]).Kind == LocationKind.Seen)
-                        kept.Add(known[i]);
+                kept = Provider.SeenOf(observer, known); // it asks for the places, which the frame keeps
                 _seen[key] = kept;
             }
             return new List<CharacterController>(kept);

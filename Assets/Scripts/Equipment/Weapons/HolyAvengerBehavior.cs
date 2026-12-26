@@ -210,7 +210,7 @@ public class HolyAvengerBehavior : SpecificItemBehavior
             GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.Special("✨", $"Holy Avenger: Greater Dispel Magic (area) by {wielderName} (CL {dispelCL})"));
 
             // Get all enemies within range
-            var allChars = GameManager.Instance?.GetAllCharactersForAI();
+            var allChars = GameManager.Instance?.GetCombatantsForRules();
             if (allChars != null)
             {
                 var enemies = allChars.Where(c =>

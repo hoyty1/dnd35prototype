@@ -389,7 +389,7 @@ public sealed class FrightenedBehaviorController
         if (gameManager == null || string.IsNullOrWhiteSpace(characterName))
             return null;
 
-        List<CharacterController> all = gameManager.GetAllCharactersForAI();
+        List<CharacterController> all = gameManager.GetCombatantsForRules();
         for (int i = 0; i < all.Count; i++)
         {
             CharacterController candidate = all[i];

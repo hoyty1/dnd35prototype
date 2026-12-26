@@ -835,7 +835,7 @@ public static class BardicMusicRules
         if (context == null || !context.IsSonicOrLanguageDependent || target == null)
             return false;
         GameManager gm = GameManager.Instance;
-        int? result = CountersongResultFor(target, gm != null ? gm.GetAllCharactersForAI() : null);
+        int? result = CountersongResultFor(target, gm != null ? gm.GetCombatantsForRules() : null);
         if (!result.HasValue)
             return false;
         bool use = automaticFailureDC.HasValue ? result.Value >= automaticFailureDC.Value : result.Value > saveTotal;

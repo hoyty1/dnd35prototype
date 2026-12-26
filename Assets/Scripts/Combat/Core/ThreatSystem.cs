@@ -336,7 +336,7 @@ public static class ThreatSystem
     }
 
     /// <summary>
-    /// Estimate expected incoming damage if attacker performs a ranged attack while threatened.
+    /// Estimate expected incoming damage if attacker performs a ranged attack while threatened, by default from the foes it sees.
     /// This is intended for AI risk assessment and does not guarantee exact combat outcome.
     /// </summary>
     public static float CalculateExpectedAoODamageForRangedAttack(CharacterController attacker, List<CharacterController> threateningEnemies = null,
@@ -346,11 +346,7 @@ public static class ThreatSystem
             return 0f;
 
         if (threateningEnemies == null)
-        {
-            GameManager gm = GameManager.Instance;
-            List<CharacterController> allCharacters = gm != null ? gm.GetAllCharactersForAI() : null;
-            threateningEnemies = GetThreateningEnemies(attacker.GridPosition, attacker, allCharacters);
-        }
+            threateningEnemies = GetThreateningEnemies(attacker.GridPosition, attacker, DND35.AI.Knowledge.KnowledgeService.RulesRoster(attacker));
 
         if (threateningEnemies == null || threateningEnemies.Count == 0)
             return 0f;

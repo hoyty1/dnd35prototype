@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using DND35.AI.Knowledge;
 
 namespace DND35.AI.Valuation
 {
@@ -190,8 +191,7 @@ namespace DND35.AI.Valuation
                     return odds;
             }
 
-            GameManager gm = GameManager.Instance;
-            List<CharacterController> all = allCharacters ?? (gm != null ? gm.GetAllCharactersForAI() : null);
+            List<CharacterController> all = allCharacters ?? KnowledgeService.KnownTo(self);
             List<CharacterController> provokers = TargetNumbers.ManeuverProvokers(self, self, target, type, all);
             bool hitsDisrupt = ThreatSystem.CanManeuverAoOHitDisruptAttempt(type);
             for (int i = 0; i < provokers.Count; i++)

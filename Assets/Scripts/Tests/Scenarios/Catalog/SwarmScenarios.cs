@@ -277,12 +277,12 @@ namespace Tests.Scenarios
                     Step.CastAt(SpellNames.INSECT_PLAGUE, 12, 10),
                     Step.Assert("the warded orc is under the second swarm", ctx =>
                     {
-                        CharacterController other = ctx.Gm.GetAllCharactersForAI().FirstOrDefault(s => s.Stats.IsSwarm && !SwarmRules.Covers(s, ctx.Get("open")));
+                        CharacterController other = ctx.Gm.GetCombatantsForRules().FirstOrDefault(s => s.Stats.IsSwarm && !SwarmRules.Covers(s, ctx.Get("open")));
                         if (other != null)
                             Put(ctx, "warded", other.GridPosition.x, other.GridPosition.y);
                         return other != null;
                     }),
-                    Step.Assert("a swarm on each", ctx => new[] { "open", "warded" }.All(k => ctx.Gm.GetAllCharactersForAI().Exists(s => s.Stats.IsSwarm && SwarmRules.Covers(s, ctx.Get(k))))))
+                    Step.Assert("a swarm on each", ctx => new[] { "open", "warded" }.All(k => ctx.Gm.GetCombatantsForRules().Exists(s => s.Stats.IsSwarm && SwarmRules.Covers(s, ctx.Get(k))))))
                 .Turn("druid", 2, LostStep("open", "open"), LostStep("warded", "warded"))
                 .Expect("The fixture holds", Expect.AssertsPass())
                 .Expect("The open orc loses 12, the warded one nothing", Expect.All(FactIs("open", 12), FactIs("warded", 0)))

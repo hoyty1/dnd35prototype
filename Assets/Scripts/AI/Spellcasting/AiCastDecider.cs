@@ -1,3 +1,4 @@
+using DND35.AI.Knowledge;
 using DND35e.Identifiers;
 
 /// <summary>
@@ -49,7 +50,7 @@ public sealed class AiCastDecider : ICastDecider
     public CastChoiceFill FillChoices(GameManager gm, CastContext ctx)
     {
         SpellCastRequest request = ctx != null ? ctx.Request : null;
-        CastChoiceFill fill = FillAiChoices(request, gm != null ? gm.GetAllCharactersForAI() : null);
+        CastChoiceFill fill = FillAiChoices(request, request != null ? KnowledgeService.KnownTo(request.Caster) : null);
         if (fill != CastChoiceFill.Filled || gm == null || request == null)
             return fill;
         // The choices that read the battlefield (batch 11 step 27, SPL-091): a summon's creature and square, Dimension

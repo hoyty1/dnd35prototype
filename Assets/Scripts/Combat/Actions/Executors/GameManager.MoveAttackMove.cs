@@ -433,7 +433,7 @@ public partial class GameManager
         if (Grid == null || mover == null || mover.Stats == null)
             return new AoOPathResult();
         var others = new List<CharacterController>();
-        List<CharacterController> all = GetAllCharactersForAI();
+        List<CharacterController> all = GetAllCharacters();
         if (all != null)
             for (int i = 0; i < all.Count; i++)
                 if (all[i] != null && !(req.Kind == MoveAttackMoveKind.SpringAttack && ReferenceEquals(all[i], req.Target)))

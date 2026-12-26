@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using DND35.AI.Knowledge;
 using DND35e.Identifiers;
 using UnityEngine;
 
@@ -495,9 +496,10 @@ public partial class GameManager
     {
         if (actor == null || spell == null)
             return null;
+        using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Spell, actor);
         SpellData probe = spell.Clone();
         probe.AiItemSource = SpellCastRequest.CopyItemSource(source);
-        List<CharacterController> all = GetAllCharactersForAI();
+        List<CharacterController> all = KnowledgeService.KnownTo(actor);
         if (target == null || target == actor)
             return AreaAimSearch.FindBest(probe, actor, all, Grid);
 

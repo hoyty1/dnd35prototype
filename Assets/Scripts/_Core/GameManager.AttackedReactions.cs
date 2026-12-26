@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using DND35.AI.Knowledge;
 using UnityEngine;
 
 /// <summary>
@@ -207,10 +208,10 @@ public partial class GameManager
 
         AreaAim best = null;
         int bestScore = int.MinValue;
-        List<CharacterController> everyone = GetAllCharacters();
-        for (int i = 0; i < everyone.Count; i++)
+        List<CharacterController> known = KnowledgeService.KnownTo(beetle);
+        for (int i = 0; i < known.Count; i++)
         {
-            CharacterController foe = everyone[i];
+            CharacterController foe = known[i];
             if (foe == null || foe == beetle || foe.Stats == null || foe.Stats.IsDead || !TeamUtility.IsEnemy(beetle, foe))
                 continue;
             AreaAim aim = AoESystem.BestDirectedAimAt(beetle, beetle.GridPosition, shape, rangeSquares, foe, Grid);
@@ -226,11 +227,11 @@ public partial class GameManager
         return best;
     }
 
-    /// <summary>The foes less the allies of <paramref name="beetle"/> in <paramref name="aim"/> (the beetle not counted).</summary>
+    /// <summary>The foes less the allies that <paramref name="beetle"/> sees in <paramref name="aim"/> (the beetle not counted).</summary>
     private int CountSprayFoesLessAllies(CharacterController beetle, AreaAim aim)
     {
         int score = 0;
-        foreach (CharacterController c in SprayVictims(beetle, aim))
+        foreach (CharacterController c in KnowledgeService.SeenOf(beetle, SprayVictims(beetle, aim)))
         {
             if (TeamUtility.IsEnemy(beetle, c))
                 score++;

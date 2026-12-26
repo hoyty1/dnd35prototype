@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using DND35.AI.Knowledge;
 using UnityEngine;
 
 /// <summary>
@@ -181,7 +182,7 @@ public partial class GameManager
         CharacterController target;
         using (AiDecision.Open(AiTimeBucket.Action, npc))
         {
-            List<CharacterController> all = GetAllCharacters();
+            List<CharacterController> all = KnowledgeService.KnownTo(npc);
             target = npc.aiProfile != null
                 ? npc.aiProfile.ChooseLayOnHandsTarget(npc, all)
                 : DND35.AI.AIProfile.DefaultLayOnHandsTarget(npc, all);

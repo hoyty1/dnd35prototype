@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using DND35.AI.Knowledge;
 using UnityEngine;
 
 namespace DND35.AI.Profiles
@@ -104,7 +105,7 @@ namespace DND35.AI.Profiles
             // ── Isolated targets ──
             if (PrioritizeIsolated)
             {
-                int adjacentAllies = CountAdjacentAlliesOf(target);
+                int adjacentAllies = CountAdjacentAlliesOf(self, target);
                 if (adjacentAllies == 0)
                     score += 4f;
                 else
@@ -180,15 +181,13 @@ namespace DND35.AI.Profiles
             TagPriorities.Add(new TagPriority("HP State: Disabled", 2f));
         }
 
-        private static int CountAdjacentAlliesOf(CharacterController target)
+        private static int CountAdjacentAlliesOf(CharacterController self, CharacterController target)
         {
             GameManager gm = GameManager.Instance;
             if (gm == null)
                 return 0;
 
-            List<CharacterController> all = gm.GetAllCharactersForAI();
-            if (all == null)
-                return 0;
+            List<CharacterController> all = KnowledgeService.RulesRoster(self);
 
             int count = 0;
             for (int i = 0; i < all.Count; i++)

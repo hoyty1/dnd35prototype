@@ -23,8 +23,8 @@ namespace Tests.AI
 /// <para>Batch 17 step 13 adds the counted lint (docs/designs/fair_sight_batch17.md "Nets", 1): every AI choice, in all of AI/,
 /// AIService, the compelled turns (Combat/Behaviors) and the methods of the rules partials that hold AI choices
 /// (<see cref="ChoiceMethods"/>, the plan's F4), with one table for each kind of read that should go through
-/// KnowledgeService: <see cref="NumberReads"/>, <see cref="PositionReads"/>, <see cref="ClassReads"/> and
-/// <see cref="NullObservers"/>. The tables hold the counts of the day the lint was widened and may only fall: a file over its
+/// KnowledgeService: <see cref="NumberReads"/>, <see cref="PositionReads"/>, <see cref="ClassReads"/>,
+/// <see cref="NullObservers"/> and <see cref="EveryoneReads"/> (step 17). The tables hold the counts of the day the lint was widened and may only fall: a file over its
 /// count fails (ask the provider), and one under it fails too, so the count is lowered with the code and cannot hide a new
 /// read. <see cref="Census"/> prints the tables as they should read now. A fifth check finds reads of the fair-information
 /// setting anywhere in the game code (<see cref="MayReadSetting"/>).</para>
@@ -179,7 +179,7 @@ public static class OmniscienceLintTests
 
     // ── The counted lint (batch 17 step 13) ──
 
-    private enum Read { Number, Position, Class, NullObserver }
+    private enum Read { Number, Position, Class, NullObserver, Everyone }
 
     /// <summary>Files under AI/ that are the provider itself: the truth is read there, once.</summary>
     private static readonly HashSet<string> ProviderFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -194,15 +194,15 @@ public static class OmniscienceLintTests
     /// </summary>
     private static readonly Dictionary<string, string[]> ChoiceMethods = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
     {
-        { "_Core/GameManager.cs", new[] { "GetClosestAliveEnemyTo", "TryNPCRageForAI" } },
-        { "_Core/GameManager.NPCTurns.cs", new[] { "AI_SummonedCreature", "SelectSummonTargetByCommand", "HasNPCCoupDeGraceOption", "ChooseNPCFallbackManeuver",
+        { "_Core/GameManager.cs", new[] { "TryNPCRageForAI" } },
+        { "_Core/GameManager.NPCTurns.cs", new[] { "AI_SummonedCreature", "SelectSummonTargetByCommand", "HasNPCCoupDeGraceOption", "CoupDeGraceTargetsForAI", "ChooseNPCFallbackManeuver",
             "TryNPCSpecialAttackIfBeneficial", "ChooseImprovedGrabForAI", "ChooseHasteNaturalAttackIndexForAI", "ChooseGrappleNaturalAttackForAI",
             "ChooseNextAttackStepForAI", "TryNPCDeclareFlurryOfBlows", "SelectBestAdaptiveFullAttackTarget", "TryTakeFiveFootStepForAdaptiveFullAttack",
             "ChooseFiveFootStepForAdaptiveFullAttack",
             "AimBreathWeapon", "TryImmediateSearchAfterLastKnownMiss" } },
         { "_Core/GameManager.AttackResolved.cs", new[] { "ChooseCleaveTargetForAI" } },
-        { "_Core/GameManager.AttackedReactions.cs", new[] { "AimAcidSpray", "ShouldUseAttackedReactionForAI" } },
-        { "Combat/Maneuvers/StandardManeuvers.cs", new[] { "GetAdjacentHelplessEnemiesForCoupDeGrace", "ChooseBullRushPushForAI" } },
+        { "_Core/GameManager.AttackedReactions.cs", new[] { "AimAcidSpray", "CountSprayFoesLessAllies", "ShouldUseAttackedReactionForAI" } },
+        { "Combat/Maneuvers/StandardManeuvers.cs", new[] { "ChooseBullRushPushForAI" } },
         { "Combat/Maneuvers/GrappleSystem.cs", new[] { "ChooseNPCGrappleEscapeForFlight", "ChooseNPCGrappleAction", "ShouldNPCRenewDuePin", "ShouldForceLethalGrappleDamageForNPC",
             "AI_ImprovedGrabHoldDamageCheck" } },
         { "Combat/Maneuvers/OverrunSystem.cs", new[] { "TryPlanOverrunPathForAI" } },
@@ -218,6 +218,7 @@ public static class OmniscienceLintTests
         { "Spell/Special/AlterSelfRules.cs", new[] { "ChooseFormForAI" } },
         { "Spell/Resolution/GameManager.CastDeciders.cs", new[] { "FindAiSummonSquare", "FindTouchApproachSquareForAI" } },
         { "Spell/Resolution/GameManager_Spells_D.cs", new[] { "FindDimensionDoorEscapeDestination" } },
+        { "Spell/Special/WishExecutor.cs", new[] { "DecideAIWish" } },
     };
 
     // The four tables start at the counts of batch 17 step 13 (2026-12-25) and may only fall: Census() prints them. Step 13b
@@ -250,6 +251,7 @@ public static class OmniscienceLintTests
         { "Combat/Maneuvers/GrappleSystem.cs", 2 },
         { "Combat/Special/SmiteRules.cs", 1 },
         { "Services/AIService.cs", 32 },
+        { "Spell/Special/WishExecutor.cs", 3 }, // its own side's wounds; listed as a choice since step 17
         { "_Core/GameManager.NPCTurns.cs", 1 },
     };
 
@@ -283,7 +285,6 @@ public static class OmniscienceLintTests
         { "Combat/Maneuvers/OverrunSystem.cs", 3 },
         { "Services/AIService.cs", 26 },
         { "Spell/Resolution/GameManager.CastDeciders.cs", 1 },
-        { "Spell/Resolution/GameManager_Spells_D.cs", 3 },
         { "Spell/Special/GameManager_FlamingSphere.cs", 4 },
         { "_Core/GameManager.NPCTurns.cs", 4 },
     };
@@ -308,6 +309,20 @@ public static class OmniscienceLintTests
     /// (<see cref="LacksObserver"/>) or of ThreatSystem (<see cref="TrueAoOEstimate"/>), which is answered with the truth: name the creature that asks. None since step 13b.
     /// </summary>
     private static readonly Dictionary<string, int> NullObservers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Everybody in the fight, which only a rule may ask for: a choice asks KnowledgeService.KnownTo (or RulesRoster for a flanking or
+    /// threat test). What is left at step 17 are rules that live in these files.
+    /// </summary>
+    private static readonly Dictionary<string, int> EveryoneReads = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+    {
+        { "Combat/Behaviors/CharmedBehaviorController.cs", 1 }, // the charmer, by name
+        { "Combat/Behaviors/ConfusedBehaviorController.cs", 2 }, // the caster by name; the nearest creature it notices (PHB p.212)
+        { "Combat/Behaviors/FascinatedBehaviorController.cs", 1 }, // the source by name
+        { "Combat/Behaviors/FlightRules.cs", 3 }, // the turner; the key of the kept flight
+        { "Combat/Behaviors/FrightenedBehaviorController.cs", 1 }, // the source by name
+        { "Services/AIService.cs", 4 }, // the turner (2), whom a swarm harms, whom it could move onto
+    };
 
     /// <summary>
     /// Files under Assets/Scripts that may read the fair-information setting or choose the provider: the setting, the service
@@ -353,6 +368,8 @@ public static class OmniscienceLintTests
 
     /// <summary>A creature's move of this turn, asked of the GameManager with the creature as the argument (SubjectNumbers.CurrentMoveSquares).</summary>
     private static readonly Regex MoveRead = new Regex(@"\bGetCurrentMoveRangeSquares\s*\(\s*(?<id>\w+)\s*(?:\[[^\]]*\])?\s*\)", RegexOptions.Compiled);
+
+    private static readonly Regex EveryoneRead = new Regex(@"\b(?:GetCombatantsForRules|(?:Combat_)?GetAllCharacters)\s*\(", RegexOptions.Compiled);
 
     /// <summary>The rules' own opportunity attack estimates, which are the truth: ask TargetNumbers.AoOHitChance or ExpectedAoODamage as the chooser.</summary>
     private static readonly Regex TrueAoOEstimate = new Regex(@"\bThreatSystem\s*\.\s*(?:EstimateExpectedAoODamage|EstimateAoOHitChance)\s*\(", RegexOptions.Compiled);
@@ -449,6 +466,8 @@ public static class OmniscienceLintTests
         for (Match m = AttackEstimate.Match(code, start, end - start); m.Success; m = m.NextMatch())
             if (LacksObserver(code, m.Groups["f"].Value, m.Index + m.Length - 1))
                 Add(Read.NullObserver, m);
+        for (Match m = EveryoneRead.Match(code, start, end - start); m.Success; m = m.NextMatch())
+            Add(Read.Everyone, m);
         return found;
     }
 
@@ -465,11 +484,11 @@ public static class OmniscienceLintTests
         return code.Length;
     }
 
-    /// <summary>The counted reads in every overload of <paramref name="method"/>; false when the file declares none.</summary>
+    /// <summary>The counted reads in every overload of <paramref name="method"/>, one that returns a tuple included; false when the file declares none.</summary>
     private static bool TryReadsOfMethod(string code, string method, List<KeyValuePair<Read, string>> into)
     {
         bool any = false;
-        foreach (Match m in Regex.Matches(code, @"\b(?:public|private|internal|protected)\b[^;{}=()]*\b" + Regex.Escape(method) + @"\s*\("))
+        foreach (Match m in Regex.Matches(code, @"\b(?:public|private|internal|protected)\b[^;{}=()]*(?:\([^;{}=()]*\)\s*)?\b" + Regex.Escape(method) + @"\s*\("))
         {
             any = true;
             int open = m.Index + m.Length - 1;
@@ -521,9 +540,9 @@ public static class OmniscienceLintTests
     }
 
     private static Dictionary<string, int> TableOf(Read kind)
-        => kind == Read.Number ? NumberReads : kind == Read.Position ? PositionReads : kind == Read.Class ? ClassReads : NullObservers;
+        => kind == Read.Number ? NumberReads : kind == Read.Position ? PositionReads : kind == Read.Class ? ClassReads : kind == Read.NullObserver ? NullObservers : EveryoneReads;
 
-    /// <summary>The four tables as they should read now, ready to paste, each with its total.</summary>
+    /// <summary>The tables as they should read now, ready to paste, each with its total.</summary>
     public static string Census()
     {
         var sb = new System.Text.StringBuilder();
@@ -592,7 +611,7 @@ public static class OmniscienceLintTests
 
     private static void TestCountedMatchers()
     {
-        // Each sample with the reads it holds: N a number, P a position, C a class or feat, O a null observer.
+        // Each sample with the reads it holds: N a number, P a position, C a class or feat, O a null observer, E everybody.
         var samples = new[]
         {
             ("int hp = target.Stats.CurrentHP;", "N"),
@@ -619,6 +638,7 @@ public static class OmniscienceLintTests
             ("string n = target.Stats.CharacterName; bool d = target.Stats.IsDead || target.IsUnconscious;", ""),
             ("int hp = npc.Stats.CurrentHP; var p = _mover.GridPosition; var q = view.Observer.Stats;", ""),
             ("var n = KnowledgeService.Numbers(npc, foe).ArmorClass; Vector2Int p = KnowledgeService.Where(npc, foe).Square;", ""),
+            ("var all = _gameManager.GetCombatantsForRules(); foreach (var c in GetAllCharacters()) {} all = KnowledgeService.KnownTo(npc);", "EE"),
             ("// target.Stats.CurrentHP", ""),
         };
         var wrong = new List<string>();

@@ -277,7 +277,7 @@ public static class TouchAttackRules
                 if (!againstImage)
                     t.HelplessBonus = CharacterController.HelplessMeleeAttackBonusAgainst(target);
                 GameManager gm = GameManager.Instance;
-                List<CharacterController> combatants = gm != null ? gm.GetAllCharactersForAI() : null;
+                List<CharacterController> combatants = gm != null ? gm.GetCombatantsForRules() : null;
                 if (combatants != null
                     && CombatUtils.IsTouchAttackerFlanking(attacker, target, combatants, out CharacterController partner))
                 {

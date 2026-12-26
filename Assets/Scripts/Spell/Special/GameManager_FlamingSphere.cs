@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using DND35.AI.Knowledge;
 using UnityEngine;
 using DND35e.Identifiers;
 
@@ -199,7 +200,7 @@ public partial class GameManager
     }
 
     /// <summary>
-    /// The living creatures <paramref name="caster"/>'s sphere could ram with one direction now, in the field's order:
+    /// The living creatures that <paramref name="caster"/> sees and its sphere could ram with one direction now, in the field's order:
     /// empty when the shared rule refuses the direction (<see cref="CheckDirectSpellEffect"/>), and never a creature the
     /// ram gate refuses (<see cref="CheckRamTarget"/>: the caster's charmer, a creature in a Resilient Sphere). Every square
     /// of a creature's space is tried as the destination, as a PC may click any of them; of the squares that would burn the
@@ -216,7 +217,8 @@ public partial class GameManager
         FlamingSphereEntity sphere = FindPrimaryFlamingSphere(caster);
         int maxRange = Mathf.Max(1, sphere.MaxRangeSquares);
         int reach = Mathf.Max(1, sphere.MoveRangeSquares) + 1;
-        foreach (CharacterController c in GetAllCharacters())
+        List<CharacterController> seen = KnowledgeService.RulesRoster(caster);
+        foreach (CharacterController c in seen)
         {
             if (c == null || c == caster || c.Stats == null || c.Stats.IsDead)
                 continue;
@@ -236,7 +238,7 @@ public partial class GameManager
             for (int i = 0; i < squares.Count; i++)
             {
                 Vector2Int square = squares[i];
-                List<CharacterController> burned = GetFlamingSphereVictims(square);
+                List<CharacterController> burned = GetFlamingSphereVictims(square).FindAll(seen.Contains);
                 if (!burned.Contains(c) || !burned.TrueForAll(v => CheckRamTarget(caster, sphere, v).Ok))
                     continue;
                 if (!TryBuildFlamingSphereTravelPath(sphere, square, out List<Vector2Int> path, out _))

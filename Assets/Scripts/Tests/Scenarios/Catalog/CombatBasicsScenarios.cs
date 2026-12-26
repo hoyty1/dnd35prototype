@@ -2419,7 +2419,7 @@ namespace Tests.Scenarios
                     {
                         CharacterController w = ctx.Get("wizard"), d = ctx.Get("dummy");
                         SpellData grasp = SpellDatabase.GetSpell(SpellNames.SHOCKING_GRASP);
-                        List<CharacterController> all = GameManager.Instance.GetAllCharactersForAI();
+                        List<CharacterController> all = GameManager.Instance.GetCombatantsForRules();
                         // The weapon test alone would give no flank: the crossbow threatens nothing (PHB p.137).
                         bool weaponThreatens = ThreatSystem.CanThreatenAnything(w);
                         bool weaponFlanks = CombatUtils.IsAttackerFlanking(w, d, all, out _);
@@ -2822,7 +2822,7 @@ namespace Tests.Scenarios
                     Step.Assert("the empty-handed rogue threatens nothing but flanks the orc with its punch", ctx =>
                     {
                         CharacterController r = ctx.Get(rogue), o = ctx.Get("orc");
-                        bool flanks = CombatUtils.IsAttackerFlanking(r, o, GameManager.Instance.GetAllCharactersForAI(), out CharacterController partner);
+                        bool flanks = CombatUtils.IsAttackerFlanking(r, o, GameManager.Instance.GetCombatantsForRules(), out CharacterController partner);
                         Fact(ctx, "notArmed", r.GetEquippedMainWeapon() == null && !r.IsArmedAgainstUnarmedAttacks() && !ThreatSystem.CanThreatenAnything(r));
                         Fact(ctx, "flanks", flanks && partner == ctx.Get("ally"));
                         return flanks;
@@ -3008,7 +3008,7 @@ namespace Tests.Scenarios
                     {
                         CharacterController f = ctx.Get(fighter), o = ctx.Get("orc");
                         List<CharacterController> provokers = ThreatSystem.GetManeuverAoOProvokers(f, o, SpecialAttackType.Sunder,
-                            GameManager.Instance.GetAllCharactersForAI(), f.GetEquippedMainWeapon());
+                            GameManager.Instance.GetCombatantsForRules(), f.GetEquippedMainWeapon());
                         Fact(ctx, "setup", f.GetEquippedMainWeapon() == null && f.Stats.HasFeat("Improved Sunder") && !FeatManager.HasImprovedUnarmedStrike(f.Stats));
                         Fact(ctx, "provokes", provokers.Count == 1 && provokers[0] == o);
                         return provokers.Count == 1;
@@ -7265,7 +7265,7 @@ namespace Tests.Scenarios
                     {
                         CharacterController h = ctx.Get("hero");
                         Fact(ctx, "canUse", FeatManager.CanUseWhirlwindAttack(h.Stats));
-                        List<CharacterController> targets = WhirlwindAttackRules.Targets(h, GameManager.Instance.GetAllCharactersForAI());
+                        List<CharacterController> targets = WhirlwindAttackRules.Targets(h, GameManager.Instance.GetCombatantsForRules());
                         Fact(ctx, "targets", targets.Count);
                         Fact(ctx, "farIn", targets.Contains(ctx.Get("far")));
                         return true;

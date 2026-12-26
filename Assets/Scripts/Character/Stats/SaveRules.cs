@@ -498,7 +498,7 @@ public static class SaveRules
         if (saver == null)
             return 0;
         if (combatants == null)
-            combatants = GameManager.Instance != null ? GameManager.Instance.GetAllCharactersForAI() : null;
+            combatants = GameManager.Instance != null ? GameManager.Instance.GetCombatantsForRules() : null;
         if (combatants == null)
             return 0;
 

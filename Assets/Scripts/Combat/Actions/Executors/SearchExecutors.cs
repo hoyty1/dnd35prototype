@@ -84,7 +84,7 @@ public sealed class LookAgainActionExecutor : IActionExecutor
         }
         o.Performed = true;
         GameManager gm = ExecutorUtil.Gm;
-        o.CoreOutcome = NoticeRules.TryAgain(ctx.Actor, ctx.Variant, gm != null ? gm.GetAllCharactersForAI() : null, gm);
+        o.CoreOutcome = NoticeRules.TryAgain(ctx.Actor, ctx.Variant, gm != null ? gm.GetCombatantsForRules() : null, gm);
         gm?.Combat_UpdateAllStatsUI();
     }
 }

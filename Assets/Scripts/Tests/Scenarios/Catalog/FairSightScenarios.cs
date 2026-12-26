@@ -138,6 +138,8 @@ namespace Tests.Scenarios
     /// <item>rules/fs-call-in-surprise-round: the aware call in round 0, the surprised first in round 1 (DR34).</item>
     /// <item>rules/fs-attack-square-ui: the player attacks any square in reach or range, by guess, twice in a full attack, and as the
     /// new target after a foe fell; the squares it remembers are marked, the true one is not (DMG p.295, CMB-376, CMB-429).</item>
+    /// <item>rules/fs-ai-loses-invisible-pc and -open (step 17; pinned to fair and to open information): whom an AI-run creature has lost
+    /// is not among those it chooses by, until it sees it again.</item>
     /// <item>rules/fs-dark-random-square-ui: blinded by the dark, a click goes astray, but at a square where it believes a foe to be
     /// (DMG p.302, CMB-094).</item>
     /// <item>rules/fs-spring-attack-at-square-ui: a Spring Attack at an unseen foe goes to the square the character believes it to be in.</item>
@@ -290,6 +292,8 @@ namespace Tests.Scenarios
             yield return S("fs-attack-empty-same-text", AttackEmptySameText);
             yield return S("fs-dark-random-square", DarkRandomSquare);
             yield return S("fs-ai-gives-up-square", GivesUpSquare);
+            yield return S("fs-ai-loses-invisible-pc", () => LosesInvisiblePc(fair: true));
+            yield return S("fs-ai-loses-invisible-pc-open", () => LosesInvisiblePc(fair: false));
             yield return S("fs-ready-ignores-unseen-mover-ui", () => ReadyIgnoresUnseen(ui: true));
             yield return S("fs-ready-ignores-unseen-mover-ai", () => ReadyIgnoresUnseen(ui: false));
             yield return S("fs-counterspell-needs-sight-ui", CounterspellNeedsSightUi);
@@ -3753,12 +3757,14 @@ namespace Tests.Scenarios
 
         /// <summary>
         /// A dull AI-run human in the dark, and a goblin beside it that it never noticed. It strikes one of the eight squares around it at
-        /// random: the first in round 1, where nobody is, the fifth in round 2, where the goblin stands.
+        /// random: the first in round 1, where nobody is, the fifth in round 2, where the goblin stands. Pinned to open information: under
+        /// fair information it knows of no foe, so it has no cause to strike (step 17).
         /// </summary>
         private static ScenarioDef DarkRandomSquare()
         {
             return Lit(LightLevel.Dark, "rules/fs-dark-random-square", "An AI creature that the dark blinds strikes a random square when it has no idea where its foe is (DMG p.302)", "R4", "DR10", "CMB-429")
                 .Covers("batch 17 step 8")
+                .Information(InformationMode.Open)
                 .MaxRounds(2)
                 .Pc("hero", Fighter("Hero", 5), 10, 10, Control.Ai)
                 .Tweak("hero", c => { RulesScenarios.StripOffHand(c); Dull(c); })
@@ -3805,6 +3811,43 @@ namespace Tests.Scenarios
                 .Expect("Then it gives up", Expect.All(Fact("r4", "nothing"), LogCount("loses track of", 1), Expect.None("attack", e => e.Str("attacker") == "orc" && e.Round == 4)))
                 .Build();
         }
+
+        /// <summary>
+        /// A dull, slow AI-run barbarian strikes at the square where a fighter vanished, steps into it, finds nobody and gives him up; he
+        /// stands 15 ft. off, within its charge. A fixture gives the barbarian its rage in round 2. Under fair information it knows of
+        /// no foe then, and rages only in round 3, when the fighter shows himself; under open information it rages at nobody it can see.
+        /// </summary>
+        private static ScenarioDef LosesInvisiblePc(bool fair)
+        {
+            return Squares(fair ? "rules/fs-ai-loses-invisible-pc" : "rules/fs-ai-loses-invisible-pc-open",
+                    fair ? "Under fair information a foe that an AI creature has lost is not among those it chooses by" : "Under open information a lost foe still is", "batch 17 step 17", "DC1")
+                .Information(fair ? InformationMode.Fair : InformationMode.Open)
+                .MaxRounds(3)
+                .Pc("sneak", Fighter("Sneak", 5), 11, 10, Control.Scripted)
+                .Tweak("sneak", Sturdy)
+                .Npc("barb", "orc_berserker", 10, 10, Control.Ai)
+                .Tweak("barb", c => { Dull(c); c.Stats.BaseSpeed = 0; c.Stats.RagesUsedToday = c.Stats.MaxRagesPerDay; })
+                .Initiative("sneak", "barb")
+                .Force(20, 18, null, -1)
+                .Force(100, 60, "Concealment miss chance", -1)
+                .Turn("sneak", 1, Vanishes("sneak").Concat(new[] { Step.Move(10, 13), Notes("vanished", ctx => NoteRoster(ctx, "r1")) }).ToArray())
+                .Turn("sneak", 2, Notes("lost", ctx => { NoteRoster(ctx, "r2"); ctx.Get("barb").Stats.RagesUsedToday = 0; }), Step.Pass())
+                .Turn("sneak", 3, Notes("seen again", ctx =>
+                {
+                    Note(ctx, "raging at r3", ctx.Get("barb").Stats.IsRaging);
+                    ctx.Get("sneak").ForceEndInvisibility("scenario fixture");
+                    NoteRoster(ctx, "r3");
+                }), Step.Pass())
+                .Expect("The barbarian's turns are AI turns", Expect.Controller("barb", "ai"))
+                .Expect("It looks where he stood and does not find him", LogCount("continues searching for Sneak", 1))
+                .Expect("It knows of him while it remembers a square, and again once it sees him", Expect.All(Fact("r1", true), Fact("r2", !fair), Fact("r3", true)))
+                .Expect(fair ? "It rages in round 3, at a foe it sees" : "It rages in round 2, at a foe it has lost", Expect.All(Fact("raging at r3", !fair),
+                    v => v.Log("enters a BARBARIAN RAGE").Any(e => e.Round == (fair ? 3 : 2)) ? ExpectResult.Pass("raged") : ExpectResult.Fail("no rage in that round")))
+                .Build();
+        }
+
+        private static void NoteRoster(ScenarioContext ctx, string key)
+            => Note(ctx, key, DND35.AI.Knowledge.KnowledgeService.KnownTo(ctx.Get("barb")).Contains(ctx.Get("sneak")));
 
         /// <summary>
         /// A dull creature readies a blow for an enemy that comes within reach. An invisible one steps up to it and sets nothing off, one

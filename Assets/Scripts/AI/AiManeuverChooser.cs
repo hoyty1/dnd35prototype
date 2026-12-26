@@ -198,7 +198,8 @@ namespace DND35.AI
                 return d;
 
             GameManager gm = GameManager.Instance;
-            if (gm != null && gm.CanUseCoupDeGraceAttackOption(npc) && AIService.UsesCoupDeGrace(npc))
+            if (gm != null && gm.CanUseCoupDeGraceAttackOption(npc) && AIService.UsesCoupDeGrace(npc)
+                && GameManager.HasNPCCoupDeGraceOption(npc, gm.CoupDeGraceTargetsForAI(npc)))
             {
                 d.Kind = ManeuverChoiceKind.CoupDeGrace;
                 d.Reason = "coup de grace";
@@ -305,8 +306,7 @@ namespace DND35.AI
             if (npc == null || npc.Stats == null || target == null || target.Stats == null)
                 return i;
 
-            GameManager gm = GameManager.Instance;
-            List<CharacterController> roster = gm != null ? gm.GetAllCharactersForAI() : new List<CharacterController>();
+            List<CharacterController> roster = KnowledgeService.KnownTo(npc);
             int stepBab = ManeuverOdds.StepBab(npc);
             ManeuverOddsEstimate odds = ManeuverOdds.Estimate(npc, target, type, stepBab, null, roster);
             i.SuccessChance = odds.SuccessChance;
@@ -341,7 +341,7 @@ namespace DND35.AI
                 i.AttackValue = weighsRound ? Mathf.Max(hit * hitDamage, wholeRound) : hit * hitDamage;
             }
 
-            i.AlliesThreatening = AlliesThreatening(npc, target, roster);
+            i.AlliesThreatening = AlliesThreatening(npc, target, KnowledgeService.SeenOf(npc, roster));
             i.OwnWeaponValue = armed ? DisarmThreatFactor * wholeRound : 0f;
 
             Personality.PersonalityProfile p = npc.Personality;

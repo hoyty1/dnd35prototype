@@ -75,14 +75,15 @@ public static class FlightRules
                     continue;
                 if (string.IsNullOrWhiteSpace(condition.SourceName))
                     break;
-                foreach (CharacterController candidate in gm.GetAllCharactersForAI())
+                foreach (CharacterController candidate in gm.GetCombatantsForRules())
                     if (IsLiving(candidate) && string.Equals(candidate.Stats.CharacterName, condition.SourceName, System.StringComparison.Ordinal))
                         return candidate;
                 break;
             }
         }
 
-        CharacterController closest = gm.GetClosestAliveEnemyToForAI(actor);
+        // Nobody is named: the nearest foe, whoever sees whom, since the forced flight and the legal set read it.
+        CharacterController closest = AIService.FindClosestAliveEnemy(actor, gm.GetCombatantsForRules());
         return IsLiving(closest) ? closest : null;
     }
 
@@ -353,7 +354,7 @@ public static class FlightRules
             h = h * 31 + (MovementService.CanStartMovement(actor, MoveKind.MinimumMove).Ok ? 1024 : 0);
             for (int i = 0; sources != null && i < sources.Count; i++)
                 h = h * 31 + (IsLiving(sources[i]) ? sources[i].GridPosition.GetHashCode() + i : -1);
-            List<CharacterController> all = gm.GetAllCharactersForAI();
+            List<CharacterController> all = gm.GetCombatantsForRules();
             for (int i = 0; all != null && i < all.Count; i++)
                 if (IsLiving(all[i]))
                     h = h * 31 + all[i].GridPosition.GetHashCode();

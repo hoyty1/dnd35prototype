@@ -15,7 +15,7 @@ namespace Tests.AI
 /// <summary>
 /// Net 3 of batch 17 (docs/designs/fair_sight_batch17.md "Nets"; step 15b): two boards that differ only in something the observer cannot
 /// know must give it the same answers, facts, numbers, considerations and maneuver scores alike. Each twin has its control: under open
-/// information the same change must show, or the twin would prove nothing. Steps 17 to 19b add the choices they convert as rows
+/// information the same change must show, or the twin would prove nothing. Step 17 added the choices that take a list of creatures; steps 18 to 19b add the choices they convert as rows
 /// of <see cref="ReadAll"/> and the hidden facts they concern as twins. Play mode only.
 /// </summary>
 public static class FairTwinTests
@@ -45,6 +45,7 @@ public static class FairTwinTests
         TestUnnoticedFoe();
         TestFoeOutOfSight();
         TestOwnSideAgainstTheFoe();
+        TestChoicesOfTheGameManager();
         TestControls();
         Debug.Log($"====== Fair Twin Results: {_passed} passed, {_failed} failed ======");
     }
@@ -104,6 +105,14 @@ public static class FairTwinTests
             n.NaturalHitDice(natural, out count, out sides, out bonus);
             Add("Natural attack " + natural.Name, count + "d" + sides + "+" + bonus);
         }
+        // Whom the choices of step 17 take in.
+        List<CharacterController> known = KnowledgeService.KnownTo(watcher);
+        Add("Shooting provokes for", ThreatSystem.CalculateExpectedAoODamageForRangedAttack(watcher));
+        Add("Drinking provokes for", AiConsumableChooser.ProvocationCost(watcher, known));
+        Add("A foe in reach", AIProfile.HasOtherEnemyInReach(watcher, null, known));
+        Add("Nearest foe", AIService.FindClosestAliveEnemy(watcher, known) != null);
+        Add("Escape square", AIProfile.DefaultChooseGrappleEscapeSquare(watcher, new List<Vector2Int> { new Vector2Int(61, 61), new Vector2Int(59, 59) }, null, known));
+
         // The observer's own numbers, where a question takes in the foe as well.
         SubjectNumbers own = KnowledgeService.Numbers(watcher, watcher);
         Add("Its hit on the watcher", TurnOptionValue.AverageHitOn(watcher, foe, watcher));
@@ -250,6 +259,67 @@ public static class FairTwinTests
             foe.Stats.CharacterAlignment = Alignment.TrueNeutral;
         });
         Twin("that an unnoticed foe has left the reach of a howl", f => TestHelpers.SetGridPosition(f, 75, 71), (watcher, foe) => FairBoard.Vanish(foe));
+    }
+
+    /// <summary>Two choices that a GameManager makes for its own creatures: a coup de grace, and where a Dimension Door leads.</summary>
+    private static void TestChoicesOfTheGameManager()
+    {
+        using var board = new FairBoard();
+        // On squares that the scene's grid (20 by 20) has.
+        CharacterController watcher = board.Add("Watcher", CharacterTeam.Player, 10, 10), foe = board.Add("Foe", CharacterTeam.Enemy, 13, 10);
+        var gmObject = new GameObject("FairTwinTests_GameManager");
+        GameObject gridObject = null;
+        try
+        {
+            GameManager gm = gmObject.AddComponent<GameManager>();
+            SquareGrid grid = SquareGrid.Instance;
+            if (grid == null)
+            {
+                gridObject = new GameObject("FairTwinTests_Grid");
+                grid = gridObject.AddComponent<SquareGrid>();
+                grid.Width = grid.Height = 20;
+                grid.GenerateGrid();
+            }
+            gm.Grid = grid;
+            gm.PCs.Clear();
+            gm.NPCs.Clear();
+            gm.PCs.Add(watcher);
+            gm.NPCs.Add(foe);
+            var open = new OmniscientKnowledgeProvider(() => new List<CharacterController>(board.Creatures));
+            SpellData door = SpellDatabase.GetSpell(SpellNames.DIMENSION_DOOR);
+            Vector2Int? Escape(IKnowledgeProvider provider)
+            {
+                KnowledgeService.Provider = provider;
+                Vector2Int? to = gm.ChooseDimensionDoorDestination(watcher, door);
+                KnowledgeService.Provider = board.Provider;
+                return to;
+            }
+
+            FairBoard.Saw(watcher, foe);
+            FairBoard.Vanish(foe);
+            Vector2Int? fairOne = Escape(board.Provider), openOne = Escape(open);
+            TestHelpers.SetGridPosition(foe, 7, 7);
+            Vector2Int? fairTwo = Escape(board.Provider), openTwo = Escape(open);
+            Assert(fairOne.HasValue && fairOne == fairTwo, "Not told: where a remembered foe has gone, by the place a Dimension Door leads to", fairOne + " -> " + fairTwo);
+            Assert(openOne.HasValue && openOne != openTwo, "And open information tells: where a Dimension Door leads to", openOne + " -> " + openTwo);
+
+            TestHelpers.SetGridPosition(foe, 11, 10);
+            foe.Stats.CurrentHP = -3;
+            Assert(gm.GetAdjacentHelplessEnemiesForCoupDeGrace(watcher).Contains(foe) && KnowledgeService.KnownTo(watcher).Contains(foe),
+                "An unseen foe lies helpless beside the watcher, who remembers it elsewhere");
+            Assert(!gm.CoupDeGraceTargetsForAI(watcher).Contains(foe), "Not told: that a coup de grace is there to take");
+            KnowledgeService.Provider = open;
+            Assert(gm.CoupDeGraceTargetsForAI(watcher).Contains(foe), "And open information tells: that a coup de grace is there to take");
+            KnowledgeService.Provider = board.Provider;
+            foe.ForceEndInvisibility("test");
+            Assert(gm.CoupDeGraceTargetsForAI(watcher).Contains(foe), "Told: that a helpless foe in view can be given a coup de grace");
+        }
+        finally
+        {
+            if (gridObject != null)
+                UnityEngine.Object.DestroyImmediate(gridObject);
+            UnityEngine.Object.DestroyImmediate(gmObject);
+        }
     }
 
     /// <summary>What does show must show, or the twins above would pass on a provider that says nothing.</summary>

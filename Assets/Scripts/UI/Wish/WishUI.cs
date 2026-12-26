@@ -406,7 +406,7 @@ public class WishUI : MonoBehaviour
         ShowSubPanel("Select fallen ally to revive:");
         float y = 0;
 
-        var allChars = GameManager.Instance?.GetAllCharactersForAI();
+        var allChars = GameManager.Instance?.GetCombatantsForRules();
         if (allChars != null)
         {
             foreach (var ch in allChars)
@@ -593,7 +593,7 @@ public class WishUI : MonoBehaviour
     private List<CharacterController> GetLivingAllies()
     {
         var result = new List<CharacterController>();
-        var allChars = GameManager.Instance?.GetAllCharactersForAI();
+        var allChars = GameManager.Instance?.GetCombatantsForRules();
         if (allChars == null) return result;
 
         foreach (var ch in allChars)

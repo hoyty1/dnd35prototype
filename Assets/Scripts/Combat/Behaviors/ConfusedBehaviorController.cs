@@ -318,7 +318,7 @@ public sealed class ConfusedBehaviorController
         if (string.IsNullOrWhiteSpace(sourceName))
             return null;
 
-        List<CharacterController> all = gameManager.GetAllCharactersForAI();
+        List<CharacterController> all = gameManager.GetCombatantsForRules();
         for (int i = 0; i < all.Count; i++)
         {
             CharacterController c = all[i];
@@ -340,7 +340,7 @@ public sealed class ConfusedBehaviorController
     /// </summary>
     private static CharacterController FindNearestCreature(GameManager gameManager, CharacterController actor, bool excludeSelf)
     {
-        List<CharacterController> all = gameManager.GetAllCharactersForAI();
+        List<CharacterController> all = gameManager.GetCombatantsForRules();
         CharacterController best = null;
         (int Distance, int Vague) nearest = (int.MaxValue, int.MaxValue);
         LastKnownPositionTracker tracker = actor.GetComponent<LastKnownPositionTracker>();

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using DND35.AI.Knowledge;
 using DND35e.Identifiers;
 using UnityEngine;
 
@@ -240,7 +241,7 @@ public partial class GameManager
         using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Spell, caster);
         CharacterController nearestFoe = null;
         int nearest = int.MaxValue;
-        foreach (CharacterController c in GetAllCharacters())
+        foreach (CharacterController c in KnowledgeService.KnownTo(caster))
         {
             if (c == null || c == caster || c.Stats == null || c.Stats.IsDead || !TeamUtility.IsEnemy(caster, c))
                 continue;

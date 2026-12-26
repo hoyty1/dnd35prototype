@@ -29,14 +29,14 @@ public static class AiDecisionTests
     private sealed class CountingProvider : IKnowledgeProvider
     {
         private readonly OmniscientKnowledgeProvider _truth;
-        public int Rosters, Wheres, Views, NumbersAsked, Facts;
+        public int Rosters, Seens, Wheres, Views, NumbersAsked, Facts;
 
         public CountingProvider(params CharacterController[] fight)
         {
             _truth = new OmniscientKnowledgeProvider(() => new List<CharacterController>(fight));
         }
 
-        public string Counts => Rosters + "/" + Wheres + "/" + Views + "/" + NumbersAsked + "/" + Facts;
+        public string Counts => Rosters + "/" + Seens + "/" + Wheres + "/" + Views + "/" + NumbersAsked + "/" + Facts;
 
         public ITargetView GetView(CharacterController observer, CharacterController subject)
         {
@@ -54,6 +54,12 @@ public static class AiDecisionTests
         {
             Wheres++;
             return _truth.Where(observer, subject);
+        }
+
+        public List<CharacterController> SeenOf(CharacterController observer, IList<CharacterController> list)
+        {
+            Seens++;
+            return _truth.SeenOf(observer, list);
         }
 
         public SubjectNumbers Numbers(CharacterController observer, CharacterController subject)
@@ -151,17 +157,17 @@ public static class AiDecisionTests
     {
         CountingProvider p = Counted(npc, foe);
         AskTwice(npc, foe);
-        // RulesRoster asks for the list and for both places.
-        Assert(p.Counts == "4/6/2/2/2" && AiDecision.Depth == 0, "outside a decision every question is asked (" + name + ")", p.Counts);
+        // RulesRoster asks for the list and who of it is seen, which costs open information no look at anyone.
+        Assert(p.Counts == "4/2/2/2/2/2" && AiDecision.Depth == 0, "outside a decision every question is asked (" + name + ")", p.Counts);
 
         p = Counted(npc, foe);
         using (AiDecision.Open(AiTimeBucket.Target, npc))
             AskTwice(npc, foe);
-        Assert(p.Counts == "1/2/1/1/1" && AiDecision.Depth == 0, "a decision asks each question once (" + name + ")", p.Counts);
+        Assert(p.Counts == "1/1/1/1/1/1" && AiDecision.Depth == 0, "a decision asks each question once (" + name + ")", p.Counts);
 
         using (AiDecision.Open(AiTimeBucket.Target, npc))
             AskTwice(npc, foe);
-        Assert(p.Counts == "2/4/2/2/2", "the next decision asks anew (" + name + ")", p.Counts);
+        Assert(p.Counts == "2/2/2/2/2/2", "the next decision asks anew (" + name + ")", p.Counts);
     }
 
     private static void TestNested(CharacterController npc, CharacterController foe)
@@ -175,7 +181,7 @@ public static class AiDecisionTests
                 AskTwice(npc, foe);
             AskTwice(npc, foe);
         }
-        Assert(p.Counts == "1/2/1/1/1", "decisions inside another share the outermost one's answers", p.Counts);
+        Assert(p.Counts == "1/1/1/1/1/1", "decisions inside another share the outermost one's answers", p.Counts);
 
         p = Counted(npc, foe);
         AiDecision.Scope outer = AiDecision.Open(AiTimeBucket.Action, npc);

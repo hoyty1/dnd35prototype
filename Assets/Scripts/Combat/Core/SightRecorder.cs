@@ -69,7 +69,7 @@ internal static class SightRecorder
         GameManager gm = GameManager.Instance;
         if (gm == null || gm.TurnOrder == null || !gm.TurnOrder.IsCombatActive)
             return;
-        OnMoved(mover, gm.GetAllCharactersForAI());
+        OnMoved(mover, gm.GetCombatantsForRules());
     }
 
     internal static void OnMoved(CharacterController mover, IList<CharacterController> all)
@@ -90,7 +90,7 @@ internal static class SightRecorder
     {
         GameManager gm = GameManager.Instance;
         if (gm != null)
-            NoteWhoSees(creature, gm.GetAllCharactersForAI(), clear: false);
+            NoteWhoSees(creature, gm.GetCombatantsForRules(), clear: false);
     }
 
     /// <summary><paramref name="creature"/>'s invisibility has just ended: whoever sees it now knows where it stands.</summary>

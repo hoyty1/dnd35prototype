@@ -27,7 +27,7 @@ internal static class OutcomeRecorder
         if (TestField != null)
             return TestField;
         GameManager gm = GameManager.Instance;
-        return gm != null && gm.TurnOrder != null && gm.TurnOrder.IsCombatActive ? gm.GetAllCharactersForAI() : null;
+        return gm != null && gm.TurnOrder != null && gm.TurnOrder.IsCombatActive ? gm.GetCombatantsForRules() : null;
     }
 
     /// <summary>Who sees <paramref name="subject"/> now, itself left out: a creature needs no memory of itself.</summary>

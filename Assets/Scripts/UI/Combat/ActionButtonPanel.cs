@@ -959,7 +959,7 @@ public class ActionButtonPanel : MonoBehaviour
             : Legality.Refused(LegalityBar.Other, "no executor");
         bool showGazeStance = gazeStanceStart.Ok || pc.GazeStance != GazeStance.Normal
             || (gazeStanceStart.Bar == LegalityBar.Action && (GazeRules.GazeOf(pc) != null
-                || (context.Gm != null && GazeRules.GazerInSight(pc, context.Gm.GetAllCharactersForAI()))));
+                || (context.Gm != null && GazeRules.GazerInSight(pc, context.Gm.GetCombatantsForRules()))));
         states.Set(GazeStanceButton, new ActionButtonState(showGazeStance, gazeStanceStart.Ok,
             "Gaze: " + GazeRules.StanceLabel(pc.GazeStance)
             + (pc.PendingGazeStance.HasValue ? ", then " + GazeRules.StanceLabel(pc.PendingGazeStance.Value) : "")

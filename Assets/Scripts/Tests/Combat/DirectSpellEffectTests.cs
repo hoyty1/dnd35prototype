@@ -355,6 +355,7 @@ public static class DirectSpellEffectTests
         public CharacterController Enemy1;
         public CharacterController Enemy2;
         public SpellData Sphere;
+        public IKnowledgeProvider ProviderBefore;
     }
 
     private static Ctx Create()
@@ -385,6 +386,9 @@ public static class DirectSpellEffectTests
         ctx.Grid.SetCreatureOccupancy(ctx.Enemy2, Enemy2Start, 1);
 
         ctx.Sphere = SpellDatabase.GetSpell(SpellNames.FLAMING_SPHERE);
+        // The AI asks whom it knows of, which the scene's GameManager answers: here this suite's own does.
+        ctx.ProviderBefore = KnowledgeService.Provider;
+        KnowledgeService.Provider = new OmniscientKnowledgeProvider(ctx.Gm.GetCombatantsForRules);
         return ctx;
     }
 
@@ -522,6 +526,8 @@ public static class DirectSpellEffectTests
     {
         if (ctx == null)
             return;
+        if (ctx.ProviderBefore != null)
+            KnowledgeService.Provider = ctx.ProviderBefore;
         if (ctx.Gm != null)
         {
             FlamingSphereEntity sphere = GetSphere(ctx.Gm, ctx.Wizard);

@@ -117,7 +117,7 @@ namespace DND35.AI
             // Isolated bonus (simple approximation by adjacent allies)
             if (PrioritizeIsolated)
             {
-                int adjacentAllies = CountAdjacentAllies(target);
+                int adjacentAllies = CountAdjacentAllies(self, target);
                 if (adjacentAllies == 0)
                     score += 4f;
                 else
@@ -771,9 +771,10 @@ namespace DND35.AI
             if (self.Stats.GetClassLevel("Cleric") > 0 && AlignmentHelper.IsEvil(self.Stats.CharacterAlignment))
                 return false;
             CharacterController nearest = null;
+            List<CharacterController> known = Knowledge.KnowledgeService.KnownTo(self);
             foreach (CharacterController undead in gm.GetTurnUndeadCandidates(self, out _))
             {
-                if (gm.IsTurnedUndead(undead))
+                if (gm.IsTurnedUndead(undead) || !known.Contains(undead))
                     continue;
                 nearest = undead;
                 break;
@@ -1121,12 +1122,13 @@ namespace DND35.AI
             return HasOtherEnemyInReach(self, target, allCharacters);
         }
 
-        /// <summary>True when an able enemy of <paramref name="self"/> other than <paramref name="excluded"/> is within its reach.</summary>
+        /// <summary>True when an able enemy of <paramref name="self"/> other than <paramref name="excluded"/>, one that it sees, is within its reach.</summary>
         public static bool HasOtherEnemyInReach(CharacterController self, CharacterController excluded, IList<CharacterController> allCharacters)
         {
             if (self == null || allCharacters == null)
                 return false;
 
+            allCharacters = Knowledge.KnowledgeService.SeenOf(self, allCharacters);
             for (int i = 0; i < allCharacters.Count; i++)
             {
                 CharacterController other = allCharacters[i];
@@ -1356,7 +1358,9 @@ namespace DND35.AI
             if (self == null || paths == null || paths.Count == 0)
                 return null;
 
-            var all = allCharacters != null ? new List<CharacterController>(allCharacters) : new List<CharacterController>();
+            // Whom it does not see it cannot place, so nobody unseen threatens a square in this choice.
+            allCharacters = Knowledge.KnowledgeService.SeenOf(self, allCharacters);
+            var all = new List<CharacterController>(allCharacters);
             if (opponents != null)
                 all.RemoveAll(c => opponents.Contains(c));
 
@@ -1412,13 +1416,13 @@ namespace DND35.AI
             if (self == null || squares == null || squares.Count == 0)
                 return null;
 
-            var all = allCharacters != null ? new List<CharacterController>(allCharacters) : new List<CharacterController>();
+            List<CharacterController> all = Knowledge.KnowledgeService.SeenOf(self, allCharacters);
             Vector2Int? best = null;
             int bestThreats = int.MaxValue, bestAlly = int.MaxValue;
             for (int i = 0; i < squares.Count; i++)
             {
                 int threats = ThreatSystem.GetThreateningEnemies(squares[i], self, all).Count;
-                int ally = NearestAllyDistance(self, squares[i], allCharacters);
+                int ally = NearestAllyDistance(self, squares[i], all);
                 if (IsBetterSquare(threats, ally, 0, squares[i], bestThreats, bestAlly, 0, best))
                 {
                     best = squares[i];
@@ -1631,15 +1635,14 @@ namespace DND35.AI
             return score;
         }
 
-        private static int CountAdjacentAllies(CharacterController target)
+        /// <summary>The allies of <paramref name="target"/> beside it, of those <paramref name="self"/> sees.</summary>
+        private static int CountAdjacentAllies(CharacterController self, CharacterController target)
         {
             GameManager gm = GameManager.Instance;
             if (gm == null)
                 return 0;
 
-            List<CharacterController> all = gm.GetAllCharactersForAI();
-            if (all == null)
-                return 0;
+            List<CharacterController> all = Knowledge.KnowledgeService.RulesRoster(self);
 
             int count = 0;
             for (int i = 0; i < all.Count; i++)
