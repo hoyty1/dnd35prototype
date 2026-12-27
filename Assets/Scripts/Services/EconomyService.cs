@@ -85,6 +85,15 @@ public class EconomyService : MonoBehaviour
         Debug.Log($"[Economy] Reset for a new party | startingGold={startingGold}");
     }
 
+#if UNITY_EDITOR
+    /// <summary>A new, empty stash that is not filled with the default items (scenario harness campaigns, gameplay loop step 4).</summary>
+    internal void Harness_UseEmptyStash()
+    {
+        _partyStash = new PartyStash();
+        _partyStashSeeded = true;
+    }
+#endif
+
     /// <summary>Clean up on destruction or combat end.</summary>
     public void Cleanup()
     {

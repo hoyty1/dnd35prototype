@@ -2608,6 +2608,17 @@
       "notes": "Assertion total 105 or 107 by seed: TestTrampleHoofAttack checks damage and HP only when the hoof attack hits (TST-031). A warning that the total dropped to 105 is expected."
     },
     {
+      "type": "Tests.Scenarios.CampaignRunTests",
+      "needs": "either",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 21,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Gameplay loop step 4 (2026-12-27): the bookkeeping of the harness's campaigns (CampaignRun, CampaignSpec) without a fight: days and fights of the day, the legs' seeds and ids, a job of no campaign keeping its own seed, the validation, the legs= option, the skipped checks, the won fights and which ends leave a campaign to be played again. The legs themselves are played by campaign/smoke."
+    },
+    {
       "type": "Tests.Scenarios.SoakStatsColumnsTests",
       "needs": "either",
       "skip": "",

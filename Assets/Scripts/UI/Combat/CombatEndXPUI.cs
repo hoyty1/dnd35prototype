@@ -90,6 +90,28 @@ public class CombatEndXPUI : MonoBehaviour
         Debug.Log("[XP UI] Callback invoked successfully");
     }
 
+#if UNITY_EDITOR
+    /// <summary>True while the window is on the screen (scenario harness, gameplay loop step 4).</summary>
+    internal bool Harness_IsOpen => _root != null && _root.activeSelf;
+
+    /// <summary>Presses the Continue button as the player does; false when the window is closed or the button cannot be pressed.</summary>
+    internal bool Harness_PressContinue()
+    {
+        if (!Harness_IsOpen || _continueButton == null || !_continueButton.interactable)
+            return false;
+        _continueButton.onClick.Invoke();
+        return true;
+    }
+
+    /// <summary>Closes the window and does not go on: no level-up, no rest. No button of the game does this.</summary>
+    internal void Harness_Close()
+    {
+        if (_root != null)
+            _root.SetActive(false);
+        _onComplete = null;
+    }
+#endif
+
     private void BuildUI()
     {
         Debug.Log("[XP UI] BuildUI started");

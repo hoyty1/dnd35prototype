@@ -27,7 +27,7 @@ Step-by-step procedures for the common changes in this project: which files to t
 - Magic: [Add a spell (data)](#add-a-spell-data) · [Implement a single-target, touch or self spell effect](#implement-a-single-target-touch-or-self-spell-effect) · [Implement an area spell](#implement-an-area-spell) · [Make NPCs cast a spell, and test a spell](#make-npcs-cast-a-spell-and-test-a-spell) · [Add a metamagic feat](#add-a-metamagic-feat)
 - Combat and characters: [Add a condition](#add-a-condition) · [Add a feat with a combat effect](#add-a-feat-with-a-combat-effect) · [Add a class feature](#add-a-class-feature) · [Add a combat maneuver](#add-a-combat-maneuver) · [Add an action](#add-an-action) · [Add a trait](#add-a-trait) · [Write a fair scorer](#write-a-fair-scorer) · [Add a combat-log message](#add-a-combat-log-message) · [Add a combat wait](#add-a-combat-wait) · [Add a combat visual or CombatUI method](#add-a-combat-visual-or-combatui-method)
 - Items and economy: [Add a mundane weapon, armor or shield](#add-a-mundane-weapon-armor-or-shield) · [Add a weapon or armor special ability](#add-a-weapon-or-armor-special-ability) · [Add a wondrous item](#add-a-wondrous-item) · [Add a ring](#add-a-ring) · [Add a rod](#add-a-rod) · [Add a staff](#add-a-staff) · [Add a scroll, potion or wand](#add-a-scroll-potion-or-wand) · [Add an item to the store](#add-an-item-to-the-store) · [Make an item craftable](#make-an-item-craftable)
-- Creatures and encounters: [Add a monster or NPC](#add-a-monster-or-npc) · [Add a creature template](#add-a-creature-template) · [Add creature token art](#add-creature-token-art) · [Add an encounter preset or test scenario](#add-an-encounter-preset-or-test-scenario) · [Add a combat scenario](#add-a-combat-scenario) · [Change dungeon, random or custom encounters](#change-dungeon-random-or-custom-encounters)
+- Creatures and encounters: [Add a monster or NPC](#add-a-monster-or-npc) · [Add a creature template](#add-a-creature-template) · [Add creature token art](#add-creature-token-art) · [Add an encounter preset or test scenario](#add-an-encounter-preset-or-test-scenario) · [Add a combat scenario](#add-a-combat-scenario) · [Add a campaign scenario](#add-a-campaign-scenario) · [Change dungeon, random or custom encounters](#change-dungeon-random-or-custom-encounters)
 - UI: [Add a combat action button](#add-a-combat-action-button) · [Add a UI panel](#add-a-ui-panel)
 
 # Magic
@@ -724,6 +724,22 @@ Pitfalls:
 - A scripted actor bypasses the AI's automatic stand-up and grapple turn; a grappling scripted actor cannot move or make ordinary attacks.
 - Prompts other than the AoO confirmation, the counter-trip prompt and the touch-spell prompt (answered Cast Now by the Ui `Cast` step) soft-lock a Ui actor: bull rush push and follow, the disarm item choice (the Improved Grab menu is answered from an `AnswerImprovedGrab` step, else Skip, and the Cleave target menu from an `AnswerCleave` step, else No Cleave attack).
 - `ScenarioHooks` must stay null outside the harness, and rules code must never read it.
+
+## Add a campaign scenario
+
+A campaign takes one party through several fights and through what the game does between them: loot, XP, rest, the next fight ([TESTING.md](TESTING.md) 3.4, "Campaign jobs"). Use it for anything that must hold from one fight to the next. One rest or one reset alone is cheaper in a combat scenario (`Catalog/BetweenFightsScenarios.cs`).
+
+1. **Start from a combat scenario** ([Add a combat scenario](#add-a-combat-scenario)) in `Catalog/CampaignScenarios.cs`, with an id `campaign/<name>` and the tag `campaign`, never `soak`. Its party is built once. `ActorSource.QuickStart(class, level)` must be of the spec's `StartLevel`, 1 or 3.
+2. **Add the spec:** `.Campaign(new CampaignSpec { MaxLegs = 4, FightsPerDay = level => 3 })`. The enemies are the definition's own in every fight, or `Encounter = leg => ...` returns them for each leg (`SoakScenarios.RollDungeonEncounter`). Turn scripts, forced dice and expectations count for every leg; what differs by leg reads `ctx.Leg.Number`, or the trace's `leg` event in an expectation.
+3. **Act between fights** in `Break` (another fight follows today) and `DayOff` (the day's last fight is over). Both get the leg with its `Gm`. An exception or a logged error there fails the leg and ends the campaign; one logged a frame or more later fails the next leg.
+4. **Check the whole record** with `.Check("what holds", run => null or what is wrong)` on the spec: `run.Legs` has gold, stash, loot and the party at five moments of each leg (`LegRecord`, `HeroRecord`). A trace expectation sees one fight only and nothing after it.
+5. **Run it** as a batch of its own with `repeat=2`: both repetitions must give the same hashes and the same records.
+
+Pitfalls:
+- The trace closes when the fight is decided, so its hash does not see the loot, the XP or the rest. Compare `leg.txt`, or `leg.recordHash` in `summary.json`.
+- A failed leg (`campaign/<name>/leg-07`) cannot be run alone: run `campaign/<name>` with the same seed and `legs=7`.
+- `legs=N` with another number than `MaxLegs` skips the spec's checks, so a green run with it does not prove them.
+- A fight that is lost or reaches its round cap ends the campaign, and later legs are never played. A check that needs four legs must say so.
 
 ## Change dungeon, random or custom encounters
 

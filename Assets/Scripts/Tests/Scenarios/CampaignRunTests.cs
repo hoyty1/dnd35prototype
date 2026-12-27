@@ -1,0 +1,128 @@
+#if UNITY_EDITOR
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+
+namespace Tests.Scenarios
+{
+    /// <summary>
+    /// The bookkeeping of the harness's campaigns (CampaignRun, CampaignSpec; gameplay loop step 4) without a fight: days and
+    /// fights of the day, the seeds and ids of the legs, the validation, the legs= option, and that a scenario without a
+    /// campaign keeps its own seed. The legs themselves are played by campaign/smoke. Either mode.
+    /// </summary>
+    public static class CampaignRunTests
+    {
+        private static int _passed;
+        private static int _failed;
+
+        public static void RunAll()
+        {
+            _passed = 0;
+            _failed = 0;
+            Debug.Log("====== CAMPAIGN RUN TESTS (gameplay loop step 4) ======");
+            TestDays();
+            TestSeedsAndIds();
+            TestValidation();
+            TestOption();
+            TestEnds();
+            Debug.Log($"====== Campaign Run Results: {_passed} passed, {_failed} failed ======");
+        }
+
+        private static void Assert(bool condition, string testName, string detail = null)
+        {
+            if (condition)
+            {
+                _passed++;
+                Debug.Log($"  [PASS] {testName}");
+            }
+            else
+            {
+                _failed++;
+                Debug.LogError($"  [FAIL] {testName}{(detail != null ? " - " + detail : string.Empty)}");
+            }
+        }
+
+        private static ScenarioDef Def(CampaignSpec spec, int heroLevel = 1)
+            => new ScenarioDef
+            {
+                Id = "campaign/test",
+                Campaign = spec,
+                Actors = new List<ActorSpec> { new ActorSpec { Key = "hero", Source = ActorSource.QuickStart("Fighter", heroLevel), Pos = new Vector2Int(1, 1) } }
+            };
+
+        private static void TestDays()
+        {
+            var run = new CampaignRun(Def(new CampaignSpec()), 1, 1, null);
+            // The party reaches 3rd level after its second fight: day 1 keeps its three fights, day 2 has four.
+            int[] levels = { 1, 1, 3, 3, 3, 3, 3, 3 };
+            CampaignLeg leg = null;
+            var days = new List<string>();
+            foreach (int level in levels)
+            {
+                leg = run.NextLeg(leg, level);
+                days.Add($"{leg.Number}:{leg.Day}.{leg.FightOfDay}/{leg.FightsToday}");
+            }
+            string got = string.Join(" ", days);
+            Assert(got == "1:1.1/3 2:1.2/3 3:1.3/3 4:2.1/4 5:2.2/4 6:2.3/4 7:2.4/4 8:3.1/4",
+                "Three fights a day below 3rd level, four from 3rd; a level gained at noon adds no fight to the day", got);
+            Assert(run.MaxLegs == 12 && new CampaignRun(Def(new CampaignSpec()), 1, 1, 6).MaxLegs == 6, "legs= wins over MaxLegs");
+        }
+
+        private static void TestSeedsAndIds()
+        {
+            var run = new CampaignRun(Def(new CampaignSpec()), 7, 1, null);
+            var job = new ScenarioJob { Def = run.Def, Seed = 7 };
+            Assert(job.DiceSeed == 7 && !job.PartyCarriedOver, "A job of no campaign rolls with its own seed");
+            CampaignLeg first = run.NextLeg(null, 1);
+            run.Enter(job, first);
+            Assert(job.Def.Id == "campaign/test/leg-01" && run.Def.Id == "campaign/test" && !job.PartyCarriedOver, "The first leg has an id of its own; the scenario keeps its id", job.Def.Id);
+            Assert(job.DiceSeed == 7000022 && job.Seed == 7, "The leg's dice have the leg's seed, the job keeps the campaign's", job.DiceSeed.ToString());
+            run.Enter(job, run.NextLeg(first, 1));
+            Assert(job.Def.Id == "campaign/test/leg-02" && job.DiceSeed == 7000023 && job.PartyCarriedOver, "The second leg takes the party over");
+            Assert(!ScenarioRunner.CanPairInformation(run.Def), "info=pair leaves a campaign out");
+        }
+
+        private static void TestValidation()
+        {
+            Assert(Def(new CampaignSpec()).Validate().Count == 0, "A campaign with a party of its start level is valid");
+            Assert(Def(new CampaignSpec { StartLevel = 3 }).Validate().Count == 1, "A 1st-level hero in a campaign from 3rd level is refused");
+            Assert(Def(new CampaignSpec { StartLevel = 3 }, 3).Validate().Count == 0, "A 3rd-level one is not");
+            Assert(Def(new CampaignSpec { Carry = LegCarry.Day }).Validate().Count == 1 && Def(new CampaignSpec { Carry = LegCarry.CarryOn }).Validate().Count == 1,
+                "Day and CarryOn are refused while the rest cannot be left out");
+            ScenarioDef two = Def(new CampaignSpec());
+            two.GenerateActors = ctx => null;
+            Assert(two.Validate().Count == 1, "GenerateActors and a campaign exclude each other");
+            two = Def(new CampaignSpec());
+            two.Actors.Clear();
+            Assert(two.Validate().Count == 1, "A campaign without a party is refused");
+            Assert(ScenarioCatalog.Find("campaign/*").Count >= 2 && ScenarioCatalog.All.Where(d => d.Campaign != null).All(d => d.Id.StartsWith("campaign/") && !d.Tags.Contains(SoakStats.Tag)),
+                "Every campaign of the catalog has a campaign/ id and stays out of the soak statistics");
+        }
+
+        private static void TestOption()
+        {
+            RunOptions o = RunOptions.Parse("legs=6", out string error);
+            Assert(o != null && error == null && o.Legs == 6 && o.ToString().EndsWith(";legs=6"), "legs=6 is read and written", error);
+            Assert(RunOptions.Parse("legs=0", out _) == null, "legs=0 is refused");
+            Assert(!RunOptions.Parse("", out _).ToString().Contains("legs"), "Without the option nothing is written");
+            string hint = ScenarioCatalog.NoMatch("campaign/test/leg-07");
+            Assert(hint.Contains("'campaign/test' ") && hint.Contains("legs=7,") && !ScenarioCatalog.NoMatch("rules/x").Contains("legs="), "A leg's id as a filter names the campaign and legs= to run in its place", hint);
+        }
+
+        private static void TestEnds()
+        {
+            CampaignSpec spec = new CampaignSpec { MaxLegs = 4 }.Check("holds", r => null);
+            Assert(new CampaignRun(Def(spec), 1, 1, null).ChecksSkipped == 0 && new CampaignRun(Def(spec), 1, 1, 4).ChecksSkipped == 0
+                   && new CampaignRun(Def(spec), 1, 1, 2).ChecksSkipped == 1 && new CampaignRun(Def(spec), 1, 1, 8).ChecksSkipped == 1,
+                "The campaign's checks are skipped only when legs= asks for another number of fights");
+            var run = new CampaignRun(Def(spec), 1, 1, null);
+            run.Legs.Add(new LegRecord { Outcome = Outcome.Victory });
+            run.Legs.Add(new LegRecord { Outcome = Outcome.Victory, StopReason = CampaignRun.LostAfterVictory });
+            Assert(run.Won == 1, "A party that dies of poison after its victory has not won that fight", run.Won.ToString());
+            string[] ends = { null, CampaignRun.Aborted, CampaignRun.Interrupted, "ended Halted", CampaignRun.Lost, CampaignRun.AllPlayed, CampaignRun.Fault };
+            string cutOff = string.Concat(ends.Select(e => { run.StopReason = e; return run.IsCutOff ? "1" : "0"; }));
+            Assert(cutOff == "1111000", "An abort or an interruption leaves a campaign to be played again; a result or a fault does not", cutOff);
+        }
+    }
+}
+#endif

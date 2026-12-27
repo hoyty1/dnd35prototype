@@ -74,6 +74,8 @@ namespace Tests.Scenarios
         /// aiTiming means nothing.
         /// </summary>
         public bool Probe;
+        /// <summary>legs=N: the most fights of a campaign job, over its definition's MaxLegs (gameplay loop step 4); with another number than that the campaign's own checks are skipped.</summary>
+        public int? Legs;
 
         public const float DefaultWallCapSeconds = 120f;
 
@@ -111,6 +113,10 @@ namespace Tests.Scenarios
                     case "repeat":
                         if (!int.TryParse(val, out int rep) || rep < 1 || rep > 10) { error = "repeat must be 1-10"; return null; }
                         o.Repeat = rep;
+                        break;
+                    case "legs":
+                        if (!int.TryParse(val, out int legs) || legs < 1 || legs > 99) { error = "legs must be 1-99"; return null; }
+                        o.Legs = legs;
                         break;
                     case "sweep":
                         if (!int.TryParse(val, out int sw) || sw < 1 || sw > 200) { error = "sweep must be 1-200"; return null; }
@@ -217,7 +223,8 @@ namespace Tests.Scenarios
                + (Awareness != AwarenessMode.All ? ";awareness=" + Awareness.ToString().ToLowerInvariant() : "")
                + (Light != LightLevel.Bright ? ";light=" + Light.ToString().ToLowerInvariant() : "")
                + (Info != InfoMode.Open ? ";info=" + Info.ToString().ToLowerInvariant() : "")
-               + (Probe ? ";probe=on" : "");
+               + (Probe ? ";probe=on" : "")
+               + (Legs.HasValue ? ";legs=" + Legs : "");
 
         /// <summary>The playback a job runs with: the playback= option, else timed in watch mode and instant otherwise.</summary>
         public PlaybackMode PlaybackFor(string mode) => Playback ?? (mode == "watch" ? PlaybackMode.Timed : PlaybackMode.Instant);
@@ -336,6 +343,8 @@ namespace Tests.Scenarios
         /// collapsed lines of the ring's last turns}, or null when no AI turn was traced. Outside the trace hash.
         /// </summary>
         public JsonObj AiTrace;
+        /// <summary>The job's leg record when it is one of a campaign's (gameplay loop step 4), or null. Outside the trace hash.</summary>
+        internal LegRecord Leg;
 
         public JsonObj ToJson()
         {
@@ -382,6 +391,8 @@ namespace Tests.Scenarios
                 o.Set("aiTiming", AiTiming);
             if (AiTrace != null)
                 o.Set("aiTrace", AiTrace);
+            if (Leg != null)
+                o.Set("leg", Leg.ToJson());
             return o;
         }
     }
@@ -409,6 +420,18 @@ namespace Tests.Scenarios
         /// <summary>The job's AI difficulty: the scenario's pin, else the run's difficulty= option, else Normal (batch 14 step 4).</summary>
         public AIService.AIDifficultyLevel Difficulty => Def?.AiDifficulty ?? Options?.Difficulty ?? AIService.AIDifficultyLevel.Normal;
         public ScenarioRunner Runner;
+        /// <summary>The campaign this job is a leg of (gameplay loop step 4), its leg and that leg's record; null for every other job.</summary>
+        public CampaignRun Campaign;
+        public CampaignLeg Leg;
+        public LegRecord LegRecord;
+        /// <summary>The next leg is in the list: the party, the stash and the gold stay, and the cleanup leaves the world alone.</summary>
+        public bool CampaignGoesOn;
+        /// <summary>A later leg: the party is there already.</summary>
+        public bool PartyCarriedOver => Campaign != null && Leg.Number > 1;
+        /// <summary>The seed of the job's dice: its own, or its leg's.</summary>
+        public int DiceSeed => Campaign != null ? Leg.Seed : Seed;
+        /// <summary>The recorded result (<see cref="ResultRecorded"/>).</summary>
+        public JobResult Result;
         public GameManager Gm;
         public ScenarioContext Ctx;
         public ScenarioTrace Trace;
@@ -480,6 +503,13 @@ namespace Tests.Scenarios
                 if (diag != null)
                     ev.Set("diag", diag); // timing-dependent detail; left out of the trace hash
                 Trace.Closed = true;
+            }
+            if (Campaign != null)
+            {
+                // The game rolls the treasure right after a victory's phase change: a leg's loot does not depend on how many
+                // dice its fight used, and an error of that code counts as one between two fights.
+                Random.InitState(unchecked(DiceSeed * 7919 + 31));
+                Runner?.WatchBetweenFights(this);
             }
             HaltRequested = true;
             if (haltNow && Gm != null && Started)
@@ -749,6 +779,9 @@ namespace Tests.Scenarios
         private AIService _difficultyService;
         private AIService.AIDifficultyLevel? _savedDifficultyOverride;
         private Application.LogCallback _logHandler;
+        /// <summary>The leg that the errors between two fights are counted for (<see cref="WatchBetweenFights"/>), or null while a fight runs.</summary>
+        private ScenarioJob _watched;
+        private readonly Dictionary<string, List<string>> _firstRepLegs = new Dictionary<string, List<string>>();
 
         /// <summary>True while a run is going (StaticSuiteRunner refuses to start then: it would clear the hooks mid-job).</summary>
         internal static bool IsRunActive => Instance != null && Instance.State == RunState.Running;
@@ -762,7 +795,7 @@ namespace Tests.Scenarios
         internal List<string> LeftOutOfPair;
 
         /// <summary>Whether info=pair can compare <paramref name="def"/>: no AI chooses in it, and it pins neither its information nor a grouping pair.</summary>
-        internal static bool CanPairInformation(ScenarioDef def) => def.EveryActorScripted && !def.Information.HasValue && def.Grouping != GroupMode.Pair;
+        internal static bool CanPairInformation(ScenarioDef def) => def.EveryActorScripted && def.Campaign == null && !def.Information.HasValue && def.Grouping != GroupMode.Pair;
 
         /// <summary>What the AI knows in rep <paramref name="rep"/> of <paramref name="def"/>: the scenario's pin, else the option.</summary>
         internal static InformationMode InformationFor(ScenarioDef def, InfoMode option, int rep)
@@ -805,7 +838,8 @@ namespace Tests.Scenarios
                 int reps = pair || infoPair ? Math.Max(2, options.Repeat) : options.Repeat;
                 foreach (int seed in seeds)
                     for (int rep = 1; rep <= reps; rep++)
-                        Jobs.Add(new ScenarioJob
+                    {
+                        var job = new ScenarioJob
                         {
                             Def = def,
                             Seed = seed,
@@ -823,7 +857,14 @@ namespace Tests.Scenarios
                                   * (options.Mode == "fine" ? RunOptions.FineWallCapFactor : 1f),
                             Options = options,
                             Runner = this
-                        });
+                        };
+                        if (def.Campaign != null)
+                        {
+                            var campaign = new CampaignRun(def, seed, rep, options.Legs);
+                            campaign.Enter(job, campaign.NextLeg(null, def.Campaign.StartLevel));
+                        }
+                        Jobs.Add(job);
+                    }
             }
 
             State = RunState.Running;
@@ -908,6 +949,10 @@ namespace Tests.Scenarios
             InterruptReason = reason;
             if (Current != null && !Current.Decided)
                 Current.Notes.Add("interrupted: " + reason);
+            StopWatchingBetweenFights();
+            foreach (CampaignRun campaign in StartedCampaigns())
+                if (campaign.StopReason == null)
+                    campaign.StopReason = campaign.Legs[campaign.Legs.Count - 1].StopReason = CampaignRun.Interrupted;
             try { ScenarioSessionGuard.CleanUp("ScenarioRunner interrupted"); } catch (Exception) { }
             try { WriteSummary(); } catch (Exception ex) { SummaryError = ex.Message; }
             WriteStatus(true);
@@ -983,7 +1028,11 @@ namespace Tests.Scenarios
                 for (JobIndex = 0; JobIndex < Jobs.Count; JobIndex++)
                 {
                     if (AbortRequested || State != RunState.Running)
+                    {
+                        if (State == RunState.Running && Jobs[JobIndex].PartyCarriedOver)
+                            LeaveCampaign(Jobs[JobIndex]);
                         break;
+                    }
                     ScenarioJob job = Jobs[JobIndex];
                     Current = job;
 
@@ -1045,6 +1094,7 @@ namespace Tests.Scenarios
             if (State != RunState.Running)
                 return;
             Current = null;
+            StopWatchingBetweenFights();
             try { WriteSummary(); }
             catch (Exception ex) { SummaryError = ex.GetType().Name + ": " + ex.Message; }
             global::TruthProbe.Stop(); // the record stays readable
@@ -1073,6 +1123,15 @@ namespace Tests.Scenarios
             }
             if (!job.ResultRecorded)
                 RecordResult(job, ErrorResult(job, reason));
+            else if (job.Campaign != null)
+            {
+                // It came between two fights, after the leg's result.
+                job.Result.Verdict = Verdict.Error;
+                job.Result.Notes.Add(reason);
+            }
+            if (job.Campaign != null)
+                job.LegRecord.StopReason = job.Campaign.StopReason = CampaignRun.Fault + ": " + reason;
+            job.CampaignGoesOn = false;
             try { Cleanup(job, gm); } catch (Exception cex) { job.Notes.Add("cleanup: " + cex.Message); }
             SessionDirty = true;
             DirtyReason = job.Def.Id + " s" + job.Seed + ": " + reason;
@@ -1117,6 +1176,8 @@ namespace Tests.Scenarios
             if (job.OutcomeDiag != null)
                 result.Notes.Insert(0, "diag: " + job.OutcomeDiag);
             Results.Add(result);
+            result.Leg = job.LegRecord;
+            job.Result = result;
             job.ResultRecorded = true;
         }
 
@@ -1126,7 +1187,12 @@ namespace Tests.Scenarios
             job.StartRealtime = Time.realtimeSinceStartup;
             GameManager gm = GameManager.Instance;
             job.Gm = gm;
-            job.Ctx = new ScenarioContext { Def = job.Def, Seed = job.Seed, Rep = job.Rep, Gm = gm };
+            job.Ctx = new ScenarioContext { Def = job.Def, Seed = job.Seed, Rep = job.Rep, Gm = gm, Leg = job.Leg };
+            if (job.Campaign != null)
+            {
+                job.Leg.Gm = gm;
+                job.Campaign.Legs.Add(job.LegRecord);
+            }
             job.Waivers.AddRange(job.Def.Waivers);
             job.Waivers.AddRange(KnownIssueWaivers.Global);
 
@@ -1159,8 +1225,13 @@ namespace Tests.Scenarios
                     _booted = true;
             }
 
-            // c. Reset and clean check
-            if (!job.Decided)
+            // c. Reset and clean check; a campaign's later leg takes the world as the game left it
+            if (!job.Decided && job.PartyCarriedOver)
+            {
+                yield return null; // summons are destroyed at the end of the frame
+                TryRun(job, "leg check", () => LegCheck(job, gm));
+            }
+            else if (!job.Decided)
             {
                 string resetErr = null;
                 TryRun(job, "reset", () => resetErr = gm.Harness_ResetWorld("job " + job.Def.Id + " s" + job.Seed));
@@ -1177,6 +1248,8 @@ namespace Tests.Scenarios
                         job.Decide(Outcome.Contaminated, dirty, false);
                     }
                 }
+                if (!job.Decided && job.Campaign != null)
+                    TryRun(job, "campaign start", () => gm.Harness_BeginCampaign(job.Campaign.Spec.KeepStartingStash));
             }
 
             // d-g. Seed, spawn, control, hooks (the legal set's shadow record starts empty for each job)
@@ -1201,8 +1274,9 @@ namespace Tests.Scenarios
             // h. Start (from this coroutine, never from an MCP call or a game callback, CORE-012)
             if (!job.Decided)
             {
-                Random.InitState(unchecked(job.Seed * 7919 + 17));
+                Random.InitState(unchecked(job.DiceSeed * 7919 + 17));
                 job.Started = true;
+                StopWatchingBetweenFights(); // from here the job's own handler counts
                 JobsStartedThisDomain++;
                 TryRun(job, "start", gm.Harness_StartCombat, Outcome.Exception);
             }
@@ -1266,6 +1340,14 @@ namespace Tests.Scenarios
             if (result == null)
                 result = ErrorResult(job, "finalize: " + (finalizeError != null ? finalizeError.GetType().Name + ": " + finalizeError.Message : "no result"));
             RecordResult(job, result);
+
+            // A campaign's leg: the loot, the XP and the rest, and the next leg into the list.
+            if (job.Campaign != null)
+            {
+                IEnumerator between = RunBetweenLegs(job, gm, result);
+                while (between.MoveNext())
+                    yield return between.Current;
+            }
 
             // k. Cleanup (the wall time and frames below include it)
             Cleanup(job, gm);
@@ -1413,6 +1495,303 @@ namespace Tests.Scenarios
             }
         }
 
+        // ── Campaigns (gameplay loop step 4) ────────────────────────────
+
+        /// <summary>The leg's record as text, party lines and all (Logs/Scenarios/&lt;runId&gt;/&lt;jobId&gt;/leg.txt; unhashed).</summary>
+        public const string LegFileName = "leg.txt";
+
+        private static List<HeroRecord> PartyNow(ScenarioJob job)
+            => job.Def.Actors.Where(a => a.Source.IsPcSlot && job.Ctx.Actors.ContainsKey(a.Key)).Select(a => HeroRecord.Of(a.Key, job.Ctx.Actors[a.Key])).ToList();
+
+        /// <summary>
+        /// The world check before a later leg: what a clean world would not hold is a note and stays in the record, and a
+        /// grapple left over (CMB-038) is then released, so that one fault does not end the run.
+        /// </summary>
+        private static void LegCheck(ScenarioJob job, GameManager gm)
+        {
+            List<string> found = WorldProblems(gm, betweenLegs: true);
+            int loose = gm.Grid != null && gm.Grid.Cells != null ? gm.Grid.Cells.Values.Sum(c => c != null ? c.GroundItems.Count : 0) : 0;
+            if (loose > 0)
+                found.Add(loose + " loose items on the map");
+            job.LegRecord.CheckNotes.AddRange(found);
+            job.Notes.AddRange(found.Select(f => "leg check: " + f));
+            if (CharacterController.Harness_GrappleLinkHolders().Count == 0)
+                return;
+            foreach (CharacterController c in gm.PCs.Concat(gm.NPCs))
+                if (c != null)
+                    c.ReleaseGrappleState("ScenarioHarness leg check");
+        }
+
+        /// <summary>
+        /// The party at the start of a leg, before the scenario's own setup. It must be the party the last leg handed over,
+        /// but for its squares: a difference is a fault of the harness, not of the game, and fails the leg.
+        /// </summary>
+        private static void RecordLegStart(ScenarioJob job, GameManager gm)
+        {
+            LegRecord record = job.LegRecord;
+            record.Start = PartyNow(job);
+            record.GoldStart = gm.PartyGold;
+            record.StashStart = gm.PartyStash != null ? gm.PartyStash.Count : 0;
+            if (!job.PartyCarriedOver)
+                return;
+            LegRecord last = job.Campaign.Legs[job.Leg.Number - 2];
+            foreach (HeroRecord hero in record.Start)
+            {
+                HeroRecord before = last.Hero(last.HandedOver, hero.Key);
+                string changes = before != null ? HeroRecord.Changes(before, hero) : "was not in the last leg";
+                if (changes.Length > 0)
+                    record.Errors.Add("the harness changed " + hero.Key + " between the legs: " + changes);
+            }
+            if (record.GoldStart != last.GoldEnd || record.StashStart != last.StashEnd)
+                record.Errors.Add("gold or stash changed between the legs: " + last.GoldEnd + " gp and " + last.StashEnd + " items -> "
+                    + record.GoldStart + " gp and " + record.StashStart + " items");
+        }
+
+        /// <summary>
+        /// Counts every error, assert and exception of project code from the decision of <paramref name="job"/>'s fight until
+        /// the next fight starts or the campaign is over; the job's own handler is silent then. The buttons are pressed from
+        /// here, and a scripted blow that ends the fight runs below ScenarioHooks, so harness frames can stand in every stack
+        /// trace: only a trace without any project frame (an editor window, say) is left out.
+        /// </summary>
+        internal void WatchBetweenFights(ScenarioJob job)
+        {
+            StopWatchingBetweenFights();
+            _watched = job;
+            Application.logMessageReceived += OnLogBetweenFights;
+        }
+
+        private void OnLogBetweenFights(string condition, string stack, LogType type)
+        {
+            if (_watched == null || type == LogType.Log || type == LogType.Warning)
+                return;
+            List<string> errors = _watched.LegRecord.Errors;
+            string first = type.ToString().ToLowerInvariant() + ": " + (condition ?? "").Split('\n')[0];
+            if (ScenarioChecks.LogOrigin(stack) == "foreign")
+                (_watched.Result != null ? _watched.Result.Notes : _watched.Notes).Add("foreign, between fights (not counted): " + first);
+            else if (errors.Count < 50)
+                errors.Add(first);
+        }
+
+        private void StopWatchingBetweenFights()
+        {
+            Application.logMessageReceived -= OnLogBetweenFights;
+            _watched = null;
+        }
+
+        /// <summary>
+        /// Between two legs: records the party, and after a victory presses what the player presses (Loot All, Continue),
+        /// waits for the game to rest the party and open the encounter list, runs the scenario's break or day off and puts
+        /// the next leg into the list. A lost fight, a stalemate, a gained level and the last leg end the campaign: results,
+        /// no failures. An error on the way fails the leg and ends it too.
+        /// </summary>
+        private IEnumerator RunBetweenLegs(ScenarioJob job, GameManager gm, JobResult result)
+        {
+            CampaignRun campaign = job.Campaign;
+            LegRecord record = job.LegRecord;
+            string stop = null;
+            record.Outcome = job.Outcome;
+            record.Rounds = result.Rounds;
+            record.Encounter = job.Generated != null ? job.Generated.Info.Get("name") as string : string.Join(", ",
+                job.Def.Actors.Where(a => a.Team == CharacterTeam.Enemy).Select(a => a.Source.ToString()));
+            record.FightEnd = PartyNow(job);
+
+            bool Press(string what, Action press)
+            {
+                try
+                {
+                    press();
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    record.Errors.Add(what + ": " + ex.GetType().Name + ": " + ex.Message);
+                    LeftDirty(job.Def.Id + " s" + job.Seed + ": " + what + " threw"); // the chain broke off in its middle
+                    return false;
+                }
+            }
+
+            if (job.Options.Keep || gm == null)
+                stop = gm == null ? "ended " + job.Outcome : "kept";
+            else if (job.Outcome != Outcome.Victory)
+                stop = job.Outcome == Outcome.Defeat ? CampaignRun.Lost : job.Outcome == Outcome.Stalemate ? CampaignRun.Stalemate : "ended " + job.Outcome;
+            else if (gm.WaitingForDefeatChoice)
+                stop = CampaignRun.LostAfterVictory;
+            else
+            {
+                record.Coins = gm.LastGeneratedTreasure != null ? gm.LastGeneratedTreasure.CoinsGPValue : 0;
+                LootCollectionUI loot = gm.LootCollectionUI;
+                if (loot == null || !loot.IsOpen)
+                    record.Errors.Add("the loot window is not open after the victory; " + gm.Harness_DumpState());
+                else if (Press("Loot All", () =>
+                         {
+                             loot.Harness_PressLootAll();
+                             if (loot.IsOpen)
+                                 loot.Close(); // nothing was moved
+                         }))
+                {
+                    record.Looted.AddRange(gm.PartyStash.GetItems().Skip(record.StashStart).Select(i => i.Name));
+                    record.AfterLoot = PartyNow(job);
+                    CombatEndXPUI xp = gm.Harness_XPWindow();
+                    bool xpOpen = xp != null && xp.Harness_IsOpen;
+                    if (!xpOpen)
+                        record.Errors.Add("the XP window is not open after the loot window closed; " + gm.Harness_DumpState());
+                    if (record.AfterLoot.Any(h => h.PendingLevelUps > 0))
+                    {
+                        stop = CampaignRun.LevelReached; // the level-up windows are not driven yet
+                        if (xp != null)
+                            xp.Harness_Close();
+                    }
+                    else if (!xpOpen // the game went on without it
+                             || Press("Continue", () =>
+                             {
+                                 if (!xp.Harness_PressContinue())
+                                     throw new InvalidOperationException("the button cannot be pressed");
+                             }))
+                    {
+                        IEnumerator wait = WaitForGameAfterFight(gm, job);
+                        while (wait.MoveNext())
+                            yield return wait.Current;
+                        record.AfterRest = PartyNow(job);
+                        bool dayOver = job.Leg.FightOfDay >= job.Leg.FightsToday;
+                        if (record.Errors.Count == 0 && dayOver)
+                            Press("DayOff", () => campaign.Spec.DayOff?.Invoke(job.Leg));
+                        else if (record.Errors.Count == 0 && job.Leg.Number < campaign.MaxLegs)
+                            Press("Break", () => campaign.Spec.Break?.Invoke(job.Leg));
+                        record.HandedOver = PartyNow(job);
+                    }
+                }
+            }
+            record.GoldEnd = gm != null ? gm.PartyGold : 0;
+            record.StashEnd = gm != null && gm.PartyStash != null ? gm.PartyStash.Count : 0;
+
+            if (record.Errors.Count > 0)
+                stop = CampaignRun.Fault;
+            else if (stop == null)
+                stop = job.Leg.Number >= campaign.MaxLegs ? CampaignRun.AllPlayed : AbortRequested ? CampaignRun.Aborted : null;
+            record.StopReason = campaign.StopReason = stop;
+            if (stop != null)
+                StopWatchingBetweenFights();
+
+            var problems = new List<string>(record.Errors.Select(e => "between fights: " + e));
+            if (CampaignRun.IsResult(stop) && campaign.ChecksSkipped > 0)
+                result.Notes.Add(campaign.ChecksSkipped + " campaign checks skipped: legs=" + campaign.MaxLegs + ", and they are written for " + campaign.Spec.MaxLegs);
+            else if (CampaignRun.IsResult(stop))
+                foreach (KeyValuePair<string, Func<CampaignRun, string>> check in campaign.Spec.Checks)
+                {
+                    string problem;
+                    try { problem = check.Value(campaign); }
+                    catch (Exception ex) { problem = "threw " + ex.GetType().Name + ": " + ex.Message; }
+                    result.Expectations.Add((problem == null ? "PASS " : "FAIL ") + "[campaign] " + check.Key + (problem != null ? ": " + problem : ""));
+                    if (problem != null)
+                        problems.Add("campaign check: " + check.Key + ": " + problem);
+                }
+            if (problems.Count > 0)
+            {
+                result.Violations.AddRange(problems);
+                if (result.Verdict != Verdict.Error)
+                    result.Verdict = Verdict.Fail;
+            }
+            CompareLegWithFirstRep(job, result);
+            try
+            {
+                string file = Path.Combine(RunDir, Slug(job.Def.Id) + "__s" + job.Seed + (job.Reps > 1 ? "__r" + job.Rep : ""), LegFileName);
+                Directory.CreateDirectory(Path.GetDirectoryName(file));
+                File.WriteAllText(file, string.Join("\n", record.Lines()) + "\n");
+            }
+            catch (Exception ex) { result.Notes.Add("leg write: " + ex.Message); }
+
+            if (stop != null)
+                yield break;
+            var next = new ScenarioJob
+            {
+                Seed = job.Seed, Rep = job.Rep, Reps = job.Reps, Paired = job.Paired, GroupOn = job.GroupOn, InfoPaired = job.InfoPaired,
+                Information = job.Information, Index = job.Index, MaxRounds = job.MaxRounds, WallCapSeconds = job.WallCapSeconds,
+                Options = job.Options, Runner = this
+            };
+            campaign.Enter(next, campaign.NextLeg(job.Leg, CampaignRun.PartyLevel(record.HandedOver)));
+            Jobs.Insert(JobIndex + 1, next);
+            job.CampaignGoesOn = true;
+            _watched = next; // this leg's record is written: what comes until the next fight starts is the next leg's
+        }
+
+        /// <summary>
+        /// Waits until the game is ready for the next fight after the player pressed Continue: today, until the encounter list
+        /// waits for a choice. The one place that knows it (a job in campaign mode gets another answer here later).
+        /// </summary>
+        private IEnumerator WaitForGameAfterFight(GameManager gm, ScenarioJob job)
+        {
+            for (int frames = 0; frames < PhaseFrameTimeout; frames++)
+            {
+                yield return null; // one at least: what the rest destroys goes at the end of the frame
+                if (gm.WaitingForEncounterSelection)
+                    yield break;
+                WriteStatus(false); // a run that waits here is alive
+            }
+            job.LegRecord.Errors.Add("soft lock: the game was not ready for the next fight within " + PhaseFrameTimeout + " frames; " + gm.Harness_DumpState());
+            LeftDirty(job.Def.Id + " s" + job.Seed + ": soft lock between fights");
+        }
+
+        /// <summary>A repeated campaign must give the same record as its first repetition, leg by leg, between the fights too.</summary>
+        private void CompareLegWithFirstRep(ScenarioJob job, JobResult result)
+        {
+            if (job.Reps <= 1)
+                return;
+            string key = job.Def.Id + "|" + job.Seed;
+            List<string> lines = job.LegRecord.Lines();
+            if (job.Rep == 1)
+            {
+                _firstRepLegs[key] = lines;
+                return;
+            }
+            string difference = null;
+            if (!_firstRepLegs.TryGetValue(key, out List<string> first))
+                difference = "the first repetition has no such leg";
+            else
+                for (int i = 0; i < Math.Max(first.Count, lines.Count) && difference == null; i++)
+                    if (i >= first.Count || i >= lines.Count || first[i] != lines[i])
+                        difference = "line " + (i + 1) + ": '" + (i < first.Count ? first[i] : "none") + "' then '" + (i < lines.Count ? lines[i] : "none") + "'";
+            if (job.Rep >= job.Reps)
+                _firstRepLegs.Remove(key);
+            if (difference == null)
+                return;
+            result.Notes.Add("the leg's record differs from the first repetition's, " + difference);
+            if (result.RepeatCheck == null || result.RepeatCheck == "same")
+                result.RepeatCheck = job.Paired ? RepeatDiffersGrouping : "differs";
+        }
+
+        /// <summary>The end of a campaign in the cleanup, after the reset and the rest: no window stays open and no loot stays for the next job.</summary>
+        private static void EndCampaign(ScenarioJob job, GameManager gm)
+        {
+            try { gm.Harness_EndCampaign(); }
+            catch (Exception ex)
+            {
+                job.Notes.Add("campaign end: " + ex.Message);
+                LeftDirty("campaign end failed after " + job.Def.Id + ": " + ex.Message);
+            }
+        }
+
+        /// <summary>An abort came after the next leg was listed: its world is cleaned up as after a campaign's last leg.</summary>
+        private void LeaveCampaign(ScenarioJob job)
+        {
+            StopWatchingBetweenFights();
+            job.Campaign.StopReason = CampaignRun.Aborted;
+            GameManager gm = GameManager.Instance;
+            if (gm == null)
+                return;
+            string error = gm.Harness_ResetWorld("campaign aborted");
+            if (error != null)
+                LeftDirty("campaign aborted: " + error);
+            gm.Harness_RestorePartyAfterCombat();
+            EndCampaign(job, gm);
+        }
+
+        /// <summary>The session is no good for another run (Preflight refuses it).</summary>
+        private static void LeftDirty(string reason)
+        {
+            SessionDirty = true;
+            DirtyReason = reason;
+        }
+
         // ── Phases ──────────────────────────────────────────────────────
 
         internal static string Preflight(GameManager gm)
@@ -1448,6 +1827,16 @@ namespace Tests.Scenarios
         /// <summary>Null when the world is clean, else the problems.</summary>
         internal static string CleanCheck(GameManager gm)
         {
+            List<string> problems = WorldProblems(gm, betweenLegs: false);
+            return problems.Count == 0 ? null : string.Join("; ", problems);
+        }
+
+        /// <summary>
+        /// What a clean world would not hold. Between two legs of a campaign the destroyed summons in the NPC list are no
+        /// problem: the game drops them at the next spawn (EnsureNPCPoolSize).
+        /// </summary>
+        private static List<string> WorldProblems(GameManager gm, bool betweenLegs)
+        {
             var problems = new List<string>();
             for (int i = 0; i < gm.NPCs.Count; i++)
             {
@@ -1461,7 +1850,10 @@ namespace Tests.Scenarios
             {
                 CharacterController npc = gm.NPCs[i];
                 if (npc == null)
-                    problems.Add("NPC list entry " + i + " is a destroyed controller");
+                {
+                    if (!betweenLegs)
+                        problems.Add("NPC list entry " + i + " is a destroyed controller");
+                }
                 else if (!npc.IsEncounterPoolSlot)
                     problems.Add("NPC list entry " + i + " (" + npc.name + ") is not a pool slot: a summon was left");
             }
@@ -1542,7 +1934,7 @@ namespace Tests.Scenarios
             if (hooks != null)
                 problems.Add("scenario hooks still set: " + hooks);
 
-            return problems.Count == 0 ? null : string.Join("; ", problems);
+            return problems;
         }
 
         private void Setup(ScenarioJob job, GameManager gm)
@@ -1552,7 +1944,7 @@ namespace Tests.Scenarios
             // d. Seed and HP mode
             _savedRandom = Random.state;
             _randomSaved = true;
-            Random.InitState(job.Seed);
+            Random.InitState(job.DiceSeed);
             _savedHpMode = GameSettings.Instance.hpCalculationMode;
             _hpModeSaved = true;
             GameSettings.Instance.hpCalculationMode = HPCalculationMode.Average;
@@ -1587,9 +1979,12 @@ namespace Tests.Scenarios
             }
 
             // Per-job actors, drawn first after seeding so the same seed gives the same actors.
-            if (def.GenerateActors != null)
+            Func<ScenarioContext, GeneratedActors> generate = def.GenerateActors;
+            if (job.Campaign != null && job.Campaign.Spec.Encounter != null)
+                generate = ctx => job.Campaign.Spec.Encounter(ctx.Leg);
+            if (generate != null)
             {
-                GeneratedActors gen = def.GenerateActors(job.Ctx);
+                GeneratedActors gen = generate(job.Ctx);
                 if (gen == null)
                     throw new InvalidOperationException("GenerateActors returned nothing");
                 job.Generated = gen;
@@ -1613,7 +2008,8 @@ namespace Tests.Scenarios
             var built = def.Actors.Where(a => a.Source.Kind == ActorSourceKind.Stats).ToList();
             var npcs = def.Actors.Where(a => a.Source.Kind == ActorSourceKind.Npc).ToList();
 
-            if (quick.Count > 0)
+            // A campaign builds its party for the first leg only.
+            if (quick.Count > 0 && !job.PartyCarriedOver)
             {
                 string reason = gm.Harness_SetupPartyFromCreation(BuildCreationParty(def, false));
                 if (reason != null)
@@ -1626,13 +2022,12 @@ namespace Tests.Scenarios
             for (int j = 0; j < built.Count; j++)
             {
                 int slot = quick.Count + j;
-                CharacterStats stats = built[j].Source.Build();
-                CharacterController pc = gm.Harness_SetupPartySlot(slot, stats, built[j].Pos);
+                CharacterController pc = job.PartyCarriedOver ? slots[slot] : gm.Harness_SetupPartySlot(slot, built[j].Source.Build(), built[j].Pos);
                 if (pc == null)
                     throw new InvalidOperationException("could not set up PC slot " + slot + " for " + built[j].Key);
                 placed.Add(new KeyValuePair<ActorSpec, CharacterController>(built[j], pc));
             }
-            for (int slot = quick.Count + built.Count; slot < slots.Length; slot++)
+            for (int slot = quick.Count + built.Count; slot < slots.Length && !job.PartyCarriedOver; slot++)
                 gm.Harness_DeactivatePartySlot(slot);
 
             // A game-placed actor passes (-1,-1): the game's own layout places it (ENC-001), and it stays there.
@@ -1720,9 +2115,12 @@ namespace Tests.Scenarios
                 if (spec.Source.IsAdopted)
                     continue;
                 CharacterController c = job.Ctx.Actors[spec.Key];
-                foreach (KeyValuePair<CombatConditionType, int> cond in spec.StartConditions)
-                    gm.ApplyCondition(c, cond.Key, cond.Value, sourceNameOverride: "ScenarioHarness", sourceCategory: "Harness");
-                if (spec.Hp.HasValue)
+                // A campaign's hero starts so once; later he is as the last fight and the rest left him.
+                bool carriedOver = job.PartyCarriedOver && spec.Source.IsPcSlot;
+                if (!carriedOver)
+                    foreach (KeyValuePair<CombatConditionType, int> cond in spec.StartConditions)
+                        gm.ApplyCondition(c, cond.Key, cond.Value, sourceNameOverride: "ScenarioHarness", sourceCategory: "Harness");
+                if (spec.Hp.HasValue && !carriedOver)
                 {
                     c.Stats.CurrentHP = spec.Hp.Value;
                     c.SyncHPStateFromCurrentHP(emitLog: false);
@@ -1731,10 +2129,13 @@ namespace Tests.Scenarios
                     c.PriorityTargetName = job.Ctx.Actors[spec.PriorityTarget].Stats.CharacterName;
                 if (spec.PersonalitySet)
                     ApplyPersonality(job, spec, c);
-                spec.Tweak?.Invoke(c);
+                if (!carriedOver)
+                    spec.Tweak?.Invoke(c);
                 if (spec.ElevationFeet.HasValue)
                     c.SetElevation(spec.ElevationFeet.Value, "scenario"); // batch 16 step 3: the scenario seam for heights
             }
+            if (job.Campaign != null)
+                RecordLegStart(job, gm);
             def.OnSetup?.Invoke(job.Ctx);
 
             if (def.InitiativeOrder != null && def.InitiativeOrder.Count > 0)
@@ -1804,6 +2205,8 @@ namespace Tests.Scenarios
                     return;
                 if (job.Checks == null || job.Halting || !job.Started)
                     return;
+                if (job.Campaign != null && job.Decided)
+                    return; // WatchBetweenFights counts it
                 job.Checks.OnLogMessage(condition, stack, type);
             };
             Application.logMessageReceived += _logHandler;
@@ -1814,6 +2217,9 @@ namespace Tests.Scenarios
             job.Trace.EmitMeta(job.Options.Mode);
             if (job.Generated != null)
                 job.Trace.Emit("generated").Set("info", job.Generated.Info);
+            if (job.Campaign != null)
+                job.Trace.Emit("leg").Set("number", job.Leg.Number).Set("day", job.Leg.Day).Set("fight", job.Leg.FightOfDay).Set("fightsToday", job.Leg.FightsToday)
+                    .Set("partyLevel", job.Leg.PartyLevel).Set("gold", job.LegRecord.GoldStart).Set("stash", job.LegRecord.StashStart);
             foreach (ActorSpec spec in def.Actors)
                 if (!spec.Source.IsAdopted)
                     job.Trace.EmitActor(spec.Key, job.Ctx.Actors[spec.Key], spec);
@@ -2196,13 +2602,16 @@ namespace Tests.Scenarios
                 Application.logMessageReceived -= _logHandler;
                 _logHandler = null;
             }
+            if (!job.CampaignGoesOn)
+                StopWatchingBetweenFights();
             try { job.Trace?.Uninstall(); } catch (Exception ex) { job.Notes.Add("uninstall: " + ex.Message); }
             try { ScenarioHooks.ClearAll(); } catch (Exception ex) { job.Notes.Add("clear hooks: " + ex.Message); }
             // Every job end stops the presentation recording, whichever exit it took (Finalize and ErrorResult stop it
             // after their write; a job with no trace never wrote one), so no later job, suite or hand play runs with it on.
             global::PresentationTrace.Stop();
 
-            if (!job.Options.Keep && gm != null && gm.Harness_IsReady() && job.Outcome != Outcome.Contaminated)
+            // While a campaign goes on nothing of the world is touched: no reset, and no second rest (it would count as another day).
+            if (!job.Options.Keep && !job.CampaignGoesOn && gm != null && gm.Harness_IsReady() && job.Outcome != Outcome.Contaminated)
             {
                 try { gm.Harness_HaltCombat("cleanup"); } catch (Exception ex) { job.Notes.Add("cleanup halt: " + ex.Message); }
                 try
@@ -2217,6 +2626,8 @@ namespace Tests.Scenarios
                 }
                 catch (Exception ex) { job.Notes.Add("cleanup reset: " + ex.Message); }
                 try { gm.Harness_RestorePartyAfterCombat(); } catch (Exception ex) { job.Notes.Add("cleanup rest: " + ex.Message); }
+                if (job.Campaign != null)
+                    EndCampaign(job, gm);
             }
             if (job.Generated != null && job.Generated.Cleanup != null)
             {
@@ -2599,6 +3010,8 @@ namespace Tests.Scenarios
                  .Set("round", gm != null ? gm.CurrentRound : 0)
                  .Set("jobFrames", Time.frameCount - job.StartFrame)
                  .Set("outcome", job.Outcome);
+                if (job.Campaign != null)
+                    o.Set("leg", job.Leg.Number).Set("day", job.Leg.Day).Set("phase", job.ResultRecorded ? "between fights" : job.Started ? "fight" : "setup");
                 CharacterController cur = gm != null ? gm.CurrentCharacter : null;
                 // TryKeyOf: a status write (timed by the wall clock) must never register an actor into the trace.
                 if (cur != null && job.Trace != null)
@@ -2705,6 +3118,10 @@ namespace Tests.Scenarios
             }
         }
 
+        /// <summary>The campaigns with a leg begun, in order.</summary>
+        private List<CampaignRun> StartedCampaigns()
+            => Jobs.Where(j => j.Campaign != null && j.Campaign.Legs.Count > 0).Select(j => j.Campaign).Distinct().ToList();
+
         private void WriteSummary()
         {
             var byId = new JsonObj();
@@ -2759,16 +3176,20 @@ namespace Tests.Scenarios
             if (RunVerdict == "OK" && inconclusiveIds.Count > 0)
                 RunVerdict = "OK (" + inconclusiveIds.Count + " inconclusive)";
 
-            // Jobs without a result (a dirty session, an abort or an interruption stopped the run) and how to resume them.
+            // Jobs without a result (a dirty session, an abort or an interruption stopped the run), campaigns that were cut off
+            // after a leg's result, before the next leg was listed, and how to resume them.
             List<ScenarioJob> notRun = Jobs.Where(j => !j.ResultRecorded).ToList();
-            var notRunList = notRun.Select(j => j.Def.Id + " s" + j.Seed + (j.Reps > 1 ? " r" + j.Rep : "")).ToList();
+            List<CampaignRun> campaigns = StartedCampaigns();
+            List<CampaignRun> cutOff = campaigns.Where(c => c.IsCutOff && !notRun.Any(j => j.Campaign == c)).ToList();
+            var notRunList = notRun.Select(j => j.Def.Id + " s" + j.Seed + (j.Reps > 1 ? " r" + j.Rep : ""))
+                .Concat(cutOff.Select(c => c.Def.Id + " s" + c.Seed + (c.Rep > 1 ? " r" + c.Rep : "") + " (stopped after leg " + c.Legs.Count + ")")).ToList();
             JsonObj resume = null;
-            if (notRun.Count > 0)
+            if (notRunList.Count > 0)
             {
                 resume = new JsonObj();
                 bool adhoc = Filter != null && Filter.StartsWith("adhoc:", StringComparison.Ordinal);
-                resume.Set("filter", adhoc ? null : string.Join(",", notRun.Select(j => j.Def.Id).Distinct()))
-                      .Set("seeds", string.Join(",", notRun.Select(j => j.Seed).Distinct()))
+                resume.Set("filter", adhoc ? null : string.Join(",", notRun.Select(j => j.Campaign != null ? j.Campaign.Def.Id : j.Def.Id).Concat(cutOff.Select(c => c.Def.Id)).Distinct()))
+                      .Set("seeds", string.Join(",", notRun.Select(j => j.Seed).Concat(cutOff.Select(c => c.Seed)).Distinct()))
                       .Set("options", Options.ToString())
                       .Set("note", adhoc ? "an inline definition: pass the same definition to Start again" : "Start(filter, seeds, options) in a fresh Play session (filter and seeds cover every not-run pair, plus any finished pair they combine with)");
             }
@@ -2806,6 +3227,8 @@ namespace Tests.Scenarios
                 try { FoeSquareCount.WriteRows(RunDir, foeSquares); }
                 catch (Exception ex) { Debug.LogWarning("[ScenarioHarness] foe squares: " + ex.Message); }
             }
+            if (campaigns.Count > 0)
+                s.Set("campaigns", campaigns.Select(c => c.ToJson()).ToList());
             WriteNamesLeft(s);
             s.Set("actionSet", ActionSetSummary());
             // The AI decision time over the run (batch 14 step 1): the whole-run summary without the warm-up job, and

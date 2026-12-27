@@ -170,7 +170,7 @@ namespace Tests.Scenarios
                 List<ScenarioDef> defs = ScenarioCatalog.Find(f);
                 if (defs.Count == 0)
                 {
-                    problems.Add("no scenario matches '" + f + "'");
+                    problems.Add(ScenarioCatalog.NoMatch(f));
                     continue;
                 }
                 foreach (string chunk in seedChunks)

@@ -2,7 +2,7 @@
 
 ## 1. Status
 
-> Status (2026-12-27): **being built. Launched by the owner on 2026-12-27; re-anchored on 15a8ba42 the same day; steps 1 to 3 are built (2026-12-27), the others are not.** The code was read on master 92865c31, and since then only documents changed (this plan and the lines that point to it), so the line numbers still hold: every file, line, member and issue named here was looked up again at 15a8ba42 (that it is there, not every statement about it). Corrected in the re-anchoring: the reflection list and the input pin (8.0), the counter list of step 29, the callers in step 36, the death sites of step 45, and the launch baseline (section 10). The compile check gives 0 errors and 464 warnings. Nothing here is verified in Play mode until its step is built. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
+> Status (2026-12-27): **being built. Launched by the owner on 2026-12-27; re-anchored on 15a8ba42 the same day; steps 1 to 4 are built (2026-12-27), the others are not.** The code was read on master 92865c31, and since then only documents changed (this plan and the lines that point to it), so the line numbers still hold: every file, line, member and issue named here was looked up again at 15a8ba42 (that it is there, not every statement about it). Corrected in the re-anchoring: the reflection list and the input pin (8.0), the counter list of step 29, the callers in step 36, the death sites of step 45, and the launch baseline (section 10). The compile check gives 0 errors and 464 warnings. Nothing here is verified in Play mode until its step is built. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
 
 58 steps in six blocks. When they are built, the loop can be played as the owner defined it: a 1st-level party of four, days of three or four hidden fights with two hours between them, and a day off in town where everything costs what the books say.
 
@@ -638,6 +638,20 @@ The dump goes into `Tests/Utilities/CharacterDump.cs`; step 4 uses it for the pa
 **Risks.** The pickers rebuild rows with `Destroy`, so old rows live to the frame's end (`LevelUpPickerTests.cs:136`): take the newest button. If 13 characters by 7 levels is too slow, keep every class to 5th and four classes to 8th; never start above 1st. Forcing a 3rd-level record down to 1 does not work: setup tests no feat prerequisite and cuts the 3rd-level skill lists in list order.
 
 ### 4. Legs: one party, several fights (`gl-legs`)
+
+> **Built 2026-12-27,** whole, without the split. How to write and run one is in `docs/TESTING.md` 3.4 ("Campaign jobs") and `docs/DEVELOPMENT_RECIPES.md`; the runs, the trial among them, in `docs/TESTING.md` 3.2. What to know:
+>
+> - *An equal hash is half the proof.* Each leg writes `leg.txt` (gold, stash, loot, each hero at five moments). **Steps 5 to 8 compare the hash and the `leg.txt` of every campaign job** with batch 20261227-115551, run with the same options (the calls and a compare command are in `docs/TESTING.md` 3.2 and 3.4); `repeat=N` compares both by itself.
+> - *The trace has a new event, `leg`,* in campaign jobs only: number, day, fight, party level, gold and stash at the start. So a change of loot or coins between two fights already moves the next leg's hash; XP and slots are only in `leg.txt` until step 9 adds its "party" event, which moves every campaign hash once.
+> - *A new option, `legs=N`,* in place of a trial scenario. With another number than `MaxLegs` it skips the campaign's own checks (`CampaignSpec.Check`, new too: checks of the whole record, run at its end).
+> - *`Day` and `CarryOn` are refused* by the validation until step 8 honors them, so that nobody measures a Fresh run under another name.
+> - *The harness checks itself:* the party, the purse and the stash at the start of a leg must be what the last leg handed over (after `Break` or `DayOff`), or the leg fails.
+> - *Errors count from the decision of the fight to the start of the next one,* the treasure roll in the frame of the last blow and the next leg's setup included. A step that takes a window away changes `RunBetweenLegs` too: a missing loot or XP window is an error there.
+> - *The leg check found nothing* in 23 dungeon campaigns: no loose items stay on the map, because Loot All takes them. Step 28 has none to close.
+> - *Beside the smoke's text:* the rogue strikes the goblin (the fighter's Attack button asks about his second weapon first), and a dog is summoned in each fight, so that a destroyed summon stands in the list between two fights.
+> - *Twelve fights in one campaign* do not slow it down: a leg takes 2 to 3 seconds, the last as long as the first. Whether objects pile up was not counted.
+> - *At 1st level the AI-run party loses often:* of 23 campaigns of at most 12 fights 10 were lost, 3 stuck at the round cap, and 2 reached 2nd level, both at the twelfth fight.
+> - The line numbers of `ScenarioRunner.cs` (Run) in this plan are older than this step; look for the names.
 
 **Goal.** A harness job that carries one party through several fights, in the shape of the owner's day, and writes down the party between them. In this step it clicks the windows the player sees, so the whole chain of today runs in a test for the first time.
 

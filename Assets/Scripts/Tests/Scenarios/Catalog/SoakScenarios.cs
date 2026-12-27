@@ -424,17 +424,21 @@ namespace Tests.Scenarios
         /// <summary>The dungeon level a seed uses: 1, 2, 3, 1, ...</summary>
         public static int DungeonLevelForSeed(int seed) => 1 + (((seed - 1) % 3) + 3) % 3;
 
-        /// <summary>
-        /// Rolls a DMG dungeon encounter for the job's seed (the RNG is already seeded), prepares it through
-        /// DungeonEncounterSpawner (class levels and templates; the per-job "spawn_..." ids are unregistered in the
-        /// cleanup) and places the creatures on the right half of the grid.
-        /// </summary>
+        /// <summary>The baseline soak's encounter for the job's seed (<see cref="RollDungeonEncounter"/>).</summary>
         public static GeneratedActors GenerateDmgEncounter(ScenarioContext ctx)
+            => RollDungeonEncounter(DungeonLevelForSeed(ctx.Seed), QuickStartLevel);
+
+        /// <summary>
+        /// Rolls a DMG dungeon encounter on the table of dungeon level <paramref name="level"/> (the RNG is already seeded),
+        /// prepares it through DungeonEncounterSpawner (class levels and templates; the per-job "spawn_..." ids are
+        /// unregistered in the cleanup) and places the creatures on the right half of the grid. The baseline soak and the
+        /// campaigns share it; <paramref name="partyLevel"/> is only logged.
+        /// </summary>
+        public static GeneratedActors RollDungeonEncounter(int level, int partyLevel)
         {
             if (!DungeonEncounterTableManager.IsLoaded)
                 DungeonEncounterTableManager.LoadTables();
 
-            int level = DungeonLevelForSeed(ctx.Seed);
             var gen = new GeneratedActors();
             var rejected = new List<string>();
             EncounterDefinition encounter = null;
@@ -442,7 +446,7 @@ namespace Tests.Scenarios
 
             for (int attempt = 1; attempt <= MaxGenerationAttempts && spawn == null; attempt++)
             {
-                EncounterDefinition e = DungeonEncounterTableManager.GenerateRandomEncounter(level, QuickStartLevel);
+                EncounterDefinition e = DungeonEncounterTableManager.GenerateRandomEncounter(level, partyLevel);
                 if (e == null)
                 {
                     rejected.Add("attempt " + attempt + ": no encounter");

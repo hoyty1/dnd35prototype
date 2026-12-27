@@ -53,7 +53,7 @@ namespace Tests.Scenarios
             ScenarioCatalog.Reload();
             List<ScenarioDef> defs = ScenarioCatalog.Find(filter);
             if (defs.Count == 0)
-                return Error("no scenario matches '" + filter + "'", ScenarioCatalog.LoadErrors.Count > 0 ? string.Join("; ", ScenarioCatalog.LoadErrors) : null);
+                return Error(ScenarioCatalog.NoMatch(filter), ScenarioCatalog.LoadErrors.Count > 0 ? string.Join("; ", ScenarioCatalog.LoadErrors) : null);
             return StartDefs(defs, filter, seeds, options, ScenarioCatalog.LoadErrors.ToList());
         }
 

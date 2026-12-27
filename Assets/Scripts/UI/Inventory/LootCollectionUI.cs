@@ -863,6 +863,20 @@ public class LootCollectionUI : MonoBehaviour
         ShowStatus("No items could be looted.", false);
     }
 
+#if UNITY_EDITOR
+    /// <summary>
+    /// Presses the Loot All button as the player does (scenario harness, gameplay loop step 4); false when the window is
+    /// closed or the button cannot be pressed (nothing to loot). The window closes itself when something was moved.
+    /// </summary>
+    internal bool Harness_PressLootAll()
+    {
+        if (!IsOpen || _lootAllButton == null || !_lootAllButton.interactable)
+            return false;
+        _lootAllButton.onClick.Invoke();
+        return true;
+    }
+#endif
+
     private void RemoveEmptyEntries()
     {
         for (int i = _entries.Count - 1; i >= 0; i--)

@@ -246,6 +246,59 @@ namespace Tests.Scenarios
         public JsonObj Info = new JsonObj();
     }
 
+    /// <summary>
+    /// What a campaign's party keeps between two fights (<see cref="CampaignSpec.Carry"/>). Fresh: the game's full rest after
+    /// every fight (today's game). Day: the party carries on between the fights of one day and the full rest stands in for
+    /// the day off. CarryOn: nothing is given; breaks and days off run the real rules. Day and CarryOn are refused until the
+    /// rest is a stage that can be left out (gameplay loop step 8).
+    /// </summary>
+    public enum LegCarry { Fresh, Day, CarryOn }
+
+    /// <summary>
+    /// Makes a scenario a campaign (gameplay loop step 4; docs/TESTING.md 3.4, "Campaign jobs"): the definition's party is
+    /// built once and goes through several fights ("legs"), each a job of its own, with the game's own way from the loot
+    /// window to the next fight between them.
+    /// </summary>
+    public sealed class CampaignSpec
+    {
+        /// <summary>The level the party starts at, 1 or 3 (the old ready-made party); its Quick Start actors must be of it.</summary>
+        public int StartLevel = 1;
+        /// <summary>The most fights; the run's legs= option wins.</summary>
+        public int MaxLegs = 12;
+        /// <summary>The fights of a day for the party's level, asked at the day's first fight.</summary>
+        public Func<int, int> FightsPerDay = level => level >= 3 ? 4 : 3;
+        public LegCarry Carry = LegCarry.Fresh;
+        /// <summary>False: the party starts with an empty stash in place of the default items.</summary>
+        public bool KeepStartingStash = true;
+        /// <summary>The enemies of one leg, drawn right after its dice are seeded; null: the definition's own enemies in every leg.</summary>
+        public Func<CampaignLeg, GeneratedActors> Encounter;
+        /// <summary>Runs after a leg is recorded, when another fight follows the same day.</summary>
+        public Action<CampaignLeg> Break;
+        /// <summary>Runs after the last fight of a day is recorded.</summary>
+        public Action<CampaignLeg> DayOff;
+        /// <summary>Checks of the whole record, run when the campaign is over; a problem fails its last leg.</summary>
+        internal readonly List<KeyValuePair<string, Func<CampaignRun, string>>> Checks = new List<KeyValuePair<string, Func<CampaignRun, string>>>();
+
+        /// <summary>Adds a check of the whole record: null when it holds, else what is wrong. A run whose legs= is not MaxLegs skips the checks.</summary>
+        internal CampaignSpec Check(string name, Func<CampaignRun, string> check)
+        {
+            Checks.Add(new KeyValuePair<string, Func<CampaignRun, string>>(name, check));
+            return this;
+        }
+    }
+
+    /// <summary>One fight of a campaign, for its encounter and its hooks.</summary>
+    public sealed class CampaignLeg
+    {
+        /// <summary>The leg's number, the day and the fight of that day, each from 1; the fights that day holds, fixed at its first.</summary>
+        public int Number, Day, FightOfDay, FightsToday;
+        /// <summary>The seed of this leg's dice (<see cref="CampaignRun.LegSeed"/>).</summary>
+        public int Seed;
+        /// <summary>The party's average level, rounded, when the leg begins.</summary>
+        public int PartyLevel;
+        public GameManager Gm;
+    }
+
     /// <summary>A scenario: actors on exact squares, who controls them, forced dice, expectations and waivers.</summary>
     public sealed class ScenarioDef
     {
@@ -277,6 +330,8 @@ namespace Tests.Scenarios
         /// static parts of the definition (scripts, initiative), which are validated before generation.
         /// </summary>
         public Func<ScenarioContext, GeneratedActors> GenerateActors;
+        /// <summary>Not null: the scenario is a campaign, one party through several fights. Null for every other scenario.</summary>
+        public CampaignSpec Campaign;
         /// <summary>Wall-clock cap per job in seconds when the run options do not set wallCap (null: the 120 s default).</summary>
         public float? WallCapSeconds;
         /// <summary>
@@ -355,6 +410,34 @@ namespace Tests.Scenarios
             return d;
         }
 
+        /// <summary>The copy of a campaign's definition for one leg, with an id of its own ("campaign/smoke/leg-03").</summary>
+        internal ScenarioDef ForLeg(int number)
+        {
+            var d = (ScenarioDef)MemberwiseClone();
+            d.Id = Id + "/leg-" + number.ToString("00", System.Globalization.CultureInfo.InvariantCulture);
+            return d;
+        }
+
+        /// <summary>The problems of the campaign part (<see cref="Validate"/>).</summary>
+        private void ValidateCampaign(List<string> problems)
+        {
+            if (Campaign.StartLevel != 1 && Campaign.StartLevel != 3)
+                problems.Add("campaign: StartLevel must be 1 or 3");
+            if (Campaign.MaxLegs < 1 || Campaign.MaxLegs > 99)
+                problems.Add("campaign: MaxLegs must be 1-99");
+            if (Campaign.FightsPerDay == null)
+                problems.Add("campaign: no FightsPerDay");
+            if (Campaign.Carry != LegCarry.Fresh)
+                problems.Add("campaign: Carry " + Campaign.Carry + " needs a rest that can be left out (gameplay loop step 8); only Fresh works today");
+            if (GenerateActors != null)
+                problems.Add("campaign: use Encounter in place of GenerateActors");
+            if (!Actors.Exists(a => a != null && a.Source != null && a.Source.IsPcSlot))
+                problems.Add("campaign: no party");
+            foreach (ActorSpec a in Actors)
+                if (a != null && a.Source != null && a.Source.Kind == ActorSourceKind.QuickStart && a.Source.Level != Campaign.StartLevel)
+                    problems.Add("campaign: " + a.Key + " is of level " + a.Source.Level + ", the campaign starts at " + Campaign.StartLevel);
+        }
+
         /// <summary>
         /// The typed script for <paramref name="key"/> in <paramref name="round"/> (a round-0 script applies to every round
         /// without its own, the surprise round included), or null. <see cref="ScenarioBuilder.SurpriseRound"/> (-1) names
@@ -394,6 +477,8 @@ namespace Tests.Scenarios
                 problems.Add("MaxRounds must be at least 1");
             if (WallCapSeconds.HasValue && WallCapSeconds.Value < 5f)
                 problems.Add("WallCapSeconds must be at least 5");
+            if (Campaign != null)
+                ValidateCampaign(problems);
 
             var keys = new HashSet<string>();
             var squares = new Dictionary<Vector2Int, string>();
@@ -568,6 +653,8 @@ namespace Tests.Scenarios
         public int Seed { get; internal set; }
         public int Rep { get; internal set; }
         public GameManager Gm { get; internal set; }
+        /// <summary>The leg this job is, or null when the scenario is no campaign.</summary>
+        public CampaignLeg Leg { get; internal set; }
         internal ScenarioTrace Trace;
         internal readonly Dictionary<string, CharacterController> Actors = new Dictionary<string, CharacterController>();
 
@@ -613,6 +700,8 @@ namespace Tests.Scenarios
         public ScenarioBuilder OnSetup(Action<ScenarioContext> setup) { _def.OnSetup = setup; return this; }
         /// <summary>Per-job actors generated after seeding (see <see cref="ScenarioDef.GenerateActors"/>).</summary>
         public ScenarioBuilder GenerateActors(Func<ScenarioContext, GeneratedActors> generate) { _def.GenerateActors = generate; return this; }
+        /// <summary>Makes the scenario a campaign: one party through several fights (<see cref="CampaignSpec"/>).</summary>
+        public ScenarioBuilder Campaign(CampaignSpec spec) { _def.Campaign = spec; return this; }
         /// <summary>The wall-clock cap per job when the run options do not set wallCap.</summary>
         public ScenarioBuilder WallCap(float seconds) { _def.WallCapSeconds = seconds; return this; }
         /// <summary>Pins the AI difficulty of every job of this scenario (batch 14 step 4, C11; over the difficulty= option).</summary>
@@ -858,6 +947,15 @@ namespace Tests.Scenarios
                 _loadErrors.Add(source + ": " + ex.GetType().Name + ": " + ex.Message);
                 return null;
             }
+        }
+
+        /// <summary>What to tell somebody whose filter matched nothing; a campaign's leg is no scenario of its own.</summary>
+        internal static string NoMatch(string filter)
+        {
+            string text = "no scenario matches '" + filter + "'";
+            System.Text.RegularExpressions.Match leg = System.Text.RegularExpressions.Regex.Match(filter ?? "", @"^\s*(.+)/leg-0*(\d+)\s*$");
+            return !leg.Success ? text : text + ": a leg cannot be run alone; run '" + leg.Groups[1].Value + "' with the same seed and legs=" + leg.Groups[2].Value
+                + ", which plays the legs up to it with the same dice";
         }
 
         /// <summary>Scenarios whose id matches any of the comma-separated globs (* and ?), in catalog order.</summary>

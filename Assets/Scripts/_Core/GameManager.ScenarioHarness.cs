@@ -426,6 +426,42 @@ public partial class GameManager
         ResetCombatStateForNextEncounter("ScenarioHarness.NextEncounter");
     }
 
+    /// <summary>The XP window after a fight, or null when none was built yet (gameplay loop step 4).</summary>
+    internal CombatEndXPUI Harness_XPWindow()
+    {
+        CombatEndXPUI[] windows = FindObjectsByType<CombatEndXPUI>(FindObjectsInactive.Include);
+        return windows.Length > 0 ? windows[0] : null;
+    }
+
+    /// <summary>
+    /// The start of a harness campaign (gameplay loop step 4), after <see cref="Harness_ResetWorld"/>: the starting gold, a
+    /// new stash (with the default items a new game puts in it, or empty) and the session's counters at zero.
+    /// </summary>
+    internal void Harness_BeginCampaign(bool keepStartingStash)
+    {
+        _economyService.ResetForNewParty(partyGold);
+        if (!keepStartingStash)
+            _economyService.Harness_UseEmptyStash();
+        EnsurePartyStashInitialized();
+        CompletedCombatCount = 0;
+        TotalLootItemsCollected = 0;
+        TotalEncounterXPDefeated = 0;
+    }
+
+    /// <summary>
+    /// The end of a harness campaign, after <see cref="Harness_ResetWorld"/>: the encounter list and the XP window are shut,
+    /// what the rest leaves in <see cref="NPCs"/> goes (the destroyed summons, which the game drops at the next spawn), and
+    /// gold, stash and counters are a new game's.
+    /// </summary>
+    internal void Harness_EndCampaign()
+    {
+        Harness_XPWindow()?.Harness_Close();
+        EncounterSelectionUI?.Close();
+        WaitingForEncounterSelection = false;
+        EnsureNPCPoolSize(0);
+        Harness_BeginCampaign(true);
+    }
+
     /// <summary>One line per piece of turn and prompt state, for soft-lock diagnosis.</summary>
     internal string Harness_DumpState()
     {
