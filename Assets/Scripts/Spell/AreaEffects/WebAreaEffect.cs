@@ -66,7 +66,7 @@ public class WebAreaEffect : PersistentAreaEffect
         SaveRoll save = RollSpellSave(character, SavingThrowType.Reflex, SaveDC); // SaveRollRules, D13
         bool success = save.Succeeded;
 
-        LogEffect($"{character.Stats.CharacterName} Reflex{PartyLog.Save(character, $"d20({save.Roll}) + {save.Modifier} = ", save.Total, save.NaturalSuffix)} vs DC {SaveDC} {SaveRollRules.Outcome(save)}");
+        LogEffect($"{PartyLog.Who(character)} Reflex{PartyLog.Save(character, $"d20({save.Roll}) + {save.Modifier} = ", save.Total, save.NaturalSuffix)} vs DC {SaveDC} {SaveRollRules.Outcome(save)}");
 
         if (success)
             return;
@@ -80,7 +80,7 @@ public class WebAreaEffect : PersistentAreaEffect
             character.ApplyCondition(CombatConditionType.Entangled, Mathf.Max(1, RoundsRemaining), "Web");
         }
 
-        LogEffect($"🕸 {character.Stats.CharacterName} is entangled by webbing and cannot move until escaping (Str/Escape Artist DC {EscapeDc}).");
+        LogEffect($"🕸 {PartyLog.Who(character)} is entangled by webbing and cannot move until escaping (Str/Escape Artist DC {EscapeDc}).");
     }
 
     public bool IsBurning => _isBurning;
@@ -119,7 +119,7 @@ public class WebAreaEffect : PersistentAreaEffect
             int applied = mitigation != null ? mitigation.FinalDamage : 0;
             affectedCount++;
 
-            LogEffect($"🔥 {character.Stats.CharacterName} takes {applied} fire damage from burning web (2d4 rolled {damage}).");
+            LogEffect($"🔥 {PartyLog.Who(character)} takes {applied} fire damage from burning web (2d4 rolled {damage}).");
         }
 
         if (affectedCount == 0)

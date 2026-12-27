@@ -70,7 +70,7 @@ public partial class GameManager
         var transferableSlots = ImbueWithSpellAbilityManager.GetTransferableSlots(caster, maxLevel);
         if (transferableSlots.Count == 0)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Damage("✖", $"Imbue with Spell Ability: {casterName} has no prepared 1st{(maxLevel >= 2 ? "/2nd" : "")}-level spells to transfer."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Damage("✖", $"Imbue with Spell Ability: {PartyLog.Who(caster, casterName)} has no prepared 1st{(maxLevel >= 2 ? "/2nd" : "")}-level spells to transfer."));
             Debug.Log($"[ImbueWithSpellAbility] No transferable slots for {casterName}");
             return true;
         }
@@ -302,7 +302,7 @@ public partial class GameManager
 
             // Log
             var sb = new StringBuilder();
-            sb.AppendLine($"<color=#88CCFF>✨ {casterName} imbues {targetName} with spell ability!</color>");
+            sb.AppendLine($"<color=#88CCFF>✨ {PartyLog.Who(caster, casterName)} imbues {PartyLog.Who(target, targetName)} with spell ability!</color>");
             foreach (var idx in chosen)
             {
                 var spellComp = caster.Spellcasting;
@@ -312,8 +312,8 @@ public partial class GameManager
                     sb.AppendLine($"<color=#AADDFF>  📜 {slot.PreparedSpell?.Name ?? "?"} (Lv{slot.Level})</color>");
                 }
             }
-            sb.AppendLine($"<color=#AADDFF>  {targetName} can now cast {chosen.Count} imbued spell(s) using {casterName}'s caster level.</color>");
-            sb.Append($"<color=#AADDFF>  {casterName}'s spell slots are locked until spells are used or dismissed.</color>");
+            sb.AppendLine($"<color=#AADDFF>  {PartyLog.Who(target, targetName)} can now cast {chosen.Count} imbued spell(s) using {PartyLog.Who(caster, casterName)}'s caster level.</color>");
+            sb.Append($"<color=#AADDFF>  {PartyLog.Who(caster, casterName)}'s spell slots are locked until spells are used or dismissed.</color>");
             CombatUI?.ShowCombatLog(sb.ToString());
 
             UpdateAllStatsUI();
@@ -352,7 +352,7 @@ public partial class GameManager
         }
 
         string targetName = target.Stats.CharacterName ?? "Unknown";
-        CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("✨", $"{targetName} begins casting imbued {entry.Spell.Name}! (CL {entry.CasterLevel}, DC {entry.SaveDC})"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("✨", $"{PartyLog.Who(target, targetName)} begins casting imbued {entry.Spell.Name}! (CL {entry.CasterLevel}, DC {entry.SaveDC})"));
         Debug.Log($"[ImbueWithSpellAbility] {targetName} initiating imbued spell cast: {entry.Spell.Name} at CL {entry.CasterLevel}, DC {entry.SaveDC}");
 
         // Casting an imbued spell is casting a spell, so it ends the spell the caster concentrates on (decision D1, PHB
@@ -442,7 +442,7 @@ public partial class GameManager
         // A chosen flight casts only an Escape spell (D15, batch 13 step 20); the cast core refuses any other imbued spell too.
         if (FlightRules.IsOnChosenFlight(pc, out _) && !ActionButtonPanel.HasImbuedEscapeSpell(pc))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} must flee: only a spell that carries it away."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} must flee: only a spell that carries it away."));
             CombatUI?.UpdateActionButtons(pc);
             return;
         }
@@ -568,11 +568,11 @@ public partial class GameManager
             if (!SightRules.IsInvisibleTo(null, ch))
             {
                 purgeCount++;
-                CombatUI?.ShowCombatLog(CombatLogHelper.Color($"  👁 {ch.Stats.CharacterName} becomes visible while it is in the purge's area!", "CCDDFF"));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Color($"  👁 {PartyLog.Who(ch)} becomes visible while it is in the purge's area!", "CCDDFF"));
             }
         }
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.PaleBlue("👁✨", $"Invisibility Purge! {casterName} radiates a {radiusSquares * 5}-ft anti-invisibility field for {durationRounds} rounds. {purgeCount} creature(s) revealed."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.PaleBlue("👁✨", $"Invisibility Purge! {PartyLog.Who(caster, casterName)} radiates a {radiusSquares * 5}-ft anti-invisibility field for {durationRounds} rounds. {purgeCount} creature(s) revealed."));
         Debug.Log($"[InvisibilityPurge] {casterName}: radius {radiusSquares} sq, duration {durationRounds} rounds, purged {purgeCount}");
         UpdateAllStatsUI();
 
@@ -612,6 +612,9 @@ public partial class GameManager
         int casterLevel = CasterLevelRules.ForCaster(caster, spell);
         // The enemies that see the recipient now learn the square it vanishes in (before the effect hides it, CMB-094).
         SightRecorder.BeforeHiding(recipient);
+        // Likewise the player still reads who vanishes.
+        var names = new Dictionary<CharacterController, string> { [recipient] = PartyLog.Who(recipient) };
+        string casterName = caster != null && caster.Stats != null ? PartyLog.Who(caster) : "Caster";
         ActiveSpellEffect effect = recipientStatusMgr.AddEffect(
             spell,
             caster != null && caster.Stats != null ? caster.Stats.CharacterName : spell.Name,
@@ -639,7 +642,10 @@ public partial class GameManager
         foreach (CharacterController member in sphere.GetCreaturesInArea(all))
         {
             if (member != recipient)
+            {
                 SightRecorder.BeforeHiding(member);
+                names[member] = PartyLog.Who(member);
+            }
         }
         sphere.ApplyInitialAffectedCreatures(all);
         // The recipient's tracked effect ends the sphere, at the caster's initiative count of its last round: the round
@@ -647,15 +653,14 @@ public partial class GameManager
         sphere.RemainingRounds = durationRounds + 1;
 
         // Logging
-        string casterName = caster != null && caster.Stats != null ? caster.Stats.CharacterName : "Caster";
         bool selfCast = recipient == caster;
         string castLine = selfCast
             ? $"<color=#88CCFF>👻 {casterName} casts Invisibility Sphere on self!</color>"
-            : $"<color=#88CCFF>👻 {casterName} casts Invisibility Sphere on {recipient.Stats.CharacterName}!</color>";
+            : $"<color=#88CCFF>👻 {casterName} casts Invisibility Sphere on {names[recipient]}!</color>";
         CombatUI?.ShowCombatLog(castLine);
 
         int affectedCount = sphere.InitiallyAffectedCreatures != null ? sphere.InitiallyAffectedCreatures.Count : 0;
-        CombatUI?.ShowCombatLog(CombatLogHelper.IceBlue("", $"  A 10-ft emanation forms around {recipient.Stats.CharacterName}; {affectedCount} creature(s) become invisible."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.IceBlue("", $"  A 10-ft emanation forms around {names[recipient]}; {affectedCount} creature(s) become invisible."));
 
         if (affectedCount > 0)
         {
@@ -664,7 +669,7 @@ public partial class GameManager
             {
                 if (i > 0) sb.Append(", ");
                 var c = sphere.InitiallyAffectedCreatures[i];
-                sb.Append(c != null && c.Stats != null ? c.Stats.CharacterName : "?");
+                sb.Append(c != null && c.Stats != null ? names.TryGetValue(c, out string name) ? name : PartyLog.Who(c) : "?");
             }
             sb.Append("</color>");
             CombatUI?.ShowCombatLog(sb.ToString());
@@ -708,11 +713,11 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"❄ {caster.Stats.CharacterName} casts Ice Storm! (20-ft radius cylinder)");
+        sb.AppendLine($"❄ {PartyLog.Who(caster)} casts Ice Storm! (20-ft radius cylinder)");
         sb.AppendLine($"  [Level {spell.SpellLevel}] {spell.School}");
         sb.AppendLine($"  Damage: 3d6 bludgeoning + 2d6 cold (NO SAVE)");
         sb.AppendLine($"  SR: Yes | Area becomes icy difficult terrain for 1 round");
-        sb.AppendLine($"  Targets: {(targets != null ? targets.Count : 0)} creature(s)");
+        sb.AppendLine($"  Targets: {PartyLog.Count(targets)} creature(s)");
         sb.AppendLine();
 
         // One roll of each damage part for the whole storm, shared by every creature and Wall of Ice section in it
@@ -733,14 +738,14 @@ public partial class GameManager
                     continue;
 
                 targetIndex++;
-                sb.AppendLine($"  --- Target {targetIndex}: {target.Stats.CharacterName} ---");
+                sb.AppendLine($"  --- Target {targetIndex}: {PartyLog.Who(target)} ---");
 
                 // Check Spell Resistance
                 var srResult = SpellSaveResolver.RollSpellResistance(caster, target, casterLevel);
                 srResult.AppendToLog(sb);
                 if (!srResult.Overcame)
                 {
-                    sb.AppendLine($"  {target.Stats.CharacterName} resists Ice Storm via Spell Resistance!");
+                    sb.AppendLine($"  {PartyLog.Who(target)} resists Ice Storm via Spell Resistance!");
                     sb.AppendLine();
                     continue;
                 }
@@ -783,7 +788,7 @@ public partial class GameManager
                 sb.AppendLine("  " + PartyLog.HpChange(target, target.Stats.CharacterName, hpBefore, hpAfter));
 
                 if (target.Stats.IsDead)
-                    sb.AppendLine($"  💀 {target.Stats.CharacterName} has been slain!");
+                    sb.AppendLine($"  💀 {PartyLog.Who(target)} has been slain!");
 
                 sb.AppendLine();
             }

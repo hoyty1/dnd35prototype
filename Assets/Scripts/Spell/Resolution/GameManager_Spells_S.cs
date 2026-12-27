@@ -60,7 +60,7 @@ public partial class GameManager
         }
 
         CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("💬",
-            $"{target.Stats.CharacterName} follows {casterName}'s suggestion: it stops fighting and moves away, taking no hostile action, for {rounds} rounds (Will DC {saveDc}; PHB p.285)."));
+            $"{PartyLog.Who(target)} follows {PartyLog.Who(caster, casterName)}'s suggestion: it stops fighting and moves away, taking no hostile action, for {rounds} rounds (Will DC {saveDc}; PHB p.285)."));
         Debug.Log($"[Suggestion] {casterName} -> {target.Stats.CharacterName}: Suggested for {rounds} rounds (CL {casterLevel}, DC {saveDc})");
         return true;
     }
@@ -138,7 +138,7 @@ public partial class GameManager
 
         // Log
         string typeLabel = isUndead ? "☀💀" : isConstruct ? "☀🔧" : "☀";
-        CombatUI?.ShowCombatLog(CombatLogHelper.Special(typeLabel, $"Searing Light! {casterName} blasts {targetName} for {damageDesc} divine damage!"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Special(typeLabel, $"Searing Light! {PartyLog.Who(caster, casterName)} blasts {PartyLog.Who(target, targetName)} for {damageDesc} divine damage!"));
         string creatureType = isUndead ? "Undead" : isConstruct ? "Construct" : "Living";
         Debug.Log($"[SearingLight] {casterName} -> {targetName}: {damage} damage ({creatureType})");
 
@@ -181,7 +181,7 @@ public partial class GameManager
             if (effect != null) effect.RemainingRounds = durationRounds;
         }
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.PaleBlue("🛡", $"🔮 Spell Immunity! {casterName} grants {targetName} immunity{PartyLog.Defense(target, $" to {immuneSpellName}")} for {durationRounds} rounds."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.PaleBlue("🛡", $"🔮 Spell Immunity! {PartyLog.Who(caster, casterName)} grants {PartyLog.Who(target, targetName)} immunity{PartyLog.Defense(target, $" to {immuneSpellName}")} for {durationRounds} rounds."));
         Debug.Log($"[SpellImmunity] {casterName} -> {targetName}: immune to {immuneSpellId}, duration {durationRounds} rounds");
 
         result.BuffApplied = true;
@@ -211,7 +211,7 @@ public partial class GameManager
         int saveDc = GetSpellSaveDC(caster, spell);
         string casterName = caster != null && caster.Stats != null ? caster.Stats.CharacterName : "Caster";
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"🐌 {casterName} casts Slow on {target.Stats.CharacterName}!"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"🐌 {PartyLog.Who(caster, casterName)} casts Slow on {PartyLog.Who(target)}!"));
 
         // Spell Resistance check
         var srResult = SpellSaveResolver.RollSpellResistance(caster, target, casterLevel);
@@ -222,7 +222,7 @@ public partial class GameManager
         }
         if (!srResult.Overcame)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.SpellResistance("", $" {target.Stats.CharacterName} resists Slow via Spell Resistance!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.SpellResistance("", $" {PartyLog.Who(target)} resists Slow via Spell Resistance!"));
             return null;
         }
 
@@ -234,7 +234,7 @@ public partial class GameManager
 
             if (saveResult.Saved)
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.SpellResisted(target.Stats.CharacterName, "Slow"));
+                CombatUI?.ShowCombatLog(CombatLogHelper.SpellResisted(PartyLog.Who(target), "Slow"));
                 return null;
             }
         }
@@ -245,7 +245,7 @@ public partial class GameManager
 
         if (effect != null)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"  {target.Stats.CharacterName} is Slowed!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"  {PartyLog.Who(target)} is Slowed!"));
             CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   -1 attack, -1 AC, -1 Reflex, half speed, no full-round actions"));
             CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   Duration: {durationRounds} rounds (CL {casterLevel})"));
         }
@@ -284,7 +284,7 @@ public partial class GameManager
 
             targetStatusMgr.RemoveEffectsBySpellId(SpellNames.HASTE);
 
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"  🐌 Slow dispels Haste on {target.Stats.CharacterName}!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"  🐌 Slow dispels Haste on {PartyLog.Who(target)}!"));
         }
 
         ActiveSpellEffect effect = targetStatusMgr.AddEffect(
@@ -344,11 +344,11 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"📣 {caster.Stats.CharacterName} casts Shout! (30-ft cone)");
+        sb.AppendLine($"📣 {PartyLog.Who(caster)} casts Shout! (30-ft cone)");
         sb.AppendLine($"  [Level {spell.SpellLevel}] {spell.School}");
         sb.AppendLine($"  Damage: 5d6 sonic | Fort DC {saveDc} for half");
         sb.AppendLine($"  Failed save: deafened for 2d6 rounds | SR: Yes");
-        sb.AppendLine($"  Targets: {(targets != null ? targets.Count : 0)} creature(s)");
+        sb.AppendLine($"  Targets: {PartyLog.Count(targets)} creature(s)");
         sb.AppendLine();
 
         // One 5d6 roll for the whole cone, shared by every creature and Wall of Ice section in it (AreaDamageRoll,
@@ -368,14 +368,14 @@ public partial class GameManager
                     continue;
 
                 targetIndex++;
-                sb.AppendLine($"  --- Target {targetIndex}: {target.Stats.CharacterName} ---");
+                sb.AppendLine($"  --- Target {targetIndex}: {PartyLog.Who(target)} ---");
 
                 // Check Spell Resistance
                 var srResult = SpellSaveResolver.RollSpellResistance(caster, target, casterLevel);
                 srResult.AppendToLog(sb);
                 if (!srResult.Overcame)
                 {
-                    sb.AppendLine($"  {target.Stats.CharacterName} resists Shout via Spell Resistance!");
+                    sb.AppendLine($"  {PartyLog.Who(target)} resists Shout via Spell Resistance!");
                     sb.AppendLine();
                     continue;
                 }
@@ -421,11 +421,11 @@ public partial class GameManager
                 if (deafened && !target.Stats.IsDead)
                 {
                     target.ApplyCondition(CombatConditionType.Deafened, deafRounds, "Shout");
-                    sb.AppendLine($"  🔇 {target.Stats.CharacterName} is DEAFENED for {deafRounds} rounds!");
+                    sb.AppendLine($"  🔇 {PartyLog.Who(target)} is DEAFENED for {deafRounds} rounds!");
                 }
 
                 if (target.Stats.IsDead)
-                    sb.AppendLine($"  💀 {target.Stats.CharacterName} has been slain!");
+                    sb.AppendLine($"  💀 {PartyLog.Who(target)} has been slain!");
 
                 sb.AppendLine();
             }
@@ -503,7 +503,7 @@ public partial class GameManager
 
         if (!result.Success)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🔇", $"{target.Stats.CharacterName} resists {caster.Stats.CharacterName}'s Silence!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🔇", $"{PartyLog.Who(target)} resists {PartyLog.Who(caster)}'s Silence!"));
             return true;
         }
 
@@ -513,7 +513,7 @@ public partial class GameManager
         // Flag and tracked effect together; a recast keeps the longer duration (SPL-003).
         int silencedRounds = EffectService.ApplySilence(target, spell, caster.Stats.CharacterName, casterLevel, durationRounds);
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.StatusEnd($"🔇 Silence! {target.Stats.CharacterName} is silenced for {SpellDurationRules.DescribeRounds(silencedRounds)}! Cannot cast spells with verbal components."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.StatusEnd($"🔇 Silence! {PartyLog.Who(target)} is silenced for {SpellDurationRules.DescribeRounds(silencedRounds)}! Cannot cast spells with verbal components."));
         Debug.Log($"[Silence] Applied to {target.Stats.CharacterName} for {silencedRounds} rounds (CL {casterLevel}, this cast {durationRounds})");
 
         return true;
@@ -554,8 +554,8 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"🔔 {caster.Stats.CharacterName} casts {spell.Name}! ({spell.AoESizeSquares * 5}-ft.-radius spread)");
-        sb.AppendLine($"  Targets: {(targets != null ? targets.Count : 0)} creature(s)");
+        sb.AppendLine($"🔔 {PartyLog.Who(caster)} casts {spell.Name}! ({spell.AoESizeSquares * 5}-ft.-radius spread)");
+        sb.AppendLine($"  Targets: {PartyLog.Count(targets)} creature(s)");
         sb.AppendLine();
 
         var areaDamageRoll = new AreaDamageRoll();
@@ -569,7 +569,7 @@ public partial class GameManager
 
                 targetIndex++;
                 string targetName = target.Stats.CharacterName;
-                sb.AppendLine($"  --- Target {targetIndex}: {targetName} ---");
+                sb.AppendLine($"  --- Target {targetIndex}: {PartyLog.Who(target, targetName)} ---");
 
                 // The request's metamagic and save rule, not the _pendingMetamagic view (whichever cast
                 // is on top of the stack), so the entry serves every caster alike (review of batch 11 step 23).
@@ -583,7 +583,7 @@ public partial class GameManager
                     string why = result.SonicBlockedBySilence ? "a Silence keeps the sound out (PHB p.279)"
                         : !result.SpellResistancePassed ? $"spell resistance (d20 {result.SpellResistanceRoll}, total {result.SpellResistanceTotal}{PartyLog.Defense(target, $" vs SR {result.SpellResistanceValue}")})"
                         : (result.NoEffectReason ?? "no effect");
-                    sb.AppendLine($"  {targetName} is unaffected: {why}.");
+                    sb.AppendLine($"  {PartyLog.Who(target, targetName)} is unaffected: {why}.");
                     sb.AppendLine();
                     continue;
                 }
@@ -599,7 +599,7 @@ public partial class GameManager
                 {
                     target.OnDeath();
                     HandleSummonDeathCleanup(target);
-                    sb.AppendLine($"  💀 {targetName} has been slain!");
+                    sb.AppendLine($"  💀 {PartyLog.Who(target, targetName)} has been slain!");
                 }
                 else
                 {
@@ -706,7 +706,7 @@ public partial class GameManager
         // Make the initial attack on casting
         string attackLog = ResolveSpiritualWeaponAttack(caster, target, casterLevel, SpellDiceRules.MetamagicOf(spell));
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Info("⚔", $"🌟 Spiritual Weapon! {caster.Stats.CharacterName} conjures a force weapon for {durationRounds} round(s)!\n{attackLog}"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("⚔", $"🌟 Spiritual Weapon! {PartyLog.Who(caster)} conjures a force weapon for {durationRounds} round(s)!\n{attackLog}"));
         Debug.Log($"[SpiritualWeapon] Created for {caster.Stats.CharacterName}, target={target.Stats.CharacterName}, CL={casterLevel}, duration={durationRounds}");
 
         return true;
@@ -754,17 +754,17 @@ public partial class GameManager
             DamageResolutionResult dealt = DealDamage(target, damage, DamagePackets.Spell("Spiritual Weapon", DamageType.Force));
             damage = dealt.FinalDamage;
 
-            sb.Append($"  ⚔ Spiritual Weapon attacks {target.Stats.CharacterName}: {attackRoll}+{bab}+{wisMod}={totalAttack}{PartyLog.Ac(target, $" vs AC {targetAC}")} — HIT for {damage} force damage{DescribeMitigation(dealt)}!");
+            sb.Append($"  ⚔ Spiritual Weapon attacks {PartyLog.Who(target)}: {attackRoll}+{bab}+{wisMod}={totalAttack}{PartyLog.Ac(target, $" vs AC {targetAC}")} — HIT for {damage} force damage{DescribeMitigation(dealt)}!");
             // A hit on the real figure of a Mirror Image creature shows who is real (decision D7 (6)).
             if (MirrorImageRules.HasImages(target))
                 MirrorImageRules.RevealRealFigure(target, caster);
             if (target.Stats.IsDead)
-                sb.Append($" 💀 {target.Stats.CharacterName} has been slain!");
+                sb.Append($" 💀 {PartyLog.Who(target)} has been slain!");
             Debug.Log($"[SpiritualWeapon] Hit {target.Stats.CharacterName}: roll={attackRoll}+BAB{bab}+WIS{wisMod}={totalAttack} vs AC{targetAC}, damage={damage}");
         }
         else
         {
-            sb.Append($"  ⚔ Spiritual Weapon attacks {target.Stats.CharacterName}: {attackRoll}+{bab}+{wisMod}={totalAttack}{PartyLog.Ac(target, $" vs AC {targetAC}")} — MISS!");
+            sb.Append($"  ⚔ Spiritual Weapon attacks {PartyLog.Who(target)}: {attackRoll}+{bab}+{wisMod}={totalAttack}{PartyLog.Ac(target, $" vs AC {targetAC}")} — MISS!");
             Debug.Log($"[SpiritualWeapon] Miss {target.Stats.CharacterName}: roll={attackRoll}+BAB{bab}+WIS{wisMod}={totalAttack} vs AC{targetAC}");
         }
 
@@ -791,7 +791,7 @@ public partial class GameManager
                 character.Stats.SpiritualWeaponActive = false;
                 character.Stats.SpiritualWeaponTarget = null;
                 character.Stats.SpiritualWeaponCasterLevel = 0;
-                CombatUI?.ShowCombatLog(CombatLogHelper.ConditionFaded("🌟", character.Stats.CharacterName, "Spiritual Weapon"));
+                CombatUI?.ShowCombatLog(CombatLogHelper.ConditionFaded("🌟", PartyLog.Who(character), "Spiritual Weapon"));
                 Debug.Log($"[SpiritualWeapon] Expired for {character.Stats.CharacterName}");
                 return;
             }
@@ -812,7 +812,7 @@ public partial class GameManager
             }
             else
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.Info("🌟", $"{character.Stats.CharacterName}'s Spiritual Weapon has no valid target."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Info("🌟", $"{PartyLog.Who(character)}'s Spiritual Weapon has no valid target."));
                 return;
             }
         }
@@ -890,7 +890,7 @@ public partial class GameManager
         caster.Stats.ShieldOtherProtectorActive = true;
         caster.Stats.ShieldOtherProtected = target;
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Info("🛡", $"Shield Other! {caster.Stats.CharacterName} protects {target.Stats.CharacterName} ({PartyLog.Ac(target, "+1 deflection AC, +1 resistance saves, ")}damage shared)."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("🛡", $"Shield Other! {PartyLog.Who(caster)} protects {PartyLog.Who(target)} ({PartyLog.Ac(target, "+1 deflection AC, +1 resistance saves, ")}damage shared)."));
         Debug.Log($"[ShieldOther] Empathic link: {caster.Stats.CharacterName} (protector) ↔ {target.Stats.CharacterName} (protected)");
 
         return false; // Return false so the normal buff application (deflection/resistance) still runs

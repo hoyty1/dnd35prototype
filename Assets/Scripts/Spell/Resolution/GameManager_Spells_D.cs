@@ -44,7 +44,7 @@ public partial class GameManager
             if (effect != null) effect.RemainingRounds = durationRounds;
         }
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Success("🛡✨", $"Death Ward! {casterName} wards {targetName} against death effects for {durationRounds} rounds."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Success("🛡✨", $"Death Ward! {PartyLog.Who(caster, casterName)} wards {PartyLog.Who(target, targetName)} against death effects for {durationRounds} rounds."));
         Debug.Log($"[DeathWard] {casterName} -> {targetName}: duration {durationRounds} rounds");
 
         result.BuffApplied = true;
@@ -104,7 +104,7 @@ public partial class GameManager
             }
         }
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Special("⚔✨", $"Divine Power! {casterName} gains +{strBonus} STR,{PartyLog.Hp(caster, $" +{tempHP} temp HP,")} BAB +{babBonus} for {durationRounds} rounds."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Special("⚔✨", $"Divine Power! {PartyLog.Who(caster, casterName)} gains +{strBonus} STR,{PartyLog.Hp(caster, $" +{tempHP} temp HP,")} BAB +{babBonus} for {durationRounds} rounds."));
         Debug.Log($"[DivinePower] {casterName}: STR+{strBonus}, tempHP+{tempHP}, BAB+{babBonus}, duration {durationRounds} rounds");
 
         result.BuffApplied = true;
@@ -143,7 +143,7 @@ public partial class GameManager
 
         if (!isExtraplanar && !isSummon)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("✦", $"Dismissal: {targetName} is not an extraplanar creature — spell has no effect."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("✦", $"Dismissal: {PartyLog.Who(target, targetName)} is not an extraplanar creature — spell has no effect."));
             return true;
         }
 
@@ -158,14 +158,14 @@ public partial class GameManager
 
         if (saveSuccess)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Success("🌀", $"Dismissal: {targetName} resists being sent home! (Will {saveResult.Total} vs DC {saveDC})"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Success("🌀", $"Dismissal: {PartyLog.Who(target, targetName)} resists being sent home! (Will {saveResult.Total} vs DC {saveDC})"));
             Debug.Log($"[Dismissal] {casterName} -> {targetName}: Will save {saveResult.Total} vs DC {saveDC} — resisted");
             return true;
         }
 
         // Dismissed! Kill/remove the creature
         target.Stats.TakeDamage(target.Stats.CurrentHP + 100); // Ensure death
-        CombatUI?.ShowCombatLog(CombatLogHelper.Warning("🌀✨", $"Dismissal! {casterName} sends {targetName} back to its home plane!"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Warning("🌀✨", $"Dismissal! {PartyLog.Who(caster, casterName)} sends {PartyLog.Who(target, targetName)} back to its home plane!"));
         Debug.Log($"[Dismissal] {casterName} -> {targetName}: dismissed (Will {saveResult.Total} vs DC {saveDC})");
 
         result.TargetKilled = true;
@@ -206,7 +206,7 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"☀ {caster.Stats.CharacterName} casts Daylight!");
+        sb.AppendLine($"☀ {PartyLog.Who(caster)} casts Daylight!");
         sb.AppendLine($"  Area: 60-ft radius bright illumination ({(aoeCells != null ? aoeCells.Count : 0)} squares)");
         sb.AppendLine($"  Duration: {durationRounds} rounds ({durationRounds / 10} minutes)");
         sb.AppendLine("  • Bright light in 60-ft radius");
@@ -294,8 +294,8 @@ public partial class GameManager
                 : $"<color=#88FFEE>👻 {casterName} casts Displacement on {recipient.Stats.CharacterName}!</color>";
 
             CombatUI?.ShowCombatLog(castLine);
-            CombatUI?.ShowCombatLog(CombatLogHelper.IceBlue("", $"  {recipient.Stats.CharacterName}'s outline shimmers and shifts about 2 ft from its true position."));
-            CombatUI?.ShowCombatLog(CombatLogHelper.IceBlue("", $"  Attacks against {recipient.Stats.CharacterName} have 50% miss chance ({effect.GetDurationDisplayString()}, {Mathf.Max(0, effect.RemainingRounds)} rounds). True Seeing negates."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.IceBlue("", $"  {PartyLog.Who(recipient)}'s outline shimmers and shifts about 2 ft from its true position."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.IceBlue("", $"  Attacks against {PartyLog.Who(recipient)} have 50% miss chance ({effect.GetDurationDisplayString()}, {Mathf.Max(0, effect.RemainingRounds)} rounds). True Seeing negates."));
         }
 
         UpdateAllStatsUI();
@@ -352,7 +352,7 @@ public partial class GameManager
         if (!isDying)
         {
             // Target is not dying — spell has no valid target
-            CombatUI?.ShowCombatLog(CombatLogHelper.Failure("☠", $"Death Knell fizzles — {target.Stats.CharacterName} is not dying{PartyLog.Hp(target, $" (HP: {targetHP})")}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Failure("☠", $"Death Knell fizzles — {PartyLog.Who(target)} is not dying{PartyLog.Hp(target, $" (HP: {targetHP})")}."));
             Debug.Log($"[DeathKnell] Target {target.Stats.CharacterName} HP={targetHP}, not in dying range (-1 to -9)");
             return true; // Handled, but no effect
         }
@@ -376,7 +376,7 @@ public partial class GameManager
         if (!newlyApplied)
             Debug.Log($"[DeathKnell] {caster.Stats.CharacterName} already has Death Knell: duration and temp HP refreshed, no extra STR");
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Color($"☠ Death Knell! {caster.Stats.CharacterName} kills {target.Stats.CharacterName} and gains {PartyLog.Hp(caster, $"{tempHP} ")}temp HP, +2 STR, +1 caster level{PartyLog.Hd(target, $" for {buffRounds} rounds ({targetHD * 10} minutes)")}!", "CC33FF"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Color($"☠ Death Knell! {PartyLog.Who(caster)} kills {PartyLog.Who(target)} and gains {PartyLog.Hp(caster, $"{tempHP} ")}temp HP, +2 STR, +1 caster level{PartyLog.Hd(target, $" for {buffRounds} rounds ({targetHD * 10} minutes)")}!", "CC33FF"));
         Debug.Log($"[DeathKnell] {caster.Stats.CharacterName} gains {tempHP} temp HP, +2 STR, +1 CL for {buffRounds} rounds");
 
         return true;
@@ -426,7 +426,7 @@ public partial class GameManager
             string reason = TeleportationBlocker.GetBlockedReason(caster, TeleportationType.Teleportation)
                 ?? "Extradimensional travel is blocked";
 
-            CombatUI?.ShowCombatLog(CombatLogHelper.CriticalFailure("🚫", $"{casterName} attempts Dimension Door, but {reason}!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.CriticalFailure("🚫", $"{PartyLog.Who(caster, casterName)} attempts Dimension Door, but {reason}!"));
             CombatUI?.ShowCombatLog(CombatLogHelper.Failure("", "  The spell fizzles. The spell slot is consumed."));
 
             // Increment blocked counter on Dimensional Anchor
@@ -466,7 +466,7 @@ public partial class GameManager
 
         if (!destination.HasValue)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.CriticalFailure("❌", $"{casterName}'s Dimension Door fails — no valid destination found within range!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.CriticalFailure("❌", $"{PartyLog.Who(caster, casterName)}'s Dimension Door fails — no valid destination found within range!"));
             result.BuffApplied = false;
             result.BuffDescription = "Dimension Door failed: no valid destination.";
             Debug.Log($"[DimensionDoor] {casterName}: no valid destination found within {rangeSquares} squares");
@@ -477,6 +477,13 @@ public partial class GameManager
         int distance = SquareGridUtils.ChebyshevDistance(casterPos, dest);
 
         // ── Perform teleportation ──
+        // What the log tells of the place it leaves, asked before it goes (PartyLog.Because: an origin that nobody saw stays
+        // hidden although the caster lands in view).
+        int distanceFeet = distance * 5;
+        string who = PartyLog.Who(caster, casterName);
+        string from = PartyLog.Because(caster, $" from ({casterPos.x},{casterPos.y})");
+        string away = PartyLog.Because(caster, $" {distanceFeet} ft away");
+
         // Clear old occupancy
         grid.ClearCreatureOccupancy(caster);
 
@@ -500,9 +507,8 @@ public partial class GameManager
         caster.Actions.SwiftActionUsed = true;
 
         // ── Combat log ──
-        int distanceFeet = distance * 5;
-        CombatUI?.ShowCombatLog(CombatLogHelper.Color($"🌀 {casterName} vanishes in a flash and reappears {distanceFeet} ft away!", "00CCFF"));
-        CombatUI?.ShowCombatLog(CombatLogHelper.Color($"   Dimension Door: teleported from ({casterPos.x},{casterPos.y}) to ({dest.x},{dest.y}). No further actions this turn.", "66DDFF"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Color($"🌀 {who} vanishes in a flash{PartyLog.Place(caster, " and reappears" + away)}!", "00CCFF"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Color($"   Dimension Door: teleported{from}{PartyLog.Place(caster, $" to ({dest.x},{dest.y})")}. No further actions this turn.", "66DDFF"));
 
         result.BuffApplied = true;
         result.BuffDescription = $"Dimension Door: teleported {distanceFeet} ft. Turn ends.";
@@ -668,7 +674,7 @@ public partial class GameManager
         }
 
         // Combat log with emerald/green styling
-        CombatUI?.ShowCombatLog(CombatLogHelper.Success("🟢", $"{casterName}'s green ray strikes {targetName}! A shimmering emerald field envelops {targetName}, blocking all extradimensional travel for {durationRounds} rounds ({durationRounds / 10} minutes)."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Success("🟢", $"{PartyLog.Who(caster, casterName)}'s green ray strikes {PartyLog.Who(target, targetName)}! A shimmering emerald field envelops {PartyLog.Who(target, targetName)}, blocking all extradimensional travel for {durationRounds} rounds ({durationRounds / 10} minutes)."));
 
         Debug.Log($"[DimensionalAnchor] Applied to {targetName} by {casterName} " +
                   $"(CL {casterLevel}, {durationRounds} rounds). " +
@@ -723,7 +729,7 @@ public partial class GameManager
 
         var sb = new System.Text.StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"✨ {casterName} casts Evard's Black Tentacles!");
+        sb.AppendLine($"✨ {PartyLog.Who(caster, casterName)} casts Evard's Black Tentacles!");
         sb.AppendLine($"  Area: 20-ft radius spread ({aoeCells.Count} squares)");
         sb.AppendLine($"  Tentacle grapple modifier: +{tentacleGrappleMod} (CL {casterLevel} + 8)");
         sb.AppendLine($"  Damage: 1d6+4 bludgeoning per round (grappled creatures)");

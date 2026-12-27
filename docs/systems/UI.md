@@ -1,4 +1,4 @@
-> Status (2026-12-26): written for batch 17 step 22b, brought up to step 22c; covers only what the combat log tells of a creature's numbers. How the screen as a whole works: [architecture/ai-encounters-ui.md](../architecture/ai-encounters-ui.md); what the party may see on it: [architecture/combat-and-grid.md](../architecture/combat-and-grid.md#combat-log) and "The party's view" there. Lines read in the code, not in Play mode, except the tagged ones, which `Tests.UI.PartyLogTests` covers in part.
+> Status (2026-12-26): written for batch 17 step 22b, brought up to step 22d; covers only what the combat log tells of a creature: its numbers, its name and what a check found. How the screen as a whole works: [architecture/ai-encounters-ui.md](../architecture/ai-encounters-ui.md); what the party may see on it: [architecture/combat-and-grid.md](../architecture/combat-and-grid.md#combat-log) and "The party's view" there. Lines read in the code, not in Play mode, except the tagged ones, which `Tests.UI.PartyLogTests` covers in part.
 
 # UI
 
@@ -62,8 +62,35 @@ Every line that prints an armor class, a save bonus, spell resistance, a resista
 | "is immune to X's gaze for 24 hours" after a save | the rule of the ability that was just resisted |
 | `CritEffectsOnly`, that Fortification turned a critical hit or a sneak attack (its percentage is hidden), Improved Evasion, "is immune to critical hits" on a confirmed threat | the ability has just been seen to work |
 | Walls, webs, objects, ropes (`WallOfIceAreaEffect`, `WebAreaEffect`, the "Wall HP" lines, sunder's durability) | no creature |
-| `EncounterAwareness`, `HidingRules`, `NoticeRules` | names and hearing checks: step 22d |
+| `EncounterAwareness`, `HidingRules`, `NoticeRules` | the total of the party's own successful check shows (Q4); the rest is under "Names in the combat log" |
 | `GameManager.NPCSetup` ("Test Mode - Easy to Hit") | a test preset's line |
 | Dialogs, tooltips, the character sheet, item texts, the store, the F12 panel | not the log. The detect spells' report also stands in the status icon's tooltip, which goes through `PartyLog.Filter` since 22c; the squares that `RefreshDetectionHighlights` marks are SPL-393's |
 
 **Never reached,** so left alone: `CombatLogHelper.DamageWithHP`, `Healing` and `SaveResult`, `CombatLogger`'s other `Format*` builders (CMB-049), `CombatLogPanel.LogAttack`, `LogSavingThrow` and `LogSkillCheck`, `CombatUI.LogAttack`; Heat Metal's round lines (SPL-109, tagged anyway); the detect spells' report until SPL-174 is fixed; `WishExecutor` (9th level, out of scope).
+
+## Names in the combat log
+
+Batch 17 step 22d. Under fair information a creature that the map does not draw (`PartyView`) is "something" in the log, "Something" where a line begins with it, and its square is left out with it. The party's own side is always named. Under open information nothing changes.
+
+| Line | Written with | Fair information |
+|---|---|---|
+| Attacks, spells, damage, conditions, movement, maneuvers, grapples, items, class abilities, special abilities, areas | `Who(c)`, `Who(c, text)` | named when the creature is drawn as the line is written or as it is shown |
+| A square or a height: put back in a legal space, a crawl, a 5-foot step, a grapple that moves or drags, a fall beside a creature, a climb, a dive, a stall, levitation, what an unseen creature felt about for and found, an item dropped, thrown or picked up, a swarm that appears | `Place(c, text)` | left out with the name |
+| A readied action, a started full-round action: a phrase that another member worded | `Naming(c, phrase)` | as `Who` |
+| Dimension Door | `Who` and `Because(c, text)` before the leap, `Place` after it | each end by whether the caster was seen there |
+| A creature vanishes (Invisibility, Greater Invisibility, Invisibility Sphere, the ring, Plane Shift) or a summon ends | `Who`, asked before it goes | named, if it was in view |
+| Who a Spot check, a second look or blindsight found | `Found(c, name)` | named, though the map draws it only afterwards |
+| Heard, smelled or felt at the battle start | `Someone(c, name)` | "something", in view or not |
+| What a creature noticed, was struck by or was told without words | `Noticed(observer, line)` | the party's own side only; a foe's line leaves no row |
+| A Move Silently or Hide result, a DC, a distance that a sound gave, a favored enemy's bonus, a failed check | `Secret(text)` | left out for everybody |
+| Casting or shooting while threatened | `Because(threats, line)` | no line when nobody in view threatens |
+| How many: threats, targets of an area, a breath or a dispel, Prayer's allies and enemies, those who hear Inspire Courage | `Count(creatures)` | how many of them are in view, whether or not there are more |
+| That nothing befell a creature: no line of effect, too powerful or already turned (Turn Undead), unaffected by a sonic attack | `Because(c, line)` | no line when it is not in view |
+| The surprise round | `List(creatures)`, `AboutList`, `Secret` (`GameManager.SurpriseRoundLine`) | those of the initiative strip: "something" for one that the party knows of without seeing it, nothing of one it does not know of, and no word that tells one from several |
+| What a searching foe finds ("reacquires visual contact", "continues searching") | `Noticed(searcher, line)` | the party's own side only; of a foe that sets out only that it rushes |
+
+**A name without a tag** is replaced only when no creature in view bears it, as a whole word and the longest name first ("Orc Warrior #2" is no "Orc Warrior"). Still plain, and left to that rule: mounts and riders (`MountSystem`, `MountedCombatSystem`), `SpellStorageManager`, some notes under an attack (vorpal, Improved Trip, critical immunity, the flanking partner), the source that stabilized a creature, refusals that a dialog shows too, and what a condition or a spell effect keeps as its source.
+
+**The check:** `PartyLog.NamesLeft` finds an untagged name that a creature in view shares with an unseen one. The scenario harness asks it for every line of a fair job and reports `namesLeft` and `names-left.tsv` ([TESTING.md](../TESTING.md) 3.4).
+
+Known limits (UI-076): "Something moves" tells that something is there; a word that is also a name is replaced with it ("something Rot" for the disease of an unseen Mummy); lines of a check in the fight give no total; what an attempt to turn says as a whole (its damage is rolled only when it can affect somebody) may tell of undead that nobody sees.

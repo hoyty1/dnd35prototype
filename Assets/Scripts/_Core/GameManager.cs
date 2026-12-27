@@ -3118,8 +3118,8 @@ public partial class GameManager : MonoBehaviour
             RemoveCondition(character, CombatConditionType.Unconscious);
             character.SyncHPStateFromCurrentHP(emitLog: false);
 
-            string wakeMsg = $"⏱ {character.Stats.CharacterName} wakes as sleep duration expires.";
-            Debug.Log($"[Condition] {wakeMsg}");
+            string wakeMsg = $"⏱ {PartyLog.Who(character)} wakes as sleep duration expires.";
+            Debug.Log($"[Condition] {PartyLog.Plain(wakeMsg)}");
             CombatUI?.ShowCombatLog(CombatLogHelper.StatusEnd(wakeMsg));
             return;
         }
@@ -3140,15 +3140,15 @@ public partial class GameManager : MonoBehaviour
 
         if (normalizedType == CombatConditionType.Frightened)
         {
-            string fearEnd = $"⏱ {character.Stats.CharacterName} is no longer frightened.";
-            Debug.Log($"[Condition] {fearEnd}");
+            string fearEnd = $"⏱ {PartyLog.Who(character)} is no longer frightened.";
+            Debug.Log($"[Condition] {PartyLog.Plain(fearEnd)}");
             CombatUI?.ShowCombatLog(CombatLogHelper.StatusEnd(fearEnd));
             return;
         }
 
         string conditionLabel = normalizedType == CombatConditionType.FlatFooted ? "flat-footed" : condition.Type.ToString();
-        string msg = $"⏱ {character.Stats.CharacterName} is no longer {conditionLabel}.";
-        Debug.Log($"[Condition] {msg}");
+        string msg = $"⏱ {PartyLog.Who(character)} is no longer {conditionLabel}.";
+        Debug.Log($"[Condition] {PartyLog.Plain(msg)}");
         CombatUI?.ShowCombatLog(CombatLogHelper.StatusEnd(msg));
     }
 
@@ -3193,7 +3193,7 @@ public partial class GameManager : MonoBehaviour
 
             if (RemoveCondition(target, CombatConditionType.Charmed))
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"💔 {target.Stats.CharacterName} is no longer charmed after being attacked by {attacker.Stats.CharacterName}."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"💔 {PartyLog.Who(target)} is no longer charmed after being attacked by {PartyLog.Who(attacker)}."));
             }
 
             return;
@@ -3223,8 +3223,8 @@ public partial class GameManager : MonoBehaviour
         if (isCasterOrAlly)
         {
             string attackerName = attacker.Stats != null ? attacker.Stats.CharacterName : "Unknown";
-            CombatUI?.ShowCombatLog(CombatLogHelper.Failure("💔", $"{target.Stats.CharacterName} is no longer commanded! " +
-                $"Threatening act by {attackerName} broke the Command Undead spell."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Failure("💔", $"{PartyLog.Who(target)} is no longer commanded! " +
+                $"Threatening act by {PartyLog.Who(attacker, attackerName)} broke the Command Undead spell."));
             target.BreakCommandUndeadControl($"Threatening act by {attackerName}");
         }
     }
@@ -3464,7 +3464,7 @@ public partial class GameManager : MonoBehaviour
         if (bardic && obviousThreat)
         {
             if (RemoveCondition(target, CombatConditionType.Fascinated))
-                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("🔔", $"{target.Stats.CharacterName} is shaken out of the fascination by an obvious threat ({reasonText})."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("🔔", $"{PartyLog.Who(target)} is shaken out of the fascination by an obvious threat ({reasonText})."));
             return;
         }
 
@@ -3499,7 +3499,7 @@ public partial class GameManager : MonoBehaviour
         {
             if (RemoveCondition(target, CombatConditionType.Fascinated))
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("🔔", $"{target.Stats.CharacterName} is disturbed by {reasonText} and breaks free of fascination (Will {saveTotal} vs DC {disturbanceDc})."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("🔔", $"{PartyLog.Who(target)} is disturbed by {reasonText} and breaks free of fascination (Will {saveTotal} vs DC {disturbanceDc})."));
             }
             return;
         }
@@ -3507,7 +3507,7 @@ public partial class GameManager : MonoBehaviour
         string sourceName = source != null && source.Stats != null ? source.Stats.CharacterName : fascinatedCondition.SourceName;
         string disturberName = disturber != null && disturber.Stats != null ? disturber.Stats.CharacterName : "disturbance";
         if (!string.IsNullOrWhiteSpace(sourceName))
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("👁", $"{target.Stats.CharacterName} remains fascinated by {sourceName} despite {disturberName}'s {reasonText} (Will {saveTotal} vs DC {disturbanceDc})."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("👁", $"{PartyLog.Who(target)} remains fascinated by {PartyLog.Who(source, sourceName)} despite {PartyLog.Who(disturber, disturberName)}'s {reasonText} (Will {saveTotal} vs DC {disturbanceDc})."));
     }
 
     public void BreakFascinationFromLoudNoise(CharacterController noiseSource, Vector2Int noiseOrigin, int radiusSquares = 6)
@@ -3777,17 +3777,31 @@ public partial class GameManager : MonoBehaviour
     {
         if (_turnService == null || !_turnService.IsSurpriseRound)
             return;
-        var acting = new List<string>();
-        var surprised = new List<string>();
+        var acting = new List<CharacterController>();
+        var surprised = new List<CharacterController>();
         foreach (TurnService.InitiativeEntry e in _turnService.InitiativeOrder)
             if (e?.Character?.Stats != null)
-                acting.Add(e.Character.Stats.CharacterName);
+                acting.Add(e.Character);
         foreach (CharacterController c in _turnService.Surprised)
             if (c != null && c.Stats != null)
-                surprised.Add(c.Stats.CharacterName);
-        CombatUI?.ShowCombatLog(CombatLogHelper.Special("⚡",
-            $"Surprise round: {string.Join(", ", acting)} {(acting.Count == 1 ? "acts" : "act")}, each with one move or standard action (PHB p.137-138); "
-            + $"{string.Join(", ", surprised)} {(surprised.Count == 1 ? "is" : "are")} surprised, flat-footed until {(surprised.Count == 1 ? "its turn" : "their turns")} in round 1, and {(surprised.Count == 1 ? "rolls" : "roll")} initiative after this round."));
+                surprised.Add(c);
+        CombatUI?.ShowCombatLog(CombatLogHelper.Special("⚡", SurpriseRoundLine(acting, surprised)));
+    }
+
+    /// <summary>
+    /// The line of <see cref="AnnounceSurpriseRound"/>. Under fair information a creature that the party does not know of is not on either
+    /// list, as on the initiative strip, and the words that would tell one creature from several are always left out, since they count
+    /// everybody (batch 17 step 22d).
+    /// </summary>
+    internal static string SurpriseRoundLine(List<CharacterController> acting, List<CharacterController> surprised)
+    {
+        bool one = surprised.Count == 1;
+        return "Surprise round: "
+            + PartyLog.AboutList(acting, $"{PartyLog.List(acting)}{PartyLog.Secret(acting.Count == 1 ? " acts, each" : " act, each")} with one move or standard action (PHB p.137-138)")
+            + PartyLog.AboutList(acting, PartyLog.AboutList(surprised, "; "))
+            + PartyLog.AboutList(surprised, $"{PartyLog.List(surprised)}{PartyLog.Secret(one ? " is" : " are")} surprised, flat-footed until{PartyLog.Secret(one ? " its turn in" : " their turns in")} round 1, "
+                + $"{PartyLog.Secret(one ? "and rolls " : "and roll ")}initiative after this round")
+            + ".";
     }
 
     /// <summary>
@@ -3817,7 +3831,10 @@ public partial class GameManager : MonoBehaviour
             return;
         }
         foreach (string line in BattleStartAwareness.LogLines)
+        {
             CombatUI?.ShowCombatLog(CombatLogHelper.Info("", line));
+            Debug.Log(PartyLog.Plain(line)); // with every number, whatever the party may read
+        }
         Debug.Log($"[Awareness] {BattleStartAwareness.AwareCount} of {BattleStartAwareness.Entries.Count} combatants aware at the battle start");
     }
 
@@ -4172,11 +4189,11 @@ public partial class GameManager : MonoBehaviour
         endingCharacter?.ProcessPinnedDurationAtTurnEnd();
         // A smite declared this turn and not used by an attack lapses (SmiteRules; delegated RAW reading 2026-10-14).
         if (endingCharacter != null && SmiteRules.LapseAtTurnEnd(endingCharacter.Stats))
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("✦", $"{endingCharacter.Stats.CharacterName}'s declared smite lapses unused (no use spent)."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("✦", $"{PartyLog.Who(endingCharacter)}'s declared smite lapses unused (no use spent)."));
         // A Stunning Fist declared this turn and not used by an unarmed attack lapses (StunningFistRules; delegated RAW
         // reading 2026-12-20, combat basics step 19).
         if (endingCharacter != null && StunningFistRules.LapseAtTurnEnd(endingCharacter.Stats))
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("👊", $"{endingCharacter.Stats.CharacterName}'s declared Stunning Fist lapses unused (no attempt spent)."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("👊", $"{PartyLog.Who(endingCharacter)}'s declared Stunning Fist lapses unused (no attempt spent)."));
         WarnFlamingSphereNotMovedAtTurnEnd(endingCharacter);
         // Fascinate and Inspire Competence end when the bard spent no standard action on them this turn (PHB p.29).
         CheckBardicConcentrationAtTurnEnd(endingCharacter);
@@ -4219,7 +4236,7 @@ public partial class GameManager : MonoBehaviour
             if (pc != null && pc.Stats != null)
             {
                 string reason = GetUnableToActReason(pc);
-                CombatUI?.ShowCombatLog(CombatLogHelper.Failure("", $"⏭ {pc.Stats.CharacterName} {reason} and cannot act this turn."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Failure("", $"⏭ {PartyLog.Who(pc)} {reason} and cannot act this turn."));
             }
 
             MaintainConcentrationOnSkippedTurn(pc); // a pinned or paralyzed caster still concentrates (ConcentrationRules)
@@ -4255,8 +4272,8 @@ public partial class GameManager : MonoBehaviour
 
         // Log turn start in combat log
         CombatUI.ShowCombatLog(CombatLogHelper.Special("⚔", resumesDelayedTurn
-            ? $"{pc.Stats.CharacterName}'s delayed turn begins"
-            : $"{pc.Stats.CharacterName}'s turn begins"));
+            ? $"{PartyLog.Who(pc)}'s delayed turn begins"
+            : $"{PartyLog.Who(pc)}'s turn begins"));
 
         if (pc.IsGrappling())
             CombatUI?.ShowCombatLog(CombatLogHelper.Warning("🪢", "You are grappling — only grapple actions are available (spellcasting allowed with concentration and component restrictions)."));
@@ -4525,7 +4542,7 @@ public partial class GameManager : MonoBehaviour
 
                 if (!_loggedHeldChargeNoActionsReminder)
                 {
-                    CombatUI.ShowCombatLog(CombatLogHelper.SpellEffect("", $"✋ {pcName} has no main actions left but is still holding {heldSpellName}. Discharging is a free action."));
+                    CombatUI.ShowCombatLog(CombatLogHelper.SpellEffect("", $"✋ {PartyLog.Who(pc, pcName)} has no main actions left but is still holding {heldSpellName}. Discharging is a free action."));
                     _loggedHeldChargeNoActionsReminder = true;
                 }
             }
@@ -4853,7 +4870,7 @@ public partial class GameManager : MonoBehaviour
 
         if (!CanUseItemManipulationAction(pc, out string reason))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot use items: {reason}"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} cannot use items: {reason}"));
             return;
         }
 
@@ -4898,13 +4915,13 @@ public partial class GameManager : MonoBehaviour
         string disabledReason = GetDropEquippedItemDisabledReason(pc);
         if (!string.IsNullOrEmpty(disabledReason))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot drop an equipped item: {disabledReason}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} cannot drop an equipped item: {disabledReason}."));
             return;
         }
 
         if (!TryGetHeldItemDropOptions(pc, out List<DropEquippedHeldItemOption> options))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} has no held item to drop."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} has no held item to drop."));
             ShowActionChoices();
             return;
         }
@@ -5014,7 +5031,7 @@ public partial class GameManager : MonoBehaviour
 
         inv.RemoveItemAt(inventoryIndex);
         cell.AddGroundItem(item);
-        feedback = $"{actor.Stats.CharacterName} drops {item.Name} on the ground at ({cell.Coords.x},{cell.Coords.y}).";
+        feedback = $"{PartyLog.Who(actor)} drops {item.Name} on the ground{PartyLog.Place(actor, $" at ({cell.Coords.x},{cell.Coords.y})")}.";
         CombatUI?.ShowCombatLog(CombatLogHelper.Info("⬇", $"{feedback}"));
         UpdateAllStatsUI();
         InvalidatePreviewThreats();
@@ -5062,7 +5079,7 @@ public partial class GameManager : MonoBehaviour
         string disabledReason = GetPickUpItemDisabledReason(pc);
         if (!string.IsNullOrEmpty(disabledReason))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot pick up item: {disabledReason}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} cannot pick up item: {disabledReason}."));
             return;
         }
 
@@ -5245,7 +5262,7 @@ public partial class GameManager : MonoBehaviour
         {
             bool stillHolding = offHand ? thrower.HasThrowableOffHandWeaponEquipped() : thrower.HasThrowableWeaponEquipped();
             if (!stillHolding)
-                CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{thrower.Stats.CharacterName} has no weapon in hand to throw; drawing another takes an action without Quick Draw."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{PartyLog.Who(thrower)} has no weapon in hand to throw; drawing another takes an action without Quick Draw."));
             return true;
         }
 
@@ -5258,8 +5275,8 @@ public partial class GameManager : MonoBehaviour
         if (drew)
         {
             CombatUI?.ShowCombatLog(CombatLogHelper.Info("↻", offHand
-                ? $"{thrower.Stats.CharacterName} draws {nextWeapon.Name} into the off hand (free action, Quick Draw)."
-                : $"{thrower.Stats.CharacterName} draws {nextWeapon.Name} (free action, Quick Draw)."));
+                ? $"{PartyLog.Who(thrower)} draws {nextWeapon.Name} into the off hand (free action, Quick Draw)."
+                : $"{PartyLog.Who(thrower)} draws {nextWeapon.Name} (free action, Quick Draw)."));
             return true;
         }
 
@@ -5267,7 +5284,7 @@ public partial class GameManager : MonoBehaviour
         if (!stillArmed)
         {
             Debug.Log($"[Attack][Thrown] {thrower.Stats.CharacterName} has no throwable {(offHand ? "off-hand " : "")}weapon equipped after the throw.");
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{thrower.Stats.CharacterName} has no more throwable {(offHand ? "off-hand " : "")}weapons equipped."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(thrower)} has no more throwable {(offHand ? "off-hand " : "")}weapons equipped."));
         }
         return true;
     }
@@ -5388,8 +5405,8 @@ public partial class GameManager : MonoBehaviour
         inv.RecalculateStats();
         InvalidatePreviewThreats();
 
-        feedback = $"[Attack][Thrown] {thrower.Stats.CharacterName} throws {thrownWeapon.Name}; removed from {removedFrom} and dropped at ({targetPosition.x},{targetPosition.y}).";
-        Debug.Log(feedback);
+        feedback = $"[Attack][Thrown] {PartyLog.Who(thrower)} throws {thrownWeapon.Name}; removed from {removedFrom} and dropped{PartyLog.Place(thrower, $" at ({targetPosition.x},{targetPosition.y})")}.";
+        Debug.Log(PartyLog.Plain(feedback));
         return true;
     }
 
@@ -5576,11 +5593,11 @@ public partial class GameManager : MonoBehaviour
         if (!inv.AddItem(item))
         {
             cell.AddGroundItem(item);
-            feedback = $"{actor.Stats.CharacterName}'s inventory is full.";
+            feedback = $"{PartyLog.Who(actor)}'s inventory is full.";
             return false;
         }
 
-        feedback = $"📦 {actor.Stats.CharacterName} picks up {item.Name} from ({cell.Coords.x},{cell.Coords.y}).";
+        feedback = $"📦 {PartyLog.Who(actor)} picks up {item.Name}{PartyLog.Place(actor, $" from ({cell.Coords.x},{cell.Coords.y})")}.";
         return true;
     }
 
@@ -5720,8 +5737,8 @@ public partial class GameManager : MonoBehaviour
         // The potion's drinker: the actor, or the creature it is administered to (DMG p.229).
         CharacterController drinker = recipient != null && recipient.Stats != null ? recipient : actor;
         string usesText = drinker == actor
-            ? $"{actor.Stats.CharacterName} uses {currentItem.Name}"
-            : $"{actor.Stats.CharacterName} administers {currentItem.Name} to {drinker.Stats.CharacterName}";
+            ? $"{PartyLog.Who(actor)} uses {currentItem.Name}"
+            : $"{PartyLog.Who(actor)} administers {currentItem.Name} to {PartyLog.Who(drinker)}";
         int oldHP = drinker.Stats.CurrentHP;
         int oldNonlethal = drinker.Stats.NonlethalDamage;
         int healedAmount = 0;
@@ -5738,14 +5755,14 @@ public partial class GameManager : MonoBehaviour
             healWandValidation = WandValidator.Validate(actor, currentItem);
             if (!healWandValidation.CanUse)
             {
-                resultMessage = $"🪄 {actor.Stats.CharacterName} cannot use {currentItem.Name}: {healWandValidation.FailureReason}";
+                resultMessage = $"🪄 {PartyLog.Who(actor)} cannot use {currentItem.Name}: {healWandValidation.FailureReason}";
                 return false;
             }
 
             if (healWandValidation.NeedsUMDCheck)
             {
                 bool umdPassed = WandValidator.PerformUMDCheck(actor, currentItem, out string umdSummary);
-                CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("🪄", $"{actor.Stats.CharacterName} attempts UMD on {currentItem.Name}: {umdSummary}"));
+                CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("🪄", $"{PartyLog.Who(actor)} attempts UMD on {currentItem.Name}: {umdSummary}"));
                 if (!umdPassed)
                 {
                     resultMessage = $"🪄 {umdSummary}";
@@ -5863,7 +5880,7 @@ public partial class GameManager : MonoBehaviour
             // Log Magic domain usage for healing wands
             if (wandValidation.UsedMagicDomain)
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("🪄", $"{actor.Stats.CharacterName} uses Magic domain power to activate arcane wand as a wizard of level {wandValidation.EffectiveWizardLevel}."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("🪄", $"{PartyLog.Who(actor)} uses Magic domain power to activate arcane wand as a wizard of level {wandValidation.EffectiveWizardLevel}."));
             }
 
             if (currentItem.Wand != null) currentItem.Wand.ConsumeCharge();
@@ -5881,7 +5898,7 @@ public partial class GameManager : MonoBehaviour
                     EvaluateCombatEnd("UseItem.PositiveEnergyOnUndead");
                 return true;
             }
-            resultMessage = $"🪄 {actor.Stats.CharacterName} uses {currentItem.Name}, healing{PartyLog.Hp(drinker, $" {healedAmount}")} HP{PartyLog.Hp(drinker, $" ({oldHP} → {newCurrentHP}) and removing {nonlethalHealed} nonlethal ({oldNonlethal} → {newNonlethal})")}.{chargeInfo}{depletedNote}";
+            resultMessage = $"🪄 {PartyLog.Who(actor)} uses {currentItem.Name}, healing{PartyLog.Hp(drinker, $" {healedAmount}")} HP{PartyLog.Hp(drinker, $" ({oldHP} → {newCurrentHP}) and removing {nonlethalHealed} nonlethal ({oldNonlethal} → {newNonlethal})")}.{chargeInfo}{depletedNote}";
             return true;
         }
 
@@ -6091,7 +6108,7 @@ public partial class GameManager : MonoBehaviour
             ? $"{actor.Stats.CharacterName} cannot use {item.Name} inside a Silence: its command word cannot be spoken (DMG p.213, PHB p.279)."
             : $"{actor.Stats.CharacterName} cannot read {item.Name} inside a Silence: {spell.Name} has a verbal component (PHB p.279; DMG p.238).";
         if (log)
-            CombatUI?.ShowCombatLog(CombatLogHelper.Failure("🔇", message));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Failure("🔇", PartyLog.Naming(actor, message)));
         return message;
     }
 
@@ -6154,21 +6171,21 @@ public partial class GameManager : MonoBehaviour
 
         if (BlinkCastRules.TryCasterFailure(actor, spell.Name, out int blinkRoll))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Damage("⚡", $"{name}'s {spell.Name} fizzles! (Blink spell failure: rolled {blinkRoll} ≤ 20%)"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Damage("⚡", $"{PartyLog.Who(actor, name)}'s {spell.Name} fizzles! (Blink spell failure: rolled {blinkRoll} ≤ 20%)"));
             lostReason = $"Blink spell failure (rolled {blinkRoll} ≤ 20%, PHB p.206).";
             return false;
         }
         if (blinkRoll > 0)
-            CombatUI?.ShowCombatLog(CombatLogHelper.Damage("⚡", $"Blink spell check: {name} rolled {blinkRoll} > 20% (spell proceeds)."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Damage("⚡", $"Blink spell check: {PartyLog.Who(actor, name)} rolled {blinkRoll} > 20% (spell proceeds)."));
 
         if (CastComponentRules.TryDeafenedFailure(actor, spell, metamagic, source, out int deafRoll, out int deafChance))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Failure("🔇", $"{name}'s {spell.Name} fails: deafened, the verbal component goes wrong (rolled {deafRoll} ≤ {deafChance}%, PHB p.307). The spell is lost."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Failure("🔇", $"{PartyLog.Who(actor, name)}'s {spell.Name} fails: deafened, the verbal component goes wrong (rolled {deafRoll} ≤ {deafChance}%, PHB p.307). The spell is lost."));
             lostReason = $"deafened (rolled {deafRoll} ≤ {deafChance}%, PHB p.307).";
             return false;
         }
         if (deafRoll > 0)
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🔇", $"Deafened spell check: {name} rolled {deafRoll} > {deafChance}% (spell proceeds)."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🔇", $"Deafened spell check: {PartyLog.Who(actor, name)} rolled {deafRoll} > {deafChance}% (spell proceeds)."));
 
         return true;
     }
@@ -6242,7 +6259,7 @@ public partial class GameManager : MonoBehaviour
         {
             bool umdPassed = ScrollValidator.PerformUMDCheck(actor, scrollItem, out string umdSummary);
             _itemActivationRolled = true; // the check is part of the activation (PHB p.86): its action is spent
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("📜", $"{charName} attempts Use Magic Device on {scrollItem.Name}: {umdSummary}"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("📜", $"{PartyLog.Who(actor, charName)} attempts Use Magic Device on {scrollItem.Name}: {umdSummary}"));
 
             if (!umdPassed)
             {
@@ -6256,7 +6273,7 @@ public partial class GameManager : MonoBehaviour
             // Log Magic domain usage
             if (validation.UsedMagicDomain)
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.Info("📜", $"{charName} uses Magic domain power to activate arcane scroll as a wizard of level {validation.CharacterCasterLevel}."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Info("📜", $"{PartyLog.Who(actor, charName)} uses Magic domain power to activate arcane scroll as a wizard of level {validation.CharacterCasterLevel}."));
             }
 
             // Step 3: Caster level check if needed
@@ -6264,7 +6281,7 @@ public partial class GameManager : MonoBehaviour
             {
                 var clCheck = ScrollValidator.PerformCasterLevelCheck(actor, scrollItem, validation.CharacterCasterLevel);
                 _itemActivationRolled = true; // the reading was attempted (DMG p.238): its action is spent
-                CombatUI?.ShowCombatLog(CombatLogHelper.Info("📜", $"{charName} attempts caster level check: {clCheck.Summary}"));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Info("📜", $"{PartyLog.Who(actor, charName)} attempts caster level check: {clCheck.Summary}"));
 
                 if (!clCheck.Success)
                 {
@@ -6398,7 +6415,7 @@ public partial class GameManager : MonoBehaviour
 
         string metamagicInfo = scrollItem.HasScrollMetamagic ? $" (metamagic: {scrollItem.ScrollMetamagicFeats.Count} feat(s))" : "";
         Debug.Log($"[ScrollCast] {charName} initiating scroll cast: {spellClone.Name}{metamagicInfo} CL {scrollCasterLevel}");
-        CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("📜", $"{charName} reads {scrollItem.Name} — select a target for {spellClone.Name}."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("📜", $"{PartyLog.Who(actor, charName)} reads {scrollItem.Name} — select a target for {spellClone.Name}."));
 
         // Kick off the targeting pipeline
         BeginPendingSpellTargeting(actor);
@@ -6540,7 +6557,7 @@ public partial class GameManager : MonoBehaviour
 
         string metamagicInfo = (wd != null && wd.HasMetamagic) ? $" (metamagic: {wd.MetamagicFeats.Count} feat(s))" : "";
         Debug.Log($"[WandCast] {charName} initiating wand cast: {spellClone.Name}{metamagicInfo} CL {wandCasterLevel}");
-        CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("🪄", $"{charName} activates {wandItem.Name} — select a target for {spellClone.Name}."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("🪄", $"{PartyLog.Who(actor, charName)} activates {wandItem.Name} — select a target for {spellClone.Name}."));
 
         // Kick off the targeting pipeline
         BeginPendingSpellTargeting(actor);
@@ -6667,7 +6684,7 @@ public partial class GameManager : MonoBehaviour
         {
             bool umdPassed = WandValidator.PerformUMDCheck(actor, wandItem, out string umdSummary);
             _itemActivationRolled = true; // the check is part of the activation (PHB p.86): its action is spent
-            CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("🪄", $"{charName} attempts Use Magic Device on {wandItem.Name}: {umdSummary}"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("🪄", $"{PartyLog.Who(actor, charName)} attempts Use Magic Device on {wandItem.Name}: {umdSummary}"));
 
             if (!umdPassed)
             {
@@ -6680,7 +6697,7 @@ public partial class GameManager : MonoBehaviour
         // Log Magic domain usage
         if (validation.UsedMagicDomain)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("🪄", $"{charName} uses Magic domain power to activate arcane wand as a wizard of level {validation.EffectiveWizardLevel}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("🪄", $"{PartyLog.Who(actor, charName)} uses Magic domain power to activate arcane wand as a wizard of level {validation.EffectiveWizardLevel}."));
         }
 
         // Step 3: Determine if the spell needs targeting (damage, AoE, etc.) or is self-target
@@ -6811,7 +6828,7 @@ public partial class GameManager : MonoBehaviour
         if (validation.NeedsUMDCheck)
         {
             bool umdPassed = StaffValidator.PerformUMDCheck(actor, staffItem, out string umdSummary);
-            CombatUI?.ShowCombatLog(CombatLogHelper.Damage("⚡", $"{charName} attempts Use Magic Device on {staffItem.Name}: {umdSummary}"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Damage("⚡", $"{PartyLog.Who(actor, charName)} attempts Use Magic Device on {staffItem.Name}: {umdSummary}"));
 
             if (!umdPassed)
             {
@@ -6824,7 +6841,7 @@ public partial class GameManager : MonoBehaviour
         // Log Magic domain usage
         if (validation.UsedMagicDomain)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Damage("⚡", $"{charName} uses Magic domain power to activate staff as a wizard of level {validation.EffectiveWizardLevel}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Damage("⚡", $"{PartyLog.Who(actor, charName)} uses Magic domain power to activate staff as a wizard of level {validation.EffectiveWizardLevel}."));
         }
 
         // Step 3: Open spell selection panel
@@ -6884,7 +6901,7 @@ public partial class GameManager : MonoBehaviour
         NoticeRules.FoughtOrSpoke(actor); // a spell trigger's word is heard (DMG p.213, p.295)
 
         string chargeInfo = $" ({staffItem.StaffCharges}/{staffDef?.MaxCharges ?? 50} charges)";
-        CombatUI?.ShowCombatLog(CombatLogHelper.Damage("⚡", $"{charName} uses {staffName}: {spellEntry.SpellName}{chargeInfo}"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Damage("⚡", $"{PartyLog.Who(actor, charName)} uses {staffName}: {spellEntry.SpellName}{chargeInfo}"));
 
         // Cast the spell
         if (spellEntry.IsStub)
@@ -7237,7 +7254,7 @@ public partial class GameManager : MonoBehaviour
 
         if (pc.IsGrappling())
         {
-            CombatUI.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} is grappled and cannot take normal movement. Use a grapple action (Move while grappling) after winning the opposed check."));
+            CombatUI.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} is grappled and cannot take normal movement. Use a grapple action (Move while grappling) after winning the opposed check."));
             return;
         }
 
@@ -7245,7 +7262,7 @@ public partial class GameManager : MonoBehaviour
         Legality legal = MovementService.CanStartMovement(pc, MoveKind.Move);
         if (!legal.Ok)
         {
-            CombatUI.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot move: {legal.Reason}."));
+            CombatUI.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} cannot move: {legal.Reason}."));
             return;
         }
 
@@ -7313,7 +7330,7 @@ public partial class GameManager : MonoBehaviour
         string reason = GetWithdrawDisabledReason(pc);
         if (!string.IsNullOrEmpty(reason))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot withdraw: {reason}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} cannot withdraw: {reason}."));
             return;
         }
 
@@ -7328,7 +7345,7 @@ public partial class GameManager : MonoBehaviour
         CombatUI.SetActionButtonsVisible(false);
         CombatUI.SetTurnIndicator(MoveIndicatorText(pc));
         bool restricted = MovementService.WithdrawKindFor(pc) == MoveKind.RestrictedWithdraw;
-        CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{pc.Stats.CharacterName} begins {(restricted ? "a Restricted Withdraw (standard action" : "Withdraw (full-round")}, up to {GetWithdrawMoveRangeSquares(pc) * 5} ft). Leaving your starting space (every square you start in) provokes no attack of opportunity from enemies you can see (PHB p.143-144, DMG p.29)."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{PartyLog.Who(pc)} begins {(restricted ? "a Restricted Withdraw (standard action" : "Withdraw (full-round")}, up to {GetWithdrawMoveRangeSquares(pc) * 5} ft). Leaving your starting space (every square you start in) provokes no attack of opportunity from enemies you can see (PHB p.143-144, DMG p.29)."));
     }
 
     /// <summary>
@@ -7392,7 +7409,7 @@ public partial class GameManager : MonoBehaviour
         string reason = FullRoundMoveDisabledReason(pc, kind);
         if (!string.IsNullOrEmpty(reason))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot {(run ? "run" : "move 5 ft. as a full-round action")}: {reason}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} cannot {(run ? "run" : "move 5 ft. as a full-round action")}: {reason}."));
             return;
         }
 
@@ -7407,7 +7424,7 @@ public partial class GameManager : MonoBehaviour
         CombatUI.SetTurnIndicator($"{pc.Stats.CharacterName} - {RunIndicator(pc)}");
         if (!run)
             return;
-        CombatUI?.ShowCombatLog(CombatLogHelper.Info("🏃", $"{pc.Stats.CharacterName} prepares to run (full-round, {RunRules.Multiplier(pc)}x speed, up to {GetRunMoveRangeSquares(pc) * 5} ft. in a straight line; {(RunRules.KeepsDexterityWhileRunning(pc) ? "the Run feat keeps its Dexterity bonus to AC" : "it loses its Dexterity bonus to AC until its next turn")}; PHB p.144)."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("🏃", $"{PartyLog.Who(pc)} prepares to run (full-round, {RunRules.Multiplier(pc)}x speed, up to {GetRunMoveRangeSquares(pc) * 5} ft. in a straight line; {(RunRules.KeepsDexterityWhileRunning(pc) ? "the Run feat keeps its Dexterity bonus to AC" : "it loses its Dexterity bonus to AC until its next turn")}; PHB p.144)."));
     }
 
     /// <summary>The turn-indicator text of the run (combat basics step 13) or of the 5-foot full-round move.</summary>
@@ -7483,7 +7500,7 @@ public partial class GameManager : MonoBehaviour
         string reason = GetFiveFootStepDisabledReason(pc);
         if (!string.IsNullOrEmpty(reason))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot take a 5-foot step: {reason}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} cannot take a 5-foot step: {reason}."));
             return;
         }
 
@@ -7491,7 +7508,7 @@ public partial class GameManager : MonoBehaviour
         ShowFiveFootStepOptions(pc);
         CombatUI.SetActionButtonsVisible(false);
         CombatUI.SetTurnIndicator($"{pc.Stats.CharacterName} - Select 5-foot step destination (right-click/ESC to cancel)");
-        CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{pc.Stats.CharacterName} prepares a 5-foot step."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{PartyLog.Who(pc)} prepares a 5-foot step."));
     }
 
     private void ShowFiveFootStepOptions(CharacterController pc)
@@ -7595,7 +7612,7 @@ public partial class GameManager : MonoBehaviour
 
         if (!fiveFootStepSucceeded)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} failed to take a 5-foot step."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} failed to take a 5-foot step."));
             return false;
         }
 
@@ -7606,7 +7623,7 @@ public partial class GameManager : MonoBehaviour
         UpdateAllStatsUI();
         InvalidatePreviewThreats();
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Damage("", $"{pc.Stats.CharacterName} takes a 5-foot step ({oldPos.x},{oldPos.y} → {destination.Coords.x},{destination.Coords.y})."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Damage("", $"{PartyLog.Who(pc)} takes a 5-foot step{PartyLog.Place(pc, $" ({oldPos.x},{oldPos.y} → {destination.Coords.x},{destination.Coords.y})")}."));
         CombatUI?.ShowCombatLog(CombatLogHelper.Info("", "(No attacks of opportunity provoked)"));
 
         // The square stepped into (T1, T4; combat basics step 16): the readied actions watching it fire there; a PC that
@@ -7640,7 +7657,7 @@ public partial class GameManager : MonoBehaviour
         {
             if (uiTurn)
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.CriticalFailure("⛔", $"{pc.Stats.CharacterName} can take no more actions this turn."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.CriticalFailure("⛔", $"{PartyLog.Who(pc)} can take no more actions this turn."));
                 EndActivePCTurn();
             }
             return true;
@@ -7671,12 +7688,12 @@ public partial class GameManager : MonoBehaviour
             CurrentSubPhase = PlayerSubPhase.Animating;
 
             if (pc != null)
-                CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{pc.Stats.CharacterName} skips 5-foot step."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{PartyLog.Who(pc)} skips 5-foot step."));
             return;
         }
 
         if (pc != null)
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{pc.Stats.CharacterName} cancels 5-foot step."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{PartyLog.Who(pc)} cancels 5-foot step."));
 
         ShowActionChoices();
     }
@@ -7791,7 +7808,7 @@ public partial class GameManager : MonoBehaviour
         string reason = GetStandUpDisabledReason(pc);
         if (!string.IsNullOrEmpty(reason))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot stand up: {reason}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} cannot stand up: {reason}."));
             return;
         }
 
@@ -7826,7 +7843,7 @@ public partial class GameManager : MonoBehaviour
         string reason = GetCrawlDisabledReason(pc);
         if (!string.IsNullOrEmpty(reason))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot crawl: {reason}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} cannot crawl: {reason}."));
             return;
         }
 
@@ -7834,7 +7851,7 @@ public partial class GameManager : MonoBehaviour
         ShowCrawlOptions(pc);
         CombatUI.SetActionButtonsVisible(false);
         CombatUI.SetTurnIndicator($"{pc.Stats.CharacterName} - Select crawl destination (right-click/ESC to cancel)");
-        CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{pc.Stats.CharacterName} prepares to crawl (5 ft, provokes AoO)."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{PartyLog.Who(pc)} prepares to crawl (5 ft, provokes AoO)."));
     }
 
     private IEnumerator ResolveStandUp(CharacterController pc, List<CharacterController> threateners = null)
@@ -7886,7 +7903,7 @@ public partial class GameManager : MonoBehaviour
             yield break;
         }
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{actor.Stats.CharacterName} attempts to stand up..."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{PartyLog.Who(actor)} attempts to stand up..."));
         ConsumeMoveAction(actor);
 
         // Dead, unconscious or dying stops the attempt. A creature left at exactly 0 HP is
@@ -7932,14 +7949,14 @@ public partial class GameManager : MonoBehaviour
         if (IsDroppedWhileStanding())
         {
             outcome.Incapacitated = true;
-            CombatUI?.ShowCombatLog(CombatLogHelper.Death("", $"{actor.Stats.CharacterName} was struck down while trying to stand up!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Death("", $"{PartyLog.Who(actor)} was struck down while trying to stand up!"));
             UpdateAllStatsUI();
             yield break;
         }
 
         if (IsHeldDownByAoO())
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{actor.Stats.CharacterName} is held down by the attack and stays prone."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(actor)} is held down by the attack and stays prone."));
             RefreshFlankedConditions();
             UpdateAllStatsUI();
             InvalidatePreviewThreats();
@@ -7947,7 +7964,7 @@ public partial class GameManager : MonoBehaviour
         }
 
         if (actor.RemoveCondition(CombatConditionType.Prone))
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{actor.Stats.CharacterName} stands up."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{PartyLog.Who(actor)} stands up."));
         outcome.StoodUp = !actor.HasCondition(CombatConditionType.Prone);
 
         RefreshFlankedConditions();
@@ -7974,7 +7991,7 @@ public partial class GameManager : MonoBehaviour
 
     /// <summary>The AI's line when it may not stand up (TryStandUpFromProneForAI and the catalog's stand-up entry).</summary>
     private void LogStaysProne(CharacterController npc, string reason)
-        => CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{npc.Stats.CharacterName} stays prone ({reason})."));
+        => CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(npc)} stays prone ({reason})."));
 
     private void ShowCrawlOptions(CharacterController pc)
     {
@@ -8040,7 +8057,7 @@ public partial class GameManager : MonoBehaviour
         _highlightedCells.Clear();
 
         if (pc != null)
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{pc.Stats.CharacterName} cancels crawl."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{PartyLog.Who(pc)} cancels crawl."));
 
         ShowActionChoices();
     }
@@ -8123,7 +8140,7 @@ public partial class GameManager : MonoBehaviour
 
         if (!pc.CanAttackWithEquippedWeapon(out string cannotAttackReason))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot attack: {cannotAttackReason}"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} cannot attack: {cannotAttackReason}"));
             CombatUI?.UpdateActionButtons(pc);
             return;
         }
@@ -8188,7 +8205,7 @@ public partial class GameManager : MonoBehaviour
         if (pc.Stats == null || !pc.Stats.HasNaturalAttacks || pc.GetEquippedMainWeapon() != null)
         {
             string pcName = pc.Stats != null ? pc.Stats.CharacterName : "Character";
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pcName} cannot use a natural-weapon attack option right now."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc, pcName)} cannot use a natural-weapon attack option right now."));
             CombatUI?.UpdateActionButtons(pc);
             return;
         }
@@ -8197,14 +8214,14 @@ public partial class GameManager : MonoBehaviour
         // that replace an attack share (PHB p.141 Table 8-2 note 7, p.143).
         if (!pc.CanCommitAttack(AttackStepKind.NaturalSequence, out string naturalPayReason))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot make a natural attack: {naturalPayReason}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} cannot make a natural attack: {naturalPayReason}."));
             CombatUI?.UpdateActionButtons(pc);
             return;
         }
 
         if (!HasRemainingNaturalAttacks(pc))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} has no natural attacks remaining this turn."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} has no natural attacks remaining this turn."));
             CombatUI?.UpdateActionButtons(pc);
             return;
         }
@@ -8219,7 +8236,7 @@ public partial class GameManager : MonoBehaviour
             : ResolveNextAvailableNaturalAttackSequenceIndex(pc, naturalAttackSequenceIndex, resolvedLabel);
         if (resolvedSequenceIndex < 0)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} has no {resolvedLabel} attack remaining this turn."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} has no {resolvedLabel} attack remaining this turn."));
             CombatUI?.UpdateActionButtons(pc);
             return;
         }
@@ -8370,7 +8387,7 @@ public partial class GameManager : MonoBehaviour
         bool indicatorChanged = false;
         if (!resolved)
         {
-            CombatUI.ShowCombatLog(CombatLogHelper.Info("⚡", $"{attacker.Stats.CharacterName}: choose the natural attack for Haste's extra attack (Cancel: the default)."));
+            CombatUI.ShowCombatLog(CombatLogHelper.Info("⚡", $"{PartyLog.Who(attacker)}: choose the natural attack for Haste's extra attack (Cancel: the default)."));
             previousIndicator = CombatUI.TurnIndicatorText != null ? CombatUI.TurnIndicatorText.text : null;
             CombatUI.SetTurnIndicator("HASTE: Choose the natural attack for the extra attack | Cancel: default");
             indicatorChanged = true;
@@ -8389,7 +8406,7 @@ public partial class GameManager : MonoBehaviour
             chosen = fallback;
             NaturalAttackDefinition fallbackAttack = fallback >= 0 ? attacker.Stats.GetNaturalAttackAtSequenceIndex(fallback) : null;
             if (fallbackAttack != null)
-                CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{attacker.Stats.CharacterName} makes Haste's extra attack with the default natural attack ({fallbackAttack.Name})."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{PartyLog.Who(attacker)} makes Haste's extra attack with the default natural attack ({fallbackAttack.Name})."));
         }
 
         onResolved?.Invoke(chosen);
@@ -8514,7 +8531,7 @@ public partial class GameManager : MonoBehaviour
             Debug.Log($"[{contextTag}][DualWield] Main hand penalty: {_mainHandPenalty}");
             Debug.Log($"[{contextTag}][DualWield] Off-hand penalty: {_offHandPenalty}");
 
-            CombatUI?.ShowCombatLog(CombatLogHelper.Buff("⚔", $"{attacker.Stats.CharacterName} dual wields (Main hand penalty: {_mainHandPenalty}, Off-hand penalty: {_offHandPenalty})."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Buff("⚔", $"{PartyLog.Who(attacker)} dual wields (Main hand penalty: {_mainHandPenalty}, Off-hand penalty: {_offHandPenalty})."));
         }
         else
         {
@@ -8528,7 +8545,7 @@ public partial class GameManager : MonoBehaviour
             Debug.Log($"[{contextTag}][DualWield] Dual wielding disabled");
             Debug.Log($"[{contextTag}][DualWield] Off-hand attack available this turn: false");
 
-            CombatUI?.ShowCombatLog(CombatLogHelper.Buff("⚔", $"{attacker.Stats.CharacterName} fights with main hand only (no dual-wield penalties). Off-hand attack disabled for this round."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Buff("⚔", $"{PartyLog.Who(attacker)} fights with main hand only (no dual-wield penalties). Off-hand attack disabled for this round."));
         }
 
         Debug.Log($"[{contextTag}][DualWield] Choice: {(dualWield ? "Yes" : "No")}");
@@ -8611,14 +8628,14 @@ public partial class GameManager : MonoBehaviour
         ItemData offHandWeapon = pc.GetOffHandAttackWeapon();
         if (offHandWeapon == null)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} has no valid off-hand weapon."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} has no valid off-hand weapon."));
             CombatUI?.UpdateActionButtons(pc);
             return;
         }
 
         if (!pc.CanAttackWithWeapon(offHandWeapon, out string cannotAttackReason))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot off-hand attack: {cannotAttackReason}"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} cannot off-hand attack: {cannotAttackReason}"));
             CombatUI?.UpdateActionButtons(pc);
             return;
         }
@@ -8637,7 +8654,7 @@ public partial class GameManager : MonoBehaviour
             _offHandAttackAvailableThisTurn = true;
             _offHandAttackUsedThisTurn = false;
             Debug.Log("[OffHand] Off-hand attack available this turn: true");
-            CombatUI?.ShowCombatLog(CombatLogHelper.Buff("⚔", $"{pc.Stats.CharacterName} dual wields (Main hand penalty: {_mainHandPenalty}, Off-hand penalty: {_offHandPenalty})."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Buff("⚔", $"{PartyLog.Who(pc)} dual wields (Main hand penalty: {_mainHandPenalty}, Off-hand penalty: {_offHandPenalty})."));
         }
 
         // NOTE: Do not consume standard action yet. We consume only after a valid target is selected
@@ -8683,14 +8700,14 @@ public partial class GameManager : MonoBehaviour
         ItemData offHandWeapon = pc.GetOffHandAttackWeapon();
         if (offHandWeapon == null || !offHandWeapon.IsThrown || offHandWeapon.RangeIncrement <= 0)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} has no throwable off-hand weapon."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} has no throwable off-hand weapon."));
             CombatUI?.UpdateActionButtons(pc);
             return;
         }
 
         if (!pc.CanAttackWithWeapon(offHandWeapon, out string cannotAttackReason, rangedAttack: true))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot off-hand throw: {cannotAttackReason}"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} cannot off-hand throw: {cannotAttackReason}"));
             CombatUI?.UpdateActionButtons(pc);
             return;
         }
@@ -8708,7 +8725,7 @@ public partial class GameManager : MonoBehaviour
             _offHandAttackAvailableThisTurn = true;
             _offHandAttackUsedThisTurn = false;
             Debug.Log("[OffHand][Thrown] Off-hand attack available this turn: true");
-            CombatUI?.ShowCombatLog(CombatLogHelper.Buff("⚔", $"{pc.Stats.CharacterName} dual wields (Main hand penalty: {_mainHandPenalty}, Off-hand penalty: {_offHandPenalty})."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Buff("⚔", $"{PartyLog.Who(pc)} dual wields (Main hand penalty: {_mainHandPenalty}, Off-hand penalty: {_offHandPenalty})."));
         }
 
         // NOTE: Do not consume standard action yet. We consume only after a valid target is selected
@@ -9047,7 +9064,7 @@ public partial class GameManager : MonoBehaviour
             return false;
 
         string actionLabel = string.IsNullOrWhiteSpace(attemptedAction) ? "that action" : attemptedAction;
-        CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{actor.Stats.CharacterName} cannot perform {actionLabel}: {filter.Reason}."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(actor)} cannot perform {actionLabel}: {filter.Reason}."));
         return true;
     }
 
@@ -9245,14 +9262,14 @@ public partial class GameManager : MonoBehaviour
         if (!attacker.TryPayForNextAttack(out string payReason, out bool enteredFullAttack))
         {
             Debug.LogWarning($"[Attack][Sequence] {attacker.Stats.CharacterName} cannot start an attack: {payReason}; aborting sequence.");
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{attacker.Stats.CharacterName} cannot attack: {payReason}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(attacker)} cannot attack: {payReason}."));
             EndAttackSequence();
             CombatUI?.UpdateActionButtons(attacker);
             return;
         }
 
         if (enteredFullAttack)
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("↻", $"{attacker.Stats.CharacterName} commits to a full attack and spends their move action."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("↻", $"{PartyLog.Who(attacker)} commits to a full attack and spends their move action."));
 
         PerformAttackByType(attacker, attackType);
     }
@@ -9340,14 +9357,14 @@ public partial class GameManager : MonoBehaviour
 
         if (!attacker.TryPayForNextAttack(out string payReason, out bool enteredFullAttack))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{attacker.Stats.CharacterName} cannot continue attacking: {payReason}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(attacker)} cannot continue attacking: {payReason}."));
             EndAttackSequence();
             ShowActionChoices();
             return;
         }
 
         if (enteredFullAttack)
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("↻", $"{attacker.Stats.CharacterName} commits to a full attack and spends their move action."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("↻", $"{PartyLog.Who(attacker)} commits to a full attack and spends their move action."));
 
         PerformAttackByType(attacker, attackType);
     }
@@ -9371,7 +9388,7 @@ public partial class GameManager : MonoBehaviour
         {
             if (_equippedWeapon == null || !_equippedWeapon.IsThrown || _equippedWeapon.RangeIncrement <= 0)
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{attacker.Stats.CharacterName} has no throwable weapon equipped!"));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(attacker)} has no throwable weapon equipped!"));
                 EndAttackSequence();
                 ShowActionChoices();
                 return;
@@ -9379,7 +9396,7 @@ public partial class GameManager : MonoBehaviour
 
             if (!attacker.CanAttackWithWeapon(_equippedWeapon, out string cannotAttackReason, rangedAttack: true))
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{attacker.Stats.CharacterName} cannot throw: {cannotAttackReason}"));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(attacker)} cannot throw: {cannotAttackReason}"));
                 EndAttackSequence();
                 ShowActionChoices();
                 return;
@@ -9527,7 +9544,7 @@ public partial class GameManager : MonoBehaviour
 
         if (pc.HasCondition(CombatConditionType.Turned) && type != SpecialAttackType.TurnUndead)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} is Turned and cannot perform offensive special attacks."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} is Turned and cannot perform offensive special attacks."));
             ShowActionChoices();
             return;
         }
@@ -9536,7 +9553,7 @@ public partial class GameManager : MonoBehaviour
         {
             if (!CanUseAidAnother(pc, out string aidAnotherReason))
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot Aid Another: {aidAnotherReason}."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} cannot Aid Another: {aidAnotherReason}."));
                 ShowActionChoices();
                 return;
             }
@@ -9553,7 +9570,7 @@ public partial class GameManager : MonoBehaviour
 
             if (!CanUseOverrun(pc, out string overrunReason))
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot use Overrun: {overrunReason}."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} cannot use Overrun: {overrunReason}."));
                 ShowActionChoices();
                 return;
             }
@@ -9608,7 +9625,7 @@ public partial class GameManager : MonoBehaviour
         if (!hasAction)
         {
             string reason = DescribeUnaffordableManeuver(type, useOffHandDisarm);
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot use {type}: {reason}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} cannot use {type}: {reason}."));
             ShowActionChoices();
             return;
         }
@@ -9624,7 +9641,7 @@ public partial class GameManager : MonoBehaviour
         if (type == SpecialAttackType.Grapple
             && pc.TryGetGrappleState(out _, out _, out _, out _))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} is already grappling. Use the grapple action buttons in the action panel."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} is already grappling. Use the grapple action buttons in the action panel."));
             ShowActionChoices();
             return;
         }
@@ -9655,7 +9672,7 @@ public partial class GameManager : MonoBehaviour
 
         if (!pc.CanAttackWithEquippedWeapon(out string cannotAttackReason))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot full attack: {cannotAttackReason}"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} cannot full attack: {cannotAttackReason}"));
             CombatUI?.UpdateActionButtons(pc);
             return;
         }
@@ -9709,7 +9726,7 @@ public partial class GameManager : MonoBehaviour
 
         if (!pc.CanAttackWithEquippedWeapon(out string cannotAttackReason))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot attack: {cannotAttackReason}"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} cannot attack: {cannotAttackReason}"));
             CombatUI?.UpdateActionButtons(pc);
             return;
         }
@@ -9724,7 +9741,7 @@ public partial class GameManager : MonoBehaviour
         CurrentSubPhase = PlayerSubPhase.SelectingAttackTarget;
         ShowAttackTargets(pc);
         CombatUI?.SetTurnIndicator("FIGHTING DEFENSIVELY (STD): Select target" + _unseenAttackText);
-        CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("🛡", $"{pc.Stats.CharacterName} declares Fighting Defensively (Std): -4 attack, +2 AC."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("🛡", $"{PartyLog.Who(pc)} declares Fighting Defensively (Std): -4 attack, +2 AC."));
         UpdateAllStatsUI();
     }
 
@@ -9744,7 +9761,7 @@ public partial class GameManager : MonoBehaviour
 
         if (!pc.CanAttackWithEquippedWeapon(out string cannotAttackReason))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot full attack: {cannotAttackReason}"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} cannot full attack: {cannotAttackReason}"));
             CombatUI?.UpdateActionButtons(pc);
             return;
         }
@@ -9759,7 +9776,7 @@ public partial class GameManager : MonoBehaviour
         CurrentSubPhase = PlayerSubPhase.SelectingAttackTarget;
         ShowAttackTargets(pc);
         CombatUI?.SetTurnIndicator("FULL ATTACK (DEF): Select target" + _unseenAttackText);
-        CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("🛡", $"{pc.Stats.CharacterName} declares Full Attack (Def): -4 attack, +2 AC."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("🛡", $"{PartyLog.Who(pc)} declares Full Attack (Def): -4 attack, +2 AC."));
         UpdateAllStatsUI();
     }
 
@@ -9816,7 +9833,7 @@ public partial class GameManager : MonoBehaviour
 
         if (pc.HasCondition(CombatConditionType.Grappled))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot dual-wield while grappled (D&D 3.5: no two-weapon attacks in a grapple)."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} cannot dual-wield while grappled (D&D 3.5: no two-weapon attacks in a grapple)."));
             CombatUI?.UpdateActionButtons(pc);
             return;
         }
@@ -9829,7 +9846,7 @@ public partial class GameManager : MonoBehaviour
         bool canOff = pc.CanAttackWithWeapon(off, out string offReason);
         if (!canMain && !canOff)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot dual-wield attack: {mainReason}"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} cannot dual-wield attack: {mainReason}"));
             CombatUI?.UpdateActionButtons(pc);
             return;
         }
@@ -9871,7 +9888,7 @@ public partial class GameManager : MonoBehaviour
 
         if (IsHoldingTouchCharge(pc))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} ends turn while holding {GetHeldTouchSpellName(pc)}. The charge persists."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} ends turn while holding {GetHeldTouchSpellName(pc)}. The charge persists."));
         }
 
         EndAttackSequence();
@@ -9927,7 +9944,7 @@ public partial class GameManager : MonoBehaviour
         CombatUI?.UpdateActionButtons(pc);
 
         string modeLabel = pc.CurrentAttackDamageMode == AttackDamageMode.Nonlethal ? "Nonlethal" : "Lethal";
-        CombatUI?.ShowCombatLog(CombatLogHelper.Buff("🗡", $"{pc.Stats.CharacterName} switches damage mode to {modeLabel}."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Buff("🗡", $"{PartyLog.Who(pc)} switches damage mode to {modeLabel}."));
     }
     public void OnFlurryOfBlowsButtonPressed()
     {
@@ -9946,7 +9963,7 @@ public partial class GameManager : MonoBehaviour
         // The shared flurry rules (armor, shield, load, weapon, full-round action; PHB p.40; CHR-003), as for the AI.
         if (!pc.CanUseFlurryOfBlows(out string flurryReason))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot strike with a flurry of blows: {flurryReason}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} cannot strike with a flurry of blows: {flurryReason}."));
             CombatUI?.UpdateActionButtons(pc);
             return;
         }
@@ -9959,7 +9976,7 @@ public partial class GameManager : MonoBehaviour
         EndAttackSequence();
         if (!pc.TryBeginFlurryOfBlows(out string declareReason))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot strike with a flurry of blows: {declareReason}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} cannot strike with a flurry of blows: {declareReason}."));
             CombatUI?.UpdateActionButtons(pc);
             return;
         }
@@ -9968,7 +9985,7 @@ public partial class GameManager : MonoBehaviour
         string bonusStr = string.Join("/", System.Array.ConvertAll(bonuses, b => CharacterStats.FormatMod(b)));
         Debug.Log($"[Monk] {pc.Stats.CharacterName}: Flurry of Blows declared - {bonuses.Length} attacks at {bonusStr}");
         CombatUI?.ShowCombatLog(CombatLogHelper.Info("🥋",
-            $"{pc.Stats.CharacterName} strikes with a flurry of blows ({bonusStr}; {CharacterStats.FormatMod(pc.Stats.FlurryOfBlowsAttackPenalty)} on every attack until her next turn)."));
+            $"{PartyLog.Who(pc)} strikes with a flurry of blows ({bonusStr}; {CharacterStats.FormatMod(pc.Stats.FlurryOfBlowsAttackPenalty)} on every attack until her next turn)."));
 
         ClearPendingNaturalAttackSelection();
         _pendingDefensiveAttackSelection = false;
@@ -10046,7 +10063,7 @@ public partial class GameManager : MonoBehaviour
         }
         if (usable.Count == 0)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} has no monster ability to use now ({refusals ?? "none"})."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} has no monster ability to use now ({refusals ?? "none"})."));
             ShowActionChoices();
             return;
         }
@@ -10085,7 +10102,7 @@ public partial class GameManager : MonoBehaviour
         Legality start = def != null && def.Executor != null ? def.Executor.CanStart(pc) : Legality.Refused(LegalityBar.Other, "no executor");
         if (!start.Ok)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot change its gaze stance now ({start.Reason})."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} cannot change its gaze stance now ({start.Reason})."));
             ShowActionChoices();
             return;
         }
@@ -10240,7 +10257,7 @@ public partial class GameManager : MonoBehaviour
         string abilityName = MonsterAbilityName(pc, def, breathMode, MonsterAbilityModeCount(pc, def));
         if (targets.Count == 0)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} has no creature in range for {abilityName}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} has no creature in range for {abilityName}."));
             ShowActionChoices();
             return;
         }
@@ -10316,7 +10333,7 @@ public partial class GameManager : MonoBehaviour
         if ((spellComp == null || !spellComp.HasAnySpellWithSlotLeft()) && !hasSpellLike)
         {
             Debug.Log($"[GameManager] {pc.Stats.CharacterName}: No prepared spells with available slots to cast.");
-            CombatUI?.ShowCombatLog(CombatLogHelper.Failure("❌", $"{pc.Stats.CharacterName} has no spell left to cast."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Failure("❌", $"{PartyLog.Who(pc)} has no spell left to cast."));
             return;
         }
 
@@ -10343,7 +10360,7 @@ public partial class GameManager : MonoBehaviour
         // attack for a foe or a standard action for a friend. With none of them left there is nothing to deliver now.
         if (!HeldChargeDeliveryRules.CanDeliverNow(pc))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} has no attack or standard action left to deliver the held {spellComp.HeldTouchSpell.Name} (PHB p.141)."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} has no attack or standard action left to deliver the held {spellComp.HeldTouchSpell.Name} (PHB p.141)."));
             CombatUI?.UpdateActionButtons(pc);
             return;
         }
@@ -10433,14 +10450,14 @@ public partial class GameManager : MonoBehaviour
         StatusEffectManager statusMgr = pc.StatusEffectManager;
         if (statusMgr == null || !statusMgr.HasEffect(SpellNames.EXPEDITIOUS_RETREAT))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} has no active Expeditious Retreat to dismiss."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} has no active Expeditious Retreat to dismiss."));
             return;
         }
 
         statusMgr.RemoveEffectsBySpellId(SpellNames.EXPEDITIOUS_RETREAT);
         ExpeditiousRetreatEffectData removed = pc.RemoveExpeditiousRetreatEffect();
         int removedBonus = removed != null ? Mathf.Max(0, removed.SpeedBonusFeet) : 30;
-        CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("💨", $"{pc.Stats.CharacterName} dismisses Expeditious Retreat (speed -{removedBonus} ft)."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("💨", $"{PartyLog.Who(pc)} dismisses Expeditious Retreat (speed -{removedBonus} ft)."));
         UpdateAllStatsUI();
         ShowActionChoices();
     }
@@ -10454,14 +10471,14 @@ public partial class GameManager : MonoBehaviour
         StatusEffectManager statusMgr = pc.StatusEffectManager;
         if (statusMgr == null || !statusMgr.HasEffect(SpellNames.JUMP))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} has no active Jump spell to dismiss."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} has no active Jump spell to dismiss."));
             return;
         }
 
         pc.CommitStandardAction();
         statusMgr.RemoveEffectsBySpellId(SpellNames.JUMP);
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("🦘", $"{pc.Stats.CharacterName} dismisses Jump."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("🦘", $"{PartyLog.Who(pc)} dismisses Jump."));
         UpdateAllStatsUI();
         ShowActionChoices();
     }
@@ -10474,7 +10491,7 @@ public partial class GameManager : MonoBehaviour
 
         if (!pc.HasActiveInvisibilityEffect)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} has no active invisibility effect to dismiss."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} has no active invisibility effect to dismiss."));
             return;
         }
 
@@ -10482,7 +10499,7 @@ public partial class GameManager : MonoBehaviour
         InvisibilityEffectData dismissed = pc.ActiveInvisibilityEffect;
         if (!dismissed.IsDismissible)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName}'s invisibility cannot be dismissed."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)}'s invisibility cannot be dismissed."));
             return;
         }
 
@@ -10490,7 +10507,7 @@ public partial class GameManager : MonoBehaviour
         pc.CommitStandardAction();
         pc.EndInvisibilitySource(dismissed);
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("👁", $"{pc.Stats.CharacterName} dismisses {sourceName}."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("👁", $"{PartyLog.Who(pc)} dismisses {sourceName}."));
         UpdateAllStatsUI();
         ShowActionChoices();
     }
@@ -10504,14 +10521,14 @@ public partial class GameManager : MonoBehaviour
         StatusEffectManager statusMgr = pc.StatusEffectManager;
         if (statusMgr == null || !statusMgr.HasEffect(SpellNames.SEE_INVISIBLE))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} has no active See Invisible spell to dismiss."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} has no active See Invisible spell to dismiss."));
             return;
         }
 
         statusMgr.RemoveEffectsBySpellId(SpellNames.SEE_INVISIBLE);
         pc.ClearSeeInvisibilityEffect();
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("👁", $"{pc.Stats.CharacterName} dismisses See Invisible."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("👁", $"{PartyLog.Who(pc)} dismisses See Invisible."));
         UpdateAllStatsUI();
         ShowActionChoices();
     }
@@ -10525,14 +10542,14 @@ public partial class GameManager : MonoBehaviour
         StatusEffectManager statusMgr = pc.StatusEffectManager;
         if (statusMgr == null || !statusMgr.HasEffect(SpellNames.DISGUISE_SELF))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} has no active Disguise Self to dismiss."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} has no active Disguise Self to dismiss."));
             return;
         }
 
         pc.CommitStandardAction();
         statusMgr.RemoveEffectsBySpellId(SpellNames.DISGUISE_SELF);
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("🎭", $"{pc.Stats.CharacterName} dismisses Disguise Self and appears as {pc.DisplayedRace}."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("🎭", $"{PartyLog.Who(pc)} dismisses Disguise Self and appears as {pc.DisplayedRace}."));
         UpdateAllStatsUI();
         ShowActionChoices();
     }
@@ -10864,7 +10881,7 @@ public partial class GameManager : MonoBehaviour
 
         if (!TryGetMagicWeaponInventoryOptions(target, out List<ItemData> weaponOptions, out List<string> weaponLabels))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{target.Stats.CharacterName} has no weapon in inventory to enchant with Magic Weapon."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(target)} has no weapon in inventory to enchant with Magic Weapon."));
             return CastChoiceFill.Refused;
         }
 
@@ -10984,7 +11001,7 @@ public partial class GameManager : MonoBehaviour
         bool magicBypass = weapon.IsMagicForBypass;
         string recipientName = target != null && target.Stats != null ? target.Stats.CharacterName : "target";
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("✨", $"{spell.Name} enchants {recipientName}'s {weapon.Name}: +1 enhancement for {effect.GetDurationDisplayString()}."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("✨", $"{spell.Name} enchants {PartyLog.Who(target, recipientName)}'s {weapon.Name}: +1 enhancement for {effect.GetDurationDisplayString()}."));
         CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("🗡", $"{weapon.Name} effective enhancement now +{Mathf.Max(effectiveAttackBonus, effectiveDamageBonus)} (attack +{effectiveAttackBonus}, damage +{effectiveDamageBonus}); counts as magic: {(magicBypass ? "yes" : "no")}."));
         return true;
     }
@@ -11007,7 +11024,7 @@ public partial class GameManager : MonoBehaviour
         ItemData ropeItem = ConsumePendingAnimateRopeItem(caster);
         if (ropeItem == null)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{caster.Stats.CharacterName} has no rope available to animate."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(caster)} has no rope available to animate."));
             return true;
         }
 
@@ -11023,7 +11040,7 @@ public partial class GameManager : MonoBehaviour
         if (result.RequiredSave && result.SaveSucceeded)
         {
             DropAnimateRopeItemAt(target.GridPosition, ropeItem);
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("🪢", $"{target.Stats.CharacterName} dodges the rope with a successful Reflex save. {ropeItem.Name} falls to the ground."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("🪢", $"{PartyLog.Who(target)} dodges the rope with a successful Reflex save. {ropeItem.Name} falls to the ground."));
             return true;
         }
 
@@ -11060,7 +11077,7 @@ public partial class GameManager : MonoBehaviour
             target.ApplyCondition(CombatConditionType.Entangled, durationRounds, spell.Name);
         }
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Warning("🪢", $"{target.Stats.CharacterName} is entangled by {ropeItem.Name}! Movement is reduced to half speed, -2 attack, -4 DEX. Escape with STR vs DC {breakDc} or Escape Artist DC 20."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Warning("🪢", $"{PartyLog.Who(target)} is entangled by {ropeItem.Name}! Movement is reduced to half speed, -2 attack, -4 DEX. Escape with STR vs DC {breakDc} or Escape Artist DC 20."));
         return true;
     }
 
@@ -11202,7 +11219,7 @@ public partial class GameManager : MonoBehaviour
 
         if (consumeStandardAction && (actor.Actions == null || !actor.Actions.HasStandardAction || !actor.CommitStandardAction()))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{actor.Stats.CharacterName} has no standard action available to attempt escape."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(actor)} has no standard action available to attempt escape."));
             return true;
         }
 
@@ -11223,7 +11240,7 @@ public partial class GameManager : MonoBehaviour
         bool success = total >= dc;
 
         string icon = fromAnimateRope ? "🪢" : "🕸";
-        CombatUI?.ShowCombatLog(CombatLogHelper.Warning("", $"{icon} {actor.Stats.CharacterName} attempts to escape {sourceLabel} ({checkLabel}): {PartyLog.Bonus(actor, $"d20 {roll} + {bonus} = ")}{total} vs DC {dc}."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Warning("", $"{icon} {PartyLog.Who(actor)} attempts to escape {sourceLabel} ({checkLabel}): {PartyLog.Bonus(actor, $"d20 {roll} + {bonus} = ")}{total} vs DC {dc}."));
 
         if (success)
         {
@@ -11235,11 +11252,11 @@ public partial class GameManager : MonoBehaviour
                 ropeData.LastKnownTargetPosition = actor.GridPosition;
             }
 
-            CombatUI?.ShowCombatLog(CombatLogHelper.Success("✅", $"{actor.Stats.CharacterName} escapes {sourceLabel}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Success("✅", $"{PartyLog.Who(actor)} escapes {sourceLabel}."));
         }
         else
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Failure("❌", $"{actor.Stats.CharacterName} fails to escape {sourceLabel}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Failure("❌", $"{PartyLog.Who(actor)} fails to escape {sourceLabel}."));
         }
 
         UpdateAllStatsUI();
@@ -11280,7 +11297,7 @@ public partial class GameManager : MonoBehaviour
             data.RopeDroppedToGround = true;
         }
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"Animate Rope ends on {character.Stats.CharacterName}. The rope falls to the ground."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"Animate Rope ends on {PartyLog.Who(character)}. The rope falls to the ground."));
         return true;
     }
 
@@ -11298,7 +11315,7 @@ public partial class GameManager : MonoBehaviour
         if (!isWeb)
             return false;
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"{character.Stats.CharacterName} is no longer entangled by web."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"{PartyLog.Who(character)} is no longer entangled by web."));
         return true;
     }
 
@@ -11616,7 +11633,7 @@ public partial class GameManager : MonoBehaviour
         }
 
         ActiveSummonInstance active = GetActiveSummon(summon);
-        CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("✋", $"{caster.Stats.CharacterName} dismisses {summon.Stats.CharacterName} (standard action, PHB p.176)."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("✋", $"{PartyLog.Who(caster)} dismisses {PartyLog.Who(summon)} (standard action, PHB p.176)."));
         _activeSummons.Remove(active);
         StartCoroutine(DespawnSummonWithEffect(active, "dismissed"));
         UpdateAllStatsUI();
@@ -12423,22 +12440,22 @@ public partial class GameManager : MonoBehaviour
         {
             if (wasFreeAdjacentGrappleMoveSelection)
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{pc.Stats.CharacterName} remains in place after ending the grapple."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{PartyLog.Who(pc)} remains in place after ending the grapple."));
             }
             else
             {
                 if (wasOverrunDestinationSelection)
-                    CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{pc.Stats.CharacterName} cancels overrun destination selection."));
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{PartyLog.Who(pc)} cancels overrun destination selection."));
                 else
                     CombatUI?.ShowCombatLog(wasGrappleMoveSelection
-                        ? $"↩ {pc.Stats.CharacterName} chooses not to move after winning grapple control."
+                        ? $"↩ {PartyLog.Who(pc)} chooses not to move after winning grapple control."
                         : (IsSelectingMoveAttackMove
-                            ? $"↩ {pc.Stats.CharacterName} cancels {MoveAttackMoveRules.NameOf(_mamKind)}."
+                            ? $"↩ {PartyLog.Who(pc)} cancels {MoveAttackMoveRules.NameOf(_mamKind)}."
                             : _isSelectingWithdraw
-                            ? $"↩ {pc.Stats.CharacterName} cancels Withdraw."
+                            ? $"↩ {PartyLog.Who(pc)} cancels Withdraw."
                             : _selectingFullRoundMove.HasValue
-                                ? $"↩ {pc.Stats.CharacterName} cancels {(_selectingFullRoundMove == MoveKind.Run ? "Run" : "the 5-foot move")}."
-                                : $"↩ {pc.Stats.CharacterName} cancels movement."));
+                                ? $"↩ {PartyLog.Who(pc)} cancels {(_selectingFullRoundMove == MoveKind.Run ? "Run" : "the 5-foot move")}."
+                                : $"↩ {PartyLog.Who(pc)} cancels movement."));
             }
         }
         _selectingFullRoundMove = null;

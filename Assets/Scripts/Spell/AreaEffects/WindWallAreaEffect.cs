@@ -129,7 +129,7 @@ public class WindWallAreaEffect : PersistentAreaEffect
             return;
 
         string timing = isInitial ? "is caught in" : "enters";
-        LogEffect($"{character.Stats.CharacterName} {timing} the wall of wind.");
+        LogEffect($"{PartyLog.Who(character)} {timing} the wall of wind.");
 
         ApplyOccupantBuffet(character);
     }
@@ -147,7 +147,7 @@ public class WindWallAreaEffect : PersistentAreaEffect
         if (character == null || character.Stats == null)
             return;
 
-        LogEffect($"{character.Stats.CharacterName} steps out of the wind wall.");
+        LogEffect($"{PartyLog.Who(character)} steps out of the wind wall.");
     }
 
     protected override void OnAreaExpires()
@@ -181,7 +181,7 @@ public class WindWallAreaEffect : PersistentAreaEffect
 
         int dmg = SpellDiceRules.Roll(SpellDice.Of(3, 6), Metamagic, null); // 3d6, the cast's Empower and Maximize (batch 11 step 19)
         character.Stats.ApplyNonlethalDamage(dmg);
-        LogEffect($"  💨 {character.Stats.CharacterName} ({size}) is buffeted: {dmg} nonlethal damage.");
+        LogEffect($"  💨 {PartyLog.Who(character)} ({size}) is buffeted: {dmg} nonlethal damage.");
     }
 
     // ═══════════════════════════════════════════════════════════════

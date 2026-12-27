@@ -60,7 +60,7 @@ public partial class GameManager
 
         if (!CanUseLayOnHandsButton(pc, out string reason))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot lay on hands: {reason}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} cannot lay on hands: {reason}."));
             CombatUI?.UpdateActionButtons(pc);
             return;
         }
@@ -91,7 +91,7 @@ public partial class GameManager
 
         if (_highlightedCells.Count == 0)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{actor.Stats.CharacterName} has no one within touch to lay on hands."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(actor)} has no one within touch to lay on hands."));
             _pendingAttackMode = PendingAttackMode.Single;
             ShowActionChoices();
         }
@@ -154,7 +154,7 @@ public partial class GameManager
         if (!result.Performed)
         {
             string actorName = actor != null && actor.Stats != null ? actor.Stats.CharacterName : "?";
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{actorName} cannot lay on hands: {result.Refusal}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(actor, actorName)} cannot lay on hands: {result.Refusal}."));
             return false;
         }
 

@@ -75,7 +75,7 @@ public class SleetStormAreaEffect : PersistentAreaEffect
             return;
 
         string timing = isInitial ? "is within" : "enters";
-        LogEffect($"{character.Stats.CharacterName} {timing} the sleet storm.");
+        LogEffect($"{PartyLog.Who(character)} {timing} the sleet storm.");
         LightBearers.PutOutFlamesOf(character);
         ApplyConcealment(character);
     }
@@ -94,7 +94,7 @@ public class SleetStormAreaEffect : PersistentAreaEffect
             return;
 
         RemoveConcealment(character);
-        LogEffect($"{character.Stats.CharacterName} leaves the sleet storm.");
+        LogEffect($"{PartyLog.Who(character)} leaves the sleet storm.");
     }
 
     protected override void OnAreaExpires()
@@ -140,7 +140,7 @@ public class SleetStormAreaEffect : PersistentAreaEffect
         {
             // Success: move at half speed
             canMove = true;
-            string result = $"⛸ {creature.Stats.CharacterName} Balance check: {PartyLog.Bonus(creature, $"d20({roll}) + {balanceRanks} = ")}{total} vs DC {BalanceCheckDC} — SUCCESS (half speed)";
+            string result = $"⛸ {PartyLog.Who(creature)} Balance check: {PartyLog.Bonus(creature, $"d20({roll}) + {balanceRanks} = ")}{total} vs DC {BalanceCheckDC} — SUCCESS (half speed)";
             LogEffect(result);
             return result;
         }
@@ -149,14 +149,14 @@ public class SleetStormAreaEffect : PersistentAreaEffect
             // Failed by 5+: fall prone
             fellProne = true;
             creature.SetProne(true);
-            string result = $"⛸ {creature.Stats.CharacterName} Balance check: {PartyLog.Bonus(creature, $"d20({roll}) + {balanceRanks} = ")}{total} vs DC {BalanceCheckDC} — FAILED by {-margin} → FALLS PRONE!";
+            string result = $"⛸ {PartyLog.Who(creature)} Balance check: {PartyLog.Bonus(creature, $"d20({roll}) + {balanceRanks} = ")}{total} vs DC {BalanceCheckDC} — FAILED by {-margin} → FALLS PRONE!";
             LogEffect(result);
             return result;
         }
         else
         {
             // Failed by less than 5: can't move this round
-            string result = $"⛸ {creature.Stats.CharacterName} Balance check: {PartyLog.Bonus(creature, $"d20({roll}) + {balanceRanks} = ")}{total} vs DC {BalanceCheckDC} — FAILED (cannot move this round)";
+            string result = $"⛸ {PartyLog.Who(creature)} Balance check: {PartyLog.Bonus(creature, $"d20({roll}) + {balanceRanks} = ")}{total} vs DC {BalanceCheckDC} — FAILED (cannot move this round)";
             LogEffect(result);
             return result;
         }

@@ -41,7 +41,7 @@ public partial class GameManager
         if (!start.Ok || targets.Count == 0)
         {
             string why = !start.Ok ? start.Reason : "no foe within 30 ft. it may shoot";
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot use Manyshot: {why}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} cannot use Manyshot: {why}."));
             ShowActionChoices();
             return;
         }

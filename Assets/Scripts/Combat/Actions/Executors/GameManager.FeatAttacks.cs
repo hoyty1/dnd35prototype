@@ -63,14 +63,14 @@ public partial class GameManager
         if (!start.Ok)
         {
             req.Refuse(start.Reason);
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⛔", $"{name} cannot use Whirlwind Attack: {start.Reason}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⛔", $"{PartyLog.Who(actor, name)} cannot use Whirlwind Attack: {start.Reason}."));
             yield break;
         }
         List<CharacterController> targets = WhirlwindAttackRules.Targets(actor, all);
         if (!ActionCosts.TryPay(actor, ActionCostType.FullRound))
         {
             req.Refuse("needs a full-round action");
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⛔", $"{name} cannot use Whirlwind Attack: it needs a full-round action."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⛔", $"{PartyLog.Who(actor, name)} cannot use Whirlwind Attack: it needs a full-round action."));
             yield break;
         }
         req.Started = true;
@@ -80,7 +80,7 @@ public partial class GameManager
         foreach (CharacterController t in targets)
             names.Add(t.Stats.CharacterName);
         CombatUI?.ShowCombatLog(CombatLogHelper.Info("🌀",
-            $"{name} uses Whirlwind Attack: one attack at full base attack bonus against each of {targets.Count} opponent{(targets.Count == 1 ? "" : "s")} within reach ({string.Join(", ", names)})."));
+            $"{PartyLog.Who(actor, name)} uses Whirlwind Attack: one attack at full base attack bonus against each of {targets.Count} opponent{(targets.Count == 1 ? "" : "s")} within reach ({string.Join(", ", names)})."));
 
         var seq = new AttackSequenceOutcome();
         req.Sequence = seq;
@@ -112,20 +112,20 @@ public partial class GameManager
         if (refusal != null)
         {
             req.Refuse(refusal);
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⛔", $"{name} cannot use Manyshot: {refusal}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⛔", $"{PartyLog.Who(actor, name)} cannot use Manyshot: {refusal}."));
             yield break;
         }
         if (!ActionCosts.TryPay(actor, ActionCostType.Standard))
         {
             req.Refuse("needs a standard action");
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⛔", $"{name} cannot use Manyshot: it needs a standard action."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⛔", $"{PartyLog.Who(actor, name)} cannot use Manyshot: it needs a standard action."));
             yield break;
         }
         req.Started = true;
         req.Count = arrows;
         CombatFlowService.BreakProtectiveWardsOnAttack(actor);
         CombatUI?.ShowCombatLog(CombatLogHelper.Info("🏹",
-            $"{name} uses Manyshot: {arrows} arrows on one attack roll at {ManyshotRules.Penalty(arrows)} against {req.Target.Stats.CharacterName}."));
+            $"{PartyLog.Who(actor, name)} uses Manyshot: {arrows} arrows on one attack roll at {ManyshotRules.Penalty(arrows)} against {PartyLog.Who(req.Target)}."));
 
         var seq = new AttackSequenceOutcome();
         req.Sequence = seq;

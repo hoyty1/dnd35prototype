@@ -96,7 +96,7 @@ public static class ConcentrationRules
         ConcentrationManager conc = caster.Concentration;
         caster.CommitStandardAction(); // checked above; a disabled caster takes 1 damage once the act is done (PHB p.145), as for bardic music
         conc.MarkMaintained();
-        return $"{caster.Stats.CharacterName} concentrates on {conc.ConcentrationSpellName} (standard action).";
+        return $"{PartyLog.Who(caster)} concentrates on {conc.ConcentrationSpellName} (standard action).";
     }
 
     /// <summary>
@@ -111,7 +111,7 @@ public static class ConcentrationRules
         if (conc == null || !conc.IsConcentrating || conc.MaintainedThisTurn || StandardActionBar(caster) != null)
             return null;
         conc.MarkMaintained(); // the skipped turn takes no other action, so nothing else spends its standard action
-        return $"{caster.Stats.CharacterName} concentrates on {conc.ConcentrationSpellName} (standard action, a purely mental one).";
+        return $"{PartyLog.Who(caster)} concentrates on {conc.ConcentrationSpellName} (standard action, a purely mental one).";
     }
 
     /// <summary>

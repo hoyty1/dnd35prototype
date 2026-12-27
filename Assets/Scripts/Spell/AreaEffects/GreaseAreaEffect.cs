@@ -139,7 +139,7 @@ public class GreaseAreaEffect : PersistentAreaEffect
         if (character == null || character.Stats == null || !_balanceByCreature.TryGetValue(character, out BalanceState st) || st.StopLoggedRound == round)
             return;
         st.StopLoggedRound = round;
-        LogEffect($"{character.Stats.CharacterName} cannot move this round (failed Balance check in the grease).");
+        LogEffect($"{PartyLog.Who(character)} cannot move this round (failed Balance check in the grease).");
     }
 
     /// <summary>
@@ -171,14 +171,14 @@ public class GreaseAreaEffect : PersistentAreaEffect
 
         if (success)
         {
-            LogEffect($"{character.Stats.CharacterName} Balance {total} vs DC {BalanceDC} SUCCESS: moves through the grease at half speed this round.");
+            LogEffect($"{PartyLog.Who(character)} Balance {total} vs DC {BalanceDC} SUCCESS: moves through the grease at half speed this round.");
             return;
         }
 
         stop = true;
         state.StopLoggedRound = round;
         int failedBy = BalanceDC - total;
-        LogEffect($"{character.Stats.CharacterName} Balance {total} vs DC {BalanceDC} FAIL: cannot move this round.");
+        LogEffect($"{PartyLog.Who(character)} Balance {total} vs DC {BalanceDC} FAIL: cannot move this round.");
 
         if (character.HasCondition(CombatConditionType.Prone))
             return;
@@ -186,7 +186,7 @@ public class GreaseAreaEffect : PersistentAreaEffect
         if (failedBy >= 5)
         {
             character.ApplyCondition(CombatConditionType.Prone, -1, "Grease");
-            LogEffect($"💥 {character.Stats.CharacterName} fails by {failedBy} (5 or more) and falls prone.");
+            LogEffect($"💥 {PartyLog.Who(character)} fails by {failedBy} (5 or more) and falls prone.");
             return;
         }
 
@@ -203,12 +203,12 @@ public class GreaseAreaEffect : PersistentAreaEffect
             return;
 
         SaveRoll save = RollSpellSave(character, SavingThrowType.Reflex, SaveDC, ReflexDiceContext); // SaveRollRules, D13
-        LogEffect($"{character.Stats.CharacterName} {timing} grease: Reflex{PartyLog.Save(character, $"d20({save.Roll}) + {save.Modifier} = ", save.Total, save.NaturalSuffix)} vs DC {SaveDC} {SaveRollRules.Outcome(save)}");
+        LogEffect($"{PartyLog.Who(character)} {timing} grease: Reflex{PartyLog.Save(character, $"d20({save.Roll}) + {save.Modifier} = ", save.Total, save.NaturalSuffix)} vs DC {SaveDC} {SaveRollRules.Outcome(save)}");
 
         if (!save.Succeeded)
         {
             character.ApplyCondition(CombatConditionType.Prone, -1, "Grease");
-            LogEffect($"💥 {character.Stats.CharacterName} falls prone.");
+            LogEffect($"💥 {PartyLog.Who(character)} falls prone.");
         }
     }
 

@@ -168,14 +168,14 @@ public static class AuraTriggerRules
 
         if (save.Saved)
         {
-            gm.CombatUI?.ShowCombatLog(CombatLogHelper.Success("💪", $"{viewerName} sees {bearerName} and resists its {aura.FullName} ({roll})"
-                + (aura.ImmuneAfterAnySave || aura.GrantsImmunityOnSave ? $"; immune to {bearerName}'s {aura.FullName} for 24 hours." : ".")));
+            gm.CombatUI?.ShowCombatLog(CombatLogHelper.Success("💪", $"{PartyLog.Who(viewer, viewerName)} sees {PartyLog.Who(bearer, bearerName)} and resists its {aura.FullName} ({roll})"
+                + (aura.ImmuneAfterAnySave || aura.GrantsImmunityOnSave ? $"; immune to {PartyLog.Who(bearer, bearerName)}'s {aura.FullName} for 24 hours." : ".")));
             return false;
         }
 
         int rounds = AuraEffectRules.RollDurationRounds(aura, DurationDiceContext);
-        gm.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("😱", $"{viewerName} sees {bearerName} and fails its save against its {aura.FullName} ({roll})!"
-            + (aura.ImmuneAfterAnySave ? $" It is immune to {bearerName}'s {aura.FullName} for 24 hours." : string.Empty)));
+        gm.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("😱", $"{PartyLog.Who(viewer, viewerName)} sees {PartyLog.Who(bearer, bearerName)} and fails its save against its {aura.FullName} ({roll})!"
+            + (aura.ImmuneAfterAnySave ? $" It is immune to {PartyLog.Who(bearer, bearerName)}'s {aura.FullName} for 24 hours." : string.Empty)));
         string what = gm.ApplyAuraEffect(bearer, viewer, aura, rounds, SourceCategory);
         if (!string.IsNullOrEmpty(what))
             gm.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("😱", "  " + what));
@@ -419,10 +419,10 @@ public static class AuraTriggerRules
             return false;
         string userName = user.Stats.CharacterName;
         string area = mode.Area == AuraArea.Spread ? mode.RangeFeet + "-ft. spread"
-            : mode.Area == AuraArea.Cone ? mode.RangeFeet + "-ft. cone" + (target != null && target.Stats != null ? " toward " + target.Stats.CharacterName : string.Empty)
-            : (target != null && target.Stats != null ? target.Stats.CharacterName : "one creature");
+            : mode.Area == AuraArea.Cone ? mode.RangeFeet + "-ft. cone" + (target != null && target.Stats != null ? " toward " + PartyLog.Who(target) : string.Empty)
+            : (target != null && target.Stats != null ? PartyLog.Who(target) : "one creature");
         string save = mode.NoSave ? "no save" : (mode.IsWillSave ? "Will" : "Fort") + " DC " + mode.SaveDC;
-        gm.CombatUI?.ShowCombatLog(CombatLogHelper.Special("🔊", $"{userName} uses its {mode.FullName}! ({area}, {save})"));
+        gm.CombatUI?.ShowCombatLog(CombatLogHelper.Special("🔊", $"{PartyLog.Who(user, userName)} uses its {mode.FullName}! ({area}, {save})"));
 
         bool affected = false;
         foreach (CharacterController c in CreaturesInArea(user, mode, target, all, gm, cone: cone))
@@ -435,13 +435,13 @@ public static class AuraTriggerRules
             {
                 Debug.Log($"[SonicAttack] {name} is not affected by {userName}'s {mode.FullName}: {scope}");
                 if (mode.Area == AuraArea.Single)
-                    gm.CombatUI?.ShowCombatLog(CombatLogHelper.Info("🛡", $"  {name} is unaffected: {scope}."));
+                    gm.CombatUI?.ShowCombatLog(PartyLog.Because(c, CombatLogHelper.Info("🛡", $"  {PartyLog.Who(c, name)} is unaffected: {scope}.")));
                 continue;
             }
             string immune = AuraEffectRules.Immunity(c, user, mode);
             if (immune != null)
             {
-                gm.CombatUI?.ShowCombatLog(CombatLogHelper.Info("🛡", $"  {name} is unaffected{PartyLog.Defense(c, $": {immune}")}."));
+                gm.CombatUI?.ShowCombatLog(PartyLog.Because(c, CombatLogHelper.Info("🛡", $"  {PartyLog.Who(c, name)} is unaffected{PartyLog.Defense(c, $": {immune}")}.")));
                 continue;
             }
 
@@ -466,7 +466,7 @@ public static class AuraTriggerRules
             if (result.Saved)
             {
                 string immunityNote = mode.ImmuneAfterAnySave || mode.GrantsImmunityOnSave ? $"; immune to {userName}'s {mode.FullName} for 24 hours" : string.Empty;
-                gm.CombatUI?.ShowCombatLog(CombatLogHelper.Success("💪", $"  {name} resists ({roll}){immunityNote}."));
+                gm.CombatUI?.ShowCombatLog(CombatLogHelper.Success("💪", $"  {PartyLog.Who(c, name)} resists ({roll}){immunityNote}."));
                 if (mode.HasPartialEffect)
                 {
                     var partial = mode.Clone();
@@ -481,14 +481,14 @@ public static class AuraTriggerRules
             }
 
             int rounds = AuraEffectRules.RollDurationRounds(mode, DurationDiceContext);
-            gm.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🔊", $"  {name} fails its save ({roll})!"
-                + (mode.ImmuneAfterAnySave ? $" It is immune to {userName}'s {mode.FullName} for 24 hours." : string.Empty)));
+            gm.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🔊", $"  {PartyLog.Who(c, name)} fails its save ({roll})!"
+                + (mode.ImmuneAfterAnySave ? $" It is immune to {PartyLog.Who(user, userName)}'s {mode.FullName} for 24 hours." : string.Empty)));
             // The nausea moan: affected characters fall prone (MM p.36). A creature aloft has no ground to fall prone on
             // (delegated RAW reading 2026-12-03; nausea does not stop its flight).
             if (mode.KnocksProne && c.ElevationFeet <= 0 && !c.HasCondition(CombatConditionType.Prone))
             {
                 gm.ApplyCondition(c, CombatConditionType.Prone, -1, source: user, sourceNameOverride: userName, sourceCategory: SourceCategory, sourceId: mode.FullName);
-                gm.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🔊", $"  {name} falls prone!"));
+                gm.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🔊", $"  {PartyLog.Who(c, name)} falls prone!"));
             }
             string what = gm.ApplyAuraEffect(user, c, mode, rounds, SourceCategory);
             if (!string.IsNullOrEmpty(what))

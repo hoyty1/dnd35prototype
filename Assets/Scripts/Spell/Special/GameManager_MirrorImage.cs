@@ -53,7 +53,7 @@ public partial class GameManager
         ActiveSpellEffect effect = statusMgr.AddEffect(spell, caster.Stats.CharacterName, casterLevel);
         if (effect == null)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{recipient.Stats.CharacterName} could not gain Mirror Image due to stacking rules."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(recipient)} could not gain Mirror Image due to stacking rules."));
             return true;
         }
 
@@ -69,7 +69,7 @@ public partial class GameManager
 
         string cap = rolled > images ? $", rolled {rolled}, at most {MirrorImageRules.MaxImages}" : "";
         CombatUI?.ShowCombatLog(CombatLogHelper.Color(
-            $"🪞 {recipient.Stats.CharacterName} casts Mirror Image: {images} image(s) surround it (1d4 + {Mathf.Max(0, casterLevel) / 3}{cap}). Each attack or spell against it strikes a random figure.",
+            $"🪞 {PartyLog.Who(recipient)} casts Mirror Image: {images} image(s) surround it (1d4 + {Mathf.Max(0, casterLevel) / 3}{cap}). Each attack or spell against it strikes a random figure.",
             "B7A8FF"));
         return true;
     }
@@ -138,7 +138,7 @@ public partial class GameManager
             ctx.MissilesSpentOnImages = spent;
             CastStageTrace.Mark(caster, spell, CastStageTrace.MirrorImage, spent > 0 ? $"missiles-on-images {spent}/{missiles}" : "caster-picked");
             if (spent > 0)
-                CombatUI?.ShowCombatLog(CombatLogHelper.Color($"🪞 {spent} of {casterName}'s {missiles} missiles strike images of {targetName}; {missiles - spent} find the real one.", "B7A8FF"));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Color($"🪞 {spent} of {PartyLog.Who(caster, casterName)}'s {missiles} missiles strike images of {PartyLog.Who(target, targetName)}; {missiles - spent} find the real one.", "B7A8FF"));
             return false;
         }
 
@@ -153,7 +153,7 @@ public partial class GameManager
         {
             // A targeted dispel aimed at a figment targets the Mirror Image spell itself (PHB p.223, p.254): one dispel
             // check against it alone, which ends every image on a success (delegated RAW reading 2026-10-14).
-            CombatUI?.ShowCombatLog(CombatLogHelper.Color($"🪞 {casterName}'s {spell.Name} is aimed at an image of {targetName}: the dispel check is made against the Mirror Image alone.", "B7A8FF"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Color($"🪞 {PartyLog.Who(caster, casterName)}'s {spell.Name} is aimed at an image of {PartyLog.Who(target, targetName)}: the dispel check is made against the Mirror Image alone.", "B7A8FF"));
             PerformMirrorImageDispel(caster, target, SpellDurationRules.CasterLevelFor(caster, spell));
             traceDetail = "dispel-at-image";
             logLine = CombatLogHelper.Color($"🪞 {casterName}'s {spell.Name} reached only the Mirror Image of {targetName}.", "B7A8FF");

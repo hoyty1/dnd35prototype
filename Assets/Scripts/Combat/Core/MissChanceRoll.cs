@@ -57,7 +57,7 @@ public struct MissChanceRoll
             r.Misses = CombatCalculationService.ConcealmentMiss(r.Roll, r.Chance);
             if (!untold)
                 GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.IceBlue("👁",
-                    $"Blind-Fight: {attacker.Stats.CharacterName} rerolls the miss chance ({r.RerolledFrom} ≤ {r.Chance}%): {r.Roll}, {(r.Misses ? "still a miss" : "the attack hits")} (PHB p.89)."));
+                    $"Blind-Fight: {PartyLog.Who(attacker)} rerolls the miss chance ({r.RerolledFrom} ≤ {r.Chance}%): {r.Roll}, {(r.Misses ? "still a miss" : "the attack hits")} (PHB p.89)."));
         }
         return r;
     }

@@ -25,7 +25,7 @@ public partial class GameManager
         Legality start = ActionCatalog.Get(ActionIds.Grope).Executor.CanStart(pc);
         if (!start.Ok)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot grope now: {start.Reason}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} cannot grope now: {start.Reason}."));
             CombatUI?.UpdateActionButtons(pc);
             return;
         }
@@ -111,7 +111,7 @@ public partial class GameManager
         Legality start = ActionCatalog.Get(ActionIds.LookAgain).Executor.CanStart(pc);
         if (!start.Ok || variants.Count == 0)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot look or listen again now: {start.Reason}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} cannot look or listen again now: {start.Reason}."));
             ShowActionChoices();
             return;
         }

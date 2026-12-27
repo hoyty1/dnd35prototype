@@ -13,6 +13,11 @@ public class SpellResult
     public string TargetName;
     /// <summary>Who <see cref="TargetName"/> is, for the player's log (PartyLog); null when the cast was made without controllers.</summary>
     public CharacterController Target;
+    /// <summary>
+    /// The caster's and the target's names as the log writes them (<see cref="PartyLog.Who(CharacterController)"/>), taken as the spell is
+    /// cast: one that it hides was still seen. Null: the plain names.
+    /// </summary>
+    internal string CasterInLog, TargetInLog;
 
     /// <summary>Whether the spell succeeded overall (e.g., touch attack hit).</summary>
     public bool Success = true;
@@ -161,6 +166,7 @@ public class SpellResult
         {
             Spell = spell,
             CasterName = caster.Stats.CharacterName,
+            CasterInLog = PartyLog.Who(caster),
             TargetName = where,
             Metamagic = SpellDiceRules.MetamagicOf(spell, metamagic),
             Success = false,
@@ -177,7 +183,7 @@ public class SpellResult
         var sb = new StringBuilder();
 
         sb.AppendLine($"═══════════════════════════════════");
-        sb.AppendLine($"✨ {CasterName} casts {Spell.Name}! - SPELL CAST!");
+        sb.AppendLine($"✨ {CasterInLog ?? CasterName} casts {Spell.Name}! - SPELL CAST!");
 
         // Spell info
         string levelStr = Spell.SpellLevel == 0 ? "Cantrip" : $"Level {Spell.SpellLevel}";
@@ -194,7 +200,7 @@ public class SpellResult
         if (Spell.TargetType == SpellTargetType.Self)
             sb.AppendLine($"  Target: Self");
         else
-            sb.AppendLine($"  Target: {(MissedAtSquare ? AimedAt : TargetName)}");
+            sb.AppendLine($"  Target: {(MissedAtSquare ? AimedAt : TargetInLog ?? TargetName)}");
 
         sb.AppendLine();
 
@@ -400,7 +406,7 @@ public class SpellResult
 
             sb.AppendLine("  " + PartyLog.HpChange(Target, TargetName, TargetHPBefore, TargetHPAfter));
             if (TargetKilled)
-                sb.AppendLine($"  {TargetName} has been slain!");
+                sb.AppendLine($"  {TargetInLog ?? TargetName} has been slain!");
         }
 
         // ========== HEALING ==========

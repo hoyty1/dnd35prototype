@@ -47,7 +47,7 @@ public partial class GameManager
         // Ranged touch missed → no effect
         if (result.RequiredAttackRoll && !result.AttackHit)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Failure("❌", $"Enervation ray misses {target.Stats.CharacterName}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Failure("❌", $"Enervation ray misses {PartyLog.Who(target)}."));
             return true;
         }
 
@@ -75,14 +75,14 @@ public partial class GameManager
         result.BuffDescription = $"Debuff: {negativeLevels} negative level(s) for {SpellDurationRules.DescribeRounds(durationRounds)}.";
 
         string casterName = caster != null && caster.Stats != null ? caster.Stats.CharacterName : "Unknown";
-        CombatUI?.ShowCombatLog(CombatLogHelper.Color($"💀 {target.Stats.CharacterName} gains {negativeLevels} negative level{(negativeLevels > 1 ? "s" : "")} from Enervation!", "9933CC"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Color($"💀 {PartyLog.Who(target)} gains {negativeLevels} negative level{(negativeLevels > 1 ? "s" : "")} from Enervation!", "9933CC"));
         CombatUI?.ShowCombatLog(CombatLogHelper.Color("   Each negative level: -1 attack/saves/skills, -5 HP, -1 effective level", "AA77CC"));
         CombatUI?.ShowCombatLog(CombatLogHelper.Color($"   Duration: {SpellDurationRules.DescribeRounds(durationRounds)} ({durationRounds} rounds)", "AA77CC"));
 
         // Check if target dies from negative levels (HD reduced to 0)
         if (NegativeLevelSystem.IsDeadFromNegativeLevels(target))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Death("☠", $"{target.Stats.CharacterName} is slain by negative levels! (negative levels ≥ HD)"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Death("☠", $"{PartyLog.Who(target)} is slain by negative levels! (negative levels ≥ HD)"));
             result.TargetKilled = true;
         }
 

@@ -909,9 +909,29 @@ namespace Tests.Scenarios
             // PartyLog's tags first, by name: a "<" in the text ("16 < 350 HP") would take the text up to the next tag with it.
             string text = TagRegex.Replace(PartyLog.Plain(message) ?? "", "").Trim();
             Emit("log").Set("text", text);
+            NoteNamesLeft(message, text);
             if (text != _lastLog)
                 MarkProgress();
             _lastLog = text;
+        }
+
+        /// <summary>
+        /// Under fair information: the log lines that name a creature nobody of the party sees, because one in view has the same name and
+        /// the name carries no tag (PartyLog.NamesLeft, batch 17 step 22d). Keyed by the line with its names and numbers taken out, so equal
+        /// lines count together. Never a trace event, so the hash cannot depend on it.
+        /// </summary>
+        public readonly Dictionary<string, int> NamesLeft = new Dictionary<string, int>();
+
+        private void NoteNamesLeft(string message, string text)
+        {
+            List<string> names = PartyLog.NamesLeft(message);
+            if (names == null)
+                return;
+            foreach (string name in names)
+                text = text.Replace(name, "<name>");
+            string key = Regex.Replace(text, "[0-9]+", "#").Replace('\n', '|').Replace('\t', ' ');
+            NamesLeft.TryGetValue(key, out int lines);
+            NamesLeft[key] = lines + 1;
         }
 
         private void OnPhase(GameManager.TurnPhase from, GameManager.TurnPhase to)

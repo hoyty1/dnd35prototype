@@ -1120,7 +1120,7 @@ public static class AttackLegalityTests
                 a.StepAim = null;
                 ScenarioHooks.RollFilter = null;
             }
-            string text = r.GetAttackBreakdown("Attack 1") + "|" + r.GetDetailedSummary();
+            string text = PartyLog.Plain(r.GetAttackBreakdown("Attack 1") + "|" + r.GetDetailedSummary());
             if (scene == 0) there = text; else if (scene == 1) missed = text; else gone = text;
             rolled.RemoveAll(s => s != 20 && s != 100);
             int first = rolled.IndexOf(20), percent = rolled.LastIndexOf(100);

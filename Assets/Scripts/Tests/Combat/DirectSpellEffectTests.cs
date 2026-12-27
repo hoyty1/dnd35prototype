@@ -453,6 +453,7 @@ public static class DirectSpellEffectTests
             ctx.Enemy2.GridPosition = Enemy1Start;
             ctx.Grid.SetCreatureOccupancy(ctx.Enemy2, Enemy1Start, 1);
             Assert(CreateSphere(ctx, Enemy1Start, out string castLog), "Setup: a sphere is created on a shared square");
+            castLog = PartyLog.Plain(castLog);
             Assert(castLog.Contains("Initial impact: " + ctx.Enemy1.Stats.CharacterName) && castLog.Contains("Initial impact: " + ctx.Enemy2.Stats.CharacterName),
                 "Created on a shared square, the sphere burns each creature there", castLog);
         }

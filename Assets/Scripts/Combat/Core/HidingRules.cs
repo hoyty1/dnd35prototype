@@ -216,10 +216,10 @@ public static class HidingRules
         int spot = spotTotal + SpotAdjustment(observer, hider);
         int against = hiding.OwnDc > 0 ? hiding.OwnDc : hiding.HideRoll + hider.Stats.GetHideSkillBonusAgainstObserver(observer);
         bool found = hiding.OwnDc > 0 ? spot >= against : SpotBeatsHide(observer, spot, hider, against);
-        string numbers = $"Spot {spot} at {EncounterAwareness.DistanceFeet(observer, hider)} ft against {(hiding.OwnDc > 0 ? "DC" : "Hide")} {against}";
-        Debug.Log($"[Hiding] {observer.Stats.CharacterName} {(found ? "spots" : "does not spot")} {hider.Stats.CharacterName}: {numbers}");
+        string seen = $"Spot {spot} at {EncounterAwareness.DistanceFeet(observer, hider)} ft", needed = $" against {(hiding.OwnDc > 0 ? "DC" : "Hide")} {against}";
+        Debug.Log($"[Hiding] {observer.Stats.CharacterName} {(found ? "spots" : "does not spot")} {hider.Stats.CharacterName}: {seen}{needed}");
         if (found)
-            NoticeRules.Show(gameManager, "👁", $"{observer.Stats.CharacterName} spots {hider.Stats.CharacterName}: {numbers}.");
+            NoticeRules.Show(gameManager, "👁", $"{observer.Stats.CharacterName} spots {PartyLog.Found(hider, hider.Stats.CharacterName)}: {seen}{PartyLog.Secret(needed)}.", observer);
         return found;
     }
 
@@ -308,7 +308,7 @@ public static class HidingRules
         c.Hiding = null;
         SightRecorder.OnRevealed(c);
         if (news)
-            NoticeRules.Show(gm, "👁", $"{c.Stats.CharacterName} no longer holds still and is plain to see.");
+            NoticeRules.Show(gm, "👁", $"{PartyLog.Who(c)} no longer holds still and is plain to see.");
     }
 
     /// <summary>

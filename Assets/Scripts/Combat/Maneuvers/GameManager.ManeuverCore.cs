@@ -462,7 +462,7 @@ public partial class GameManager
         }
         else
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Death("☠", $"{attacker.Stats.CharacterName} uses SPECIAL [{type}]! {result.Log}"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Death("☠", $"{PartyLog.Who(attacker)} uses SPECIAL [{type}]! {result.Log}"));
         }
         req.OnResolvedReport?.Invoke(result, pay);
 
@@ -620,7 +620,7 @@ public partial class GameManager
                     EquipSlot slot = options[index].Slot;
                     if (!target.GetSunderableItemOptions().Exists(o => o.Slot == slot))
                     {
-                        CombatUI.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{target.Stats.CharacterName}'s selected item is no longer equipped."));
+                        CombatUI.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(target)}'s selected item is no longer equipped."));
                         answer?.Invoke(null);
                         return;
                     }
@@ -651,7 +651,7 @@ public partial class GameManager
                 EquipSlot slot = held[index].HandSlot;
                 if (!target.GetDisarmableHeldItemOptions().Exists(o => o.HandSlot == slot))
                 {
-                    CombatUI.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{target.Stats.CharacterName}'s selected held item is no longer equipped."));
+                    CombatUI.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(target)}'s selected held item is no longer equipped."));
                     answer?.Invoke(null);
                     return;
                 }

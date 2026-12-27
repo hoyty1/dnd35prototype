@@ -57,14 +57,14 @@ public class MaceOfTerrorBehavior : SpecificItemBehavior
             // Frightened for 1d4 rounds
             int duration = DiceService.Roll(1, 4, "Mace of Terror fear duration");
             target.ApplyCondition(CombatConditionType.Frightened, duration, "Mace of Terror");
-            logNotes.Add($"Mace of Terror: {target.Stats.CharacterName} is frightened for {duration} rounds! (Will DC {FearDC}: {save.Total})");
+            logNotes.Add($"Mace of Terror: {PartyLog.Who(target)} is frightened for {duration} rounds! (Will DC {FearDC}: {save.Total})");
             Log($"{target.Stats.CharacterName} frightened {duration} rounds (Will {save.Total} < DC {FearDC})");
         }
         else
         {
             // Shaken for 1 round
             target.ApplyCondition(CombatConditionType.Shaken, 1, "Mace of Terror");
-            logNotes.Add($"Mace of Terror: {target.Stats.CharacterName} is shaken for 1 round (Will DC {FearDC}: {save.Total})");
+            logNotes.Add($"Mace of Terror: {PartyLog.Who(target)} is shaken for 1 round (Will DC {FearDC}: {save.Total})");
             Log($"{target.Stats.CharacterName} shaken 1 round (Will {save.Total} >= DC {FearDC})");
         }
 

@@ -70,6 +70,8 @@ public static class SpellCaster
         result.Spell = spell;
         result.CasterName = casterStats.CharacterName;
         result.TargetName = targetStats.CharacterName;
+        result.CasterInLog = PartyLog.Who(casterController, casterStats.CharacterName);
+        result.TargetInLog = PartyLog.Who(targetController, targetStats.CharacterName);
         result.Target = targetController;
         result.DamageType = spell.DamageType ?? "";
 

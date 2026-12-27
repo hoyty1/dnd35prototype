@@ -50,7 +50,7 @@ public partial class GameManager
         if (!SpellTargetingService.IsAnimal(target))
         {
             string casterName = caster?.Stats?.CharacterName ?? "Caster";
-            CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("⛓", $"{casterName} casts Hold Animal on {target.Stats.CharacterName} — no effect (not an animal, creature type: {SpellTargetingService.GetCreatureType(target)})!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("⛓", $"{PartyLog.Who(caster, casterName)} casts Hold Animal on {PartyLog.Who(target)} — no effect (not an animal, creature type: {SpellTargetingService.GetCreatureType(target)})!"));
             return true;
         }
 
@@ -86,7 +86,7 @@ public partial class GameManager
             target.ApplyCondition(CombatConditionType.Helpless, holdRounds, fallbackSource);
         }
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("⛓", $"{target.Stats.CharacterName} is paralyzed by Hold Animal for {holdRounds} round(s)! (Will save each round with cumulative +2 to break free)"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("⛓", $"{PartyLog.Who(target)} is paralyzed by Hold Animal for {holdRounds} round(s)! (Will save each round with cumulative +2 to break free)"));
         Debug.Log($"[GameManager] Hold Animal applied Paralyzed+Helpless to {target.Stats.CharacterName} for {holdRounds} rounds (CL {casterLevel})");
         return true;
     }
@@ -125,7 +125,7 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"🐾 {caster?.Stats?.CharacterName ?? "Caster"} casts Calm Animals!");
+        sb.AppendLine($"🐾 {(caster != null ? PartyLog.Who(caster) : "Caster")} casts Calm Animals!");
         sb.AppendLine($"  HD Budget: 2d4+{casterLevel} = {hdBudget} HD");
         sb.AppendLine($"  Will DC {saveDc} | SR: Yes");
         sb.AppendLine();
@@ -158,7 +158,7 @@ public partial class GameManager
             int targetHD = target.Stats.GetHitDice();
             if (hdSpent + targetHD > hdBudget)
             {
-                sb.AppendLine($"  {target.Stats.CharacterName}{PartyLog.Hd(target, $" ({targetHD} HD)")} — skipped (insufficient HD budget{PartyLog.Hd(null, $" remaining: {hdBudget - hdSpent}")})");
+                sb.AppendLine($"  {PartyLog.Who(target)}{PartyLog.Hd(target, $" ({targetHD} HD)")} — skipped (insufficient HD budget{PartyLog.Hd(null, $" remaining: {hdBudget - hdSpent}")})");
                 continue;
             }
             // The animal is one of the subjects: its Hit Dice count against the total whether or not it resists or saves
@@ -170,7 +170,7 @@ public partial class GameManager
             sr.AppendToLog(sb);
             if (!sr.Overcame)
             {
-                sb.AppendLine($"  {target.Stats.CharacterName} resists Calm Animals via Spell Resistance.");
+                sb.AppendLine($"  {PartyLog.Who(target)} resists Calm Animals via Spell Resistance.");
                 sb.AppendLine();
                 continue;
             }
@@ -180,8 +180,8 @@ public partial class GameManager
             bool savePassed = will.Saved;
 
             sb.AppendLine(will.Forgone
-                ? $"  {target.Stats.CharacterName}{PartyLog.Hd(target, $" ({targetHD} HD)")}: gives up its Will save (PHB p.177) → FAILED"
-                : $"  {target.Stats.CharacterName}{PartyLog.Hd(target, $" ({targetHD} HD)")}: Will{PartyLog.Save(target, $"d20({will.Roll})+{will.Modifier}=", will.Total, will.NaturalSuffix)} vs DC {saveDc} → {(savePassed ? "SAVED" : "FAILED")}");
+                ? $"  {PartyLog.Who(target)}{PartyLog.Hd(target, $" ({targetHD} HD)")}: gives up its Will save (PHB p.177) → FAILED"
+                : $"  {PartyLog.Who(target)}{PartyLog.Hd(target, $" ({targetHD} HD)")}: Will{PartyLog.Save(target, $"d20({will.Roll})+{will.Modifier}=", will.Total, will.NaturalSuffix)} vs DC {saveDc} → {(savePassed ? "SAVED" : "FAILED")}");
 
             if (!savePassed)
             {
@@ -202,7 +202,7 @@ public partial class GameManager
                     target.ApplyCondition(CombatConditionType.Fascinated, durationRounds, caster?.Stats?.CharacterName ?? "Calm Animals");
                 }
 
-                sb.AppendLine($"    🐾 {target.Stats.CharacterName} is calmed for {durationRounds} rounds!{PartyLog.Hd(null, $" (HD spent: {hdSpent}/{hdBudget})")}");
+                sb.AppendLine($"    🐾 {PartyLog.Who(target)} is calmed for {durationRounds} rounds!{PartyLog.Hd(null, $" (HD spent: {hdSpent}/{hdBudget})")}");
             }
             sb.AppendLine();
         }
@@ -239,7 +239,7 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"☮ {caster?.Stats?.CharacterName ?? "Caster"} casts Calm Emotions!");
+        sb.AppendLine($"☮ {(caster != null ? PartyLog.Who(caster) : "Caster")} casts Calm Emotions!");
         sb.AppendLine($"  Area: 20-ft radius | Will DC {saveDc} | Duration: {durationRounds} rounds (concentration)");
         sb.AppendLine();
 
@@ -260,8 +260,8 @@ public partial class GameManager
             bool savePassed = will.Saved;
 
             sb.AppendLine(will.Forgone
-                ? $"  {target.Stats.CharacterName}: gives up its Will save (PHB p.177) → FAILED"
-                : $"  {target.Stats.CharacterName}: Will{PartyLog.Save(target, $"d20({will.Roll})+{will.Modifier}=", will.Total, will.NaturalSuffix)} vs DC {saveDc} → {(savePassed ? "SAVED" : "FAILED")}");
+                ? $"  {PartyLog.Who(target)}: gives up its Will save (PHB p.177) → FAILED"
+                : $"  {PartyLog.Who(target)}: Will{PartyLog.Save(target, $"d20({will.Roll})+{will.Modifier}=", will.Total, will.NaturalSuffix)} vs DC {saveDc} → {(savePassed ? "SAVED" : "FAILED")}");
 
             if (!savePassed)
             {
@@ -270,7 +270,7 @@ public partial class GameManager
                 {
                     target.Stats.SpellRageACPenalty = 0;
                     // RageACPenalty is computed from IsRaging state
-                    sb.AppendLine($"    ☮ Rage suppressed on {target.Stats.CharacterName}!");
+                    sb.AppendLine($"    ☮ Rage suppressed on {PartyLog.Who(target)}!");
                 }
 
                 // Suppress fear (remove Frightened/Shaken)
@@ -295,7 +295,7 @@ public partial class GameManager
                     target.ApplyCondition(CombatConditionType.Fascinated, durationRounds, caster?.Stats?.CharacterName ?? "Calm Emotions");
                 }
 
-                sb.AppendLine($"    ☮ {target.Stats.CharacterName} is calmed: morale bonuses, rage, and fear suppressed for {durationRounds} rounds!");
+                sb.AppendLine($"    ☮ {PartyLog.Who(target)} is calmed: morale bonuses, rage, and fear suppressed for {durationRounds} rounds!");
             }
             sb.AppendLine();
         }
@@ -379,7 +379,7 @@ public partial class GameManager
 
         string casterName = caster.Stats.CharacterName;
         var sb = new StringBuilder();
-        sb.AppendLine($"<color=#FF6600>🔥 {casterName} hurls Produce Flame at {target.Stats.CharacterName}!</color>");
+        sb.AppendLine($"<color=#FF6600>🔥 {PartyLog.Who(caster, casterName)} hurls Produce Flame at {PartyLog.Who(target)}!</color>");
         sb.AppendLine($"<color=#FFCC66>  Ranged Touch: d20({attackRoll})+{attackMod}={attackTotal}{PartyLog.Ac(target, $" vs Touch AC {targetTouchAC}")} → {(hit ? "HIT" : string.IsNullOrEmpty(concealment) ? "MISS" : "HIT" + concealment)}</color>");
 
         if (hit)
@@ -396,7 +396,7 @@ public partial class GameManager
             sb.AppendLine($"<color=#FF4444>  {PartyLog.HpChange(target, target.Stats.CharacterName, hpBefore, hpAfter)}</color>");
 
             if (target.Stats.IsDead)
-                sb.AppendLine($"<color=#FF0000>  💀 {target.Stats.CharacterName} has been slain!</color>");
+                sb.AppendLine($"<color=#FF0000>  💀 {PartyLog.Who(target)} has been slain!</color>");
 
             // A hit on the real figure of a Mirror Image creature shows who is real (decision D7 (6)).
             if (MirrorImageRules.HasImages(target))
@@ -452,7 +452,7 @@ public partial class GameManager
         }
 
         // Immediate round 1 = warm, no damage yet
-        CombatUI?.ShowCombatLog(CombatLogHelper.Info("🔥", $"{casterName} casts Heat Metal on {target.Stats.CharacterName}!"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("🔥", $"{PartyLog.Who(caster, casterName)} casts Heat Metal on {PartyLog.Who(target)}!"));
         CombatUI?.ShowCombatLog(CombatLogHelper.Buff("", "  Metal equipment begins to warm. Escalating fire damage over 7 rounds."));
         CombatUI?.ShowCombatLog(CombatLogHelper.Buff("", "  Round pattern: warm(0)/hot(1d4)/searing(2d4)/searing(2d4)/searing(2d4)/hot(1d4)/warm(0)"));
 
@@ -484,7 +484,7 @@ public partial class GameManager
 
         if (diceCount == 0)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Buff("🔥", $"Heat Metal on {target.Stats.CharacterName}: {phase} — no damage this round."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Buff("🔥", $"Heat Metal on {PartyLog.Who(target)}: {phase} — no damage this round."));
             return;
         }
 
@@ -496,10 +496,10 @@ public partial class GameManager
         DamageResolutionResult dealt = DealDamage(target, totalDamage, DamagePackets.Spell("Heat Metal", DamageType.Fire));
         int hpAfter = target.Stats.CurrentHP;
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.CriticalFailure("🔥", $"Heat Metal on {target.Stats.CharacterName}: {phase} — {diceCount}d4 = {totalDamage} fire{(dealt.FinalDamage != totalDamage ? $" → {dealt.FinalDamage}{DescribeMitigation(dealt)}" : "")}{PartyLog.Hp(target, $" [{hpBefore}→{hpAfter} HP]")}"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.CriticalFailure("🔥", $"Heat Metal on {PartyLog.Who(target)}: {phase} — {diceCount}d4 = {totalDamage} fire{(dealt.FinalDamage != totalDamage ? $" → {dealt.FinalDamage}{DescribeMitigation(dealt)}" : "")}{PartyLog.Hp(target, $" [{hpBefore}→{hpAfter} HP]")}"));
 
         if (target.Stats.IsDead)
-            CombatUI?.ShowCombatLog(CombatLogHelper.Death("💀", $"{target.Stats.CharacterName} has been slain by Heat Metal!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Death("💀", $"{PartyLog.Who(target)} has been slain by Heat Metal!"));
 
         UpdateAllStatsUI();
     }
@@ -530,7 +530,7 @@ public partial class GameManager
         // Must be Animal creature type (PHB p.224)
         if (!SpellTargetingService.IsAnimal(target))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🧠", $"{caster.Stats.CharacterName} casts Dominate Animal on {target.Stats.CharacterName} — no effect (not an animal, type: {SpellTargetingService.GetCreatureType(target)})!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🧠", $"{PartyLog.Who(caster)} casts Dominate Animal on {PartyLog.Who(target)} — no effect (not an animal, type: {SpellTargetingService.GetCreatureType(target)})!"));
             return true;
         }
 
@@ -552,8 +552,8 @@ public partial class GameManager
 
         target.ApplyCommandUndeadEffect(effectData);
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Info("🧠", $"{caster.Stats.CharacterName} dominates {target.Stats.CharacterName}!"));
-        CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   The animal is now under {caster.Stats.CharacterName}'s telepathic control for {durationRounds} rounds."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("🧠", $"{PartyLog.Who(caster)} dominates {PartyLog.Who(target)}!"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   The animal is now under {PartyLog.Who(caster)}'s telepathic control for {durationRounds} rounds."));
         LogControlSuppressedByWard(target, spell);
 
         Debug.Log($"[GameManager] Dominate Animal: {target.Stats.CharacterName} controlled by {caster.Stats.CharacterName} for {durationRounds} rounds");
@@ -587,7 +587,7 @@ public partial class GameManager
         // Must be Plant creature type (PHB p.211)
         if (!SpellTargetingService.IsPlant(target))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌿", $"{caster.Stats.CharacterName} casts Command Plants on {target.Stats.CharacterName} — no effect (not a plant creature, type: {SpellTargetingService.GetCreatureType(target)})!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌿", $"{PartyLog.Who(caster)} casts Command Plants on {PartyLog.Who(target)} — no effect (not a plant creature, type: {SpellTargetingService.GetCreatureType(target)})!"));
             return true;
         }
 
@@ -597,7 +597,7 @@ public partial class GameManager
 
         if (targetHD > maxHD)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌿", $"{caster.Stats.CharacterName} casts Command Plants on {target.Stats.CharacterName} — no effect{PartyLog.Hd(target, $" ({targetHD} HD exceeds budget of {maxHD} HD)")}!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌿", $"{PartyLog.Who(caster)} casts Command Plants on {PartyLog.Who(target)} — no effect{PartyLog.Hd(target, $" ({targetHD} HD exceeds budget of {maxHD} HD)")}!"));
             return true;
         }
 
@@ -618,7 +618,7 @@ public partial class GameManager
 
         target.ApplyCommandUndeadEffect(effectData);
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Immune("🌿", $"{caster.Stats.CharacterName} commands {target.Stats.CharacterName}!"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Immune("🌿", $"{PartyLog.Who(caster)} commands {PartyLog.Who(target)}!"));
         CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   The plant creature{PartyLog.Hd(target, $" ({targetHD} HD)")} obeys for {durationRounds} rounds (~{durationRounds / 14400} days)."));
         LogControlSuppressedByWard(target, spell);
 

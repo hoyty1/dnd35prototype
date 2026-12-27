@@ -463,10 +463,10 @@ public static class StartedFullRoundRules
         {
             SpellcastingComponent spellComp = actor.Spellcasting;
             bool spent = spellComp != null && spellComp.CastWizardSpellWithMetamagic(p.Spell, p.Metamagic, p.CastingClass);
-            ui?.ShowCombatLog(CombatLogHelper.Interrupted("💥", $"{name}'s started casting of {p.Spell.Name} is lost ({why}); "
+            ui?.ShowCombatLog(CombatLogHelper.Interrupted("💥", $"{PartyLog.Who(actor, name)}'s started casting of {p.Spell.Name} is lost ({why}); "
                 + (spent ? "the spell is spent (PHB p.174)." : "no slot was left to spend.")));
             return;
         }
-        ui?.ShowCombatLog(CombatLogHelper.Expired("⏰", $"{name}'s started full-round action ({p.Describe()}) lapses ({why})."));
+        ui?.ShowCombatLog(CombatLogHelper.Expired("⏰", $"{PartyLog.Who(actor, name)}'s started full-round action ({PartyLog.Naming(p.Target, p.Describe())}) lapses ({why})."));
     }
 }

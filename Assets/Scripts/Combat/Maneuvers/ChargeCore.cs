@@ -385,8 +385,8 @@ public partial class GameManager
 
         string charges = req.Partial ? "makes a partial charge" : "charges";
         CombatUI?.ShowCombatLog(CombatLogHelper.Warning("", req.BullRush
-            ? $"🏇 {charger.Stats.CharacterName} {charges} and attempts a bull rush on {target.Stats.CharacterName}!"
-            : $"🏇 {charger.Stats.CharacterName} {charges}{(req.Partial ? " at" : string.Empty)} {target.Stats.CharacterName}!"));
+            ? $"🏇 {PartyLog.Who(charger)} {charges} and attempts a bull rush on {PartyLog.Who(target)}!"
+            : $"🏇 {PartyLog.Who(charger)} {charges}{(req.Partial ? " at" : string.Empty)} {PartyLog.Who(target)}!"));
 
         // A charge fires the charger's frightful presence at its declaration (MM p.69, p.309: the bearer attacks or
         // charges; batch 13 step 19, D12); its attack or pounce does not fire it again (RunAttackSequence).
@@ -470,7 +470,7 @@ public partial class GameManager
         {
             o.InterruptedByAoO = true;
             o.InterruptReason = aooOutcome.Reason;
-            CombatUI?.ShowCombatLog(CombatLogHelper.CriticalFailure("⛔", $"{charger.Stats.CharacterName}'s charge is interrupted ({aooOutcome.Reason})."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.CriticalFailure("⛔", $"{PartyLog.Who(charger)}'s charge is interrupted ({aooOutcome.Reason})."));
             UpdateAllStatsUI();
             o.CombatEnded = CurrentPhase == TurnPhase.CombatOver;
             yield break;
@@ -487,7 +487,7 @@ public partial class GameManager
             o.InterruptedByAoO = true;
             o.InterruptReason = readyEnd.Reason ?? "struck by a readied action";
             o.ChargerDropped = ReadyRules.TriggerActorStopped(charger); // dropped, or unable to act (paralyzed)
-            CombatUI?.ShowCombatLog(CombatLogHelper.CriticalFailure("⛔", $"{charger.Stats.CharacterName}'s charge is interrupted ({o.InterruptReason})."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.CriticalFailure("⛔", $"{PartyLog.Who(charger)}'s charge is interrupted ({o.InterruptReason})."));
             UpdateAllStatsUI();
             if (CurrentPhase != TurnPhase.CombatOver)
                 CheckCombatVictory(req.CombatEndContext, target);
@@ -512,7 +512,7 @@ public partial class GameManager
 
         // D&D 3.5e: the charge's AC penalty lasts until the start of this charger's next turn (PHB p.154).
         ApplyChargePenaltyUntilStartOfNextTurn(charger);
-        CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("🛡", $"{charger.Stats.CharacterName} is charging: -2 AC until next turn."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("🛡", $"{PartyLog.Who(charger)} is charging: -2 AC until next turn."));
         UpdateAllStatsUI();
 
         Debug.Log($"[Charge] Charge ending | attacker={charger.Stats.CharacterName} | target={target?.Stats?.CharacterName ?? "<null>"} | partial={req.Partial} | targetDead={(target != null && target.Stats != null && target.Stats.IsDead)} | phase={CurrentPhase}");
@@ -651,7 +651,7 @@ public partial class GameManager
         int hasteIndex = -1;
         if (o.Pounce)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Summon("🐅", $"{charger.Stats.CharacterName} uses Pounce and unleashes a full natural attack at the end of the charge!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Summon("🐅", $"{PartyLog.Who(charger)} uses Pounce and unleashes a full natural attack at the end of the charge!"));
             // A pounce is a full attack, so Haste adds one natural attack, the charger's pick (PHB p.239; owner decision
             // 2026-10-07, CMB-106; CMB-124). Cancel uses the default. The chooser's labels add the charge's +2 (PHB p.154).
             if (charger.CanUseHasteExtraNaturalAttack())
@@ -697,15 +697,15 @@ public partial class GameManager
                 charger.RecordPounceStepsAsFullAttack(attackOutcome.AttacksMade);
                 int grappleStepsLeft = charger.IsGrappling() ? GetRemainingGrappleAttackActions(charger) : 0;
                 CombatUI?.ShowCombatLog(CombatLogHelper.Info("🪢", grappleStepsLeft > 0
-                    ? $"{charger.Stats.CharacterName} is grappling: the pounce's {grappleStepsLeft} remaining attack(s) are grapple actions (PHB p.156)."
-                    : $"{charger.Stats.CharacterName} is grappling: the pounce's remaining attacks are not made as ordinary attacks, and no step of its attack ladder is left for a grapple action (PHB p.156)."));
+                    ? $"{PartyLog.Who(charger)} is grappling: the pounce's {grappleStepsLeft} remaining attack(s) are grapple actions (PHB p.156)."
+                    : $"{PartyLog.Who(charger)} is grappling: the pounce's remaining attacks are not made as ordinary attacks, and no step of its attack ladder is left for a grapple action (PHB p.156)."));
             }
             else if (attackOutcome.AttacksMade == 0)
                 // The one charge attack (or every pounce step) was stopped before it was rolled (stage-3 legality, reach):
                 // say so, so the charge never ends silently.
                 CombatUI?.ShowCombatLog(CombatLogHelper.Info("🪢", string.IsNullOrEmpty(attackOutcome.StopReason)
-                    ? $"{charger.Stats.CharacterName}'s charge ends without an attack."
-                    : $"{charger.Stats.CharacterName}'s charge ends without an attack: {attackOutcome.StopReason}"));
+                    ? $"{PartyLog.Who(charger)}'s charge ends without an attack."
+                    : $"{PartyLog.Who(charger)}'s charge ends without an attack: {attackOutcome.StopReason}"));
             else if (attackOutcome.StoppedByLegality && !string.IsNullOrEmpty(attackOutcome.StopReason))
                 CombatUI?.ShowCombatLog(CombatLogHelper.Info("🪢", attackOutcome.StopReason));
         }

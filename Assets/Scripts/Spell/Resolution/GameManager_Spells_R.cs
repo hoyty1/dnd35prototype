@@ -43,7 +43,7 @@ public partial class GameManager
         // Diseases are tracked via target.ActiveDiseases (populated by Contagion, etc.)
         if (target.ActiveDiseases == null || target.ActiveDiseases.Count == 0)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("✦", $"{casterName} casts Remove Disease on {targetName}, but no diseases are found."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("✦", $"{PartyLog.Who(caster, casterName)} casts Remove Disease on {PartyLog.Who(target, targetName)}, but no diseases are found."));
             result.BuffApplied = true;
             result.BuffDescription = "No diseases to remove.";
             return true;
@@ -79,11 +79,11 @@ public partial class GameManager
 
         if (removedCount > 0)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Success("🌿", $"Remove Disease! {casterName} cures {targetName} of {removedCount} disease(s): {removedList}"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Success("🌿", $"Remove Disease! {PartyLog.Who(caster, casterName)} cures {PartyLog.Who(target, targetName)} of {removedCount} disease(s): {removedList}"));
         }
         else
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Damage("🌿", $"Remove Disease: {casterName} attempts to cure {targetName} but all caster level checks fail!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Damage("🌿", $"Remove Disease: {PartyLog.Who(caster, casterName)} attempts to cure {PartyLog.Who(target, targetName)} but all caster level checks fail!"));
         }
 
         result.BuffApplied = true;
@@ -123,7 +123,7 @@ public partial class GameManager
 
         if (!wasBlinded && !wasDeafened)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("✦", $"{casterName} casts Remove Blindness/Deafness on {targetName}, but they are neither blind nor deaf."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("✦", $"{PartyLog.Who(caster, casterName)} casts Remove Blindness/Deafness on {PartyLog.Who(target, targetName)}, but they are neither blind nor deaf."));
             result.BuffApplied = true;
             result.BuffDescription = "No blindness or deafness to remove.";
             return true;
@@ -144,7 +144,7 @@ public partial class GameManager
             removedList.Append("Deafness");
         }
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Success("👁✨", $"Remove Blindness/Deafness! {casterName} cures {targetName}'s {removedList}!"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Success("👁✨", $"Remove Blindness/Deafness! {PartyLog.Who(caster, casterName)} cures {PartyLog.Who(target, targetName)}'s {removedList}!"));
         Debug.Log($"[RemoveBlindnessDeafness] {casterName} -> {targetName}: removed {removedList}");
 
         result.BuffApplied = true;
@@ -185,7 +185,7 @@ public partial class GameManager
             if (effect != null) effect.RemainingRounds = durationRounds;
         }
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"🐛🚫 Repel Vermin! {casterName} creates a {radiusFeet}-ft anti-vermin emanation for {durationRounds} rounds."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"🐛🚫 Repel Vermin! {PartyLog.Who(caster, casterName)} creates a {radiusFeet}-ft anti-vermin emanation for {durationRounds} rounds."));
         Debug.Log($"[RepelVermin] {casterName}: radius {radiusFeet} ft, duration {durationRounds} rounds");
 
         result.BuffApplied = true;
@@ -225,13 +225,13 @@ public partial class GameManager
         ActiveSpellEffect effect = statusMgr.AddEffect(spell, casterName, casterLevel, rageRounds);
         if (effect == null)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🔥", $"{target.Stats.CharacterName} is already raging; the second Rage adds nothing (the same spell does not stack with itself)."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🔥", $"{PartyLog.Who(target)} is already raging; the second Rage adds nothing (the same spell does not stack with itself)."));
             return null;
         }
         // Tracked as a plain count of rounds, as before (the concentration part is not modelled).
         effect.DurationType = DurationType.Rounds;
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Info("🔥", $"{target.Stats.CharacterName} is filled with magical rage! (+2 Str, +2 Con, +1 Will, -2 AC) for {rageRounds} round(s)!"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("🔥", $"{PartyLog.Who(target)} is filled with magical rage! (+2 Str, +2 Con, +1 Will, -2 AC) for {rageRounds} round(s)!"));
         Debug.Log($"[GameManager] Rage spell applied to {target.Stats.CharacterName} for {rageRounds} rounds");
 
         return effect;
@@ -272,7 +272,7 @@ public partial class GameManager
         // Ranged touch missed → no effect
         if (result.RequiredAttackRoll && !result.AttackHit)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Failure("❌", $"Ray of Exhaustion misses {target.Stats.CharacterName}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Failure("❌", $"Ray of Exhaustion misses {PartyLog.Who(target)}."));
             return true;
         }
 
@@ -311,11 +311,11 @@ public partial class GameManager
 
         if (savePassed)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🩸", $"{target.Stats.CharacterName} resists the worst of the ray with a Fort save — only Fatigued for {durationRounds} round(s)."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🩸", $"{PartyLog.Who(target)} resists the worst of the ray with a Fort save — only Fatigued for {durationRounds} round(s)."));
         }
         else
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🩸", $"{target.Stats.CharacterName} is Exhausted by Ray of Exhaustion! (-6 STR, -6 DEX, half speed) for {durationRounds} round(s)."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🩸", $"{PartyLog.Who(target)} is Exhausted by Ray of Exhaustion! (-6 STR, -6 DEX, half speed) for {durationRounds} round(s)."));
         }
 
         Debug.Log($"[GameManager] Ray of Exhaustion applied {conditionName} to {target.Stats.CharacterName} for {durationRounds} rounds (CL {casterLevel}, savePassed={savePassed})");
@@ -367,10 +367,10 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"✨ {casterName} casts Rainbow Pattern! (20-ft radius)");
+        sb.AppendLine($"✨ {PartyLog.Who(caster, casterName)} casts Rainbow Pattern! (20-ft radius)");
         sb.AppendLine($"  [Level {spell.SpellLevel}] {spell.School} [Mind-Affecting]");
         sb.AppendLine($"  Will DC {saveDc} negates | Up to {maxHDTotal} HD total");
-        sb.AppendLine($"  Targets: {(targets != null ? targets.Count : 0)} creature(s) in area");
+        sb.AppendLine($"  Targets: {PartyLog.Count(targets)} creature(s) in area");
         sb.AppendLine();
 
         if (targets == null || targets.Count == 0)
@@ -399,12 +399,12 @@ public partial class GameManager
             int targetHd = Mathf.Max(1, TeamUtility.GetHitDice(target));
             string targetName = target.Stats.CharacterName ?? "Unknown";
 
-            sb.AppendLine($"  --- Target {targetIndex}: {targetName}{PartyLog.Hd(target, $" ({targetHd} HD)")} ---");
+            sb.AppendLine($"  --- Target {targetIndex}: {PartyLog.Who(target, targetName)}{PartyLog.Hd(target, $" ({targetHd} HD)")} ---");
 
             // Check HD cap
             if (hdAffected + targetHd > maxHDTotal)
             {
-                sb.AppendLine($"  {targetName}: Exceeds 24 HD cap{PartyLog.Hd(null, $" ({hdAffected}/{maxHDTotal} HD used)")}. Skipped.");
+                sb.AppendLine($"  {PartyLog.Who(target, targetName)}: Exceeds 24 HD cap{PartyLog.Hd(null, $" ({hdAffected}/{maxHDTotal} HD used)")}. Skipped.");
                 sb.AppendLine();
                 continue;
             }
@@ -412,7 +412,7 @@ public partial class GameManager
             // Mind-affecting immunity check
             if (target.Stats.IsImmuneToMindAffecting())
             {
-                sb.AppendLine($"  🛡 {targetName} is {PartyLog.Unaffected(target, "immune to mind-affecting effects")}!");
+                sb.AppendLine($"  🛡 {PartyLog.Who(target, targetName)} is {PartyLog.Unaffected(target, "immune to mind-affecting effects")}!");
                 sb.AppendLine();
                 continue;
             }
@@ -422,7 +422,7 @@ public partial class GameManager
             srResult.AppendToLog(sb);
             if (!srResult.Overcame)
             {
-                sb.AppendLine($"  {targetName} resists Rainbow Pattern via Spell Resistance!");
+                sb.AppendLine($"  {PartyLog.Who(target, targetName)} resists Rainbow Pattern via Spell Resistance!");
                 sb.AppendLine();
                 continue;
             }
@@ -449,7 +449,7 @@ public partial class GameManager
             }
 
             sb.AppendLine($"  Will save:{saveStr} → FAILED!");
-            sb.AppendLine($"  🌈 {targetName} is fascinated by the rainbow pattern! ({durationRounds} rounds)");
+            sb.AppendLine($"  🌈 {PartyLog.Who(target, targetName)} is fascinated by the rainbow pattern! ({durationRounds} rounds)");
             sb.AppendLine(PartyLog.Hd(null, $"  (HD used: {hdAffected}/{maxHDTotal})"));
             sb.AppendLine();
         }
@@ -517,7 +517,7 @@ public partial class GameManager
 
         if (!hasAnyCurse)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("✦", $"{casterName} casts Remove Curse on {targetName}, but no curses are found."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("✦", $"{PartyLog.Who(caster, casterName)} casts Remove Curse on {PartyLog.Who(target, targetName)}, but no curses are found."));
             result.BuffApplied = true;
             result.BuffDescription = "No curses to remove.";
             return true;
@@ -581,7 +581,7 @@ public partial class GameManager
 
         // Combat log
         string removedSummary = string.Join(", ", removedDescriptions);
-        CombatUI?.ShowCombatLog(CombatLogHelper.Special("✦", $"{casterName} casts Remove Curse on {targetName}!"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Special("✦", $"{PartyLog.Who(caster, casterName)} casts Remove Curse on {PartyLog.Who(target, targetName)}!"));
         CombatUI?.ShowCombatLog(CombatLogHelper.Special("", $"   {(cursesRemoved > 0 ? $"{cursesRemoved} curse(s) removed: {removedSummary}" : "Curses lifted!")}."));
 
         result.BuffApplied = true;

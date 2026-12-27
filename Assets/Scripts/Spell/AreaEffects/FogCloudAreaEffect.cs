@@ -58,7 +58,7 @@ public class FogCloudAreaEffect : PersistentAreaEffect
             return;
 
         string timing = isInitial ? "is within" : "enters";
-        LogEffect($"{character.Stats.CharacterName} {timing} the fog cloud.");
+        LogEffect($"{PartyLog.Who(character)} {timing} the fog cloud.");
         ApplyConcealment(character);
     }
 
@@ -76,7 +76,7 @@ public class FogCloudAreaEffect : PersistentAreaEffect
             return;
 
         RemoveConcealment(character);
-        LogEffect($"{character.Stats.CharacterName} leaves the fog cloud and loses concealment from it.");
+        LogEffect($"{PartyLog.Who(character)} leaves the fog cloud and loses concealment from it.");
     }
 
     protected override void OnAreaExpires()
@@ -133,7 +133,7 @@ public class FogCloudAreaEffect : PersistentAreaEffect
 
         TurnDurations.SustainAtRoundBoundary(effect, 1);
         statusMgr.ActiveEffects.Add(effect);
-        LogEffect($"{character.Stats.CharacterName} is shrouded by fog (20% at 5 ft, 50% beyond 5 ft).");
+        LogEffect($"{PartyLog.Who(character)} is shrouded by fog (20% at 5 ft, 50% beyond 5 ft).");
     }
 
     private void RemoveConcealment(CharacterController character)

@@ -183,7 +183,7 @@ public partial class GameManager
         // Build combat log
         var sb = new System.Text.StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"🔷 {caster.Stats.CharacterName} casts Wall of Force!");
+        sb.AppendLine($"🔷 {PartyLog.Who(caster)} casts Wall of Force!");
         sb.AppendLine("═══════════════════════════════════");
         sb.AppendLine($"  Wall: {(aoeCells != null ? aoeCells.Count : 0)} sections ({(aoeCells != null ? aoeCells.Count * 5 : 0)} ft)");
         sb.AppendLine($"  Duration: {durationRounds} rounds");

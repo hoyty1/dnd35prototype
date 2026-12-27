@@ -182,8 +182,8 @@ public static class AiOutOfReach
 
                     result.Performed = alternative;
                     gm.CombatUI?.ShowCombatLog(alternative == OutOfReachAlternative.PreferredRange
-                        ? CombatLogHelper.Info("", $"{name} moves to get a better shot.")
-                        : CombatLogHelper.Info("", $"{name} closes in on {focus.Stats.CharacterName}."));
+                        ? CombatLogHelper.Info("", $"{PartyLog.Who(npc, name)} moves to get a better shot.")
+                        : CombatLogHelper.Info("", $"{PartyLog.Who(npc, name)} closes in on {PartyLog.Who(focus)}."));
                     yield return CombatPacing.Wait(0.5f);
 
                     // AI-045: the move may have brought a target into reach or range; the standard action left attacks it.
@@ -221,7 +221,7 @@ public static class AiOutOfReach
                         break;
                     result.Performed = alternative;
                     if (!Over(gm, npc))
-                        gm.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{name} withdraws from {focus.Stats.CharacterName}."));
+                        gm.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{PartyLog.Who(npc, name)} withdraws from {PartyLog.Who(focus)}."));
                     yield break;
                 }
 

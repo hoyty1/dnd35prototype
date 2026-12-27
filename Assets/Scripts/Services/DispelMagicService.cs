@@ -174,7 +174,7 @@ public class DispelMagicService : MonoBehaviour
         int dc = GetDispelDC(globeCasterLevel);
 
         CombatUI?.ShowCombatLog(CombatLogHelper.SpellResistance("🔮",
-            $"{casterName} casts Dispel Magic at {targetName}, inside {LesserGlobeOfInvulnerabilityAreaEffect.DescribeBlock(globe)}: the dispel can reach only the globe (PHB p.236)."));
+            $"{PartyLog.Who(caster, casterName)} casts Dispel Magic at {PartyLog.Who(target, targetName)}, inside {LesserGlobeOfInvulnerabilityAreaEffect.DescribeBlock(globe)}: the dispel can reach only the globe (PHB p.236)."));
 
         bool success;
         string detail;
@@ -228,7 +228,7 @@ public class DispelMagicService : MonoBehaviour
         int dc = GetDispelDC(sphereCasterLevel);
 
         CombatUI?.ShowCombatLog(CombatLogHelper.SpellResistance("🔮",
-            $"{casterName} casts Dispel Magic at {targetName}, inside a Resilient Sphere: the dispel can reach only the sphere (PHB p.258)."));
+            $"{PartyLog.Who(caster, casterName)} casts Dispel Magic at {PartyLog.Who(target, targetName)}, inside a Resilient Sphere: the dispel can reach only the sphere (PHB p.258)."));
 
         bool success;
         string detail;
@@ -247,13 +247,13 @@ public class DispelMagicService : MonoBehaviour
 
         if (success)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Success("✅", $"Dispel Magic succeeds — the Resilient Sphere around {targetName} is dispelled {detail}"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Success("✅", $"Dispel Magic succeeds — the Resilient Sphere around {PartyLog.Who(target, targetName)} is dispelled {detail}"));
             Debug.Log($"[DispelMagic] Dispelled Resilient Sphere (CL {sphereCasterLevel}) around {targetName} {detail}");
             sphere.ExpireEffect();
         }
         else
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Damage("❌", $"Dispel Magic fails against the Resilient Sphere around {targetName} {detail}"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Damage("❌", $"Dispel Magic fails against the Resilient Sphere around {PartyLog.Who(target, targetName)} {detail}"));
             Debug.Log($"[DispelMagic] Failed to dispel Resilient Sphere (CL {sphereCasterLevel}) {detail}");
         }
 
@@ -300,7 +300,7 @@ public class DispelMagicService : MonoBehaviour
         }
 
         string casterName = caster.Stats != null ? caster.Stats.CharacterName : "Unknown";
-        CombatUI?.ShowCombatLog(CombatLogHelper.SpellResistance("🔮", $"{casterName} casts Dispel Magic (area dispel) — targeting {targets.Count} creature(s)"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.SpellResistance("🔮", $"{PartyLog.Who(caster, casterName)} casts Dispel Magic (area dispel) — targeting {PartyLog.Count(targets)} creature(s)"));
 
         foreach (var target in targets)
         {
@@ -371,7 +371,7 @@ public class DispelMagicService : MonoBehaviour
         if (eligible.Count == 0)
         {
             string none = mode == DispelMode.BreakEnchantment ? "no enchantment, transmutation or curse to break" : "no dispellable spell effects";
-            CombatUI?.ShowCombatLog(CombatLogHelper.SpellResistance("🔮", $"{casterName} casts {spellLabel} on {targetName} — {none}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.SpellResistance("🔮", $"{PartyLog.Who(caster, casterName)} casts {spellLabel} on {PartyLog.Who(target, targetName)} — {none}."));
             Debug.Log($"[DispelMagic] {casterName} {spellLabel} on {targetName}: nothing eligible");
             return;
         }
@@ -385,7 +385,7 @@ public class DispelMagicService : MonoBehaviour
         });
 
         CombatUI?.ShowCombatLog(CombatLogHelper.SpellResistance("🔮",
-            $"{casterName} casts {spellLabel} on {targetName}: a check (1d20 + {checkBonus}) against each of {eligible.Count} effect(s)"
+            $"{PartyLog.Who(caster, casterName)} casts {spellLabel} on {PartyLog.Who(target, targetName)}: a check (1d20 + {checkBonus}) against each of {eligible.Count} effect(s)"
             + (mode == DispelMode.Area ? " until one is dispelled" : "")));
 
         int dispelled = 0;
@@ -420,14 +420,14 @@ public class DispelMagicService : MonoBehaviour
             }
             else
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.Damage("❌", $"{spellLabel} fails against {effect.Spell.Name} on {targetName} {detail}"));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Damage("❌", $"{spellLabel} fails against {effect.Spell.Name} on {PartyLog.Who(target, targetName)} {detail}"));
                 Debug.Log($"[DispelMagic] Failed to dispel {effect.Spell.Name} (CL {effect.CasterLevel}) {detail}");
             }
         }
 
         if (dispelled == 0)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Damage("❌", $"{spellLabel} fails — could not overcome any spell on {targetName}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Damage("❌", $"{spellLabel} fails — could not overcome any spell on {PartyLog.Who(target, targetName)}."));
             Debug.Log($"[DispelMagic] All dispel checks failed on {targetName}");
         }
 
@@ -450,7 +450,7 @@ public class DispelMagicService : MonoBehaviour
         string spellId = effect.Spell.SpellId;
         string targetName = target.Stats != null ? target.Stats.CharacterName : "Unknown";
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Success("✅", $"{spellLabel} succeeds — {spellName} ended on {targetName} {checkDetail}"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Success("✅", $"{spellLabel} succeeds — {spellName} ended on {PartyLog.Who(target, targetName)} {checkDetail}"));
         Debug.Log($"[DispelMagic] Dispelled {spellName} (CL {effect.CasterLevel}) from {targetName} {checkDetail}");
 
         // Handle special effect cleanup before removing the tracked effect
@@ -490,7 +490,7 @@ public class DispelMagicService : MonoBehaviour
             bool causedDeath = target.RemoveAttributeEnhancement(ability);
             if (causedDeath && target.Stats != null)
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.CriticalFailure("💀", $"Dispelling {effect.Spell.Name} killed {target.Stats.CharacterName}! (HP loss from {abilityName} reduction)"));
+                CombatUI?.ShowCombatLog(CombatLogHelper.CriticalFailure("💀", $"Dispelling {effect.Spell.Name} killed {PartyLog.Who(target)}! (HP loss from {abilityName} reduction)"));
                 target.OnDeath();
                 _handleSummonDeathCleanup?.Invoke(target);
             }
@@ -536,7 +536,7 @@ public class DispelMagicService : MonoBehaviour
             if (target.ActiveCommandUndeadEffect != null)
             {
                 target.RemoveCommandUndeadEffect();
-                CombatUI?.ShowCombatLog(CombatLogHelper.Damage("💀", $"Command Undead control broken on {target.Stats?.CharacterName}!"));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Damage("💀", $"Command Undead control broken on {PartyLog.Who(target, target.Stats?.CharacterName)}!"));
             }
             return;
         }
@@ -628,7 +628,7 @@ public class DispelMagicService : MonoBehaviour
             if (target.Stats.ImbueWithSpellAbilityCasterActive)
             {
                 ImbueWithSpellAbilityManager.EndImbueEffect(target, target.Stats.ImbueTarget, "dispelled from caster");
-                CombatUI?.ShowCombatLog(CombatLogHelper.Damage("✨", $"Imbue with Spell Ability dispelled — {target.Stats?.CharacterName}'s locked spell slots freed."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Damage("✨", $"Imbue with Spell Ability dispelled — {PartyLog.Who(target, target.Stats?.CharacterName)}'s locked spell slots freed."));
             }
             // If dispelled from the target, end the entire imbue link
             else if (target.Stats.ImbueWithSpellAbilityTargetActive)
@@ -718,7 +718,7 @@ public class DispelMagicService : MonoBehaviour
         string casterName = caster.Stats.CharacterName;
         string counterName = counterspeller.Stats.CharacterName;
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Special("⚡", $"{counterName}'s readied counterspell triggers against {casterName}!"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Special("⚡", $"{PartyLog.Who(counterspeller, counterName)}'s readied counterspell triggers against {PartyLog.Who(caster, casterName)}!"));
         Debug.Log($"[Counterspell] {counterName}'s readied counterspell triggers! {casterName} is casting {spell.Name}.");
 
         // Step 1: Try to identify the spell via Spellcraft (free action), if its words are heard or its gestures seen (PHB p.82)
@@ -738,15 +738,15 @@ public class DispelMagicService : MonoBehaviour
 
         if (spellIdentified)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("", $"🔍 {counterName} identifies {spell.Name}! (Spellcraft {scTotal} vs DC {scDC})"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("", $"🔍 {PartyLog.Who(counterspeller, counterName)} identifies {spell.Name}! (Spellcraft {scTotal} vs DC {scDC})"));
         }
         else if (!perceived)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Failure("❌", $"{counterName} hears no words and sees no gestures, so it cannot identify the spell."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Failure("❌", $"{PartyLog.Who(counterspeller, counterName)} hears no words and sees no gestures, so it cannot identify the spell."));
         }
         else
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Failure("❌", $"{counterName} fails to identify the spell. (Spellcraft {scTotal} vs DC {scDC})"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Failure("❌", $"{PartyLog.Who(counterspeller, counterName)} fails to identify the spell. (Spellcraft {scTotal} vs DC {scDC})"));
         }
 
         // Step 2: Try same-spell counter (requires identification)
@@ -901,7 +901,7 @@ public class DispelMagicService : MonoBehaviour
         if (character != null && character.HasReadiedCounterspell)
         {
             Debug.Log($"[Counterspell] {character.Stats.CharacterName}: Readied counterspell expired (start of turn).");
-            CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏰", $"{character.Stats.CharacterName}'s readied counterspell expires."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏰", $"{PartyLog.Who(character)}'s readied counterspell expires."));
             character.ClearReadiedCounterspell();
         }
     }

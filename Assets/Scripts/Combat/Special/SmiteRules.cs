@@ -177,7 +177,7 @@ public static class SmiteRules
         if (!CanDeclare(actor, out SmiteSource source, out reason))
             return null;
         actor.Stats.DeclaredSmite = source;
-        return $"{actor.Stats.CharacterName} declares {Label(source)}: {DescribeBonuses(actor.Stats, source)} on the next melee attack this turn (no effect on a creature that is not {(source == SmiteSource.TemplateSmiteGood ? "good" : "evil")}).";
+        return $"{PartyLog.Who(actor)} declares {Label(source)}: {DescribeBonuses(actor.Stats, source)} on the next melee attack this turn (no effect on a creature that is not {(source == SmiteSource.TemplateSmiteGood ? "good" : "evil")}).";
     }
 
     /// <summary>Withdraws a declaration before any attack used it (the PC pressing Smite again); no use is spent.</summary>

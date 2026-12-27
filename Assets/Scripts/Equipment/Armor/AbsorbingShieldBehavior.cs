@@ -113,7 +113,7 @@ public class AbsorbingShieldBehavior : SpecificItemBehavior
                      $"({_absorbedSpellLevels}/{_maxSpellLevels} spell levels stored)");
         Log($"Absorbed {spellName} (level {spellLevel}) from {casterName} — {_absorbedSpellLevels}/{_maxSpellLevels} total");
 
-        GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.RoyalBlue("🛡️", $"{DisplayName} absorbs {casterName}'s {spellName}! ({_absorbedSpellLevels}/{_maxSpellLevels} levels)"));
+        GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.RoyalBlue("🛡️", $"{DisplayName} absorbs {PartyLog.Who(caster, casterName)}'s {spellName}! ({_absorbedSpellLevels}/{_maxSpellLevels} levels)"));
 
         return true; // Spell negated
     }

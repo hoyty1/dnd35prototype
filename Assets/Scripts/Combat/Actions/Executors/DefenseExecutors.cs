@@ -122,7 +122,7 @@ public sealed class TotalDefenseActionExecutor : IActionExecutor
         GameManager gm = ExecutorUtil.Gm;
         if (gm != null)
         {
-            gm.CombatUI?.ShowCombatLog(CombatLogHelper.TotalDefense(actor.Stats.CharacterName, bonus));
+            gm.CombatUI?.ShowCombatLog(CombatLogHelper.TotalDefense(PartyLog.Who(actor), bonus));
             gm.Combat_UpdateAllStatsUI();
         }
     }
@@ -210,7 +210,7 @@ public sealed class GazeStanceActionExecutor : IActionExecutor
         if (gm != null)
         {
             if (!string.IsNullOrEmpty(line))
-                gm.CombatUI?.ShowCombatLog(CombatLogHelper.Info("👁", line));
+                gm.CombatUI?.ShowCombatLog(CombatLogHelper.Info("👁", PartyLog.Naming(ctx.Actor, line)));
             gm.Combat_UpdateAllStatsUI();
         }
     }

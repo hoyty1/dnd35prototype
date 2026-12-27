@@ -111,7 +111,7 @@ internal static class ManeuverAimRules
         {
             ManeuverName = req.Type.ToString(),
             Success = false,
-            Log = $"{req.Attacker.Stats.CharacterName} tries a {Word(req.Type)} at {aim.Where}: miss."
+            Log = $"{PartyLog.Who(req.Attacker)} tries a {Word(req.Type)} at {aim.Where}: miss."
         };
 
     private static string Word(SpecialAttackType type) => type == SpecialAttackType.BullRushAttack ? "bull rush" : type.ToString().ToLowerInvariant();

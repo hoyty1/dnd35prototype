@@ -109,7 +109,7 @@ public partial class GameManager
             return;
         }
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Info("😱", $"<b>{bearerName}</b> {action}: its Frightful Presence unsettles its foes! (Will DC {fp.SaveDC}, {fp.RangeFeet} ft.)"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("😱", $"<b>{PartyLog.Who(bearer, bearerName)}</b> {action}: its Frightful Presence unsettles its foes! (Will DC {fp.SaveDC}, {fp.RangeFeet} ft.)"));
 
         for (int i = 0; i < witnesses.Count; i++)
         {
@@ -126,7 +126,7 @@ public partial class GameManager
             if (fearSave.Succeeded)
             {
                 FrightfulPresenceLedger.GrantImmunity(target, bearer);
-                CombatUI?.ShowCombatLog(CombatLogHelper.Info("✅", $"  {targetName} resists the Frightful Presence (Will{PartyLog.Save(target, $"{fearSave.Roll}+{fearSave.Modifier}=", fearSave.Total, fearSave.NaturalSuffix)} vs DC {fp.SaveDC}{fearSave.NaturalSuffix}) and is immune to {bearerName}'s for 24 hours."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Info("✅", $"  {PartyLog.Who(target, targetName)} resists the Frightful Presence (Will{PartyLog.Save(target, $"{fearSave.Roll}+{fearSave.Modifier}=", fearSave.Total, fearSave.NaturalSuffix)} vs DC {fp.SaveDC}{fearSave.NaturalSuffix}) and is immune to {PartyLog.Who(bearer, bearerName)}'s for 24 hours."));
                 continue;
             }
 
@@ -136,7 +136,7 @@ public partial class GameManager
             ApplyCondition(target, fear, rounds, source: bearer, sourceNameOverride: bearerName,
                 sourceCategory: "Frightful presence", sourceId: FrightfulPresenceSourceId);
             CombatUI?.ShowCombatLog(CombatLogHelper.Info(panicked ? "😱" : "😰",
-                $"  {targetName} is <b>{(panicked ? "Panicked" : "Shaken")}</b> for {rounds} rounds! (Will{PartyLog.Save(target, $"{fearSave.Roll}+{fearSave.Modifier}=", fearSave.Total, fearSave.NaturalSuffix)} vs DC {fp.SaveDC}{fearSave.NaturalSuffix}{PartyLog.Hd(target, $", {targetHD} HD")})"));
+                $"  {PartyLog.Who(target, targetName)} is <b>{(panicked ? "Panicked" : "Shaken")}</b> for {rounds} rounds! (Will{PartyLog.Save(target, $"{fearSave.Roll}+{fearSave.Modifier}=", fearSave.Total, fearSave.NaturalSuffix)} vs DC {fp.SaveDC}{fearSave.NaturalSuffix}{PartyLog.Hd(target, $", {targetHD} HD")})"));
         }
 
         UpdateAllStatsUI();
@@ -245,7 +245,7 @@ public partial class GameManager
 
         Debug.Log($"[Aura] {bearerName} activating {aura.Name} (DC {aura.SaveDC}, {saveTypeName}, range {aura.RangeFeet} ft, effect {aura.Effect}, mind-affecting={aura.IsMindAffecting}, all creatures={aura.AffectsAllCreatures})");
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Special("🔊", $"{bearerName}'s {aura.Name} echoes across the battlefield!"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Special("🔊", $"{PartyLog.Who(bearer, bearerName)}'s {aura.Name} echoes across the battlefield!"));
 
         List<CharacterController> all = GetAllCharacters();
         HashSet<Vector2Int> spread = aura.IsSonic ? AuraTriggerRules.SpreadSquares(bearer, rangeSquares) : null;
@@ -303,11 +303,11 @@ public partial class GameManager
                 AIService.GrantAuraSaveImmunity(candidate, bearer, aura.FullName);
             if (saveResult.Saved)
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.Success("💪", $"{candidate.Stats.CharacterName} resists {aura.Name} ({saveTypeName} {saveResult.Total} vs DC {aura.SaveDC})."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Success("💪", $"{PartyLog.Who(candidate)} resists {aura.Name} ({saveTypeName} {saveResult.Total} vs DC {aura.SaveDC})."));
                 if (aura.GrantsImmunityOnSave && !aura.ImmuneAfterAnySave)
                 {
                     AIService.GrantAuraSaveImmunity(candidate, bearer, aura.FullName);
-                    CombatUI?.ShowCombatLog(CombatLogHelper.Info("🛡", $"{candidate.Stats.CharacterName} is now immune to {bearerName}'s {aura.Name} for 24 hours."));
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Info("🛡", $"{PartyLog.Who(candidate)} is now immune to {PartyLog.Who(bearer, bearerName)}'s {aura.Name} for 24 hours."));
                 }
                 continue;
             }
@@ -315,7 +315,7 @@ public partial class GameManager
             int duration = AuraEffectRules.RollDurationRounds(aura, AuraDurationContext); // NdS + bonus (the babble's 2d4), else DurationRounds
             // Through the one applier (the condition entry, with the bearer as the source; CORE-017: no lookup by name).
             ApplyAuraEffect(bearer, candidate, aura, duration, "Aura");
-            CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌀", $"{candidate.Stats.CharacterName} succumbs to {aura.Name}! ({saveTypeName} {saveResult.Total} vs DC {aura.SaveDC}) — {aura.Effect} for {duration} round(s)!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌀", $"{PartyLog.Who(candidate)} succumbs to {aura.Name}! ({saveTypeName} {saveResult.Total} vs DC {aura.SaveDC}) — {aura.Effect} for {duration} round(s)!"));
             affected++;
         }
 
@@ -364,7 +364,7 @@ public partial class GameManager
             case AuraEffectType.CharmPerson:
                 SpellData charm = AuraEffectRules.CharmPersonSpell;
                 ApplyCharmPersonCondition(bearer, target, charm, rounds, aura.Name, sourceCategory);
-                CombatUI?.ShowCombatLog(CombatLogHelper.Buff("💞", $"{who} is charmed by {bearerName} for {rounds} round(s)!"));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Buff("💞", $"{PartyLog.Who(target, who)} is charmed by {PartyLog.Who(bearer, bearerName)} for {rounds} round(s)!"));
                 LogControlSuppressedByWard(target, charm);
                 return null;
         }

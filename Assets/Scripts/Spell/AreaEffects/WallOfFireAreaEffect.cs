@@ -325,12 +325,12 @@ public class WallOfFireAreaEffect : PersistentAreaEffect
         }
 
         string undeadNote = isUndead ? " [UNDEAD ×2]" : "";
-        LogEffect($"🔥 {character.Stats.CharacterName} takes {finalDamage} fire damage from Wall of Fire PASS-THROUGH "
+        LogEffect($"🔥 {PartyLog.Who(character)} takes {finalDamage} fire damage from Wall of Fire PASS-THROUGH "
             + $"[2d6({d1}+{d2})+{clBonus}CL={d1 + d2 + clBonus}] [No save]{undeadNote}{GameManager.DescribeMitigation(dealt)}");
 
         if (character.Stats.IsDead || character.Stats.IsUnconscious)
         {
-            LogEffect($"  💀 {character.Stats.CharacterName} is {(character.Stats.IsDead ? "slain" : "disabled")} by the Wall of Fire! Turn ended immediately.");
+            LogEffect($"  💀 {PartyLog.Who(character)} is {(character.Stats.IsDead ? "slain" : "disabled")} by the Wall of Fire! Turn ended immediately.");
         }
     }
 
@@ -342,7 +342,7 @@ public class WallOfFireAreaEffect : PersistentAreaEffect
         // Clear entry tracking so the creature takes damage again if it re-enters
         _damagedOnEntry.Remove(character);
 
-        LogEffect($"{character.Stats.CharacterName} moves away from the Wall of Fire.");
+        LogEffect($"{PartyLog.Who(character)} moves away from the Wall of Fire.");
     }
 
     protected override void OnAreaExpires()
@@ -934,12 +934,12 @@ public class WallOfFireAreaEffect : PersistentAreaEffect
 
         string undeadNote = isUndead ? " [UNDEAD ×2]" : "";
         string sideNote = IsRingMode ? $" [{GetEffectiveRingDirection()} heat]" : "";
-        LogEffect($"🔥 HEAT WAVE: {character.Stats.CharacterName} takes {finalDamage} fire damage "
+        LogEffect($"🔥 HEAT WAVE: {PartyLog.Who(character)} takes {finalDamage} fire damage "
             + $"({bandLabel}) [{diceLabel}({diceRolls})] [No save]{undeadNote}{sideNote}{GameManager.DescribeMitigation(dealt)}");
 
         if (character.Stats.IsDead || character.Stats.IsUnconscious)
         {
-            LogEffect($"  💀 {character.Stats.CharacterName} is {(character.Stats.IsDead ? "slain" : "disabled")} by heat waves from the Wall of Fire! Turn ended immediately.");
+            LogEffect($"  💀 {PartyLog.Who(character)} is {(character.Stats.IsDead ? "slain" : "disabled")} by heat waves from the Wall of Fire! Turn ended immediately.");
         }
     }
 }

@@ -275,7 +275,8 @@ public class CombatFlowService : MonoBehaviour
         if (threateningEnemies.Count == 0)
             return true;
 
-        _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{attacker.Stats.CharacterName} makes a ranged attack while threatened and provokes up to {threateningEnemies.Count} attack(s) of opportunity."));
+        _gameManager.CombatUI?.ShowCombatLog(PartyLog.Because(threateningEnemies, CombatLogHelper.Warning("⚠",
+            $"{PartyLog.Who(attacker)} makes a ranged attack while threatened and provokes up to {PartyLog.Count(threateningEnemies)} attack(s) of opportunity.")));
 
         foreach (CharacterController enemy in threateningEnemies)
         {
@@ -297,7 +298,7 @@ public class CombatFlowService : MonoBehaviour
 
         if (attacker.Stats.IsDead)
         {
-            _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Interrupted("💀", $"{attacker.Stats.CharacterName} is slain before completing the ranged attack."));
+            _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Interrupted("💀", $"{PartyLog.Who(attacker)} is slain before completing the ranged attack."));
             return false;
         }
 
@@ -394,7 +395,7 @@ public class CombatFlowService : MonoBehaviour
             && !attacker.CanUseHasteExtraNaturalAttack())
         {
             _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠",
-                $"{attacker.Stats.CharacterName} has no Haste attack left this turn."));
+                $"{PartyLog.Who(attacker)} has no Haste attack left this turn."));
             _gameManager.Combat_ClearPendingNaturalAttackSelection();
             _gameManager.Combat_ShowActionChoices();
             return;
@@ -423,7 +424,7 @@ public class CombatFlowService : MonoBehaviour
             // no-op then, and pays the move action if a maneuver or off-hand attack used that payment.
             if (!attacker.TryPayForNextAttack(out string sequencePayReason, out bool sequenceEnteredFullAttack))
             {
-                _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{attacker.Stats.CharacterName} cannot continue attacking: {sequencePayReason}."));
+                _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(attacker)} cannot continue attacking: {sequencePayReason}."));
                 _gameManager.Combat_ClearPendingNaturalAttackSelection();
                 _gameManager.Combat_EndAttackSequence();
                 _gameManager.Combat_ShowActionChoices();
@@ -431,7 +432,7 @@ public class CombatFlowService : MonoBehaviour
             }
 
             if (sequenceEnteredFullAttack)
-                _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("↻", $"{attacker.Stats.CharacterName} commits to a full attack and spends their move action."));
+                _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("↻", $"{PartyLog.Who(attacker)} commits to a full attack and spends their move action."));
         }
 
         AttackSequenceRequest request = AttackSequenceRequest.ForUiAttack(_gameManager, attacker, target);
@@ -488,7 +489,7 @@ public class CombatFlowService : MonoBehaviour
         _gameManager.RunAttackSequenceSync(request, outcome, () =>
         {
             if (clickEntersFullAttack && attacker.ProgressiveAttackPool.IsFullAttack)
-                _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("↻", $"{attacker.Stats.CharacterName} commits to a full attack and spends their move action."));
+                _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("↻", $"{PartyLog.Who(attacker)} commits to a full attack and spends their move action."));
             // At a free square the creature struck, not the stand-in, is the one that may have fallen.
             ContinueIterativeSequenceAfterStep(attacker, AttackSquare.IsFree(square) && outcome.LastStep != null ? outcome.LastStep.Target : target, attackType, outcome, attackLog,
                 attacker.ProgressiveAttackPool.MainHandStepsUsed > stepsBefore);
@@ -503,7 +504,7 @@ public class CombatFlowService : MonoBehaviour
     private void DropUnusedDefensiveDeclaration(CharacterController attacker)
     {
         if (_gameManager.Combat_EndUnusedFightingDefensively(attacker))
-            _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{attacker.Stats.CharacterName} cancels defensive attack declaration."));
+            _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{PartyLog.Who(attacker)} cancels defensive attack declaration."));
     }
 
     /// <summary>
@@ -526,7 +527,7 @@ public class CombatFlowService : MonoBehaviour
         {
             // Nothing was attempted: the legality gate, the ammunition or the weapon refused this click.
             if (!string.IsNullOrEmpty(outcome.StopReason))
-                _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{attacker.Stats.CharacterName} cannot attack: {outcome.StopReason}."));
+                _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(attacker)} cannot attack: {outcome.StopReason}."));
             DropUnusedDefensiveDeclaration(attacker);
             _gameManager.Combat_EndAttackSequence();
             _gameManager.Combat_ShowActionChoices();
@@ -535,7 +536,7 @@ public class CombatFlowService : MonoBehaviour
 
         CombatResult result = outcome.LastResult;
         if (result != null && result.TargetKilled && target != null && target.Team == CharacterTeam.Enemy && CombatEndRules.IsOutOfFight(target))
-            _gameManager.CombatUI?.ShowCombatLog((attackLog ?? string.Empty) + $"\n⚔️ {target.Stats.CharacterName} is slain! {_gameManager.Combat_GetAliveNPCCount()} enemies remain.");
+            _gameManager.CombatUI?.ShowCombatLog((attackLog ?? string.Empty) + $"\n⚔️ {PartyLog.Who(target)} is slain! {_gameManager.Combat_GetAliveNPCCount()} enemies remain.");
 
         // A creature grappling acts only through grapple actions (PHB p.156; CMB-149): after its Improved Grab takes hold the
         // sequence ends, and its remaining attacks are grapple actions through the grapple menu. A hold with one body part
@@ -612,7 +613,7 @@ public class CombatFlowService : MonoBehaviour
         {
             string ammoName = weapon.RequiresAmmoType.ToString();
             string charName = attacker.Stats != null ? attacker.Stats.CharacterName : "Attacker";
-            _gameManager?.CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{charName} has no {ammoName} ammunition! Cannot fire {weapon.Name}."));
+            _gameManager?.CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(attacker, charName)} has no {ammoName} ammunition! Cannot fire {weapon.Name}."));
             Debug.LogWarning($"[Ammo] {charName} attempted ranged attack with {weapon.Name} but has no {ammoName} ammo.");
             return false;
         }
@@ -660,7 +661,7 @@ public class CombatFlowService : MonoBehaviour
         }
 
         Debug.Log($"[Ammo] {charName} consumed 1 {ammoName}{enchantInfo}. {remaining} remaining.");
-        _gameManager?.CombatUI?.ShowCombatLog(CombatLogHelper.Buff("🏹", $"{charName} uses 1 {ammoName}{enchantInfo}. ({remaining} remaining)"));
+        _gameManager?.CombatUI?.ShowCombatLog(CombatLogHelper.Buff("🏹", $"{PartyLog.Who(attacker, charName)} uses 1 {ammoName}{enchantInfo}. ({remaining} remaining)"));
 
         return consumedAmmo;
     }
@@ -689,7 +690,7 @@ public class CombatFlowService : MonoBehaviour
             statusMgr?.RemoveEffectsBySpellId(SpellNames.SANCTUARY);
             string name = attacker.Stats.CharacterName;
             Debug.Log($"[Sanctuary] {name} attacks — Sanctuary spell ends.");
-            GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("🛡", $"️ {name} makes an attack — Sanctuary ends!"));
+            GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("🛡", $"️ {PartyLog.Who(attacker, name)} makes an attack — Sanctuary ends!"));
         }
 
         // Hide from Undead: ends if the warded creature attacks
@@ -702,7 +703,7 @@ public class CombatFlowService : MonoBehaviour
             statusMgr?.RemoveEffectsBySpellId(SpellNames.HIDE_FROM_UNDEAD);
             string name = attacker.Stats.CharacterName;
             Debug.Log($"[HideFromUndead] {name} attacks — Hide from Undead spell ends.");
-            GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.Death("", $"👻 {name} makes an attack — Hide from Undead ends!"));
+            GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.Death("", $"👻 {PartyLog.Who(attacker, name)} makes an attack — Hide from Undead ends!"));
         }
     }
 

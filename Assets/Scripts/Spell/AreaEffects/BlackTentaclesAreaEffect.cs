@@ -97,7 +97,7 @@ public class BlackTentaclesAreaEffect : PersistentAreaEffect
             return;
 
         string timing = isInitial ? "is within" : "enters";
-        LogEffect($"🦑 {character.Stats.CharacterName} {timing} the black tentacles!");
+        LogEffect($"🦑 {PartyLog.Who(character)} {timing} the black tentacles!");
 
         // Immediately try to grapple the creature
         if (!_grappledCreatures.Contains(character))
@@ -128,11 +128,11 @@ public class BlackTentaclesAreaEffect : PersistentAreaEffect
         {
             _grappledCreatures.Remove(character);
             RemoveTentacleGrappleCondition(character);
-            LogEffect($"  {character.Stats.CharacterName} escapes the tentacle area and is freed!");
+            LogEffect($"  {PartyLog.Who(character)} escapes the tentacle area and is freed!");
         }
         else
         {
-            LogEffect($"  {character.Stats.CharacterName} leaves the black tentacles area.");
+            LogEffect($"  {PartyLog.Who(character)} leaves the black tentacles area.");
         }
     }
 
@@ -144,7 +144,7 @@ public class BlackTentaclesAreaEffect : PersistentAreaEffect
             if (creature != null && creature.Stats != null)
             {
                 RemoveTentacleGrappleCondition(creature);
-                LogEffect($"  {creature.Stats.CharacterName} is freed as the tentacles dissolve.");
+                LogEffect($"  {PartyLog.Who(creature)} is freed as the tentacles dissolve.");
             }
         }
 
@@ -178,7 +178,7 @@ public class BlackTentaclesAreaEffect : PersistentAreaEffect
 
         if (tentacleTotal >= creatureTotal)
         {
-            LogEffect($"  🦑 Tentacle grapple vs {creature.Stats.CharacterName}: " +
+            LogEffect($"  🦑 Tentacle grapple vs {PartyLog.Who(creature)}: " +
                 $"Tentacle d20({tentacleRoll}) + {TentacleGrappleModifier} = {tentacleTotal} vs " +
                 PartyLog.Bonus(creature, $"d20({creatureRoll}) + {creatureGrappleMod} = ") + $"{creatureTotal} → GRAPPLED!");
 
@@ -190,7 +190,7 @@ public class BlackTentaclesAreaEffect : PersistentAreaEffect
         }
         else
         {
-            LogEffect($"  🦑 Tentacle grapple vs {creature.Stats.CharacterName}: " +
+            LogEffect($"  🦑 Tentacle grapple vs {PartyLog.Who(creature)}: " +
                 $"Tentacle d20({tentacleRoll}) + {TentacleGrappleModifier} = {tentacleTotal} vs " +
                 PartyLog.Bonus(creature, $"d20({creatureRoll}) + {creatureGrappleMod} = ") + $"{creatureTotal} → creature resists!");
         }
@@ -270,20 +270,20 @@ public class BlackTentaclesAreaEffect : PersistentAreaEffect
         {
             if (grappleSuccess && (!escapeSuccess || grappleTotal >= escapeTotal))
             {
-                LogEffect($"  💪 {creature.Stats.CharacterName} breaks free from tentacles! " +
+                LogEffect($"  💪 {PartyLog.Who(creature)} breaks free from tentacles! " +
                     $"Grapple {PartyLog.Bonus(creature, $"d20({grappleRoll}) + {creatureGrappleMod} = ")}{grappleTotal} vs " +
                     $"Tentacle d20({tentacleRoll}) + {TentacleGrappleModifier} = {tentacleTotal}");
             }
             else
             {
-                LogEffect($"  🏃 {creature.Stats.CharacterName} wriggles free from tentacles! " +
+                LogEffect($"  🏃 {PartyLog.Who(creature)} wriggles free from tentacles! " +
                     $"Escape Artist {PartyLog.Bonus(creature, $"d20({escapeRoll}) + {escapeArtistBonus} = ")}{escapeTotal} vs " +
                     $"Tentacle d20({tentacleRoll}) + {TentacleGrappleModifier} = {tentacleTotal}");
             }
             return true;
         }
 
-        LogEffect($"  🦑 {creature.Stats.CharacterName} fails to escape the tentacles! " +
+        LogEffect($"  🦑 {PartyLog.Who(creature)} fails to escape the tentacles! " +
             $"Grapple: {PartyLog.Bonus(creature, $"d20({grappleRoll})+{creatureGrappleMod}=")}{grappleTotal}, " +
             $"Escape Artist: {PartyLog.Bonus(creature, $"d20({escapeRoll})+{escapeArtistBonus}=")}{escapeTotal} " +
             $"vs Tentacle d20({tentacleRoll})+{TentacleGrappleModifier}={tentacleTotal}");
@@ -310,13 +310,13 @@ public class BlackTentaclesAreaEffect : PersistentAreaEffect
         // (MM p.307; SPL-004). Death is at -10 HP (PHB p.145), not at 0.
         DamageResolutionResult dealt = DealSpellDamage(creature, damage, DamageType.Bludgeoning);
 
-        LogEffect($"  🦑 Tentacles crush {creature.Stats.CharacterName} for {dealt.FinalDamage} bludgeoning damage{GameManager.DescribeMitigation(dealt)}!" +
+        LogEffect($"  🦑 Tentacles crush {PartyLog.Who(creature)} for {dealt.FinalDamage} bludgeoning damage{GameManager.DescribeMitigation(dealt)}!" +
             PartyLog.Hp(creature, $" (HP: {previousHp} → {creature.Stats.CurrentHP})"));
 
         // Check for death
         if (creature.Stats.IsDead)
         {
-            LogEffect($"  💀 {creature.Stats.CharacterName} is crushed to death by the tentacles!");
+            LogEffect($"  💀 {PartyLog.Who(creature)} is crushed to death by the tentacles!");
         }
     }
 

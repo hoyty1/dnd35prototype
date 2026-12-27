@@ -209,10 +209,10 @@ public partial class GameManager
             return;
 
         string reasonText = reason == "melee"
-            ? $"{turner.Stats.CharacterName} made a melee attack"
-            : $"{turner.Stats.CharacterName} approached within 10 feet";
+            ? $"{PartyLog.Who(turner)} made a melee attack"
+            : $"{PartyLog.Who(turner)} approached within 10 feet";
 
-        ClearTurnUndeadEffect(undead, $"[Turn Undead] {undead.Stats.CharacterName}'s fear breaks! ({reasonText})");
+        ClearTurnUndeadEffect(undead, $"[Turn Undead] {PartyLog.Who(undead)}'s fear breaks! ({reasonText})");
         UpdateAllStatsUI();
         Debug.Log($"[Turn Undead] Fear broken for {undead.Stats?.CharacterName ?? "Unknown"} ({reasonText})");
     }
@@ -308,7 +308,7 @@ public partial class GameManager
             if (turnedCondition == null)
                 continue;
 
-            CombatUI?.ShowCombatLog(CombatLogHelper.Death("", $"[Turn Undead] {undead.Stats.CharacterName} continues fleeing ({Mathf.Max(0, turnedCondition.RemainingRounds)} rounds remaining)"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Death("", $"[Turn Undead] {PartyLog.Who(undead)} continues fleeing ({Mathf.Max(0, turnedCondition.RemainingRounds)} rounds remaining)"));
         }
     }
 
@@ -534,7 +534,7 @@ public partial class GameManager
 
         if (!CanUseTurnUndead(pc, out string reason))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot use Turn Undead: {reason}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} cannot use Turn Undead: {reason}."));
             CombatUI?.UpdateActionButtons(pc);
             return;
         }

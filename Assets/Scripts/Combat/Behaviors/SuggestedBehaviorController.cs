@@ -56,7 +56,7 @@ public sealed class SuggestedBehaviorController
         CharacterController suggester = decision.Suggester;
         if (suggester == null || suggester.Stats == null)
         {
-            gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("💬", $"{actorName} follows a suggestion and stays out of the fight."));
+            gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("💬", $"{PartyLog.Who(actor, actorName)} follows a suggestion and stays out of the fight."));
             yield return CombatPacing.Wait(0.25f);
             yield break;
         }
@@ -85,7 +85,7 @@ public sealed class SuggestedBehaviorController
                         gameManager.ExecuteWithdrawMovementForAI(actor, withdrawCell.Coords, gameManager.GetPlayerMoveSecondsPerStepForAI(), withdrawAttempt));
                     if (withdrawAttempt.Started)
                     {
-                        gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("💬", $"{actorName} {Follows(decision, suggester)} and withdraws from the fight."));
+                        gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("💬", $"{PartyLog.Who(actor, actorName)} {Follows(decision, suggester)} and withdraws from the fight."));
                         yield return CombatPacing.Wait(0.3f);
                         yield break;
                     }
@@ -107,7 +107,7 @@ public sealed class SuggestedBehaviorController
                     // The executor spent the move action (or converted the standard action) before the first step (D3).
                     if (!moveAttempt.Refused) // a refused move spends nothing and falls through
                     {
-                        gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("💬", $"{actorName} {Follows(decision, suggester)} and moves away from the fight."));
+                        gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("💬", $"{PartyLog.Who(actor, actorName)} {Follows(decision, suggester)} and moves away from the fight."));
                         yield return CombatPacing.Wait(0.3f);
                         yield break;
                     }
@@ -115,7 +115,7 @@ public sealed class SuggestedBehaviorController
             }
         }
 
-        gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("💬", $"{actorName} {Follows(decision, suggester)} and stays out of the fight."));
+        gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("💬", $"{PartyLog.Who(actor, actorName)} {Follows(decision, suggester)} and stays out of the fight."));
         yield return CombatPacing.Wait(0.25f);
     }
 

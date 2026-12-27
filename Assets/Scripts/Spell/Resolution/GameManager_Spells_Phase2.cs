@@ -59,10 +59,10 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"💀 {caster.Stats.CharacterName} casts Disintegrate!");
+        sb.AppendLine($"💀 {PartyLog.Who(caster)} casts Disintegrate!");
         sb.AppendLine($"  School: Transmutation | Level: 6 | Ranged Touch Ray");
         sb.AppendLine($"  Fort DC {saveDc} partial (5d6) | SR: Yes");
-        sb.AppendLine($"  Target: {target.Stats.CharacterName}");
+        sb.AppendLine($"  Target: {PartyLog.Who(target)}");
 
         bool saved;
         if (castResult != null)
@@ -78,7 +78,7 @@ public partial class GameManager
             srResult.AppendToLog(sb);
             if (!srResult.Overcame)
             {
-                sb.AppendLine($"  ✦ {target.Stats.CharacterName} resists (Spell Resistance)!");
+                sb.AppendLine($"  ✦ {PartyLog.Who(target)} resists (Spell Resistance)!");
                 sb.Append("═══════════════════════════════════");
                 CombatUI?.ShowCombatLog(sb.ToString());
                 return null;
@@ -114,7 +114,7 @@ public partial class GameManager
             target.Stats.CurrentHP = Mathf.Min(target.Stats.CurrentHP, -10);
         sb.AppendLine("  " + PartyLog.HpChange(target, target.Stats.CharacterName, hpBefore, target.Stats.CurrentHP));
         if (disintegrated)
-            sb.AppendLine($"  💀 {target.Stats.CharacterName} is reduced to fine dust!");
+            sb.AppendLine($"  💀 {PartyLog.Who(target)} is reduced to fine dust!");
 
         sb.Append("═══════════════════════════════════");
         CombatUI?.ShowCombatLog(sb.ToString());
@@ -148,10 +148,10 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"☀ {caster.Stats.CharacterName} casts Sunburst!");
+        sb.AppendLine($"☀ {PartyLog.Who(caster)} casts Sunburst!");
         sb.AppendLine($"  School: Evocation [Light] | Level: 8 | 80-ft Burst");
         sb.AppendLine($"  Damage: 6d6 (undead: {Mathf.Min(casterLevel, 25)}d6) | Reflex DC {saveDc} | SR: Yes");
-        sb.AppendLine($"  Targets: {(targets != null ? targets.Count : 0)} creature(s)");
+        sb.AppendLine($"  Targets: {PartyLog.Count(targets)} creature(s)");
         sb.AppendLine();
 
         // One roll of the 6d6 and one of the undead's 1d6 per level for the whole burst, each shared by every creature it
@@ -170,7 +170,7 @@ public partial class GameManager
             {
                 if (target == null || target.Stats == null || target.Stats.IsDead) continue;
                 idx++;
-                sb.AppendLine($"  --- Target {idx}: {target.Stats.CharacterName} ---");
+                sb.AppendLine($"  --- Target {idx}: {PartyLog.Who(target)} ---");
 
                 // SR check
                 var srResult = SpellSaveResolver.RollSpellResistance(caster, target, casterLevel);
@@ -198,7 +198,7 @@ public partial class GameManager
                 {
                     int hpBefore = target.Stats.CurrentHP;
                     DamageResolutionResult dealt = DealDamage(target, damage, DamagePackets.Spell(spell.Name, DamageType.Untyped, saveResult.Saved));
-                    sb.AppendLine($"    {target.Stats.CharacterName}: {PartyLog.Hp(target, $"{hpBefore} → {target.Stats.CurrentHP} HP")}{DescribeMitigation(dealt)}");
+                    sb.AppendLine($"    {PartyLog.Who(target)}: {PartyLog.Hp(target, $"{hpBefore} → {target.Stats.CurrentHP} HP")}{DescribeMitigation(dealt)}");
                 }
 
                 // Blindness on failed save (permanent)
@@ -209,7 +209,7 @@ public partial class GameManager
                 }
 
                 if (target.Stats.IsDead)
-                    sb.AppendLine($"    💀 {target.Stats.CharacterName} has been destroyed!");
+                    sb.AppendLine($"    💀 {PartyLog.Who(target)} has been destroyed!");
 
                 sb.AppendLine();
             }
@@ -243,10 +243,10 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"🌋 {caster.Stats.CharacterName} casts Earthquake!");
+        sb.AppendLine($"🌋 {PartyLog.Who(caster)} casts Earthquake!");
         sb.AppendLine($"  School: Evocation [Earth] | Level: 8 | 80-ft Spread");
         sb.AppendLine($"  Reflex DC {saveDc} or knocked prone | Duration: 1 round | No SR");
-        sb.AppendLine($"  Targets: {(targets != null ? targets.Count : 0)} creature(s)");
+        sb.AppendLine($"  Targets: {PartyLog.Count(targets)} creature(s)");
         sb.AppendLine();
 
         // One debris roll for the whole quake, shared by every creature it knocks down (AreaDamageRoll, decision D6;
@@ -260,7 +260,7 @@ public partial class GameManager
             {
                 if (target == null || target.Stats == null || target.Stats.IsDead) continue;
                 idx++;
-                sb.AppendLine($"  --- Target {idx}: {target.Stats.CharacterName} ---");
+                sb.AppendLine($"  --- Target {idx}: {PartyLog.Who(target)} ---");
 
                 var saveResult = RollSpellSave(caster, target, spell, SaveType.Reflex, saveDc);
                 saveResult.AppendToLog(sb, "SAVED", "FAILED");
@@ -276,7 +276,7 @@ public partial class GameManager
                     sb.AppendLine($"    Debris: {dealt.FinalDamage} bludgeoning damage{DescribeMitigation(dealt)}");
 
                     if (target.Stats.IsDead)
-                        sb.AppendLine($"    💀 {target.Stats.CharacterName} crushed!");
+                        sb.AppendLine($"    💀 {PartyLog.Who(target)} crushed!");
                 }
                 else
                 {
@@ -315,10 +315,10 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"⚖ {casterName} casts Shield of Law!");
+        sb.AppendLine($"⚖ {PartyLog.Who(caster, casterName)} casts Shield of Law!");
         sb.AppendLine($"  School: Abjuration [Lawful] | Level: 8");
         sb.AppendLine(PartyLog.Ac(caster, "  +4 deflection AC, +4 resistance saves, SR 25 vs chaos"));
-        sb.AppendLine($"  Duration: {casterLevel} rounds | Targets: {(targets != null ? targets.Count : 0)}");
+        sb.AppendLine($"  Duration: {casterLevel} rounds | Targets: {PartyLog.Count(targets)}");
         sb.AppendLine();
 
         if (targets != null)
@@ -334,9 +334,9 @@ public partial class GameManager
 
                 ActiveSpellEffect effect = statusMgr.AddEffect(spell, casterName, casterLevel);
                 if (effect != null)
-                    sb.AppendLine($"  ✦ {target.Stats.CharacterName}{PartyLog.Ac(target, ": +4 deflection AC, +4 resistance saves")} [{casterLevel} rds]");
+                    sb.AppendLine($"  ✦ {PartyLog.Who(target)}{PartyLog.Ac(target, ": +4 deflection AC, +4 resistance saves")} [{casterLevel} rds]");
                 else
-                    sb.AppendLine($"  ✦ {target.Stats.CharacterName}: effect already active (stacking prevented)");
+                    sb.AppendLine($"  ✦ {PartyLog.Who(target)}: effect already active (stacking prevented)");
             }
         }
 
@@ -371,12 +371,12 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"🛡 {casterName} casts Protection from Spells!");
+        sb.AppendLine($"🛡 {PartyLog.Who(caster, casterName)} casts Protection from Spells!");
         sb.AppendLine($"  School: Abjuration | Level: 8 | Touch");
         sb.AppendLine(PartyLog.Bonus(target, "  +8 resistance bonus on saves vs spells"));
-        sb.AppendLine($"  Target: {target.Stats.CharacterName}");
+        sb.AppendLine($"  Target: {PartyLog.Who(target)}");
         if (effect != null)
-            sb.AppendLine($"  ✦ {target.Stats.CharacterName}{PartyLog.Bonus(target, ": +8 resistance saves (vs spells)")}");
+            sb.AppendLine($"  ✦ {PartyLog.Who(target)}{PartyLog.Bonus(target, ": +8 resistance saves (vs spells)")}");
         else
             sb.AppendLine($"  ✦ Effect already active (stacking prevented)");
         sb.Append("═══════════════════════════════════");
@@ -415,10 +415,10 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"🔄 {casterName} casts Spell Turning!");
+        sb.AppendLine($"🔄 {PartyLog.Who(caster, casterName)} casts Spell Turning!");
         sb.AppendLine($"  School: Abjuration | Level: 7 | Self");
         sb.AppendLine($"  Reflects {turningLevels} spell levels back at casters");
-        sb.AppendLine($"  ✦ {target.Stats.CharacterName}: Spell Turning active ({turningLevels} levels remaining)");
+        sb.AppendLine($"  ✦ {PartyLog.Who(target)}: Spell Turning active ({turningLevels} levels remaining)");
         sb.Append("═══════════════════════════════════");
 
         CombatUI?.ShowCombatLog(sb.ToString());
@@ -478,9 +478,9 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"💚 {caster.Stats.CharacterName} casts Heal!");
+        sb.AppendLine($"💚 {PartyLog.Who(caster)} casts Heal!");
         sb.AppendLine($"  School: Conjuration (Healing) | Level: 6 | Touch");
-        sb.AppendLine($"  Target: {target.Stats.CharacterName}");
+        sb.AppendLine($"  Target: {PartyLog.Who(target)}");
 
         bool isUndead = SpellTargetingService.IsUndead(target);
         if (!isUndead && SpellTargetingService.IsConstruct(target))
@@ -517,9 +517,9 @@ public partial class GameManager
 
             int hpBefore = target.Stats.CurrentHP;
             DamageResolutionResult dealt = ApplyDamagePacket(target, damage, DamagePackets.Spell(spell.Name, DamageType.Positive));
-            sb.AppendLine($"  Damage: {dealt.FinalDamage}{DescribeMitigation(dealt)}{PartyLog.Hp(target, $" | {target.Stats.CharacterName}: {hpBefore} → {target.Stats.CurrentHP} HP")}");
+            sb.AppendLine($"  Damage: {dealt.FinalDamage}{DescribeMitigation(dealt)}{PartyLog.Hp(target, $" | {PartyLog.Who(target)}: {hpBefore} → {target.Stats.CurrentHP} HP")}");
             if (target.Stats.IsDead)
-                sb.AppendLine($"  💀 {target.Stats.CharacterName} destroyed by positive energy!");
+                sb.AppendLine($"  💀 {PartyLog.Who(target)} destroyed by positive energy!");
 
             sb.Append("═══════════════════════════════════");
             CombatUI?.ShowCombatLog(sb.ToString());
@@ -580,9 +580,9 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"✝ {caster.Stats.CharacterName} casts Resurrection!");
+        sb.AppendLine($"✝ {PartyLog.Who(caster)} casts Resurrection!");
         sb.AppendLine($"  School: Conjuration (Healing) | Level: 7 | Touch");
-        sb.AppendLine($"  Target: {target.Stats.CharacterName}");
+        sb.AppendLine($"  Target: {PartyLog.Who(target)}");
 
         // PHB p.272: constructs, elementals, outsiders and undead creatures can't be resurrected.
         bool isUndead = SpellTargetingService.IsUndead(target);
@@ -602,7 +602,7 @@ public partial class GameManager
 
         if (!target.Stats.IsDead)
         {
-            sb.AppendLine($"  ✘ {target.Stats.CharacterName} is not dead!");
+            sb.AppendLine($"  ✘ {PartyLog.Who(target)} is not dead!");
             sb.Append("═══════════════════════════════════");
             CombatUI?.ShowCombatLog(sb.ToString());
             return null;
@@ -658,10 +658,10 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"👁 {casterName} casts True Seeing!");
+        sb.AppendLine($"👁 {PartyLog.Who(caster, casterName)} casts True Seeing!");
         sb.AppendLine($"  School: Divination | Level: 5 | Touch");
         sb.AppendLine($"  Duration: {durationRounds} rounds ({SpellDurationRules.DescribeRounds(durationRounds)})");
-        sb.AppendLine($"  Target: {target.Stats.CharacterName}");
+        sb.AppendLine($"  Target: {PartyLog.Who(target)}");
 
         // Apply via StatusEffectManager
         StatusEffectManager statusMgr = target.StatusEffectManager;
@@ -672,7 +672,7 @@ public partial class GameManager
 
         // The tracked effect is all there is: what it sees through, and how far, is OtherSenses.SeesTruly's (SPL-485).
 
-        sb.AppendLine($"  ✦ {target.Stats.CharacterName}: True Seeing active — sees through illusions, darkness, invisibility");
+        sb.AppendLine($"  ✦ {PartyLog.Who(target)}: True Seeing active — sees through illusions, darkness, invisibility");
         sb.Append("═══════════════════════════════════");
         CombatUI?.ShowCombatLog(sb.ToString());
         return null;
@@ -699,7 +699,7 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"👻 {casterName} casts Mislead!");
+        sb.AppendLine($"👻 {PartyLog.Who(caster, casterName)} casts Mislead!");
         sb.AppendLine($"  School: Illusion | Level: 6 | Self");
         sb.AppendLine($"  Greater Invisibility + Illusory Double");
         sb.AppendLine($"  Duration: {durationRounds} rounds");
@@ -711,7 +711,7 @@ public partial class GameManager
         statusMgr.Init(target.Stats); // always rebind to the current stats, as the generic branch does
         statusMgr.AddEffect(spell, casterName, casterLevel);
 
-        sb.AppendLine($"  ✦ {target.Stats.CharacterName}: INVISIBLE (Greater) + illusory double created");
+        sb.AppendLine($"  ✦ {PartyLog.Who(target)}: INVISIBLE (Greater) + illusory double created");
         sb.Append("═══════════════════════════════════");
         CombatUI?.ShowCombatLog(sb.ToString());
         return null;
@@ -743,11 +743,11 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"💡 {casterName} casts Dancing Lights!");
+        sb.AppendLine($"💡 {PartyLog.Who(caster, casterName)} casts Dancing Lights!");
         sb.AppendLine($"  School: Evocation | Level: 0 (Cantrip)");
         sb.AppendLine($"  4 torch-like lights appear within Medium range");
         sb.AppendLine($"  Duration: 10 rounds (1 min) | Move lights up to 100 ft as move action");
-        sb.AppendLine($"  ✦ {casterName}: Dancing Lights active");
+        sb.AppendLine($"  ✦ {PartyLog.Who(caster, casterName)}: Dancing Lights active");
         sb.Append("═══════════════════════════════════");
         CombatUI?.ShowCombatLog(sb.ToString());
         return null;
@@ -775,10 +775,10 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"🌀 {casterName} casts Plane Shift!");
+        sb.AppendLine($"🌀 {PartyLog.Who(caster, casterName)} casts Plane Shift!");
         sb.AppendLine($"  School: Conjuration (Teleportation) | Touch");
         sb.AppendLine($"  Will DC {saveDc} negates | SR: Yes");
-        sb.AppendLine($"  Target: {target.Stats.CharacterName}");
+        sb.AppendLine($"  Target: {PartyLog.Who(target)}");
 
         // The landed cast already rolled the touch attack, spell resistance and the Will save (SpellCaster.Cast), and
         // the pipelines reach this handler only when the save failed (SPL-037). Roll them only without a cast (harness).
@@ -788,7 +788,7 @@ public partial class GameManager
             srResult.AppendToLog(sb);
             if (!srResult.Overcame)
             {
-                sb.AppendLine($"  ✦ {target.Stats.CharacterName} resists (Spell Resistance)!");
+                sb.AppendLine($"  ✦ {PartyLog.Who(target)} resists (Spell Resistance)!");
                 sb.Append("═══════════════════════════════════");
                 CombatUI?.ShowCombatLog(sb.ToString());
                 return null;
@@ -798,22 +798,23 @@ public partial class GameManager
             saveResult.AppendToLog(sb, "SAVED", "FAILED");
             if (saveResult.Saved)
             {
-                sb.AppendLine($"  ✦ {target.Stats.CharacterName} resists the planar transport!");
+                sb.AppendLine($"  ✦ {PartyLog.Who(target)} resists the planar transport!");
                 sb.Append("═══════════════════════════════════");
                 CombatUI?.ShowCombatLog(sb.ToString());
                 return null;
             }
         }
 
-        sb.AppendLine($"  🌀 {target.Stats.CharacterName} is shifted to another plane!");
+        sb.AppendLine($"  🌀 {PartyLog.Who(target)} is shifted to another plane!");
         sb.AppendLine($"  Target is removed from combat!");
 
         // Removal from the battle is modelled as death (HP -10), so the combat-end check and loot treat the
         // creature as gone; RAW it is alive on another plane (SPL-131).
+        string who = PartyLog.Who(target); // asked while it is still there
         target.Stats.CurrentHP = -10;
         target.OnDeath();
         HandleSummonDeathCleanup(target);
-        sb.AppendLine($"  💫 {target.Stats.CharacterName} vanishes in a shimmer of planar energy!");
+        sb.AppendLine($"  💫 {who} vanishes in a shimmer of planar energy!");
 
         sb.Append("═══════════════════════════════════");
         CombatUI?.ShowCombatLog(sb.ToString());
@@ -859,7 +860,7 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"🎭 {casterName} casts Alter Self!");
+        sb.AppendLine($"🎭 {PartyLog.Who(caster, casterName)} casts Alter Self!");
         sb.AppendLine($"  School: Transmutation | Level: 2 | Self");
         int dur = ActiveSpellEffect.CalculateDurationRounds(spell, casterLevel);
         sb.AppendLine($"  Duration: {dur} rounds ({SpellDurationRules.DescribeRounds(dur)})");
@@ -872,7 +873,7 @@ public partial class GameManager
             if (form != null)
                 sb.AppendLine("  ✦ " + AlterSelfRules.Apply(target, form));
             else
-                sb.AppendLine($"  ✦ {target.Stats.CharacterName} keeps its own form" + (detail != null ? $" ({detail})" : string.Empty));
+                sb.AppendLine($"  ✦ {PartyLog.Who(target)} keeps its own form" + (detail != null ? $" ({detail})" : string.Empty));
         }
         else
         {

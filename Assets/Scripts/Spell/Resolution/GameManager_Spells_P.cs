@@ -100,8 +100,8 @@ public partial class GameManager
         GridIntersection origin = AoESystem.BestCreatureCentredOrigin(caster, radiusSquares, Grid);
 
         List<CharacterController> allChars = GetAllCharacters();
-        int allyCount = 0;
-        int enemyCount = 0;
+        var allies = new List<CharacterController>();
+        var enemies = new List<CharacterController>();
 
         foreach (var ch in allChars)
         {
@@ -115,13 +115,13 @@ public partial class GameManager
             if (SkipCreatureInsideGlobe(caster, ch, spell)) continue;
 
             if (ApplyPrayerToCreature(caster, ch, spell, casterLevel, durationRounds, out _))
-                allyCount++;
+                allies.Add(ch);
             else
-                enemyCount++;
+                enemies.Add(ch);
         }
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Special("🙏", $"Prayer! {casterName} prays — {allyCount} allies gain +1 luck bonus, {enemyCount} enemies suffer a –1 penalty. Duration: {durationRounds} rounds."));
-        Debug.Log($"[Prayer] {casterName}: allies={allyCount}, enemies={enemyCount}, duration={durationRounds} rounds");
+        CombatUI?.ShowCombatLog(CombatLogHelper.Special("🙏", $"Prayer! {PartyLog.Who(caster, casterName)} prays — {PartyLog.Count(allies)} allies gain +1 luck bonus, {PartyLog.Count(enemies)} enemies suffer a –1 penalty. Duration: {durationRounds} rounds."));
+        Debug.Log($"[Prayer] {casterName}: allies={allies.Count}, enemies={enemies.Count}, duration={durationRounds} rounds");
 
         return true;
     }
@@ -149,7 +149,7 @@ public partial class GameManager
         // Check if target has Neutralize Poison immunity
         if (target.Stats.NeutralizePoisonImmunityActive)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Success("🛡", $"{targetName} is {PartyLog.Unaffected(target, "immune to poison (Neutralize Poison)")}!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Success("🛡", $"{PartyLog.Who(target, targetName)} is {PartyLog.Unaffected(target, "immune to poison (Neutralize Poison)")}!"));
             return true;
         }
 
@@ -160,7 +160,7 @@ public partial class GameManager
 
         if (saveSuccess)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Success("☠", $"Poison: {targetName} resists! (Fort {saveResult.Total} vs DC {saveDC})"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Success("☠", $"Poison: {PartyLog.Who(target, targetName)} resists! (Fort {saveResult.Total} vs DC {saveDC})"));
             Debug.Log($"[Poison] {casterName} -> {targetName}: Fort save {saveResult.Total} vs DC {saveDC} — resisted");
             return true;
         }
@@ -173,7 +173,7 @@ public partial class GameManager
         if (!target.HasCondition(CombatConditionType.Poisoned))
             target.ApplyCondition(CombatConditionType.Poisoned, 10, "Poison");
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("☠", $"Poison! {casterName} poisons {targetName}! {conDamage} CON damage (Fort {saveResult.Total} vs DC {saveDC}). Secondary: 1d10 CON in 1 minute."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("☠", $"Poison! {PartyLog.Who(caster, casterName)} poisons {PartyLog.Who(target, targetName)}! {conDamage} CON damage (Fort {saveResult.Total} vs DC {saveDC}). Secondary: 1d10 CON in 1 minute."));
         Debug.Log($"[Poison] {casterName} -> {targetName}: {conDamage} CON damage, Fort save {saveResult.Total} vs DC {saveDC}");
 
         result.BuffApplied = true;
@@ -219,14 +219,14 @@ public partial class GameManager
         int casterLevel = CasterLevelRules.ForCaster(caster, spell);
         int saveDc = GetSpellSaveDC(caster, spell);
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Curse("", $"👻 {casterName} casts Phantasmal Killer on {targetName}!"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Curse("", $"👻 {PartyLog.Who(caster, casterName)} casts Phantasmal Killer on {PartyLog.Who(target, targetName)}!"));
 
         // Mind-affecting immunity check
         if (target.Stats.IsImmuneToMindAffecting())
         {
             result.Success = false;
             result.NoEffectReason = $"{targetName} is {PartyLog.Unaffected(target, "immune to mind-affecting effects")}.";
-            CombatUI?.ShowCombatLog(CombatLogHelper.Immune("🛡", $"{targetName} is {PartyLog.Unaffected(target, "immune to mind-affecting effects")}!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Immune("🛡", $"{PartyLog.Who(target, targetName)} is {PartyLog.Unaffected(target, "immune to mind-affecting effects")}!"));
             return true;
         }
 
@@ -235,7 +235,7 @@ public partial class GameManager
         {
             result.Success = false;
             result.NoEffectReason = $"{targetName} is immune to fear effects (not a living creature).";
-            CombatUI?.ShowCombatLog(CombatLogHelper.Immune("🧟", $"{targetName} is immune to fear effects!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Immune("🧟", $"{PartyLog.Who(target, targetName)} is immune to fear effects!"));
             return true;
         }
 
@@ -245,12 +245,12 @@ public partial class GameManager
         // Will save to disbelieve (this is the primary save from the spell pipeline)
         if (result.RequiredSave && result.SaveSucceeded)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Immune("🛡", $"{targetName} disbelieves the phantasm (Will save)!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Immune("🛡", $"{PartyLog.Who(target, targetName)} disbelieves the phantasm (Will save)!"));
             return true;
         }
 
         // Will save failed — now target must make a Fortitude save or die
-        CombatUI?.ShowCombatLog(CombatLogHelper.CriticalFailure("😱", $"{targetName} fails to disbelieve the phantasm!"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.CriticalFailure("😱", $"{PartyLog.Who(target, targetName)} fails to disbelieve the phantasm!"));
         CombatUI?.ShowCombatLog(CombatLogHelper.Failure("", $"   Must make Fortitude save DC {saveDc} or die from fear!"));
 
         SavingThrowResolver.SaveResult fortSave = SavingThrowResolver.ResolveFortitudeSave(target.Stats, saveDc, "Phantasmal Killer (Fort)",
@@ -281,7 +281,7 @@ public partial class GameManager
             if (target.Stats.IsDead)
             {
                 result.TargetKilled = true;
-                CombatUI?.ShowCombatLog(CombatLogHelper.CriticalFailure("☠", $"{targetName} is slain by the phantasm's lingering terror!"));
+                CombatUI?.ShowCombatLog(CombatLogHelper.CriticalFailure("☠", $"{PartyLog.Who(target, targetName)} is slain by the phantasm's lingering terror!"));
             }
 
             Debug.Log($"[PhantasmalKiller] {casterName} -> {targetName}: Will failed, Fort succeeded. {damage} damage, shaken 1 round.");
@@ -292,7 +292,7 @@ public partial class GameManager
             result.TargetKilled = true;
 
             CombatUI?.ShowCombatLog(CombatLogHelper.Death("", $"  Fort save:{fortRollStr} → FAILED!"));
-            CombatUI?.ShowCombatLog(CombatLogHelper.Death("💀", $"{targetName} DIES FROM FEAR! The phantasm's terror stops their heart!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Death("💀", $"{PartyLog.Who(target, targetName)} DIES FROM FEAR! The phantasm's terror stops their heart!"));
 
             Debug.Log($"[PhantasmalKiller] {casterName} -> {targetName}: Will failed, Fort failed. TARGET DIES.");
         }

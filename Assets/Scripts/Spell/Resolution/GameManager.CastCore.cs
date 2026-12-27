@@ -1124,7 +1124,7 @@ public partial class GameManager
                 if (stillLegal == null || stillLegal.Kind != CastOutcomeKind.Resolved)
                 {
                     CastStageTrace.Mark(caster, spell, CastStageTrace.Legality, "readied-refused");
-                    CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{caster.Stats.CharacterName} cannot cast {spell.Name} now: {stillLegal?.Reason ?? "no longer legal"}."));
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(caster)} cannot cast {spell.Name} now: {stillLegal?.Reason ?? "no longer legal"}."));
                     FinishCast(ctx, stillLegal ?? new CastOutcome(CastOutcomeKind.Refused, CastStage.Legality, "readied-action"));
                     return;
                 }
@@ -1234,7 +1234,7 @@ public partial class GameManager
                 return;
             }
             StartedFullRoundRules.Complete(caster);
-            CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("⏳", $"{caster.Stats.CharacterName} completes the casting of {spell.Name} started last round (standard action, PHB p.142)."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("⏳", $"{PartyLog.Who(caster)} completes the casting of {spell.Name} started last round (standard action, PHB p.142)."));
             CastStageTrace.Mark(caster, spell, CastStageTrace.Cost, "completes-started");
         }
         else if (actionCost == CastActionCost.FullRound)
@@ -1377,7 +1377,7 @@ public partial class GameManager
             {
                 CharacterController caster = req.Caster;
                 CastStageTrace.Mark(caster, req.Spell, CastStageTrace.Cost, "ward-save-failed");
-                CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{caster.Stats.CharacterName} keeps {req.Spell.Name}: the spell was never cast (PHB p.274)."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{PartyLog.Who(caster)} keeps {req.Spell.Name}: the spell was never cast (PHB p.274)."));
                 ClearSpellcastResourceSnapshot();
                 FinishCast(ctx, new CastOutcome(CastOutcomeKind.Failed, CastStage.Ward, "ward-save-failed"));
                 return;
@@ -1485,7 +1485,7 @@ public partial class GameManager
 
         // A spell-like use spends a use of the ability, not a slot (MM p.315; batch 16 step 15).
         string spent = ctx.Request.Source != null && ctx.Request.Source.IsSpellLike ? "its use is spent (MM p.315)" : "the spell slot is spent";
-        CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{caster.Stats.CharacterName} fails the DC {dc} concentration check while {conditionLabel}. {spell.Name} is lost and {spent}."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(caster)} fails the DC {dc} concentration check while {conditionLabel}. {spell.Name} is lost and {spent}."));
         CheckConcentrationOnLostCast(ctx);
         ClearSpellcastResourceSnapshot();
         FinishCast(ctx, LostCastOutcome(CastOutcomeKind.Interrupted, CastStage.Distraction, reason));
@@ -1520,13 +1520,13 @@ public partial class GameManager
             {
                 CastStageTrace.Mark(caster, spell, CastStageTrace.Failure, "blink-failed");
                 LoseCastAtFailure(ctx, "blink-caster", "Blink spell failure path",
-                    () => CombatUI?.ShowCombatLog(CombatLogHelper.Damage("⚡", $"{caster.Stats.CharacterName}'s {spell.Name} fizzles! (Blink spell failure: rolled {blinkSpellRoll} ≤ 20%)")));
+                    () => CombatUI?.ShowCombatLog(CombatLogHelper.Damage("⚡", $"{PartyLog.Who(caster)}'s {spell.Name} fizzles! (Blink spell failure: rolled {blinkSpellRoll} ≤ 20%)")));
                 return;
             }
             if (blinkSpellRoll > 0)
             {
                 CastStageTrace.Mark(caster, spell, CastStageTrace.Failure, "blink-passed");
-                CombatUI?.ShowCombatLog(CombatLogHelper.Damage("⚡", $"Blink spell check: {caster.Stats.CharacterName} rolled {blinkSpellRoll} > 20% (spell proceeds)."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Damage("⚡", $"Blink spell check: {PartyLog.Who(caster)} rolled {blinkSpellRoll} > 20% (spell proceeds)."));
             }
 
             // PHB p.307: a deafened caster has a 20% chance of spell failure with a verbal component, once per casting.
@@ -1534,13 +1534,13 @@ public partial class GameManager
             {
                 CastStageTrace.Mark(caster, spell, CastStageTrace.Failure, "deafened-failed");
                 LoseCastAtFailure(ctx, "deafened", "Deafened spell failure path",
-                    () => CombatUI?.ShowCombatLog(CombatLogHelper.Failure("🔇", $"{caster.Stats.CharacterName}'s {spell.Name} fails: deafened, the verbal component goes wrong (rolled {deafRoll} ≤ {deafChance}%, PHB p.307). The spell is lost.")));
+                    () => CombatUI?.ShowCombatLog(CombatLogHelper.Failure("🔇", $"{PartyLog.Who(caster)}'s {spell.Name} fails: deafened, the verbal component goes wrong (rolled {deafRoll} ≤ {deafChance}%, PHB p.307). The spell is lost.")));
                 return;
             }
             if (deafRoll > 0)
             {
                 CastStageTrace.Mark(caster, spell, CastStageTrace.Failure, "deafened-passed");
-                CombatUI?.ShowCombatLog(CombatLogHelper.Info("🔇", $"Deafened spell check: {caster.Stats.CharacterName} rolled {deafRoll} > {deafChance}% (spell proceeds)."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Info("🔇", $"Deafened spell check: {PartyLog.Who(caster)} rolled {deafRoll} > {deafChance}% (spell proceeds)."));
             }
         }
 
@@ -1662,7 +1662,7 @@ public partial class GameManager
             return;
         spellComp.ClearHeldTouchCharge("cast another spell");
         CastStageTrace.Mark(caster, spell, CastStageTrace.Handler, "held-charge-dissipated");
-        CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("", $"{caster.Stats.CharacterName}'s held touch charge dissipates as they begin another spell."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("", $"{PartyLog.Who(caster)}'s held touch charge dissipates as they begin another spell."));
     }
 
     /// <summary>
@@ -1704,7 +1704,7 @@ public partial class GameManager
                 WardSaveLedger.ForgetSanctuarySave(caster, ctx.WardSaveRolledAgainst);
             _spellcastProvocationCancelled = false;
             if (caster != null && caster.Stats != null)
-                CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{caster.Stats.CharacterName} cancels spell cast."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{PartyLog.Who(caster)} cancels spell cast."));
             FinishCast(ctx, new CastOutcome(CastOutcomeKind.Cancelled, CastStage.Provocation, "cancelled"));
             return;
         }
@@ -2008,13 +2008,13 @@ public partial class GameManager
             }
             if (missed)
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌀", $"{spell.Name} fails to reach {targetName}! Target is on the Ethereal Plane. (Blink: rolled {blinkTargetRoll} ≤ 50%)"));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌀", $"{spell.Name} fails to reach {PartyLog.Who(target, targetName)}! Target is on the Ethereal Plane. (Blink: rolled {blinkTargetRoll} ≤ 50%)"));
                 FinishCast(ctx, new CastOutcome(CastOutcomeKind.Failed, CastStage.TargetBlink, "target-blinked"));
                 return;
             }
 
             if (ctx.SquareAim == null)
-                CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌀", $"Blink target check: {targetName} rolled {blinkTargetRoll} > 50% (spell connects)."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌀", $"Blink target check: {PartyLog.Who(target, targetName)} rolled {blinkTargetRoll} > 50% (spell connects)."));
         }
 
         CastStageGlobe(ctx);
@@ -2145,7 +2145,7 @@ public partial class GameManager
         string name = creature.Stats != null ? creature.Stats.CharacterName : creature.name;
         CastStageTrace.Mark(caster, spell, CastStageTrace.Globe, "blocked " + name);
         CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("🛡",
-            $"{spell.Name} (level {spell.SpellLevel}) does not reach {name}: {LesserGlobeOfInvulnerabilityAreaEffect.DescribeBlock(globe)} keeps it out."));
+            $"{spell.Name} (level {spell.SpellLevel}) does not reach {PartyLog.Who(creature, name)}: {LesserGlobeOfInvulnerabilityAreaEffect.DescribeBlock(globe)} keeps it out."));
         return true;
     }
 
@@ -2181,10 +2181,10 @@ public partial class GameManager
         bool effectNegatedBySave = SpellUtilities.IsEffectNegatedBySave(spell, result, target != null && !target.IsIntelligentUndead());
         ctx.EffectNegatedBySave = effectNegatedBySave;
         if (effectNegatedBySave)
-            CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("🛡", $"{target.Stats.CharacterName} resists {spell.Name} with a successful {result.SaveType} save."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("🛡", $"{PartyLog.Who(target)} resists {spell.Name} with a successful {result.SaveType} save."));
 
         if (result.MindAffectingImmunityBlocked)
-            CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("🧠", $"{target.Stats.CharacterName} is {PartyLog.Unaffected(target, "immune to mind-affecting effects")}. {spell.Name} has no effect."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("🧠", $"{PartyLog.Who(target)} is {PartyLog.Unaffected(target, "immune to mind-affecting effects")}. {spell.Name} has no effect."));
 
         CastStageHandlers(ctx);
     }
@@ -2541,7 +2541,7 @@ public partial class GameManager
             string name = t.Stats != null ? t.Stats.CharacterName : t.name;
             CastStageTrace.Mark(caster, spell, CastStageTrace.Globe, "blocked " + name);
             CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("🛡",
-                $"{spell.Name} (level {spell.SpellLevel}) does not reach {name}: {LesserGlobeOfInvulnerabilityAreaEffect.DescribeBlock(blockingGlobe)} keeps it out."));
+                $"{spell.Name} (level {spell.SpellLevel}) does not reach {PartyLog.Who(t, name)}: {LesserGlobeOfInvulnerabilityAreaEffect.DescribeBlock(blockingGlobe)} keeps it out."));
         }
     }
 
@@ -2680,7 +2680,7 @@ public partial class GameManager
         // The casting's own touch is still to come this turn (PHB p.140-141; SPL-156): a delivery now costs no action.
         ctx.SpellComp.SetHeldTouchCharge(spell, ctx.Request.Metamagic, ctx.Request.Choices, caster.TurnsStartedCount, HeldSpellLikeCasterLevel(ctx.Request));
         CastStageTrace.Mark(caster, spell, CastStageTrace.Handler, "hold-charge");
-        CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("", $"✋ {caster.Stats.CharacterName} chooses Discharge Later and holds the charge of {spell.Name}."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("", $"✋ {PartyLog.Who(caster)} chooses Discharge Later and holds the charge of {spell.Name}."));
         FinishEffectCast(ctx, "held");
     }
 

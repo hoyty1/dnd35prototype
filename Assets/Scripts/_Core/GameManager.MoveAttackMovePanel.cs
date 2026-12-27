@@ -50,7 +50,7 @@ public partial class GameManager
         Legality start = MoveAttackMoveRules.StartRefusal(pc, kind);
         if (!start.Ok)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot use {feat}: {start.Reason}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} cannot use {feat}: {start.Reason}."));
             return;
         }
 
@@ -69,8 +69,8 @@ public partial class GameManager
         CombatUI.SetTurnIndicator($"{pc.Stats.CharacterName} - {feat}: select the square to attack from (right-click/ESC to cancel)");
         int speed = GetCurrentMoveRangeSquares(pc);
         CombatUI?.ShowCombatLog(CombatLogHelper.Info("🏃", kind == MoveAttackMoveKind.SpringAttack
-            ? $"{pc.Stats.CharacterName} prepares a Spring Attack: a melee attack with movement before and after it, at least 5 ft. each and {speed * 5} ft. in all; the target gets no attack of opportunity from the movement (PHB p.100)."
-            : $"{pc.Stats.CharacterName} prepares Shot on the Run: a ranged attack with movement before and after it, {speed * 5} ft. in all (PHB p.100)."));
+            ? $"{PartyLog.Who(pc)} prepares a Spring Attack: a melee attack with movement before and after it, at least 5 ft. each and {speed * 5} ft. in all; the target gets no attack of opportunity from the movement (PHB p.100)."
+            : $"{PartyLog.Who(pc)} prepares Shot on the Run: a ranged attack with movement before and after it, {speed * 5} ft. in all (PHB p.100)."));
     }
 
     /// <summary>The PC's click while choosing a split move: the attack square, the target, then the end square.</summary>
@@ -147,7 +147,7 @@ public partial class GameManager
                 string refusal = PlanMoveAttackMove(req, out MoveAttackMovePlan plan);
                 if (refusal != null)
                 {
-                    CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot use {feat} that way: {refusal}."));
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} cannot use {feat} that way: {refusal}."));
                     return;
                 }
                 // A split move that provokes asks first, as every provoking PC move does (HandleMovementClick, the run;

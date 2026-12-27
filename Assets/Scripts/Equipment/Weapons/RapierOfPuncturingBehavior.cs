@@ -63,7 +63,7 @@ public class RapierOfPuncturingBehavior : SpecificItemBehavior
 
             int conDamage = DiceService.D6("Rapier of Puncturing CON damage");
             target.ApplyAbilityDamage(AbilityType.CON, conDamage, "Rapier of Puncturing");
-            logNotes.Add($"Rapier of Puncturing: {target.Stats.CharacterName} takes {conDamage} CON damage! ({_usesRemaining}/{MaxUsesPerDay} uses left)");
+            logNotes.Add($"Rapier of Puncturing: {PartyLog.Who(target)} takes {conDamage} CON damage! ({_usesRemaining}/{MaxUsesPerDay} uses left)");
             Log($"{target.Stats.CharacterName} takes {conDamage} CON damage");
         }
     }

@@ -587,7 +587,7 @@ public static class CastCoreStageOrderTests
     {
         var logs = new List<string>();
         Action<string> oldLog = ScenarioHooks.CombatLog;
-        ScenarioHooks.CombatLog = m => logs.Add(m);
+        ScenarioHooks.CombatLog = m => logs.Add(PartyLog.Plain(m));
         try
         {
             var events = new List<string>();
@@ -741,7 +741,7 @@ public static class CastCoreStageOrderTests
             }
             return natural;
         };
-        ScenarioHooks.CombatLog = m => logs.Add(m);
+        ScenarioHooks.CombatLog = m => logs.Add(PartyLog.Plain(m));
         ActiveSpellEffect casterBlink = AddBlink(caster);
         ActiveSpellEffect allyBlink = null;
         try
@@ -914,7 +914,7 @@ public static class CastCoreStageOrderTests
                 return any;
             return natural;
         };
-        ScenarioHooks.CombatLog = m => logs.Add(m);
+        ScenarioHooks.CombatLog = m => logs.Add(PartyLog.Plain(m));
         int asfBefore = caster.Stats.ArcaneSpellFailure;
         try
         {
@@ -2020,7 +2020,7 @@ public static class CastCoreStageOrderTests
     {
         var logs = new List<string>();
         Action<string> oldLog = ScenarioHooks.CombatLog;
-        ScenarioHooks.CombatLog = m => logs.Add(m);
+        ScenarioHooks.CombatLog = m => logs.Add(PartyLog.Plain(m));
         caster.ApplyCondition(CombatConditionType.Grappled, 10, "UnitTest");
         try
         {
@@ -2416,7 +2416,7 @@ public static class CastCoreStageOrderTests
 
         var logs = new List<string>();
         Action<string> oldLog = ScenarioHooks.CombatLog;
-        ScenarioHooks.CombatLog = m => logs.Add(m);
+        ScenarioHooks.CombatLog = m => logs.Add(PartyLog.Plain(m));
         try
         {
             // No standard action left: the PC's request meets the caster tests as the NPC's does (SPL-160 a).

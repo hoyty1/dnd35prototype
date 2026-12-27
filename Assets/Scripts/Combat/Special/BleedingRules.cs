@@ -30,7 +30,7 @@ public static class BleedingRules
         gm.ApplyCondition(victim, CombatConditionType.Bleeding, -1, source, sourceCategory: "Wounding");
         if (!IsBleeding(victim))
             return false;
-        gm.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🩸", $"{victim.Stats.CharacterName} is bleeding: {HitPointsPerRound} HP a round until a DC {HealCheckDc} Heal check or healing magic."));
+        gm.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🩸", $"{PartyLog.Who(victim)} is bleeding: {HitPointsPerRound} HP a round until a DC {HealCheckDc} Heal check or healing magic."));
         return true;
     }
 
@@ -49,7 +49,7 @@ public static class BleedingRules
             return;
         int before = creature.Stats.CurrentHP;
         gm.DealDamage(creature, HitPointsPerRound, DamagePackets.Bleeding());
-        gm.CombatUI?.ShowCombatLog(CombatLogHelper.Damage("🩸", $"{creature.Stats.CharacterName} bleeds{PartyLog.Hp(creature, $" ({before} → {creature.Stats.CurrentHP} HP)")}."));
+        gm.CombatUI?.ShowCombatLog(CombatLogHelper.Damage("🩸", $"{PartyLog.Who(creature)} bleeds{PartyLog.Hp(creature, $" ({before} → {creature.Stats.CurrentHP} HP)")}."));
     }
 
     /// <summary>Healing magic reached <paramref name="creature"/> (null for stats with no creature): its bleeding stops.</summary>
@@ -63,7 +63,7 @@ public static class BleedingRules
         GameManager gm = GameManager.Instance;
         if (gm == null || !gm.RemoveCondition(creature, CombatConditionType.Bleeding))
             creature.RemoveConditionDirect(CombatConditionType.Bleeding);
-        gm?.CombatUI?.ShowCombatLog(CombatLogHelper.Success("🩹", $"{creature.Stats.CharacterName}'s bleeding is stopped by {by}."));
+        gm?.CombatUI?.ShowCombatLog(CombatLogHelper.Success("🩹", $"{PartyLog.Who(creature)}'s bleeding is stopped by {by}."));
         return true;
     }
 }

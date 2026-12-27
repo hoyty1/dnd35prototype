@@ -205,8 +205,8 @@ public static class LayOnHandsRules
         }
 
         LayOnHandsData pool = actor.Stats.GetPaladinLayOnHands();
-        string actorName = actor.Stats.CharacterName;
-        string targetName = target == actor ? target.Stats.CharacterName + " (self)" : target.Stats.CharacterName;
+        string actorName = PartyLog.Who(actor);
+        string targetName = PartyLog.Who(target) + (target == actor ? " (self)" : string.Empty);
         result.Performed = true;
         result.HarmsUndead = harmsUndead;
 
@@ -268,7 +268,7 @@ public static class LayOnHandsRules
         result.DamageDealt = dealt != null ? dealt.FinalDamage : 0;
         result.PoolRemaining = pool.RemainingPool;
         result.Log = $"{actorName} lays on hands on the undead {targetName} ({touchLine}, hit): {result.PointsSpent} points deal {result.DamageDealt} damage"
-            + (target.Stats.IsDead ? $"; {target.Stats.CharacterName} is destroyed" : string.Empty)
+            + (target.Stats.IsDead ? $"; {PartyLog.Who(target)} is destroyed" : string.Empty)
             + $" ({result.PoolRemaining}/{pool.MaxPool} left today).";
         return result;
     }

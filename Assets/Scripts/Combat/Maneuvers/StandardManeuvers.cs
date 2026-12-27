@@ -37,7 +37,7 @@ public partial class GameManager
 
         if (!CanUseMainHandDisarmAttackOption(attacker))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{attacker.Stats.CharacterName} cannot perform Disarm: no main-hand disarm attacks remaining."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(attacker)} cannot perform Disarm: no main-hand disarm attacks remaining."));
             ShowActionChoices();
             return;
         }
@@ -77,7 +77,7 @@ public partial class GameManager
 
         if (!CanUseMainHandSunderAttackOption(attacker))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{attacker.Stats.CharacterName} cannot perform Sunder: no main-hand sunder attacks remaining."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(attacker)} cannot perform Sunder: no main-hand sunder attacks remaining."));
             ShowActionChoices();
             return;
         }
@@ -1091,7 +1091,7 @@ public partial class GameManager
         {
             string targetName = target.Stats != null ? target.Stats.CharacterName : "Target";
             Debug.Log($"[Disarm][Flow] Invalid target selected: {targetName} has no disarmable weapon equipped.");
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("", $"{targetName} has no weapon to disarm!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("", $"{PartyLog.Who(target, targetName)} has no weapon to disarm!"));
 
             // Do not consume any attack action; allow selecting another target.
             ShowSpecialAttackTargets(attacker, SpecialAttackType.Disarm);
@@ -1127,7 +1127,7 @@ public partial class GameManager
         {
             string targetName = target.Stats != null ? target.Stats.CharacterName : "Target";
             Debug.Log($"[Sunder][Flow] Invalid target selected: {targetName} has no sunderable item equipped.");
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("", $"{targetName} has no item to sunder!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("", $"{PartyLog.Who(target, targetName)} has no item to sunder!"));
 
             // Do not consume any attack action; allow selecting another target.
             ShowSpecialAttackTargets(attacker, SpecialAttackType.Sunder);
@@ -1240,15 +1240,15 @@ public partial class GameManager
         int maxIfFollowing = BullRushRules.GetMaxPushSquares(margin, true, movementLimit, diagonal, isCharge ? diagonalsMovedThisCharge : 0);
 
         CombatUI?.ShowCombatLog(CombatLogHelper.Info("", maxIfFollowing > 0
-            ? $"Result: {attacker.Stats.CharacterName} wins ({bullRushResult.CheckTotal} vs {bullRushResult.OpposedTotal}, margin {margin}). "
-              + $"Push 5 ft and stay, or move with {target.Stats.CharacterName} up to {maxIfFollowing * 5} ft (movement limit {movementLimit * 5} ft)."
-            : $"Result: {attacker.Stats.CharacterName} wins ({bullRushResult.CheckTotal} vs {bullRushResult.OpposedTotal}, margin {margin}). "
-              + $"{attacker.Stats.CharacterName} cannot move with {target.Stats.CharacterName} now, so the push is 5 ft."));
+            ? $"Result: {PartyLog.Who(attacker)} wins ({bullRushResult.CheckTotal} vs {bullRushResult.OpposedTotal}, margin {margin}). "
+              + $"Push 5 ft and stay, or move with {PartyLog.Who(target)} up to {maxIfFollowing * 5} ft (movement limit {movementLimit * 5} ft)."
+            : $"Result: {PartyLog.Who(attacker)} wins ({bullRushResult.CheckTotal} vs {bullRushResult.OpposedTotal}, margin {margin}). "
+              + $"{PartyLog.Who(attacker)} cannot move with {PartyLog.Who(target)} now, so the push is 5 ft."));
 
         // Nothing to decide when the first square is already blocked.
         if (Grid == null || !Grid.CanPlaceCreature(target.GridPosition + direction, target.GetVisualSquaresOccupied(), target))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Failure("", $"{target.Stats.CharacterName} cannot be pushed; path is blocked."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Failure("", $"{PartyLog.Who(target)} cannot be pushed; path is blocked."));
             onComplete?.Invoke(false);
             return;
         }
@@ -1369,8 +1369,8 @@ public partial class GameManager
         var outcome = new BullRushMovementOutcome();
 
         CombatUI?.ShowCombatLog(CombatLogHelper.Info("", follow
-            ? $"{attackerName} moves with {targetName}, pushing up to {pushSquares} square{(pushSquares == 1 ? string.Empty : "s")} ({pushSquares * 5} feet)."
-            : $"{attackerName} pushes {targetName} 5 feet and stays."));
+            ? $"{PartyLog.Who(attacker, attackerName)} moves with {PartyLog.Who(target, targetName)}, pushing up to {pushSquares} square{(pushSquares == 1 ? string.Empty : "s")} ({pushSquares * 5} feet)."
+            : $"{PartyLog.Who(attacker, attackerName)} pushes {PartyLog.Who(target, targetName)} 5 feet and stays."));
 
         bool obstructed = false;
         string pushStopReason = null;
@@ -1476,19 +1476,19 @@ public partial class GameManager
 
         int pushed = outcome.Pushed;
         if (pushed > 0)
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("↗", $"{targetName} is pushed back {pushed} square{(pushed == 1 ? string.Empty : "s")} ({pushed * 5} feet)."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("↗", $"{PartyLog.Who(target, targetName)} is pushed back {pushed} square{(pushed == 1 ? string.Empty : "s")} ({pushed * 5} feet)."));
         else if (obstructed)
-            CombatUI?.ShowCombatLog(CombatLogHelper.Failure("", $"{targetName} cannot be pushed; path is blocked."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Failure("", $"{PartyLog.Who(target, targetName)} cannot be pushed; path is blocked."));
 
         if (follow)
         {
             int followed = outcome.Followed;
             if (followed > 0)
-                CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{attackerName} moves with {targetName} {followed} square{(followed == 1 ? string.Empty : "s")} ({followed * 5} feet)."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{PartyLog.Who(attacker, attackerName)} moves with {PartyLog.Who(target, targetName)} {followed} square{(followed == 1 ? string.Empty : "s")} ({followed * 5} feet)."));
             if (followStopReason != null)
                 CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", (followed > 0
-                    ? $"{attackerName} stops moving with {targetName} ({followStopReason})"
-                    : $"{attackerName} cannot move with {targetName} ({followStopReason})")
+                    ? $"{PartyLog.Who(attacker, attackerName)} stops moving with {PartyLog.Who(target, targetName)} ({followStopReason})"
+                    : $"{PartyLog.Who(attacker, attackerName)} cannot move with {PartyLog.Who(target, targetName)} ({followStopReason})")
                     + (pushed > 0 && pushed < pushSquares ? $", so the push ends after {pushed * 5} feet." : ".")));
         }
 
@@ -1585,11 +1585,11 @@ public partial class GameManager
 
         if (pushed <= 0)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Failure("", $"{target.Stats.CharacterName} cannot be pushed; path is blocked."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Failure("", $"{PartyLog.Who(target)} cannot be pushed; path is blocked."));
             return;
         }
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Info("↗", $"{target.Stats.CharacterName} is pushed back {pushed} square{(pushed == 1 ? string.Empty : "s")} ({pushed * 5} feet)."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("↗", $"{PartyLog.Who(target)} is pushed back {pushed} square{(pushed == 1 ? string.Empty : "s")} ({pushed * 5} feet)."));
         if (!allowAttackerFollow || attacker.Stats == null)
             return;
 
@@ -1610,8 +1610,8 @@ public partial class GameManager
         }
 
         CombatUI?.ShowCombatLog(CombatLogHelper.Info("", followed > 0
-            ? $"{attacker.Stats.CharacterName} follows {followed} square{(followed == 1 ? string.Empty : "s")}."
-            : $"{attacker.Stats.CharacterName} cannot follow due to blocked path."));
+            ? $"{PartyLog.Who(attacker)} follows {followed} square{(followed == 1 ? string.Empty : "s")}."
+            : $"{PartyLog.Who(attacker)} cannot follow due to blocked path."));
     }
 
     // ── Trip aftermath: the Improved Trip attack and the counter-trip (PHB p.96, p.158; CMB-079) ──
@@ -1720,7 +1720,7 @@ public partial class GameManager
 
         CombatUI?.ShowCombatLog(CombatLogHelper.Buff("⚔", $"Unarmed attack AoO (Improved Trip attack, PHB p.139): {aoo.GetDetailedSummary()}"));
         if (attacker.Stats.IsDead)
-            CombatUI?.ShowCombatLog(CombatLogHelper.Death("💀", $"{attacker.Stats.CharacterName} is slain by {target.Stats.CharacterName}'s attack of opportunity!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Death("💀", $"{PartyLog.Who(attacker)} is slain by {PartyLog.Who(target)}'s attack of opportunity!"));
 
         SettleTripAftermathCasualties("ImprovedTrip.UnarmedAoO", attacker, target);
         UpdateAllStatsUI();
@@ -1738,7 +1738,7 @@ public partial class GameManager
             MeleeReactionService.TriggerReactions(attacker, target, attack);
 
         if (target != null && target.Stats != null && target.Stats.IsDead)
-            CombatUI?.ShowCombatLog(CombatLogHelper.Death("💀", $"{target.Stats.CharacterName} is slain by {attacker.Stats.CharacterName}'s Improved Trip attack!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Death("💀", $"{PartyLog.Who(target)} is slain by {PartyLog.Who(attacker)}'s Improved Trip attack!"));
 
         SettleTripAftermathCasualties("ImprovedTrip.FollowUp", target, attacker);
         UpdateAllStatsUI();
@@ -1793,7 +1793,7 @@ public partial class GameManager
             ? $"\n\nImproved Trip: if {tripperName} falls, you make a melee attack on {tripperName} at your best melee bonus."
             : string.Empty;
 
-        CombatUI.ShowCombatLog(CombatLogHelper.Warning("", $"Waiting for {defenderName}'s decision: trip {tripperName} back?"));
+        CombatUI.ShowCombatLog(CombatLogHelper.Warning("", $"Waiting for {PartyLog.Who(defender, defenderName)}'s decision: trip {PartyLog.Who(tripper, tripperName)} back?"));
         CombatUI.ShowConfirmationDialog(
             title: "Trip Back?",
             message: PartyView.Told($"{tripperName} failed to trip {defenderName}.\n\n"
@@ -1836,7 +1836,7 @@ public partial class GameManager
     {
         if (!tripBack)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{defender.Stats.CharacterName} does not try to trip {tripper.Stats.CharacterName} back."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{PartyLog.Who(defender)} does not try to trip {PartyLog.Who(tripper)} back."));
             return;
         }
 

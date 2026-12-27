@@ -82,7 +82,7 @@ public sealed class CharmedBehaviorController
             yield break;
         }
 
-        gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("💞", $"{actor.Stats.CharacterName} is charmed by {caster.Stats.CharacterName} and will not attack them."));
+        gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("💞", $"{PartyLog.Who(actor)} is charmed by {PartyLog.Who(caster)} and will not attack them."));
 
         bool casterInjured = caster.Stats.CurrentHP < caster.Stats.TotalMaxHP;
         if (casterInjured)
@@ -106,7 +106,7 @@ public sealed class CharmedBehaviorController
                 {
                     if (gameManager.TryNPCPerformSpellCastForAI(actor, caster, healingSpell))
                     {
-                        gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Success("💚", $"{actor.Stats.CharacterName} uses {healingSpell.Name} to aid {caster.Stats.CharacterName}."));
+                        gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Success("💚", $"{PartyLog.Who(actor)} uses {healingSpell.Name} to aid {PartyLog.Who(caster)}."));
                         yield break;
                     }
                 }
@@ -144,7 +144,7 @@ public sealed class CharmedBehaviorController
         CharacterController hostileToCaster = FindNearestEnemyOfCaster(gameManager, actor, caster);
         if (hostileToCaster == null)
         {
-            gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("💞", $"{actor.Stats.CharacterName} stays near {caster.Stats.CharacterName}."));
+            gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("💞", $"{PartyLog.Who(actor)} stays near {PartyLog.Who(caster)}."));
             yield return CombatPacing.Wait(0.25f);
             yield break;
         }

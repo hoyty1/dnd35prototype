@@ -385,6 +385,6 @@ public class InvisibilitySphereEffect : EmanationEffectData
             return;
 
         string actorName = creature.Stats != null ? creature.Stats.CharacterName : creature.name;
-        GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("👁", $"{actorName}'s Invisibility Sphere fades ({reason})."));
+        GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("👁", $"{PartyLog.Who(creature, actorName)}'s Invisibility Sphere fades ({reason})."));
     }
 }

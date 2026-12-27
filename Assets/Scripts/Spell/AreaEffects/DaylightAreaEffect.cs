@@ -67,7 +67,7 @@ public class DaylightAreaEffect : PersistentAreaEffect
             return;
 
         string timing = isInitial ? "is in" : "enters";
-        LogEffect($"{character.Stats.CharacterName} {timing} bright daylight.");
+        LogEffect($"{PartyLog.Who(character)} {timing} bright daylight.");
         LightSensitivityRules.Update(character, gameManager != null ? gameManager : GameManager.Instance);
     }
 
@@ -82,7 +82,7 @@ public class DaylightAreaEffect : PersistentAreaEffect
         if (character == null || character.Stats == null)
             return;
 
-        LogEffect($"{character.Stats.CharacterName} leaves the area of daylight.");
+        LogEffect($"{PartyLog.Who(character)} leaves the area of daylight.");
         LightSensitivityRules.Update(character, gameManager != null ? gameManager : GameManager.Instance);
     }
 

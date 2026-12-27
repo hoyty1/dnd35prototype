@@ -6270,7 +6270,7 @@ public class CharacterStats
             statusMgr.RemoveEffectsBySpellId(SpellNames.PROTECTION_FROM_ARROWS);
 
         if (GameManager.Instance != null && GameManager.Instance.CombatUI != null && owner.Stats != null)
-            GameManager.Instance.CombatUI.ShowCombatLog(CombatLogHelper.Expired("🛡", $"Protection from Arrows discharged on {owner.Stats.CharacterName}!"));
+            GameManager.Instance.CombatUI.ShowCombatLog(CombatLogHelper.Expired("🛡", $"Protection from Arrows discharged on {PartyLog.Who(owner)}!"));
     }
 
     private void TryDischargeStoneskin()
@@ -6292,7 +6292,7 @@ public class CharacterStats
             statusMgr.RemoveEffectsBySpellId(SpellNames.STONESKIN);
 
         if (GameManager.Instance != null && GameManager.Instance.CombatUI != null && owner.Stats != null)
-            GameManager.Instance.CombatUI.ShowCombatLog(CombatLogHelper.Expired("🪨", $"Stoneskin discharged on {owner.Stats.CharacterName}! (absorption pool depleted)"));
+            GameManager.Instance.CombatUI.ShowCombatLog(CombatLogHelper.Expired("🪨", $"Stoneskin discharged on {PartyLog.Who(owner)}! (absorption pool depleted)"));
     }
 
     /// <summary>

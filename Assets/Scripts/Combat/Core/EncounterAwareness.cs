@@ -90,7 +90,7 @@ public sealed class AwarenessEntry
     public int? SpotTotal;
     /// <summary>The opponents that wait without a sound (DR35) and that it noticed: it sees them, the others it does not.</summary>
     public readonly List<CharacterController> Noticed = new List<CharacterController>();
-    /// <summary>Its log line (null for a scripted result).</summary>
+    /// <summary>Its log line (null for a scripted result), with PartyLog's tags: under fair information the player reads what its own side noticed, without the DC.</summary>
     public string Line;
 }
 
@@ -396,8 +396,14 @@ public static class EncounterAwareness
         //    senses warns every creature of its side that can be warned. No dice.
         ShareWithinSides(entries);
 
+        // 5. What the player may read of it (batch 17 step 22d, UI-072).
         for (int i = 0; i < entries.Length; i++)
-            result.Add(entries[i]);
+        {
+            AwarenessEntry entry = entries[i];
+            bool heardNobody = !entry.Aware && (entry.Reason == AwarenessReason.Unheard || entry.Reason == AwarenessReason.NoOpponentAudible);
+            entry.Line = heardNobody ? PartyLog.Secret(entry.Line) : PartyLog.Noticed(entry.Creature, entry.Line);
+            result.Add(entry);
+        }
         return result;
     }
 
@@ -434,7 +440,8 @@ public static class EncounterAwareness
         entry.HeardCount = count;
         entry.Reason = sense == FeltBy.Scent ? AwarenessReason.Smelled : sense == FeltBy.Tremorsense ? AwarenessReason.Felt : AwarenessReason.Blindsight;
         entry.Line = LinePrefix + Name(self) + (sense == FeltBy.Scent ? " smells " : sense == FeltBy.Tremorsense ? " feels the steps of " : " perceives by blindsight ")
-            + Name(entry.Named) + (count > 1 ? " (and " + (count - 1) + " more)" : "") + ", " + nearest + " ft away.";
+            + (sense == FeltBy.Blindsight ? PartyLog.Found(entry.Named, Name(entry.Named)) : PartyLog.Someone(entry.Named, Name(entry.Named)))
+            + (count > 1 ? " (and " + (count - 1) + " more)" : "") + (sense == FeltBy.Blindsight ? ", " + nearest + " ft away" : PartyLog.Secret(", " + nearest + " ft away")) + ".";
         return true;
     }
 
@@ -469,20 +476,20 @@ public static class EncounterAwareness
             if (first != null)
                 continue;
             first = foe;
-            numbers = "Spot " + spot + " at " + DistanceFeet(self, foe) + " ft against " + (byHide ? "Hide " : "DC ") + dc;
+            numbers = "Spot " + spot + " at " + DistanceFeet(self, foe) + " ft" + PartyLog.Secret(" against " + (byHide ? "Hide " : "DC ") + dc);
         }
         if (first == null)
             return;
         if (entry.Aware)
         {
-            entry.Line = entry.Line.TrimEnd('.') + "; it spots " + Name(first) + ": " + numbers + ".";
+            entry.Line = entry.Line.TrimEnd('.') + "; it spots " + PartyLog.Found(first, Name(first)) + ": " + numbers + ".";
             return;
         }
         entry.Aware = true;
         entry.Reason = AwarenessReason.Spotted;
         entry.Named = first;
         entry.NamedDc = 0;
-        entry.Line = LinePrefix + Name(self) + " spots " + Name(first) + ": " + numbers + ".";
+        entry.Line = LinePrefix + Name(self) + " spots " + PartyLog.Found(first, Name(first)) + ": " + numbers + ".";
     }
 
     /// <summary>The one Listen check of <paramref name="entry"/>'s creature against every opponent that can be heard.</summary>
@@ -521,7 +528,7 @@ public static class EncounterAwareness
         {
             entry.Reason = AwarenessReason.NoOpponentAudible;
             entry.Line = LinePrefix + Name(listener)
-                + (anyWaiting ? " hears no one." : " hears no one: every opponent is " + JoinOr(inaudible) + "."); // the line does not tell of one that waits
+                + " hears no one" + (anyWaiting ? "" : PartyLog.Secret(": every opponent is " + JoinOr(inaudible))) + "."; // the line does not tell of one that waits
             return;
         }
 
@@ -570,13 +577,13 @@ public static class EncounterAwareness
         if (entry.Aware)
         {
             string more = entry.HeardCount > 1 ? " (and " + (entry.HeardCount - 1) + " more)" : "";
-            entry.Line = LinePrefix + Name(listener) + " hears " + Name(best) + more + ": Listen " + entry.ListenTotal
-                + favoredText + " against " + dcText + ".";
+            entry.Line = LinePrefix + Name(listener) + " hears " + PartyLog.Someone(best, Name(best)) + more + ": Listen " + entry.ListenTotal
+                + PartyLog.Secret(favoredText + " against " + dcText) + "."; // a favored enemy's bonus tells what it is
         }
         else
         {
-            entry.Line = LinePrefix + Name(listener) + " hears no one: Listen " + entry.ListenTotal + favoredText
-                + "; the easiest to hear, " + Name(best) + ", needed " + dcText + ".";
+            entry.Line = LinePrefix + Name(listener) + " hears no one" + PartyLog.Secret(": Listen " + entry.ListenTotal + favoredText
+                + "; the easiest to hear, " + Name(best) + ", needed " + dcText) + ".";
         }
     }
 

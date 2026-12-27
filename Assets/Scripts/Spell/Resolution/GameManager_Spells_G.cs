@@ -42,7 +42,7 @@ public partial class GameManager
 
         if (!TryGetMagicWeaponInventoryOptions(target, out List<ItemData> weaponOptions, out List<string> weaponLabels))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{target.Stats.CharacterName} has no weapon in inventory to enchant with Greater Magic Weapon."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(target)} has no weapon in inventory to enchant with Greater Magic Weapon."));
             return CastChoiceFill.Refused;
         }
 
@@ -112,7 +112,7 @@ public partial class GameManager
         int effectiveDamageBonus = weapon.GetEnhancementDamageBonus();
         string recipientName = target != null && target.Stats != null ? target.Stats.CharacterName : "target";
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("✨", $"{spell.Name} enchants {recipientName}'s {weapon.Name}: +{enhancementBonus} enhancement for {effect.GetDurationDisplayString()} (CL {casterLevel})."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("✨", $"{spell.Name} enchants {PartyLog.Who(target, recipientName)}'s {weapon.Name}: +{enhancementBonus} enhancement for {effect.GetDurationDisplayString()} (CL {casterLevel})."));
         CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("🗡", $"{weapon.Name} effective enhancement now +{Mathf.Max(effectiveAttackBonus, effectiveDamageBonus)} (attack +{effectiveAttackBonus}, damage +{effectiveDamageBonus}); counts as magic: yes."));
         Debug.Log($"[GameManager] Greater Magic Weapon: {weapon.Name} +{enhancementBonus} enhancement, CL {casterLevel}, {rounds} rounds");
 
@@ -165,12 +165,13 @@ public partial class GameManager
         if (recipientStatusMgr == null)
             recipientStatusMgr = recipient.gameObject.AddComponent<StatusEffectManager>();
         recipientStatusMgr.Init(recipient.Stats);
+        string who = PartyLog.Who(recipient); // while it is still in view
         recipientStatusMgr.AddEffect(spell, casterName, casterLevel);
 
         result.BuffApplied = true;
         result.BuffDescription = $"Buff: Greater Invisibility for {durationRounds} round(s). Does NOT break on attack.";
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Color($"✨ {recipient.Stats.CharacterName} becomes invisible (Greater Invisibility)!", "9966FF"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Color($"✨ {who} becomes invisible (Greater Invisibility)!", "9966FF"));
         CombatUI?.ShowCombatLog(CombatLogHelper.Color($"   Duration: {durationRounds} round(s). Does NOT break on attack.", "AA88FF"));
         CombatUI?.ShowCombatLog(CombatLogHelper.Color("   +2 attack bonus, enemies denied Dex to AC, 50% miss chance.", "AA88FF"));
 

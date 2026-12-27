@@ -59,7 +59,7 @@ public partial class GameManager
             target.ApplyCondition(CombatConditionType.Helpless, holdRounds, fallbackSource);
         }
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("⛓", $"{target.Stats.CharacterName} is paralyzed by Hold Person for {holdRounds} round(s)! (Will save each round with cumulative +2 to break free)"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("⛓", $"{PartyLog.Who(target)} is paralyzed by Hold Person for {holdRounds} round(s)! (Will save each round with cumulative +2 to break free)"));
         Debug.Log($"[GameManager] Hold Person applied Paralyzed+Helpless to {target.Stats.CharacterName} for {holdRounds} rounds (CL {casterLevel})");
 
         return null;
@@ -123,7 +123,7 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"💀 {caster.Stats.CharacterName} casts Halt Undead!");
+        sb.AppendLine($"💀 {PartyLog.Who(caster)} casts Halt Undead!");
         sb.AppendLine($"  School: Necromancy | Level: 3 | Range: Medium");
         sb.AppendLine($"  Targets: up to 3 undead (no two more than 30 ft apart)");
         sb.AppendLine($"  Duration: {durationRounds} round(s) | Will DC {saveDc} (intelligent only) | SR: Yes");
@@ -164,7 +164,7 @@ public partial class GameManager
                 chosen.Add(cand);
         }
 
-        sb.AppendLine($"  Affected undead: {chosen.Count} of {undeadCandidates.Count} undead in area");
+        sb.AppendLine($"  Affected undead: {PartyLog.Count(chosen)} of {PartyLog.Count(undeadCandidates)} undead in area");
         sb.AppendLine();
 
         int targetIndex = 0;
@@ -174,14 +174,14 @@ public partial class GameManager
                 continue;
 
             targetIndex++;
-            sb.AppendLine($"  --- Target {targetIndex}: {target.Stats.CharacterName} ---");
+            sb.AppendLine($"  --- Target {targetIndex}: {PartyLog.Who(target)} ---");
 
             // Spell Resistance check
             var srResult = SpellSaveResolver.RollSpellResistance(caster, target, casterLevel);
             srResult.AppendToLog(sb);
             if (!srResult.Overcame)
             {
-                sb.AppendLine($"  {target.Stats.CharacterName} resists Halt Undead via Spell Resistance!");
+                sb.AppendLine($"  {PartyLog.Who(target)} resists Halt Undead via Spell Resistance!");
                 sb.AppendLine();
                 continue;
             }
@@ -202,7 +202,7 @@ public partial class GameManager
 
             if (savePassed)
             {
-                sb.AppendLine($"  {target.Stats.CharacterName} resists Halt Undead!");
+                sb.AppendLine($"  {PartyLog.Who(target)} resists Halt Undead!");
                 sb.AppendLine();
                 continue;
             }
@@ -236,7 +236,7 @@ public partial class GameManager
                 target.ApplyCondition(CombatConditionType.Helpless, durationRounds, fallbackSource);
             }
 
-            sb.AppendLine($"  ⛓ {target.Stats.CharacterName} is paralyzed by Halt Undead for {durationRounds} round(s)!");
+            sb.AppendLine($"  ⛓ {PartyLog.Who(target)} is paralyzed by Halt Undead for {durationRounds} round(s)!");
             sb.AppendLine();
         }
 
@@ -286,7 +286,7 @@ public partial class GameManager
             recipientStatusMgr.RemoveEffectsBySpellId(SpellNames.SLOW);
 
             string casterName2 = caster != null && caster.Stats != null ? caster.Stats.CharacterName : "Caster";
-            CombatUI?.ShowCombatLog(CombatLogHelper.Success("⚡", $"{casterName2}'s Haste dispels Slow on {recipient.Stats.CharacterName}!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Success("⚡", $"{PartyLog.Who(caster, casterName2)}'s Haste dispels Slow on {PartyLog.Who(recipient)}!"));
         }
 
         ActiveSpellEffect effect = recipientStatusMgr.AddEffect(

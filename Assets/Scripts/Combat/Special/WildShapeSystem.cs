@@ -44,7 +44,7 @@ public partial class GameManager
 
         if (!CanUseWildShapeButton(pc, out string reason))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot use Wild Shape: {reason}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} cannot use Wild Shape: {reason}."));
             CombatUI?.UpdateActionButtons(pc);
             return;
         }
@@ -148,7 +148,7 @@ public partial class GameManager
         string actorName = actor != null && actor.Stats != null ? actor.Stats.CharacterName : "?";
         if (!result.Performed)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{actorName} cannot use Wild Shape: {result.Refusal}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(actor, actorName)} cannot use Wild Shape: {result.Refusal}."));
             return false;
         }
 
@@ -166,7 +166,7 @@ public partial class GameManager
         string actorName = actor != null && actor.Stats != null ? actor.Stats.CharacterName : "?";
         if (!result.Performed)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{actorName} cannot change back: {result.Refusal}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(actor, actorName)} cannot change back: {result.Refusal}."));
             return false;
         }
 

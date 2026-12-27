@@ -79,7 +79,7 @@ public static class WondrousItemActivation
         ConsumeUse(item);
 
         NoticeRules.FoughtOrSpoke(user); // heard (DMG p.295)
-        resultMessage = $"✨ {user.Stats.CharacterName} speaks the command word to activate {item.Name}!";
+        resultMessage = $"✨ {PartyLog.Who(user)} speaks the command word to activate {item.Name}!";
         Debug.Log($"[WondrousActivation] {user.Stats.CharacterName} activated {item.Name} (command word).");
         return true;
     }
@@ -97,7 +97,7 @@ public static class WondrousItemActivation
         // Consume uses
         ConsumeUse(item);
 
-        resultMessage = $"✨ {user.Stats.CharacterName} activates {item.Name}!";
+        resultMessage = $"✨ {PartyLog.Who(user)} activates {item.Name}!";
         Debug.Log($"[WondrousActivation] {user.Stats.CharacterName} activated {item.Name} (use-activated).");
         return true;
     }
@@ -419,7 +419,7 @@ public static class WondrousItemActivation
         if (item.WondrousHasteCurrentlyActive)
         {
             DeactivateHaste(user, item);
-            resultMessage = $"⏹ {user.Stats.CharacterName} deactivates {item.Name}. Haste ends.";
+            resultMessage = $"⏹ {PartyLog.Who(user)} deactivates {item.Name}. Haste ends.";
             return true;
         }
 
@@ -436,7 +436,7 @@ public static class WondrousItemActivation
         user.Stats.WondrousHasteActive = true;
         user.Stats.WondrousHasteRoundsRemaining = remaining;
 
-        resultMessage = $"⚡ {user.Stats.CharacterName} clicks the heels of the {item.Name}! Haste active ({remaining} rounds remaining).\n+1 dodge AC, +1 attack, +30 ft speed, extra attack at full BAB.";
+        resultMessage = $"⚡ {PartyLog.Who(user)} clicks the heels of the {item.Name}! Haste active ({remaining} rounds remaining).\n+1 dodge AC, +1 attack, +30 ft speed, extra attack at full BAB.";
         Debug.Log($"[WondrousActivation] Haste activated: {user.Stats.CharacterName}, {remaining} rounds remaining.");
         return true;
     }

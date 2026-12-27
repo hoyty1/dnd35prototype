@@ -63,7 +63,7 @@ public partial class GameManager
             if (npc != null && npc.Stats != null)
             {
                 string reason = GetUnableToActReason(npc);
-                CombatUI?.ShowCombatLog(CombatLogHelper.Failure("", $"⏭ {npc.Stats.CharacterName} {reason} and cannot act this turn."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Failure("", $"⏭ {PartyLog.Who(npc)} {reason} and cannot act this turn."));
             }
             MaintainConcentrationOnSkippedTurn(npc); // a pinned or paralyzed caster still concentrates (ConcentrationRules)
             NextInitiativeTurn();
@@ -111,7 +111,7 @@ public partial class GameManager
 
         if (data.CurrentCommand != null && data.CurrentCommand.Type == SummonCommandType.ProtectCaster && data.Caster != null && data.Caster.Stats != null)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.SummonRaw($"{GetSummonDisplayName(summon)} protects {data.Caster.Stats.CharacterName}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.SummonRaw($"{PartyLog.Who(summon, GetSummonDisplayName(summon))} protects {PartyLog.Who(data.Caster)}."));
         }
 
         CharacterController target = SelectSummonTargetByCommand(summon, data);
@@ -149,7 +149,7 @@ public partial class GameManager
                 if (!retreatMove.Refused) // a refused move spends nothing (D3)
                 {
                     retreated = true;
-                    CombatUI?.ShowCombatLog(CombatLogHelper.Buff("", $"{GetSummonDisplayName(summon)} withdraws to survive."));
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Buff("", $"{PartyLog.Who(summon, GetSummonDisplayName(summon))} withdraws to survive."));
                     yield return CombatPacing.Wait(0.45f);
                 }
             }
@@ -196,7 +196,7 @@ public partial class GameManager
 
                 if (!advanceMove.Refused) // a refused move spends nothing and the summon goes on to its attack (D3)
                 {
-                    CombatUI?.ShowCombatLog(CombatLogHelper.SummonRaw($"{GetSummonDisplayName(summon)} closes in on {target.Stats.CharacterName}."));
+                    CombatUI?.ShowCombatLog(CombatLogHelper.SummonRaw($"{PartyLog.Who(summon, GetSummonDisplayName(summon))} closes in on {PartyLog.Who(target)}."));
                     yield return CombatPacing.Wait(0.4f);
                 }
             }
@@ -305,7 +305,7 @@ public partial class GameManager
             ? "free trip follow-up"
             : "free trip attempt failed";
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Death("☠", $"{attacker.Stats.CharacterName} follows up with Trip ({tripContext}): {tripResult.Log}"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Death("☠", $"{PartyLog.Who(attacker)} follows up with Trip ({tripContext}): {tripResult.Log}"));
         Debug.Log($"[NPC Trip Follow-up] {attacker.Stats.CharacterName} triggered free trip after hit{(attackResult.IsAttackOfOpportunity ? " (AoO)" : "")}. Success={tripResult.Success}");
 
         // Melee reaction effects (Fire Shield, Thorns, etc.) — free trip follow-up is a melee maneuver
@@ -682,14 +682,14 @@ public partial class GameManager
             {
                 int remainingAfterKill = Adaptive() ? RemainingSteps(req, npc, ranged) : 0;
                 CombatUI?.ShowCombatLog(CombatLogHelper.Death("💀", remainingAfterKill > 0
-                    ? $"{current.Stats.CharacterName} is defeated! {remainingAfterKill} attack(s) remaining."
-                    : $"{current.Stats.CharacterName} has fallen, but the fight continues!"));
+                    ? $"{PartyLog.Who(current)} is defeated! {remainingAfterKill} attack(s) remaining."
+                    : $"{PartyLog.Who(current)} has fallen, but the fight continues!"));
                 current = null;
             }
             else if (current.IsUnconscious && IgnoresDowned())
             {
                 if (Adaptive() && RemainingSteps(req, npc, ranged) > 0)
-                    CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("💤", $"{current.Stats.CharacterName} drops unconscious! {npc.Stats.CharacterName} looks for another active target."));
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("💤", $"{PartyLog.Who(current)} drops unconscious! {PartyLog.Who(npc)} looks for another active target."));
                 current = null;
             }
         }
@@ -740,7 +740,7 @@ public partial class GameManager
         if (inReachTarget != null && inReachTarget != current)
         {
             state.Outcome.TargetSwitches++;
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🎯", $"{npc.Stats.CharacterName} shifts focus to {inReachTarget.Stats.CharacterName}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🎯", $"{PartyLog.Who(npc)} shifts focus to {PartyLog.Who(inReachTarget)}."));
             return AttackStepChoice.At(inReachTarget);
         }
 
@@ -749,12 +749,12 @@ public partial class GameManager
             && TryTakeFiveFootStepForAdaptiveFullAttack(npc, profile, out CharacterController steppedTarget))
         {
             state.Outcome.TargetSwitches++;
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🎯", $"{npc.Stats.CharacterName} re-engages {steppedTarget.Stats.CharacterName} after a 5-foot step."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🎯", $"{PartyLog.Who(npc)} re-engages {PartyLog.Who(steppedTarget)} after a 5-foot step."));
             return AttackStepChoice.At(steppedTarget);
         }
 
         int remainingAttacks = RemainingSteps(req, npc, ranged);
-        CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{npc.Stats.CharacterName} has no valid active targets for {remainingAttacks} remaining attack(s)."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{PartyLog.Who(npc)} has no valid active targets for {remainingAttacks} remaining attack(s)."));
         return AttackStepChoice.StopWith("no valid target");
     }
 
@@ -793,7 +793,7 @@ public partial class GameManager
 
         int[] bonuses = actor.GetFlurryOfBlowsAttackBonusPreview(target);
         CombatUI?.ShowCombatLog(CombatLogHelper.Info("🥋",
-            $"{actor.Stats.CharacterName} strikes with a flurry of blows ({string.Join("/", System.Array.ConvertAll(bonuses, CharacterStats.FormatMod))}; {CharacterStats.FormatMod(actor.Stats.FlurryOfBlowsAttackPenalty)} on every attack until its next turn)."));
+            $"{PartyLog.Who(actor)} strikes with a flurry of blows ({string.Join("/", System.Array.ConvertAll(bonuses, CharacterStats.FormatMod))}; {CharacterStats.FormatMod(actor.Stats.FlurryOfBlowsAttackPenalty)} on every attack until its next turn)."));
         return true;
     }
 
@@ -819,14 +819,14 @@ public partial class GameManager
         if (attacksMade == 0 && outcome.ManeuversUsed == 0 && outcome.StepsLostToWard == 0)
         {
             string why = string.IsNullOrEmpty(stopReason) ? "no attack step available" : stopReason;
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{npc.Stats.CharacterName} makes no attack: {why}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(npc)} makes no attack: {why}."));
         }
         else if (attacksMade > 0 || outcome.ManeuversUsed > 0)
         {
             string sequenceName = npc.ProgressiveAttackPool.IsFullAttack ? "full attack" : "attack";
             string maneuverPart = outcome.ManeuversUsed > 0 ? $", {outcome.ManeuversUsed} maneuver(s)" : string.Empty;
             string switchPart = outcome.TargetSwitches > 0 ? $", {outcome.TargetSwitches} target switch(es)" : string.Empty;
-            _lastCombatLog = $"✅ {npc.Stats.CharacterName} completes {sequenceName} ({attacksMade} attack(s){maneuverPart}, {aggregate.TotalDamageDealt} total damage{switchPart}).";
+            _lastCombatLog = $"✅ {PartyLog.Who(npc)} completes {sequenceName} ({attacksMade} attack(s){maneuverPart}, {aggregate.TotalDamageDealt} total damage{switchPart}).";
             CombatUI?.ShowCombatLog(_lastCombatLog);
         }
 
@@ -1227,7 +1227,7 @@ public partial class GameManager
 
         if (target == null || target.Stats == null || target.Stats.IsDead)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{npc.Stats.CharacterName} has no valid target and stops attacking."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(npc)} has no valid target and stops attacking."));
             yield break;
         }
 
@@ -1236,7 +1236,7 @@ public partial class GameManager
         // (a confused creature attacking the nearest creature, a charmed one attacking its charmer's foe).
         if (npc.IsGrappling())
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🪢", $"{npc.Stats.CharacterName} is grappling, so its attack is a grapple action (PHB p.156)."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🪢", $"{PartyLog.Who(npc)} is grappling, so its attack is a grapple action (PHB p.156)."));
             if (CanUseGrappleAttackOption(npc) || (npc.Actions != null && npc.Actions.HasStandardAction))
                 yield return StartCoroutine(AI_GrappleRestrictedTurn(npc));
             yield break;
@@ -1299,7 +1299,7 @@ public partial class GameManager
             }
             else
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{npc.Stats.CharacterName} makes no attack: {inReach.Reason}."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(npc)} makes no attack: {inReach.Reason}."));
             }
             yield return CombatPacing.Wait(0.4f);
             yield break;
@@ -1328,7 +1328,7 @@ public partial class GameManager
 
             if (!reloaded || !npc.CanAttackWithEquippedWeapon(out cannotAttackReason))
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{npc.Stats.CharacterName} cannot attack: {cannotAttackReason}"));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(npc)} cannot attack: {cannotAttackReason}"));
                 yield return CombatPacing.Wait(0.6f);
                 yield break;
             }
@@ -1338,7 +1338,7 @@ public partial class GameManager
         // load that took the standard action) declares no attack, so no ward breaks and no frightful presence fires.
         if (!ActionCosts.CanAfford(npc, ActionCostType.Standard) && !npc.ProgressiveAttackPool.HasStartedAttacking)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{npc.Stats.CharacterName} makes no attack: no attack action left this turn."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(npc)} makes no attack: no attack action left this turn."));
             yield return CombatPacing.Wait(0.4f);
             yield break;
         }
@@ -1423,7 +1423,7 @@ public partial class GameManager
 
         string npcName = npc.Stats != null ? npc.Stats.CharacterName : npc.name;
         string targetName = target.Stats != null ? target.Stats.CharacterName : target.name;
-        CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{npcName} loses track of {targetName} after {missCount} failed attacks on the last known square and stops blind-firing."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{PartyLog.Who(npc, npcName)} loses track of {PartyLog.Who(target, targetName)} after {missCount} failed attacks on the last known square and stops blind-firing."));
         Debug.Log($"[AI][Concealment] {npcName} forgetting stale last-known position for {targetName} after {missCount} misses at its last known square.");
 
         return false;
@@ -1467,16 +1467,16 @@ public partial class GameManager
         var searchMove = new MoveAttempt();
         yield return StartCoroutine(MoveCharacterAlongComputedPathForAI(
             MoveRequest.ForAI(npc, searchCell.Coords, PlayerMoveSecondsPerStep, MoveSpend.MoveAction, searchMove)
-                .LoggingOnStart(CombatLogHelper.Failure("", $"{npcName} rushes to search after missing {targetName}'s last known position."))));
+                .LoggingOnStart(CombatLogHelper.Failure("", $"{PartyLog.Who(npc, npcName)} rushes{PartyLog.Noticed(npc, $" to search after missing {PartyLog.Who(target, targetName)}'s last known position")}."))));
         if (!npc.CanTakeTurnActions())
             yield break; // dropped by an AoO while moving (CMB-073)
         if (searchMove.Refused)
             yield break; // refused before the first step: nothing spent
 
         bool canSeeAfterMove = SightRules.Sees(npc, target);
-        CombatUI?.ShowCombatLog(canSeeAfterMove
-            ? $"{npcName} reacquires visual contact on {targetName}."
-            : $"{npcName} continues searching for {targetName} in concealment.");
+        CombatUI?.ShowCombatLog(PartyLog.Noticed(npc, canSeeAfterMove // what a foe sees is not told (batch 17 step 22d)
+            ? $"{PartyLog.Who(npc, npcName)} reacquires visual contact on {PartyLog.Who(target, targetName)}."
+            : $"{PartyLog.Who(npc, npcName)} continues searching for {PartyLog.Who(target, targetName)} in concealment."));
 
         yield return CombatPacing.Wait(0.35f);
     }
@@ -1749,17 +1749,17 @@ public partial class GameManager
         log.AppendLine("═══════════════════════════════════");
         if (bw.DealsDamage)
         {
-            log.AppendLine($"🔥 {npc.Stats.CharacterName} unleashes a {bw.RangeFeet}-ft {shapeName} of {bw.DamageType}!");
+            log.AppendLine($"🔥 {PartyLog.Who(npc)} unleashes a {bw.RangeFeet}-ft {shapeName} of {bw.DamageType}!");
             log.AppendLine($"  Damage: {bw.DamageCount}d{bw.DamageDice}{(bw.DamageBonus != 0 ? (bw.DamageBonus > 0 ? "+" : "") + bw.DamageBonus : "")} = {totalDamage}");
         }
         else
         {
-            log.AppendLine($"🔥 {npc.Stats.CharacterName} unleashes a {bw.RangeFeet}-ft {shapeName} of {bw.Label()}!");
+            log.AppendLine($"🔥 {PartyLog.Who(npc)} unleashes a {bw.RangeFeet}-ft {shapeName} of {bw.Label()}!");
         }
         if (effect != null)
             log.AppendLine($"  Effect on a failed save: {effect.Describe()}{(effect.IsPermanent || effect.Kind == BreathEffectKind.AbilityDamage ? "" : " = " + effectRounds + " rounds")}");
         log.AppendLine($"  Save DC {bw.SaveDC} ({saveName}) {(bw.SaveNegates ? "negates" : "for half damage")}");
-        log.AppendLine($"  Targets: {targets.Count} creature(s) in {cells.Count} squares");
+        log.AppendLine($"  Targets: {PartyLog.Count(targets)} creature(s) in {cells.Count} squares");
         log.AppendLine();
 
         // The breath resolves for every creature in the area first: a reaction to its damage (the acid spray, D1) comes
@@ -1770,7 +1770,7 @@ public partial class GameManager
             for (int t = 0; t < targets.Count; t++)
             {
                 CharacterController target = targets[t];
-                log.AppendLine($"  --- {target.Stats.CharacterName} ---");
+                log.AppendLine($"  --- {PartyLog.Who(target)} ---");
 
                 // The one save roll (SaveRollRules, D13): the Luck reroll, natural 1 and 20 (PHB p.177), and the bonuses that
                 // depend on the breathing creature (SaveContext.CreatureAbility: an alignment ward; SPL-018), and those against
@@ -1817,7 +1817,7 @@ public partial class GameManager
                 {
                     string immune = BreathEffectRules.Immunity(effect, bw, npc, target, energyHarmedIt);
                     if (immune != null)
-                        log.AppendLine($"  {target.Stats.CharacterName} is unaffected by the {effect.Name ?? "breath"}{PartyLog.Defense(target, $": {immune}")}.");
+                        log.AppendLine($"  {PartyLog.Who(target)} is unaffected by the {effect.Name ?? "breath"}{PartyLog.Defense(target, $": {immune}")}.");
                     else
                     {
                         log.AppendLine($"  {ApplyBreathEffect(npc, target, bw, effect, effectRounds)}");
@@ -1830,7 +1830,7 @@ public partial class GameManager
                 BreakCharmOnHostileAction(npc, target);
 
                 if (target.Stats.IsDead)
-                    log.AppendLine($"  💀 {target.Stats.CharacterName} has been slain!");
+                    log.AppendLine($"  💀 {PartyLog.Who(target)} has been slain!");
 
                 log.AppendLine();
             }

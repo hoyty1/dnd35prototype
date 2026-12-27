@@ -89,11 +89,11 @@ public class FireShieldReactionEffect : IMeleeReactionEffect
 
         // Show combat log
         var combatUI = gm?.CombatUI;
-        combatUI?.ShowCombatLog(CombatLogHelper.Info("", $"  \ud83d\udd25 Fire Shield retribution! {attacker.Stats.CharacterName} takes {dealt.FinalDamage} {dmgType} damage (no save){GameManager.DescribeMitigation(dealt)}!"));
+        combatUI?.ShowCombatLog(CombatLogHelper.Info("", $"  \ud83d\udd25 Fire Shield retribution! {PartyLog.Who(attacker)} takes {dealt.FinalDamage} {dmgType} damage (no save){GameManager.DescribeMitigation(dealt)}!"));
 
         if (attacker.Stats.IsDead)
         {
-            combatUI?.ShowCombatLog(CombatLogHelper.Info("", $"  \ud83d\udc80 {attacker.Stats.CharacterName} is slain by Fire Shield retribution!"));
+            combatUI?.ShowCombatLog(CombatLogHelper.Info("", $"  \ud83d\udc80 {PartyLog.Who(attacker)} is slain by Fire Shield retribution!"));
         }
     }
 }

@@ -325,14 +325,14 @@ public static class TumbleRules
         bool accelerated = move != null && move.Accelerated;
         int total = roll - (accelerated ? AcceleratedPenalty : 0);
         bool success = roll >= 0 && total >= dc;
-        string mover_ = mover.Stats.CharacterName;
-        string enemyName = enemy != null && enemy.Stats != null ? enemy.Stats.CharacterName : "?";
+        string mover_ = PartyLog.Who(mover);
+        string enemyName = enemy != null && enemy.Stats != null ? PartyLog.Who(enemy) : "?";
         string terms = (accelerated ? " (-10 accelerated)" : string.Empty) + (surface > 0 ? $"; DC +{surface} for {surfaceName}" : string.Empty);
         string text = through
             ? $"{mover_} tumbles through {enemyName}'s space: Tumble {total} vs DC {dc}{terms}, {(success ? "success: it passes without provoking" : "failure: it stops short and provokes")} (PHB p.84)."
             : $"{mover_} tumbles past {enemyName}: Tumble {total} vs DC {dc}{terms}, {(success ? "success: no attack of opportunity" : "failure: it provokes")} (PHB p.84).";
         logLine = success ? CombatLogHelper.Success("🤸", text) : CombatLogHelper.Failure("🤸", text);
-        Debug.Log($"[Tumble] {text}");
+        Debug.Log($"[Tumble] {PartyLog.Plain(text)}");
         return success;
     }
 
@@ -352,9 +352,9 @@ public static class TumbleRules
             return damageFeet;
         int total = c.Stats.RollSkillCheck(SkillName, FallDiceContext);
         bool success = total >= FallDC;
-        string text = $"{c.Stats.CharacterName} tumbles to soften the fall: Tumble {total} vs DC {FallDC}, {(success ? "success: the fall counts as 10 ft. shorter" : "failure")} (PHB p.84).";
+        string text = $"{PartyLog.Who(c)} tumbles to soften the fall: Tumble {total} vs DC {FallDC}, {(success ? "success: the fall counts as 10 ft. shorter" : "failure")} (PHB p.84).";
         logLine = success ? CombatLogHelper.Success("🤸", text) : CombatLogHelper.Failure("🤸", text);
-        Debug.Log($"[Tumble] {text}");
+        Debug.Log($"[Tumble] {PartyLog.Plain(text)}");
         return success ? Mathf.Max(0, damageFeet - FallFeetSoftened) : damageFeet;
     }
 }

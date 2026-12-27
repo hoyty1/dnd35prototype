@@ -190,7 +190,7 @@ public static class RingActivationManager
         var tracker = RingUseTracker.Instance;
 
         var sb = new StringBuilder();
-        sb.AppendLine($"💍 {charName} activates {ring.Name} — select an ability:");
+        sb.AppendLine($"💍 {PartyLog.Who(actor, charName)} activates {ring.Name} — select an ability:");
 
         int availableCount = 0;
         RingAbility firstAvailable = null;
@@ -329,6 +329,7 @@ public static class RingActivationManager
         // The tracked effect of the spell at the ring's caster level, so it expires and can be dispelled like the spell's
         // (batch 17 step 3); it carries the record of invisibility. The enemies that see the wearer now know where it vanished.
         SightRecorder.BeforeHiding(actor);
+        charName = PartyLog.Who(actor, charName); // while it is still in view
         StatusEffectManager statusMgr = actor.StatusEffectManager;
         if (statusMgr == null)
             statusMgr = actor.gameObject.AddComponent<StatusEffectManager>();
@@ -474,7 +475,7 @@ public static class RingActivationManager
         int bullRushCheck = DiceRoller.D20() + bullRushBonus;
 
         var sb = new StringBuilder();
-        sb.AppendLine($"💍 {charName} points the Ring of the Ram! ({chargeCost} charge{(chargeCost > 1 ? "s" : "")})");
+        sb.AppendLine($"💍 {PartyLog.Who(actor, charName)} points the Ring of the Ram! ({chargeCost} charge{(chargeCost > 1 ? "s" : "")})");
         sb.AppendLine($"  Force bolt: {damage} force damage (ranged attack)");
         sb.AppendLine($"  Bull rush check (target within 30 ft): {bullRushCheck} (d20 + {bullRushBonus})");
         sb.Append($"  Charges remaining: {ring.RingCurrentCharges}/{ring.RingMaxCharges}");
@@ -500,7 +501,7 @@ public static class RingActivationManager
         int useCount = RingUseTracker.Instance.IncrementXRayUse(ringInstanceId);
 
         var sb = new StringBuilder();
-        sb.AppendLine($"💍 {charName} peers through barriers with X-Ray vision! ({durationRounds} rounds)");
+        sb.AppendLine($"💍 {PartyLog.Who(actor, charName)} peers through barriers with X-Ray vision! ({durationRounds} rounds)");
         sb.AppendLine($"  Reveals hidden/invisible creatures within 20 ft");
         sb.AppendLine($"  Penetrates: 20 ft stone/wood/dirt, 10 ft iron");
 
@@ -588,7 +589,7 @@ public static class RingActivationManager
         int dicePerBall = 3; // 3d6 for 2 balls
 
         var sb = new StringBuilder();
-        sb.AppendLine($"💍 {charName} conjures {numBalls} balls of lightning from the Ring of Shooting Stars!");
+        sb.AppendLine($"💍 {PartyLog.Who(actor, charName)} conjures {numBalls} balls of lightning from the Ring of Shooting Stars!");
 
         int totalDamage = 0;
         for (int b = 0; b < numBalls; b++)
@@ -616,7 +617,7 @@ public static class RingActivationManager
         int numStars = 3; // Prototype: fire all 3
 
         var sb = new StringBuilder();
-        sb.AppendLine($"💍 {charName} fires {numStars} shooting stars from the Ring of Shooting Stars!");
+        sb.AppendLine($"💍 {PartyLog.Who(actor, charName)} fires {numStars} shooting stars from the Ring of Shooting Stars!");
         for (int s = 0; s < numStars; s++)
         {
             sb.AppendLine($"  Star {s + 1}: 12 fire damage in 5-ft radius (Reflex DC 13 half)");
@@ -667,7 +668,7 @@ public static class RingActivationManager
                 effect.CustomTag = $"SpellTurning:{turningLevels}";
         }
 
-        string msg = $"💍 {wearer.Stats?.CharacterName} dons the Ring of Spell Turning. ({turningLevels} spell levels of reflection)";
+        string msg = $"💍 {PartyLog.Who(wearer)} dons the Ring of Spell Turning. ({turningLevels} spell levels of reflection)";
         if (GameManager.Instance != null)
             GameManager.Instance.CombatUI?.ShowCombatLog(msg);
 
@@ -743,7 +744,7 @@ public static class RingActivationManager
         Vector2Int spawnCell = FindAdjacentEmptyCell(actor);
 
         var sb = new StringBuilder();
-        sb.AppendLine($"💍 {charName} calls the djinni of the ring!");
+        sb.AppendLine($"💍 {PartyLog.Who(actor, charName)} calls the djinni of the ring!");
         sb.AppendLine($"  The Djinni appears to serve for 1 hour ({durationRounds} rounds).");
         sb.AppendLine($"  HP 45, AC 16, 2 slams +10 (1d8+4), Fly 60 ft");
         sb.Append($"  ⚠ If the Djinni is slain, the ring becomes permanently inert!");
@@ -869,7 +870,7 @@ public static class RingActivationManager
                 }
                 if (totalHealed > 0 && GameManager.Instance != null)
                 {
-                    GameManager.Instance.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"💍 {wearer.Stats?.CharacterName}'s Ring of Regeneration heals {totalHealed} HP during rest."));
+                    GameManager.Instance.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"💍 {PartyLog.Who(wearer, wearer.Stats?.CharacterName)}'s Ring of Regeneration heals {totalHealed} HP during rest."));
                 }
             }
         }

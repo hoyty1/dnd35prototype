@@ -563,7 +563,7 @@ public static class WishExecutor
 
         if (!target.Stats.IsDead)
         {
-            logNotes.Add($"{target.Stats.CharacterName} is not dead — no resurrection needed.");
+            logNotes.Add($"{PartyLog.Who(target)} is not dead — no resurrection needed.");
             return false;
         }
 

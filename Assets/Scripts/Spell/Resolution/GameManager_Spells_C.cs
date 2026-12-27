@@ -61,21 +61,21 @@ public partial class GameManager
         // Melee touch missed → no effect (charge held)
         if (result.RequiredAttackRoll && !result.AttackHit)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Failure("❌", $"Contagion touch misses {target.Stats.CharacterName}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Failure("❌", $"Contagion touch misses {PartyLog.Who(target)}."));
             return true;
         }
 
         // Fort save negates
         if (result.RequiredSave && result.SaveSucceeded)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Immune("🛡", $"{target.Stats.CharacterName} resists Contagion with a Fortitude save!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Immune("🛡", $"{PartyLog.Who(target)} resists Contagion with a Fortitude save!"));
             return true;
         }
 
         // Check disease immunity
         if (target.Stats.IsImmuneToDisease())
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Immune("🛡", $"{target.Stats.CharacterName} is {PartyLog.Unaffected(target, "immune to disease")}!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Immune("🛡", $"{PartyLog.Who(target)} is {PartyLog.Unaffected(target, "immune to disease")}!"));
             return true;
         }
 
@@ -124,7 +124,7 @@ public partial class GameManager
         result.BuffDescription = $"Disease: {diseaseData.Name} contracted (immediate onset).";
 
         string casterName = caster != null && caster.Stats != null ? caster.Stats.CharacterName : "Unknown";
-        CombatUI?.ShowCombatLog(CombatLogHelper.Color($"🦠 {target.Stats.CharacterName} contracts {diseaseData.Name} from Contagion!", "CC6633"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Color($"🦠 {PartyLog.Who(target)} contracts {diseaseData.Name} from Contagion!", "CC6633"));
         CombatUI?.ShowCombatLog(CombatLogHelper.Color($"   Fort DC {diseaseData.FortitudeDC} daily to resist. 2 consecutive saves = cured.", "CC9966"));
 
         // Check if ability damage killed the target

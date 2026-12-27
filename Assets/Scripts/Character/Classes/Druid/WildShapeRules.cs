@@ -617,7 +617,7 @@ public static class WildShapeRules
         var sb = new StringBuilder();
         if (intoForm)
         {
-            sb.Append($"{stats.CharacterName} takes the shape of a {state.FormName} (Wild Shape, standard action; {UsesLeft(stats)}/{UsesPerDay(stats)} uses left): ");
+            sb.Append($"{PartyLog.Who(actor)} takes the shape of a {state.FormName} (Wild Shape, standard action; {UsesLeft(stats)}/{UsesPerDay(stats)} uses left): ");
             sb.Append($"Str {stats.STR}, Dex {stats.DEX},{PartyLog.Hp(actor, $" Con {stats.CON},")} {stats.CurrentSizeCategory},{PartyLog.Ac(actor, $" AC {stats.ArmorClass},")} speed {stats.BaseSpeed * 5} ft");
             if (stats.FlySpeedFeet > 0)
                 sb.Append(", " + AerialMovementRules.Describe(stats.FlySpeedFeet, stats.FlyManeuverability));
@@ -638,7 +638,7 @@ public static class WildShapeRules
         }
         else
         {
-            sb.Append($"{stats.CharacterName} changes back from {state.FormName} form to its own (standard action): ");
+            sb.Append($"{PartyLog.Who(actor)} changes back from {state.FormName} form to its own (standard action): ");
             sb.Append($"Str {stats.STR}, Dex {stats.DEX}{PartyLog.Hp(actor, $", Con {stats.CON}")}{PartyLog.Ac(actor, $", AC {stats.ArmorClass}")}{PartyLog.Hp(actor, $" (HP {stats.CurrentHP}/{stats.TotalMaxHP})")}.");
         }
         return sb.ToString();

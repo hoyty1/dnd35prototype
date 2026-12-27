@@ -81,13 +81,13 @@ public class FullAttackResult
         switch (Type)
         {
             case AttackType.FullAttack:
-                sb.AppendLine($"{attackerName} full attacks {defenderName}");
+                sb.AppendLine($"{PartyLog.Who(Attacker, attackerName)} full attacks {PartyLog.Who(Defender, defenderName)}");
                 break;
             case AttackType.DualWield:
-                sb.AppendLine($"{attackerName} dual wields against {defenderName}");
+                sb.AppendLine($"{PartyLog.Who(Attacker, attackerName)} dual wields against {PartyLog.Who(Defender, defenderName)}");
                 break;
             default:
-                sb.AppendLine($"{attackerName} attacks {defenderName}");
+                sb.AppendLine($"{PartyLog.Who(Attacker, attackerName)} attacks {PartyLog.Who(Defender, defenderName)}");
                 break;
         }
 
@@ -156,7 +156,7 @@ public class FullAttackResult
         }
 
         if (TargetKilled)
-            sb.AppendLine($"  {defenderName} has been slain!");
+            sb.AppendLine($"  {PartyLog.Who(Defender, defenderName)} has been slain!");
 
         sb.Append("═══════════════════════════════════");
 

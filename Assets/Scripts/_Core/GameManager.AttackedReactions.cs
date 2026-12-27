@@ -317,7 +317,7 @@ public partial class GameManager
             AoEShape shape = spray.Shape == BreathWeaponShape.Line ? AoEShape.Line : AoEShape.Cone;
             string saveName = spray.SaveType == SavingThrowType.Fortitude ? "Fortitude" : "Reflex";
             string triggerName = trigger != null && trigger.Stats != null ? trigger.Stats.CharacterName : "a foe";
-            CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("🧪", $"{beetle.Stats.CharacterName} reacts to {triggerName} and unleashes {AcidSprayReactionName} ({spray.RangeFeet}-ft {(shape == AoEShape.Line ? "line" : "cone")}; {saveName} DC {spray.SaveDC} {(spray.SaveNegates ? "negates" : "half")})!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("🧪", $"{PartyLog.Who(beetle)} reacts to {PartyLog.Who(trigger, triggerName)} and unleashes {AcidSprayReactionName} ({spray.RangeFeet}-ft {(shape == AoEShape.Line ? "line" : "cone")}; {saveName} DC {spray.SaveDC} {(spray.SaveNegates ? "negates" : "half")})!"));
 
             // One damage roll for the whole spray, shared by every creature in the cone (decision D6 of the batch 11 design;
             // delegated RAW reading 2026-10-14, batch 11 step 20, SPL-180), made when it first reaches a creature.
@@ -351,7 +351,7 @@ public partial class GameManager
                 string saveText = $"{saveName}{PartyLog.Save(victim, $"d20({save.Roll}) + {save.Modifier} = ", save.Total, save.NaturalSuffix)} vs DC {spray.SaveDC} {(saveSuccess ? "SUCCESS" : "FAIL")}{save.NaturalSuffix}{(string.IsNullOrEmpty(evasionNote) ? "" : " " + evasionNote)}";
                 if (damageToApply <= 0)
                 {
-                    CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   {victim.Stats.CharacterName}: {saveText} | no damage{(saveSuccess && spray.SaveNegates ? " (negated)" : "")}"));
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   {PartyLog.Who(victim)}: {saveText} | no damage{(saveSuccess && spray.SaveNegates ? " (negated)" : "")}"));
                     continue;
                 }
 
@@ -362,7 +362,7 @@ public partial class GameManager
                 int finalDamage = mitigation.FinalDamage;
 
                 string blinkAreaNote = victim.HasActiveBlinkEffect ? " [Blink: halved]" : "";
-                CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   {victim.Stats.CharacterName}: {saveText} | {spray.DamageType} {finalDamage} damage{blinkAreaNote}{DescribeMitigation(mitigation)}"));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   {PartyLog.Who(victim)}: {saveText} | {spray.DamageType} {finalDamage} damage{blinkAreaNote}{DescribeMitigation(mitigation)}"));
             }
         }
         finally

@@ -157,7 +157,7 @@ public partial class GameManager
             AttackIntent intent = NextStepIntent(req, attacker, out AttackStepKind kind, out bool ranged);
             if (state.ThrownSequence && kind != AttackStepKind.OffHand && !intent.IsThrowOf(intent.Weapon))
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{attacker.Stats.CharacterName} has no weapon in hand to throw again."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{PartyLog.Who(attacker)} has no weapon in hand to throw again."));
                 o.StopReason = "no weapon left to throw";
                 break;
             }
@@ -247,7 +247,7 @@ public partial class GameManager
                 // A Whirlwind Attack's opponent it can no longer attack is skipped; the others are still attacked.
                 if (whirlwind)
                 {
-                    CombatUI?.ShowCombatLog(CombatLogHelper.Info("🌀", $"{attacker.Stats.CharacterName}'s Whirlwind Attack skips {target.Stats.CharacterName}: {legality.Reason}."));
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Info("🌀", $"{PartyLog.Who(attacker)}'s Whirlwind Attack skips {PartyLog.Who(target)}: {legality.Reason}."));
                     continue;
                 }
                 o.StopReason = legality.Reason;
@@ -479,7 +479,7 @@ public partial class GameManager
                 {
                     o.StartedGrapple = true;
                     o.StopReason = "grappled by an attack of opportunity: the shot is lost (PHB p.156)";
-                    CombatUI?.ShowCombatLog(CombatLogHelper.Info("🪢", $"{attacker.Stats.CharacterName} is grappled by the attack of opportunity and loses the shot (PHB p.156)."));
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Info("🪢", $"{PartyLog.Who(attacker)} is grappled by the attack of opportunity and loses the shot (PHB p.156)."));
                     break;
                 }
                 // The same weapon rule as stage 4, so a shooter tripped by the attack of opportunity (a wolf's bite, MM
@@ -487,7 +487,7 @@ public partial class GameManager
                 if (!attacker.CanAttackWithWeapon(intent.Weapon, out string afterAoOReason, rangedAttack: true))
                 {
                     o.StopReason = afterAoOReason;
-                    CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{attacker.Stats.CharacterName} cannot shoot after the attack of opportunity: {afterAoOReason}"));
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{PartyLog.Who(attacker)} cannot shoot after the attack of opportunity: {afterAoOReason}"));
                     break;
                 }
             }
@@ -832,7 +832,7 @@ public partial class GameManager
 
         // The provoker test already leaves out every refusal ExecuteAoO makes before it spends the attack of opportunity (total
         // concealment and a held charge's delivery legality included), so the line names an attack of opportunity that is made.
-        CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{attacker.Stats.CharacterName} attacks {target.Stats.CharacterName} unarmed and provokes an attack of opportunity (PHB p.139)."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(attacker)} attacks {PartyLog.Who(target)} unarmed and provokes an attack of opportunity (PHB p.139)."));
         CombatResult aoo = ThreatSystem.ExecuteAoO(provoker, attacker, trigger: "unarmed");
         if (aoo != null)
             CombatUI?.ShowCombatLog(CombatLogHelper.Buff("⚔", $"AoO vs unarmed attack: {aoo.GetDetailedSummary()}"));
@@ -851,7 +851,7 @@ public partial class GameManager
         if (attacker.IsGrappling())
         {
             stopReason = "grappled by an attack of opportunity: the attack is lost (PHB p.156)";
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🪢", $"{attacker.Stats.CharacterName} is grappled by the attack of opportunity and loses the attack (PHB p.156)."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🪢", $"{PartyLog.Who(attacker)} is grappled by the attack of opportunity and loses the attack (PHB p.156)."));
             return false;
         }
         if (target.Stats == null || target.Stats.IsDead)
@@ -864,7 +864,7 @@ public partial class GameManager
         if (!attacker.CanAttackWithWeapon(null, out string afterAoOReason))
         {
             stopReason = afterAoOReason;
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{attacker.Stats.CharacterName} cannot attack after the attack of opportunity: {afterAoOReason}"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{PartyLog.Who(attacker)} cannot attack after the attack of opportunity: {afterAoOReason}"));
             return false;
         }
         return true;
@@ -1136,7 +1136,7 @@ public partial class GameManager
         }
         if (!attacker.CanAttackWithWeapon(weapon, out reason, rangedAttack: true))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{attacker.Stats.CharacterName} cannot attack: {reason}"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{PartyLog.Who(attacker)} cannot attack: {reason}"));
             return false;
         }
         if (weapon != null && weapon.IsProjectileWeapon && _combatFlowService != null
@@ -1175,11 +1175,11 @@ public partial class GameManager
         if (attacker.TryDeclareRapidShot(weapon, ranged, out string reason))
         {
             CombatUI?.ShowCombatLog(CombatLogHelper.Info("🏹",
-                $"{attacker.Stats.CharacterName} uses Rapid Shot: a full attack with one extra shot, -2 on every attack this round (PHB p.99)."));
+                $"{PartyLog.Who(attacker)} uses Rapid Shot: a full attack with one extra shot, -2 on every attack this round (PHB p.99)."));
             return true;
         }
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Info("🏹", $"{attacker.Stats.CharacterName} attacks without Rapid Shot: {reason}."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("🏹", $"{PartyLog.Who(attacker)} attacks without Rapid Shot: {reason}."));
         return false;
     }
 }

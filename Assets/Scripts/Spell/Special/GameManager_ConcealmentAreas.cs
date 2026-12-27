@@ -38,7 +38,7 @@ public partial class GameManager
 
             var gustLog = new StringBuilder();
             gustLog.AppendLine("═══════════════════════════════════");
-            gustLog.AppendLine($"✨ {caster.Stats.CharacterName} casts Gust of Wind!");
+            gustLog.AppendLine($"✨ {PartyLog.Who(caster)} casts Gust of Wind!");
             gustLog.AppendLine($"  Area: 60-ft line ({aoeCells.Count} squares)");
             gustLog.AppendLine($"  Wind Strength: {WindStrength.Severe}");
             gustLog.AppendLine($"  Save DC: Fortitude {gustSaveDC}");
@@ -60,7 +60,7 @@ public partial class GameManager
 
             var sleetLog = new StringBuilder();
             sleetLog.AppendLine("═══════════════════════════════════");
-            sleetLog.AppendLine($"✨ {caster.Stats.CharacterName} casts Sleet Storm!");
+            sleetLog.AppendLine($"✨ {PartyLog.Who(caster)} casts Sleet Storm!");
             sleetLog.AppendLine($"  Area: 40-ft radius cylinder ({aoeCells.Count} squares)");
             sleetLog.AppendLine($"  Duration: {sleetDuration} rounds");
             sleetLog.AppendLine("  • Blocks all sight (including darkvision) — total concealment beyond 5 ft");
@@ -94,7 +94,7 @@ public partial class GameManager
 
             var cloudLog = new StringBuilder();
             cloudLog.AppendLine("═══════════════════════════════════");
-            cloudLog.AppendLine($"✨ {caster.Stats.CharacterName} casts Stinking Cloud!");
+            cloudLog.AppendLine($"✨ {PartyLog.Who(caster)} casts Stinking Cloud!");
             cloudLog.AppendLine($"  Area: 20-ft radius spread ({aoeCells.Count} squares)");
             cloudLog.AppendLine($"  Duration: {cloudDuration} rounds | Fort DC {saveDc}");
             cloudLog.AppendLine("  • Fort save each round or become nauseated (can only take move action)");
@@ -129,7 +129,7 @@ public partial class GameManager
 
             var solidFogLog = new StringBuilder();
             solidFogLog.AppendLine("═══════════════════════════════════");
-            solidFogLog.AppendLine($"✨ {caster.Stats.CharacterName} casts Solid Fog!");
+            solidFogLog.AppendLine($"✨ {PartyLog.Who(caster)} casts Solid Fog!");
             solidFogLog.AppendLine($"  Area: 20-ft radius spread, 20 ft. high ({aoeCells.Count} squares)");
             solidFogLog.AppendLine($"  Duration: {solidFogDuration} rounds ({solidFogDuration / 10} min)");
             solidFogLog.AppendLine("  • Concealment: 20% miss chance at 5 ft, 50% (total) beyond 5 ft");
@@ -181,7 +181,7 @@ public partial class GameManager
         var sb = new StringBuilder();
         string spellName = isObscuringMist ? "Obscuring Mist" : (isFogCloud ? "Fog Cloud" : (isDeeperDarkness ? "Deeper Darkness" : "Darkness"));
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"✨ {caster.Stats.CharacterName} casts {spellName}!");
+        sb.AppendLine($"✨ {PartyLog.Who(caster)} casts {spellName}!");
         sb.AppendLine($"  Area: {(isDeeperDarkness ? "60" : "20")}-ft radius spread ({aoeCells.Count} squares)");
         sb.AppendLine($"  Duration: {durationRounds} rounds");
         if (usedFallbackDuration)
@@ -362,7 +362,7 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"✨ {caster.Stats.CharacterName} casts Glitterdust! (10-ft radius spread)");
+        sb.AppendLine($"✨ {PartyLog.Who(caster)} casts Glitterdust! (10-ft radius spread)");
         sb.AppendLine($"  Duration: {durationRounds} rounds | Will DC {saveDc} negates blindness only");
         sb.AppendLine($"  Outlined: all creatures in area | Invisibility concealment negated | Hide -40");
         sb.AppendLine();
@@ -427,7 +427,7 @@ public partial class GameManager
                         : $"FAILED Will{PartyLog.Save(target, $"d20({saveRoll}) + {glitterWillMod} = ", saveTotal, glitterSave.NaturalSuffix)} vs DC {saveDc} → BLINDED")
                     : $"Will{PartyLog.Save(target, $"d20({saveRoll}) + {glitterWillMod} = ", saveTotal, glitterSave.NaturalSuffix)} vs DC {saveDc} → not blinded";
 
-                sb.AppendLine($"  • {target.Stats.CharacterName}: outlined in golden dust; {blindText}.");
+                sb.AppendLine($"  • {PartyLog.Who(target)}: outlined in golden dust; {blindText}.");
 
                 if (target.HasActiveInvisibilityEffect)
                     sb.AppendLine($"    👁 Invisibility concealment suppressed for all observers.");
@@ -478,7 +478,7 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"✨ {caster.Stats.CharacterName} casts Faerie Fire! (5-ft. radius burst)");
+        sb.AppendLine($"✨ {PartyLog.Who(caster)} casts Faerie Fire! (5-ft. radius burst)");
         sb.AppendLine($"  Duration: {durationRounds} rounds | No save | Spell resistance applies");
         sb.AppendLine("  Outlined creatures lose the concealment of invisibility, blur and displacement (magical darkness still conceals).");
         sb.AppendLine();
@@ -497,7 +497,7 @@ public partial class GameManager
                     SRResult sr = ctx.RollSpellResistance(target, "Faerie Fire SR check");
                     if (!sr.Overcame)
                     {
-                        sb.AppendLine($"  • {target.Stats.CharacterName}: SR blocks the outline ({FormatAreaSpellResistanceCheck(sr)}).");
+                        sb.AppendLine($"  • {PartyLog.Who(target)}: SR blocks the outline ({FormatAreaSpellResistanceCheck(sr)}).");
                         continue;
                     }
                 }
@@ -515,7 +515,7 @@ public partial class GameManager
                 if (target.HasActiveBlurEffect) lost.Add("blur");
                 if (target.HasActiveDisplacementEffect) lost.Add("displacement");
                 if (target.Stats.DisplacementMissChance > 0) lost.Add("cloak of displacement");
-                sb.AppendLine($"  • {target.Stats.CharacterName}: outlined in pale light"
+                sb.AppendLine($"  • {PartyLog.Who(target)}: outlined in pale light"
                     + (lost.Count > 0 ? $"; its {string.Join(", ", lost)} no longer conceals it." : "."));
                 target.RefreshInvisibilityVisualForObserver(null);
             }
@@ -547,7 +547,7 @@ public partial class GameManager
         int entangledTargets = 0;
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"✨ {caster.Stats.CharacterName} casts Web! (20-ft radius spread)");
+        sb.AppendLine($"✨ {PartyLog.Who(caster)} casts Web! (20-ft radius spread)");
         sb.AppendLine($"  Duration: {durationRounds} rounds | Reflex DC {saveDc} negates entanglement");
         sb.AppendLine($"  Effect: difficult terrain; entangled targets cannot move and can escape with Str/Escape Artist DC 20");
         sb.AppendLine($"  Fire: ignites web (2d4 fire to occupants), web burns away in 1 round");
@@ -567,7 +567,7 @@ public partial class GameManager
                 if (entangled)
                     entangledTargets++;
 
-                sb.AppendLine($"  • {target.Stats.CharacterName}: {(entangled ? "entangled" : "avoided entanglement (still difficult terrain)")}");
+                sb.AppendLine($"  • {PartyLog.Who(target)}: {(entangled ? "entangled" : "avoided entanglement (still difficult terrain)")}");
             }
         }
 

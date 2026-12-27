@@ -343,10 +343,10 @@ public static class FallingRules
             {
                 state.Stalled = false;
                 state.StallFeetFallen = 0;
-                Log(CombatLogHelper.Success("🪽", $"{c.Stats.CharacterName} recovers from the stall (Reflex {save.Total} vs DC {StallRecoveryDC})."));
+                Log(CombatLogHelper.Success("🪽", $"{PartyLog.Who(c)} recovers from the stall (Reflex {save.Total} vs DC {StallRecoveryDC})."));
                 return;
             }
-            Log(CombatLogHelper.Failure("🪽", $"{c.Stats.CharacterName} fails to recover from the stall (Reflex {save.Total} vs DC {StallRecoveryDC})."));
+            Log(CombatLogHelper.Failure("🪽", $"{PartyLog.Who(c)} fails to recover from the stall (Reflex {save.Total} vs DC {StallRecoveryDC})."));
             DropStalled(c, StallLaterFallFeet);
             return;
         }
@@ -365,7 +365,7 @@ public static class FallingRules
             }
             int rest = c.ElevationFeet;
             state.Clear();
-            Log(CombatLogHelper.Warning("🪶", $"{c.Stats.CharacterName}'s fly spell gives out: it falls the last {rest} ft."));
+            Log(CombatLogHelper.Warning("🪶", $"{PartyLog.Who(c)}'s fly spell gives out: it falls{PartyLog.Place(c, $" the last {rest} ft")}."));
             Fall(c, rest, "fly descent ended");
         }
     }
@@ -384,13 +384,13 @@ public static class FallingRules
                 // The landing dive in its own square ends its movement (delegated RAW reading 2026-12-02: like the stall's
                 // fall it is the minimum forward speed's consequence, so it provokes nothing).
                 c.SetElevation(0, "lands");
-                Log(CombatLogHelper.Info("🪽", $"{c.Stats.CharacterName} dives {fromFeet} ft. to the ground with the movement it has left."));
+                Log(CombatLogHelper.Info("🪽", $"{PartyLog.Who(c)} dives{PartyLog.Place(c, $" {fromFeet} ft.")} to the ground with the movement it has left."));
             }
             c.AerialFlight.Landed = true;
             c.AerialFlight.UnspentMoveSquares = 0;
             if (ScenarioHooks.Special != null)
                 SpecialTrace.Mark(SpecialTrace.ElevationChange, c, "lands (minimum forward speed)");
-            Log(CombatLogHelper.Info("🪽", $"{c.Stats.CharacterName} lands: it flew {c.AerialFlight.ForwardSquaresThisTurn * VerticalGeometry.FeetPerSquare} ft., less than its minimum forward speed of {Mathf.CeilToInt(AerialMovementRules.MinimumForwardFeet(c.Stats))} ft. ({AerialMovementRules.EffectiveManeuverability(c.Stats).ToString().ToLowerInvariant()} flier, DMG p.20)."));
+            Log(CombatLogHelper.Info("🪽", $"{PartyLog.Who(c)} lands: it flew {c.AerialFlight.ForwardSquaresThisTurn * VerticalGeometry.FeetPerSquare} ft., less than its minimum forward speed of {Mathf.CeilToInt(AerialMovementRules.MinimumForwardFeet(c.Stats))} ft. ({AerialMovementRules.EffectiveManeuverability(c.Stats).ToString().ToLowerInvariant()} flier, DMG p.20)."));
             if (c.View != null)
                 c.View.RefreshElevationBadge();
             return;
@@ -399,7 +399,7 @@ public static class FallingRules
             return;
         c.AerialFall.Stalled = true;
         c.AerialFall.StallFeetFallen = 0;
-        Log(CombatLogHelper.Warning("🪽", $"{c.Stats.CharacterName} cannot keep its minimum forward speed and stalls ({AerialMovementRules.EffectiveManeuverability(c.Stats).ToString().ToLowerInvariant()} flier, DMG p.20)."));
+        Log(CombatLogHelper.Warning("🪽", $"{PartyLog.Who(c)} cannot keep its minimum forward speed and stalls ({AerialMovementRules.EffectiveManeuverability(c.Stats).ToString().ToLowerInvariant()} flier, DMG p.20)."));
         DropStalled(c, StallFirstFallFeet);
     }
 
@@ -444,14 +444,14 @@ public static class FallingRules
         string name = c.Stats.CharacterName;
         if (c.Stats.IsDead || c.IsDead)
         {
-            Log(CombatLogHelper.Info("⬇", $"{name}'s body falls {fallen} ft."));
+            Log(CombatLogHelper.Info("⬇", $"{PartyLog.Who(c)}'s body falls {fallen} ft."));
             return 0;
         }
         int countedFeet = damageFeet >= 0 ? damageFeet : fallen;
         int dice = DiceFor(countedFeet);
         if (dice <= 0)
         {
-            Log(CombatLogHelper.Info("⬇", $"{name} falls {fallen} ft. ({cause}) and takes no damage (less than 10 ft., DMG p.303)."));
+            Log(CombatLogHelper.Info("⬇", $"{PartyLog.Who(c)} falls {fallen} ft. ({cause}) and takes no damage (less than 10 ft., DMG p.303)."));
             return 0;
         }
         // Solid fog slows the fall: 1d6 less for each 10 ft. of vapor passed (PHB p.281; batch 17 step 4b, SPL-470).
@@ -459,16 +459,16 @@ public static class FallingRules
         int vaporDice = vaporFeet / 10;
         if (vaporDice > 0)
         {
-            Log(CombatLogHelper.Info("🌫", $"{name} falls through {vaporFeet} ft. of solid fog: {vaporDice}d6 less falling damage (PHB p.281)."));
+            Log(CombatLogHelper.Info("🌫", $"{PartyLog.Who(c)} falls through {vaporFeet} ft. of solid fog: {vaporDice}d6 less falling damage (PHB p.281)."));
             if (dice <= vaporDice)
             {
-                Log(CombatLogHelper.Info("⬇", $"{name} falls {fallen} ft. ({cause}) and takes no damage."));
+                Log(CombatLogHelper.Info("⬇", $"{PartyLog.Who(c)} falls {fallen} ft. ({cause}) and takes no damage."));
                 return 0;
             }
         }
         if (LandsSafely(c))
         {
-            Log(CombatLogHelper.Info("🪶", $"{name} falls {fallen} ft. ({cause}) but floats down safely (feather fall)."));
+            Log(CombatLogHelper.Info("🪶", $"{PartyLog.Who(c)} falls {fallen} ft. ({cause}) but floats down safely (feather fall)."));
             return 0;
         }
         // A DC 15 Tumble check treats the fall as 10 ft. shorter, once per fall (PHB p.84, DMG p.303; combat basics step 14,
@@ -481,13 +481,13 @@ public static class FallingRules
         if (dice <= 0)
         {
             string why = diceLeft <= 0 ? "its tumble leaves less than 10 ft. to count, PHB p.84" : "its tumble and the solid fog leave nothing of the fall, PHB p.84, p.281";
-            Log(CombatLogHelper.Info("⬇", $"{name} falls {fallen} ft. ({cause}) and takes no damage ({why})."));
+            Log(CombatLogHelper.Info("⬇", $"{PartyLog.Who(c)} falls {fallen} ft. ({cause}) and takes no damage ({why})."));
             return 0;
         }
         int raw = DiceService.RollMultiple(dice, 6, FallDiceContext);
         DamageResolutionResult dealt = GameManager.DealDamageFrom(c, raw, DamagePackets.Falling(cause));
         int taken = dealt != null ? dealt.FinalDamage : 0;
-        Log(CombatLogHelper.Damage("⬇", $"{name} falls {fallen} ft. ({cause}) and takes {taken} damage ({dice}d6 = {raw}, DMG p.303)."));
+        Log(CombatLogHelper.Damage("⬇", $"{PartyLog.Who(c)} falls {fallen} ft. ({cause}) and takes {taken} damage ({dice}d6 = {raw}, DMG p.303)."));
         return taken;
     }
 
@@ -521,7 +521,7 @@ public static class FallingRules
         state.Descending = true;
         state.DescentRounds = 0;
         state.DescentRoundsDone = 1;
-        Log(CombatLogHelper.Warning("🪶", $"{c.Stats.CharacterName}'s fly spell ends aloft: the magic fails slowly and it floats down (PHB p.232)."));
+        Log(CombatLogHelper.Warning("🪶", $"{PartyLog.Who(c)}'s fly spell ends aloft: the magic fails slowly and it floats down (PHB p.232)."));
         Descend(c, FlyDescentFeetPerRound);
         if (c.ElevationFeet > 0 && state.Descending && state.DescentRounds == 0)
             state.DescentRounds = DiceService.D6(DescentDiceContext);
@@ -536,11 +536,11 @@ public static class FallingRules
             c.AerialFall.Clear();
             c.SetElevation(0, "fly descent");
             SettleAfterLanding(c);
-            Log(CombatLogHelper.Info("🪶", $"{c.Stats.CharacterName} floats to the ground and lands safely."));
+            Log(CombatLogHelper.Info("🪶", $"{PartyLog.Who(c)} floats to the ground and lands safely."));
             return;
         }
         c.SetElevation(to, "fly descent");
-        Log(CombatLogHelper.Info("🪶", $"{c.Stats.CharacterName} floats down to {to} ft."));
+        Log(CombatLogHelper.Info("🪶", $"{PartyLog.Who(c)} floats down{PartyLog.Place(c, $" to {to} ft")}."));
     }
 
     /// <summary>
@@ -554,7 +554,7 @@ public static class FallingRules
             return;
         c.Actions.NoFurtherActions = true;
         c.Actions.NoFurtherActionsReason = "Recovering from a stall takes the whole turn (DMG p.20)";
-        Log(CombatLogHelper.Info("🪽", $"{c.Stats.CharacterName} spends its turn recovering from the stall (DMG p.20)."));
+        Log(CombatLogHelper.Info("🪽", $"{PartyLog.Who(c)} spends its turn recovering from the stall (DMG p.20)."));
     }
 
     private static void DropStalled(CharacterController c, int feet)
@@ -573,7 +573,7 @@ public static class FallingRules
         c.SetElevation(c.ElevationFeet - drop, "stall");
         if (ScenarioHooks.Special != null)
             SpecialTrace.Mark(SpecialTrace.Fall, c, drop + " ft (stalled)");
-        Log(CombatLogHelper.Warning("🪽", $"{c.Stats.CharacterName} falls {drop} ft. in the stall, to {c.ElevationFeet} ft."));
+        Log(CombatLogHelper.Warning("🪽", $"{PartyLog.Who(c)} falls{PartyLog.Place(c, $" {drop} ft.")} in the stall{PartyLog.Place(c, $", to {c.ElevationFeet} ft")}."));
     }
 
     /// <summary>
@@ -610,7 +610,7 @@ public static class FallingRules
                     if (cell == null)
                         continue;
                     c.MoveToCell(cell, markAsMoved: false, forced: true);
-                    Log(CombatLogHelper.Info("⬇", $"{c.Stats.CharacterName} lands beside the creature below, at ({p.x},{p.y})."));
+                    Log(CombatLogHelper.Info("⬇", $"{PartyLog.Who(c)} lands beside the creature below{PartyLog.Place(c, $", at ({p.x},{p.y})")}."));
                     return;
                 }
             }

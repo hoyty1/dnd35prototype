@@ -47,8 +47,7 @@ public partial class GameManager
 
         int speed = subject.Stats.SpeedFeetFor(MovementMode.Fly);
         string subjectName = subject.Stats.CharacterName ?? "Unknown";
-        string who = subject == caster ? "self" : subjectName;
-        CombatUI?.ShowCombatLog(CombatLogHelper.Buff("🪽", $"{casterName} casts Fly on {who}: fly {speed} ft. (good) for {effect.RemainingRounds} rounds (CL {casterLevel})."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Buff("🪽", $"{PartyLog.Who(caster, casterName)} casts Fly on {(subject == caster ? "self" : PartyLog.Who(subject, subjectName))}: fly {speed} ft. (good) for {effect.RemainingRounds} rounds (CL {casterLevel})."));
         Debug.Log($"[Fly] {casterName} -> {subjectName}: fly {speed} ft., {effect.RemainingRounds} rounds");
 
         result.BuffApplied = true;
@@ -92,7 +91,7 @@ public partial class GameManager
             if (effect != null) effect.RemainingRounds = durationRounds;
         }
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("🦅✨", $"Freedom of Movement! {casterName} grants {targetName} freedom from movement restrictions for {durationRounds} rounds."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("🦅✨", $"Freedom of Movement! {PartyLog.Who(caster, casterName)} grants {PartyLog.Who(target, targetName)} freedom from movement restrictions for {durationRounds} rounds."));
         Debug.Log($"[FreedomOfMovement] {casterName} -> {targetName}: duration {durationRounds} rounds");
 
         result.BuffApplied = true;
@@ -129,7 +128,7 @@ public partial class GameManager
         var inventory = Combat_GetCharacterInventory(caster);
         if (inventory == null)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{caster.Stats.CharacterName} has no inventory for Flame Arrow."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(caster)} has no inventory for Flame Arrow."));
             return true;
         }
 
@@ -147,7 +146,7 @@ public partial class GameManager
 
         if (ammoStacks.Count == 0)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{caster.Stats.CharacterName} has no projectiles in inventory to enchant with Flame Arrow."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(caster)} has no projectiles in inventory to enchant with Flame Arrow."));
             return true;
         }
 
@@ -176,7 +175,7 @@ public partial class GameManager
             totalEnchanted += toEnchant;
         }
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Warning("🔥", $"{casterName} casts Flame Arrow — {totalEnchanted} projectiles now deal +1d6 fire damage [{durationRounds} rounds]."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Warning("🔥", $"{PartyLog.Who(caster, casterName)} casts Flame Arrow — {totalEnchanted} projectiles now deal +1d6 fire damage [{durationRounds} rounds]."));
         Debug.Log($"[GameManager] Flame Arrow: {casterName} enchanted {totalEnchanted} projectiles with +1d6 fire, CL {casterLevel}, {durationRounds} rounds");
 
         UpdateAllStatsUI();
@@ -254,7 +253,7 @@ public partial class GameManager
         string shieldName = isWarmShield ? "Warm Shield" : "Chill Shield";
         int maxBonus = 15;
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Damage("🔥", $"{recipient.Stats.CharacterName} is wreathed in {(isWarmShield ? "warm" : "chill")} flames! (Fire Shield — {shieldName})"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Damage("🔥", $"{PartyLog.Who(recipient)} is wreathed in {(isWarmShield ? "warm" : "chill")} flames! (Fire Shield — {shieldName})"));
         CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"  {resistType} damage reduced by 50% (0 if save-for-half)"));
         CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"  Retribution: 1d6+{Mathf.Min(casterLevel, maxBonus)} {retribType} damage to melee attackers"));
         CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"  Duration: {durationRounds} round(s)"));

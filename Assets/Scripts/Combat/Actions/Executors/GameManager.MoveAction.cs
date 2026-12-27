@@ -296,16 +296,16 @@ public partial class GameManager
         {
             // One more round run in a row, and no Dexterity bonus to AC until its next turn without the Run feat (RunRules).
             RunRules.OnRunStarted(mover, this);
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🏃", $"{mover.Stats.CharacterName} runs ({RunRules.Multiplier(mover)}x speed, up to {budget * 5} ft. in a straight line){(RunRules.KeepsDexterityWhileRunning(mover) ? " and keeps its Dexterity bonus (Run feat)" : ", losing its Dexterity bonus to AC")}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🏃", $"{PartyLog.Who(mover)} runs ({RunRules.Multiplier(mover)}x speed, up to {budget * 5} ft. in a straight line){(RunRules.KeepsDexterityWhileRunning(mover) ? " and keeps its Dexterity bonus (Run feat)" : ", losing its Dexterity bonus to AC")}."));
         }
         if (minimum)
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🐌", $"{mover.Stats.CharacterName} is too slow for a whole square and takes a full-round action to move 5 ft. (PHB p.163)."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🐌", $"{PartyLog.Who(mover)} is too slow for a whole square and takes a full-round action to move 5 ft. (PHB p.163)."));
         if (!string.IsNullOrEmpty(req.StartLogLine))
             CombatUI?.ShowCombatLog(req.StartLogLine);
         // A tumbling move (PHB p.84): its checks are made at the movement attack-of-opportunity point while it walks.
         mover.ActiveTumble = tumble == TumbleMode.HalfSpeed || tumble == TumbleMode.Accelerated ? new TumbleMove(tumble) : null;
         if (mover.ActiveTumble != null)
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🤸", $"{mover.Stats.CharacterName} tumbles {(tumble == TumbleMode.HalfSpeed ? $"at half speed (up to {budget * 5} ft.)" : $"at full speed, -10 on its Tumble checks (up to {budget * 5} ft.)")} (PHB p.84)."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🤸", $"{PartyLog.Who(mover)} tumbles {(tumble == TumbleMode.HalfSpeed ? $"at half speed (up to {budget * 5} ft.)" : $"at full speed, -10 on its Tumble checks (up to {budget * 5} ft.)")} (PHB p.84)."));
 
         // 4. The walk (every exit below clears ActiveTumble).
         Vector2Int walkStart = mover.GridPosition;
@@ -331,7 +331,7 @@ public partial class GameManager
             NoticeRules.Moved(mover, pace);
             HidingRules.AfterMove(mover, pace);
             RecordUnspentFlight(mover, walkStart, path, plan, budget, inPlace: true);
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🪽", $"{mover.Stats.CharacterName} {(plan.ClimbSquares > 0 ? "climbs" : "dives")} to {plan.EndFeet} ft. ({plan.CostSquares * 5} ft. of movement)."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🪽", $"{PartyLog.Who(mover)} {(plan.ClimbSquares > 0 ? "climbs" : "dives")}{PartyLog.Place(mover, $" to {plan.EndFeet} ft.")} ({plan.CostSquares * 5} ft. of movement)."));
             UpdateAllStatsUI();
             InvalidatePreviewThreats();
             // A climb or dive in place enters new squares at its new height (combat basics step 16): the readied actions
@@ -449,8 +449,8 @@ public partial class GameManager
             return false;
         }
         CombatUI?.ShowCombatLog(CombatLogHelper.Warning("↩", endsCharge
-            ? $"{mover.Stats.CharacterName} cannot end the charge in another creature's space and moves back to ({target.x},{target.y}) (PHB p.148)."
-            : $"{mover.Stats.CharacterName} cannot end its movement in another creature's space and is put back at ({target.x},{target.y}) (PHB p.148)."));
+            ? $"{PartyLog.Who(mover)} cannot end the charge in another creature's space and moves back{PartyLog.Place(mover, $" to ({target.x},{target.y})")} (PHB p.148)."
+            : $"{PartyLog.Who(mover)} cannot end its movement in another creature's space and is put back{PartyLog.Place(mover, $" at ({target.x},{target.y})")} (PHB p.148)."));
         Debug.Log($"[Movement] {mover.Stats.CharacterName} moved back from ({stoppedAt.x},{stoppedAt.y}) to ({target.x},{target.y}): no ending movement in an occupied space (PHB p.148)");
         UpdateAllStatsUI();
         InvalidatePreviewThreats();
@@ -657,7 +657,7 @@ public partial class GameManager
                 stepCost = plan.CumulativeCostSquares[pathIndex] - movementCostConsumed;
             if (movementCostConsumed + stepCost > movementBudgetSquares)
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("🛢", $"{pc.Stats.CharacterName} cannot move farther this action (the ground or fog slows its movement)."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("🛢", $"{PartyLog.Who(pc)} cannot move farther this action (the ground or fog slows its movement)."));
                 break;
             }
 
@@ -743,21 +743,21 @@ public partial class GameManager
         UpdateAllStatsUI();
 
         if (isWithdraw && !interruptedByIncapacitation)
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{pc.Stats.CharacterName} completes Withdraw."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{PartyLog.Who(pc)} completes Withdraw."));
 
         InvalidatePreviewThreats();
 
         if (interruptedByIncapacitation)
         {
             attempt.Incapacitated = true;
-            CombatUI?.ShowCombatLog(CombatLogHelper.CriticalFailure("⛔", $"{pc.Stats.CharacterName}'s movement stops immediately due to incapacitation."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.CriticalFailure("⛔", $"{PartyLog.Who(pc)}'s movement stops immediately due to incapacitation."));
             if (!string.IsNullOrEmpty(req.CombatEndContext))
                 EvaluateCombatEnd(req.CombatEndContext);
             yield break;
         }
 
         if (stoppedOnTheWay)
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⛔", $"{pc.Stats.CharacterName}'s movement stops short of the destination."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⛔", $"{PartyLog.Who(pc)}'s movement stops short of the destination."));
 
         if (!string.IsNullOrEmpty(stoppedByAoOReason))
             CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⛔", MovementStopText(pc, stoppedByAoOReason, stoppedWithoutAttack)));
@@ -786,6 +786,6 @@ public partial class GameManager
         if (preformatted && !string.IsNullOrEmpty(combatLogLine))
             CombatUI?.ShowCombatLog(combatLogLine);
         else
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", combatLogLine ?? $"{name} cannot {what}: {reason}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", combatLogLine ?? $"{PartyLog.Who(mover, name)} cannot {what}: {reason}."));
     }
 }

@@ -146,7 +146,7 @@ public static class SpellStorageManager
         string ringName = ring.MaxStoredSpellLevels <= 3 ? "Ring of Spell Storing, Minor" : "Ring of Spell Storing, Major";
 
         var sb = new StringBuilder();
-        sb.AppendLine($"💍 {wearerName} casts {stored.SpellName} from {ringName}!");
+        sb.AppendLine($"💍 {PartyLog.Who(wearer, wearerName)} casts {stored.SpellName} from {ringName}!");
         sb.AppendLine($"  (Original caster: {stored.StoredBy}, CL {stored.CasterLevel}, DC {stored.SaveDC})");
         sb.AppendLine($"  Ring: {GetUsedSpellLevels(ring)}/{ring.MaxStoredSpellLevels} levels remaining");
 

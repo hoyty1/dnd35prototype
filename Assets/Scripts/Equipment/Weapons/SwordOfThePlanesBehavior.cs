@@ -45,7 +45,7 @@ public class SwordOfThePlanesBehavior : SpecificItemBehavior
         int totalEnh = BaseEnhancement + GetPlaneBonus(currentPlane);
         string planeName = PlaneHelper.GetDisplayName(currentPlane);
 
-        GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.SpellResistance("🌌", $"Sword of the Planes attunes to {character.Stats?.CharacterName} — +{totalEnh} on {planeName}"));
+        GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.SpellResistance("🌌", $"Sword of the Planes attunes to {PartyLog.Who(character, character.Stats?.CharacterName)} — +{totalEnh} on {planeName}"));
         Log($"Equipped on {planeName}: effective +{totalEnh}");
     }
 

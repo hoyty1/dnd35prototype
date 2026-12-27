@@ -72,7 +72,7 @@ public class DarknessAreaEffect : PersistentAreaEffect
             return;
 
         string timing = isInitial ? "is in" : "enters";
-        LogEffect($"{character.Stats.CharacterName} {timing} magical darkness (20% miss chance).");
+        LogEffect($"{PartyLog.Who(character)} {timing} magical darkness (20% miss chance).");
         ApplyConcealment(character);
     }
 
@@ -90,7 +90,7 @@ public class DarknessAreaEffect : PersistentAreaEffect
             return;
 
         RemoveConcealment(character);
-        LogEffect($"{character.Stats.CharacterName} leaves magical darkness.");
+        LogEffect($"{PartyLog.Who(character)} leaves magical darkness.");
     }
 
     protected override void OnAreaExpires()

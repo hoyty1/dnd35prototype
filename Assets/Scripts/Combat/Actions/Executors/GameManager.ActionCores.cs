@@ -103,7 +103,7 @@ public partial class GameManager
         int from = actor.ElevationFeet;
         actor.AerialFall.LevitateFeetThisTurn += Mathf.Abs(deltaFeet);
         actor.SetElevation(from + deltaFeet, "levitate");
-        CombatUI?.ShowCombatLog(CombatLogHelper.Info("🪶", $"{actor.Stats.CharacterName} levitates {(deltaFeet > 0 ? "up" : "down")} {Mathf.Abs(deltaFeet)} ft., to {actor.ElevationFeet} ft. (move action)."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("🪶", $"{PartyLog.Who(actor)} levitates {(deltaFeet > 0 ? "up" : "down")}{PartyLog.Place(actor, $" {Mathf.Abs(deltaFeet)} ft., to {actor.ElevationFeet} ft.")} (move action)."));
         o.Performed = true;
     }
 
@@ -165,9 +165,9 @@ public partial class GameManager
 
         string actionLabel = CharacterController.GetReloadActionLabel(reloadAction);
         if (completing)
-            CombatUI?.ShowCombatLog($"🔄 {actor.Stats.CharacterName} reloads {weapon.Name} (standard action, completing the load started last round, PHB p.142).");
+            CombatUI?.ShowCombatLog($"🔄 {PartyLog.Who(actor)} reloads {weapon.Name} (standard action, completing the load started last round, PHB p.142).");
         else
-            CombatUI?.ShowCombatLog($"🔄 {actor.Stats.CharacterName} reloads {weapon.Name} ({actionLabel} action).");
+            CombatUI?.ShowCombatLog($"🔄 {PartyLog.Who(actor)} reloads {weapon.Name} ({actionLabel} action).");
         UpdateAllStatsUI();
         o.Performed = true;
     }
@@ -215,7 +215,7 @@ public partial class GameManager
         // A barrier across the step refuses the crawl before it starts: nothing is spent and nothing provoked (D3, PHB p.137).
         if (SquareGridUtils.IsStepBlockedByBarrier(actor, actor.GridPosition, destination))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{actor.Stats.CharacterName} cannot crawl there: a barrier blocks the way."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(actor)} cannot crawl there: a barrier blocks the way."));
             o.Refuse(Legality.Refused(LegalityBar.Terrain, "a barrier blocks the crawl"));
             o.RefusalLogged = true;
             yield break;
@@ -238,7 +238,7 @@ public partial class GameManager
         // action stays spent, as a move a hook stops after it started (D3).
         if (MovementService.IsStepRefused(actor, actor.GridPosition, destination, MoveKind.Crawl))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⛔", $"{actor.Stats.CharacterName}'s crawl is stopped before it leaves its square."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⛔", $"{PartyLog.Who(actor)}'s crawl is stopped before it leaves its square."));
             RefreshFlankedConditions();
             UpdateAllStatsUI();
             InvalidatePreviewThreats();
@@ -267,7 +267,7 @@ public partial class GameManager
 
         if (aooOutcome.Incapacitated)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.CriticalFailure("⛔", $"{actor.Stats.CharacterName}'s crawl is interrupted by incapacitation."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.CriticalFailure("⛔", $"{PartyLog.Who(actor)}'s crawl is interrupted by incapacitation."));
             o.ActorDown = true;
             yield break;
         }
@@ -276,11 +276,11 @@ public partial class GameManager
         {
             // Stopped but still able to act (e.g. an AoO left it unable to move, or a step hook stopped it).
             string why = aooOutcome.StopMovement ? aooOutcome.Reason + ") after an attack of opportunity" : "a step rule stopped it)";
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⛔", $"{actor.Stats.CharacterName}'s crawl stops ({why}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⛔", $"{PartyLog.Who(actor)}'s crawl stops ({why}."));
             yield break;
         }
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{actor.Stats.CharacterName} crawls ({oldPos.x},{oldPos.y} → {destination.x},{destination.y})."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{PartyLog.Who(actor)} crawls{PartyLog.Place(actor, $" ({oldPos.x},{oldPos.y} → {destination.x},{destination.y})")}."));
 
         // The square crawled into (T1, T4; combat basics step 16): the readied actions watching it fire there.
         var readyEnd = new MovementAoOStepOutcome();
@@ -322,7 +322,7 @@ public partial class GameManager
         }
 
         actor.ApplyCondition(CombatConditionType.Prone, -1, actor.Stats.CharacterName);
-        CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{actor.Stats.CharacterName} drops prone."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{PartyLog.Who(actor)} drops prone."));
         CombatUI?.ShowCombatLog(CombatLogHelper.Info("", "(Free action - no attacks of opportunity provoked)"));
 
         RefreshFlankedConditions();
@@ -449,7 +449,7 @@ public partial class GameManager
         if (source == ActorSource.Ui)
             CurrentSubPhase = PlayerSubPhase.Animating;
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Success("🤝", $"{aider.Stats.CharacterName} aids {ally.Stats.CharacterName}'s {GetAidTypeLabel(aidType)} vs {opponent.Stats.CharacterName}."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Success("🤝", $"{PartyLog.Who(aider)} aids {PartyLog.Who(ally)}'s {GetAidTypeLabel(aidType)} vs {PartyLog.Who(opponent)}."));
 
         int aidAtkMod = GetAidAnotherAttackModifier(aider);
         (bool hit, int roll, int total) = aider.Stats.RollToHitWithMod(aidAtkMod, 10);
@@ -528,9 +528,9 @@ public partial class GameManager
 
         bool woke = TryWakeSleepingCharacter(ally, "shaken awake", actor, suppressLog: true);
         if (woke)
-            CombatUI?.ShowCombatLog(CombatLogHelper.Success("🤝", $"{actor.Stats.CharacterName} shakes {ally.Stats.CharacterName} awake."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Success("🤝", $"{PartyLog.Who(actor)} shakes {PartyLog.Who(ally)} awake."));
         else
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{actor.Stats.CharacterName} cannot wake {ally.Stats.CharacterName} right now."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(actor)} cannot wake {PartyLog.Who(ally)} right now."));
         o.CoreOutcome = woke;
         UpdateAllStatsUI();
         return true;
@@ -660,7 +660,7 @@ public partial class GameManager
         bool bleeding = FirstAidStopsBleedingOf(actor, patient);
         if (patient.IsDead || patient.Stats.IsDead || (!dying && !bleeding))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{patientName} no longer needs first aid; {actorName}'s action is spent."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(patient, patientName)} no longer needs first aid; {PartyLog.Who(actor, actorName)}'s action is spent."));
             o.CoreOutcome = false;
             UpdateAllStatsUI();
             yield break;
@@ -671,7 +671,7 @@ public partial class GameManager
         // -1 refusal sentinel.
         if (!actor.Stats.CanAttemptSkill("Heal"))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{actorName} {FirstAidNoHealCheckReason}; the action is spent."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(actor, actorName)} {FirstAidNoHealCheckReason}; the action is spent."));
             o.CoreOutcome = false;
             UpdateAllStatsUI();
             yield break;
@@ -681,8 +681,8 @@ public partial class GameManager
         if (!dying)
         {
             CombatUI?.ShowCombatLog(stopsBleeding
-                ? CombatLogHelper.Success("🩹", $"{actorName} tends {(patient == actor ? "its own" : patientName + "'s")} bleeding wound: Heal {total} vs DC {BleedingRules.HealCheckDc}, success.")
-                : CombatLogHelper.Failure("🩹", $"{actorName} tends {(patient == actor ? "its own" : patientName + "'s")} bleeding wound: Heal {total} vs DC {BleedingRules.HealCheckDc}, failure; it still bleeds."));
+                ? CombatLogHelper.Success("🩹", $"{PartyLog.Who(actor, actorName)} tends {(patient == actor ? "its own" : patientName + "'s")} bleeding wound: Heal {total} vs DC {BleedingRules.HealCheckDc}, success.")
+                : CombatLogHelper.Failure("🩹", $"{PartyLog.Who(actor, actorName)} tends {(patient == actor ? "its own" : patientName + "'s")} bleeding wound: Heal {total} vs DC {BleedingRules.HealCheckDc}, failure; it still bleeds."));
             if (stopsBleeding)
                 BleedingRules.Stop(patient, "first aid");
             o.CoreOutcome = stopsBleeding;
@@ -692,12 +692,12 @@ public partial class GameManager
         bool stabilized = total >= FirstAidDc;
         if (stabilized)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Success("🩹", $"{actorName} gives first aid to {patientName}: Heal {total} vs DC {FirstAidDc}, success."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Success("🩹", $"{PartyLog.Who(actor, actorName)} gives first aid to {PartyLog.Who(patient, patientName)}: Heal {total} vs DC {FirstAidDc}, success."));
             patient.Stabilize(actorName + "'s first aid");
         }
         else
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Failure("🩹", $"{actorName} gives first aid to {patientName}: Heal {total} vs DC {FirstAidDc}, failure; {patientName} is still dying."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Failure("🩹", $"{PartyLog.Who(actor, actorName)} gives first aid to {PartyLog.Who(patient, patientName)}: Heal {total} vs DC {FirstAidDc}, failure; {PartyLog.Who(patient, patientName)} is still dying."));
         }
         if (stopsBleeding)
             BleedingRules.Stop(patient, "first aid");
@@ -858,7 +858,7 @@ public partial class GameManager
             int strMod = CharacterStats.GetModifier(actor.Stats.STR);
             int dc = 15 + wall.CasterLevel;
             sb.AppendLine("═══════════════════════════════════");
-            sb.AppendLine($"💪 {actor.Stats.CharacterName} attempts to break through Wall of Ice at ({cell.x},{cell.y})!");
+            sb.AppendLine($"💪 {PartyLog.Who(actor)} attempts to break through Wall of Ice at ({cell.x},{cell.y})!");
             sb.AppendLine($"  Strength Check DC {dc} (15 + CL {wall.CasterLevel})");
             sb.AppendLine(PartyLog.Bonus(actor, $"  STR modifier: {(strMod >= 0 ? "+" : "")}{strMod}"));
             sb.AppendLine(success ? "  ✅ Success! The ice cracks open — cell breached!" : "  ❌ Failed! The wall holds firm.");
@@ -889,7 +889,7 @@ public partial class GameManager
                     : !actor.CanAttackWithWeapon(weapon, out string whyNot, rangedAttack: true) ? whyNot : null;
                 if (afterAoO != null)
                 {
-                    CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{actor.Stats.CharacterName} cannot shoot after the attack of opportunity: {afterAoO}"));
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{PartyLog.Who(actor)} cannot shoot after the attack of opportunity: {afterAoO}"));
                     UpdateAllStatsUI();
                     FinishWallAttackUi(source);
                     return true;
@@ -927,7 +927,7 @@ public partial class GameManager
             int dealt = isRanged ? SpellSaveResolver.HalveDamage(damage) : damage;
 
             sb.AppendLine("═══════════════════════════════════");
-            sb.AppendLine($"🧊 {actor.Stats.CharacterName} attacks Wall of Ice at ({cell.x},{cell.y}) with {weaponName}{(isRanged ? " (ranged)" : "")}!");
+            sb.AppendLine($"🧊 {PartyLog.Who(actor)} attacks Wall of Ice at ({cell.x},{cell.y}) with {weaponName}{(isRanged ? " (ranged)" : "")}!");
             sb.AppendLine("  Auto-hit (stationary object)");
             sb.AppendLine($"  Damage: {damageRoll}{(isFire ? " (includes fire)" : "")}");
             if (isRanged)
@@ -1025,8 +1025,8 @@ public partial class GameManager
             return false;
         string when = ReferenceEquals(actAfter, actor)
             ? "until its next turn (the delayed action is lost if it has not acted by then)"
-            : $"to act after {actAfter.Stats?.CharacterName ?? "?"} ({(nextRound ? "next round" : "this round")})";
-        CombatUI?.ShowCombatLog(CombatLogHelper.Info("⏳", $"{actor.Stats.CharacterName} delays {when}."));
+            : $"to act after {PartyLog.Who(actAfter)} ({(nextRound ? "next round" : "this round")})";
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("⏳", $"{PartyLog.Who(actor)} delays {when}."));
         UpdateInitiativeUI();
         return true;
     }

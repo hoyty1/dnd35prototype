@@ -328,7 +328,7 @@ public partial class GameManager
 
         var log = new StringBuilder();
         log.AppendLine("═══════════════════════════════════");
-        log.AppendLine($"✨ {caster.Stats.CharacterName} casts {spell.Name}! (10-ft square)");
+        log.AppendLine($"✨ {PartyLog.Who(caster)} casts {spell.Name}! (10-ft square)");
         log.AppendLine($"  Duration: {durationRounds} rounds | Reflex DC: {saveDC}");
         if (_isGreaseTestEncounter)
             log.AppendLine("  [TEST] Verifying low-Reflex grappler saves and prone results for clustered targets.");
@@ -466,9 +466,9 @@ public partial class GameManager
 
         var log = new StringBuilder();
         log.AppendLine("═══════════════════════════════");
-        log.AppendLine($"✨ {caster.Stats.CharacterName} casts Grease on {target.Stats.CharacterName}'s armor!");
+        log.AppendLine($"✨ {PartyLog.Who(caster)} casts Grease on {PartyLog.Who(target)}'s armor!");
         log.AppendLine($"Duration: {durationRounds} rounds | Save: none (worn armor)");
-        log.AppendLine($"{target.Stats.CharacterName} gains +10 circumstance bonus to resist/escape grapple and pin checks.");
+        log.AppendLine($"{PartyLog.Who(target)} gains +10 circumstance bonus to resist/escape grapple and pin checks.");
         log.Append("═══════════════════════════════");
         return log.ToString();
     }
@@ -546,7 +546,7 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════");
-        sb.AppendLine($"✨ {caster.Stats.CharacterName} casts Grease on {target.Stats.CharacterName}'s {targetItem.Name}!");
+        sb.AppendLine($"✨ {PartyLog.Who(caster)} casts Grease on {PartyLog.Who(target)}'s {targetItem.Name}!");
         sb.AppendLine(greaseSave.Forgone
             ? "Reflex save: given up (PHB p.177) FAIL"
             : $"Reflex save:{PartyLog.Save(target, $"d20({roll}) + {greaseReflexMod} = ", total, greaseSave.NaturalSuffix)} vs DC {saveDC} {(saveSucceeded ? "SUCCESS" : "FAIL")}");
@@ -560,11 +560,11 @@ public partial class GameManager
             {
                 SquareCell dropCell = Grid != null ? Grid.GetCell(target.GridPosition) : null;
                 dropCell?.AddGroundItem(dropped);
-                sb.AppendLine($"💨 {target.Stats.CharacterName} drops {dropped.Name}!");
+                sb.AppendLine($"💨 {PartyLog.Who(target)} drops {dropped.Name}!");
             }
             else
             {
-                sb.AppendLine($"💨 {target.Stats.CharacterName} fumbles but keeps hold of the item.");
+                sb.AppendLine($"💨 {PartyLog.Who(target)} fumbles but keeps hold of the item.");
             }
         }
 
@@ -654,7 +654,7 @@ public partial class GameManager
                 SaveRoll save = SaveRollRules.Roll(holder.Stats, SavingThrowType.Reflex, effect.SaveDC,
                     SaveContext.ForSpellId(SpellNames.GREASE, effect.Caster != null ? effect.Caster.Stats : null), null);
                 bool saveSucceeded = save.Succeeded;
-                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("🛢", $"Greased item check: {holder.Stats.CharacterName}{PartyLog.Save(holder, $"d20({save.Roll}) + {save.Modifier} = ", save.Total, save.NaturalSuffix)} vs DC {effect.SaveDC} {SaveRollRules.Outcome(save)}."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("🛢", $"Greased item check: {PartyLog.Who(holder)}{PartyLog.Save(holder, $"d20({save.Roll}) + {save.Modifier} = ", save.Total, save.NaturalSuffix)} vs DC {effect.SaveDC} {SaveRollRules.Outcome(save)}."));
 
                 if (!saveSucceeded)
                 {
@@ -663,7 +663,7 @@ public partial class GameManager
                     {
                         SquareCell cell = Grid != null ? Grid.GetCell(holder.GridPosition) : null;
                         cell?.AddGroundItem(dropped);
-                        CombatUI?.ShowCombatLog(CombatLogHelper.Info("💨", $"{holder.Stats.CharacterName} drops {dropped.Name} (too slippery to hold)."));
+                        CombatUI?.ShowCombatLog(CombatLogHelper.Info("💨", $"{PartyLog.Who(holder)} drops {dropped.Name} (too slippery to hold)."));
                     }
                 }
             }
@@ -713,7 +713,7 @@ public partial class GameManager
             return false;
         }
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Warning("🛢", $"{actor.Stats.CharacterName} steadies {item.Name}: Reflex{PartyLog.Save(actor, $"d20({save.Roll}) + {save.Modifier} = ", save.Total, save.NaturalSuffix)} vs DC {effect.SaveDC}{save.NaturalSuffix}."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Warning("🛢", $"{PartyLog.Who(actor)} steadies {item.Name}: Reflex{PartyLog.Save(actor, $"d20({save.Roll}) + {save.Modifier} = ", save.Total, save.NaturalSuffix)} vs DC {effect.SaveDC}{save.NaturalSuffix}."));
         return true;
     }
 }

@@ -345,7 +345,7 @@ public partial class GameManager
                 : string.Empty;
             Debug.Log($"[GameManager] Spawned NPC {i}: {def.Name} (Lv {def.Level} {def.CharacterClass}) at ({pos.x},{pos.y}) — AI: {def.AIBehavior}{templateLog}");
             if (!string.IsNullOrWhiteSpace(def.AITargetPriority))
-                CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"  {npc.Stats.CharacterName} priority target: {def.AITargetPriority}"));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"  {PartyLog.Who(npc)} priority target: {def.AITargetPriority}"));
 
             if (_isGreaseTestEncounter && npc.Stats != null)
             {
@@ -364,7 +364,7 @@ public partial class GameManager
                     }
                 }
 
-                CombatUI?.ShowCombatLog(CombatLogHelper.Success("✓", $"{npc.Stats.CharacterName}: Grapple {CharacterStats.FormatMod(grappleMod)}, Reflex {CharacterStats.FormatMod(npc.Stats.ReflexSave)}, Weapon {weaponLabel}"));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Success("✓", $"{PartyLog.Who(npc)}: Grapple {CharacterStats.FormatMod(grappleMod)}, Reflex {CharacterStats.FormatMod(npc.Stats.ReflexSave)}, Weapon {weaponLabel}"));
             }
         }
 

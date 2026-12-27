@@ -623,7 +623,7 @@ public partial class GameManager
         {
             pc.SetFightingDefensively(false);
             _pendingDefensiveAttackSelection = false;
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{pc.Stats.CharacterName} cancels defensive attack declaration."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{PartyLog.Who(pc)} cancels defensive attack declaration."));
             UpdateAllStatsUI();
         }
 
@@ -782,7 +782,7 @@ public partial class GameManager
         string reason = GetTumbleDisabledReason(pc);
         if (!string.IsNullOrEmpty(reason))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot tumble: {reason}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} cannot tumble: {reason}."));
             return;
         }
         OnMoveButtonPressed();
@@ -1033,7 +1033,7 @@ public partial class GameManager
         AoOPathResult line = FindFullRoundPath(pc, kind, cell.Coords, out string why);
         if (line == null || line.Path == null || line.Path.Count == 0)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot {verb} there: {why}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} cannot {verb} there: {why}."));
             return;
         }
 
@@ -1117,7 +1117,7 @@ public partial class GameManager
         if (flight == null || flight.Path == null || plan == null || !plan.Ok)
         {
             string why = plan != null && !string.IsNullOrEmpty(plan.Refusal) ? plan.Refusal : "no valid path";
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot fly there: {why}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} cannot fly there: {why}."));
             return;
         }
 
@@ -1277,7 +1277,7 @@ public partial class GameManager
                 if (!TumbleRules.CannotBeTumbledThrough(entered[e]))
                     continue;
                 string blocker = entered[e].Stats != null ? entered[e].Stats.CharacterName : "?";
-                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("🤸", $"{mover.Stats.CharacterName} cannot tumble through {blocker}'s space: it fills its squares (PHB p.148)."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("🤸", $"{PartyLog.Who(mover)} cannot tumble through {blocker}'s space: it fills its squares (PHB p.148)."));
                 Debug.Log($"[Tumble] {mover.Stats.CharacterName} stops before {blocker}: a creature that fills its space cannot be tumbled past (PHB p.148)");
                 outcome.StopMovement = true;
                 outcome.NoAttackMade = true;
@@ -1527,8 +1527,8 @@ public partial class GameManager
     /// opportunity" only when one was made (<see cref="MovementAoOStepOutcome.NoAttackMade"/>, combat basics step 14).</summary>
     private static string MovementStopText(CharacterController mover, string reason, bool noAttackMade)
         => noAttackMade
-            ? $"{mover.Stats.CharacterName}'s movement stops ({reason})."
-            : $"{mover.Stats.CharacterName}'s movement stops ({reason}) after an attack of opportunity.";
+            ? $"{PartyLog.Who(mover)}'s movement stops ({reason})."
+            : $"{PartyLog.Who(mover)}'s movement stops ({reason}) after an attack of opportunity.";
 
     /// <summary>Whether the step to path[<paramref name="pathIndex"/>] enters the space of an enemy <paramref name="tumble"/>
     /// has not yet passed (TumbleRules.EnemiesEntered; the step starts from the previous square of the path, or the
@@ -1590,14 +1590,14 @@ public partial class GameManager
 
             if (attacker.IsDead || attacker.Stats.IsDead || attacker.IsUnconscious)
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.Death("💀", $"{attacker.Stats.CharacterName} is incapacitated while attempting to start {maneuverLabel.ToLowerInvariant()}."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Death("💀", $"{PartyLog.Who(attacker)} is incapacitated while attempting to start {maneuverLabel.ToLowerInvariant()}."));
                 return ManeuverAoOOutcome.AttackerIncapacitated;
             }
 
             // A strayed AoO can kill the defender; there is then nothing to push (CORE-011: check victory).
             if (isBullRush && target != null && target.Stats != null && (target.IsDead || target.Stats.IsDead))
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{target.Stats.CharacterName} falls before the bull rush lands."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{PartyLog.Who(target)} falls before the bull rush lands."));
                 CheckCombatVictory("BullRush.InitiationAoO", target);
                 return ManeuverAoOOutcome.Disrupted;
             }
@@ -1642,7 +1642,7 @@ public partial class GameManager
             CombatResult aoo = ThreatSystem.ExecuteAoO(provokers[i], mover, isFromMovement: true, trigger: "grapple-entry");
             if (aoo == null)
                 continue;
-            lines.Add($"Grapple entry AoO (moving into {target.Stats.CharacterName}'s space): {aoo.GetDetailedSummary()}");
+            lines.Add($"Grapple entry AoO (moving into {PartyLog.Who(target)}'s space): {aoo.GetDetailedSummary()}");
             UpdateAllStatsUI();
             if (mover.IsDead || mover.Stats.IsDead || mover.IsUnconscious)
                 break;
@@ -1696,7 +1696,7 @@ public partial class GameManager
 
         if (strays)
             CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠",
-                $"{provoker.Stats.CharacterName}'s attack of opportunity at {intended.Stats.CharacterName} strays into {other.Stats.CharacterName} (d100 {roll}, 1-25 misdirects during a bull rush)."));
+                $"{PartyLog.Who(provoker)}'s attack of opportunity at {PartyLog.Who(intended)} strays into {PartyLog.Who(other)} (d100 {roll}, 1-25 misdirects during a bull rush)."));
         CombatUI?.ShowCombatLog(CombatLogHelper.Buff("⚔", $"{context} AoO: {result.GetDetailedSummary()}"));
         return result;
     }
@@ -2018,7 +2018,7 @@ public partial class GameManager
         if (offHandWeapon == null)
         {
             Debug.Log("[OffHand] Early return: current off-hand weapon is null.");
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{attacker.Stats.CharacterName} has no off-hand weapon available."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(attacker)} has no off-hand weapon available."));
             _isSelectingOffHandTarget = false;
             _isSelectingOffHandThrownTarget = false;
             _currentOffHandBAB = 0;
@@ -2063,7 +2063,7 @@ public partial class GameManager
             bool stepPaid = attacker.ProgressiveAttackPool.OffHandStepsUsed > offHandStepsBefore;
             if (!stepPaid && outcome.AttacksMade == 0 && outcome.StepsLostToWard == 0)
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{attacker.Stats.CharacterName} cannot make {(useThrownRange ? "an off-hand thrown attack" : "an off-hand attack")}: {outcome.StopReason ?? "no attack"}."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(attacker)} cannot make {(useThrownRange ? "an off-hand thrown attack" : "an off-hand attack")}: {outcome.StopReason ?? "no attack"}."));
                 _isSelectingOffHandTarget = false;
                 _isSelectingOffHandThrownTarget = false;
                 _currentOffHandBAB = 0;
@@ -2347,7 +2347,7 @@ public partial class GameManager
         Legality legality = CanStartManeuver(req);
         if (!legality.Ok)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{attacker.Stats.CharacterName} cannot use {type} {(square.HasValue ? "there" : "on " + target.Stats.CharacterName)}: {legality.Reason.TrimEnd('.')}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(attacker)} cannot use {type} {(square.HasValue ? "there" : "on " + PartyLog.Who(target))}: {legality.Reason.TrimEnd('.')}."));
             ClearPcManeuverSelection(type);
             ShowActionChoices();
             return;
@@ -2389,8 +2389,8 @@ public partial class GameManager
                 int left = GetRemainingGrappleAttackActions(attacker);
                 int nextBab = GetCurrentGrappleAttackBonus(attacker);
                 CombatUI?.ShowCombatLog(CombatLogHelper.Info("↻", left > 0
-                    ? $"{name} has {left} grapple attack(s) remaining (next BAB {CharacterStats.FormatMod(nextBab)})."
-                    : $"{name} has no grapple attacks remaining this turn."));
+                    ? $"{PartyLog.Who(attacker, name)} has {left} grapple attack(s) remaining (next BAB {CharacterStats.FormatMod(nextBab)})."
+                    : $"{PartyLog.Who(attacker, name)} has no grapple attacks remaining this turn."));
                 break;
             }
             case SpecialAttackType.Trip:
@@ -2398,8 +2398,8 @@ public partial class GameManager
                 int left = GetRemainingTripAttackActions(attacker);
                 int nextBab = GetCurrentTripAttackBonus(attacker);
                 CombatUI?.ShowCombatLog(CombatLogHelper.Info("↻", left > 0
-                    ? $"{name} has {left} trip attempt(s) remaining (next BAB {CharacterStats.FormatMod(nextBab)})."
-                    : $"{name} has no trip attempts remaining this turn."));
+                    ? $"{PartyLog.Who(attacker, name)} has {left} trip attempt(s) remaining (next BAB {CharacterStats.FormatMod(nextBab)})."
+                    : $"{PartyLog.Who(attacker, name)} has no trip attempts remaining this turn."));
                 break;
             }
             case SpecialAttackType.Disarm:
@@ -2409,8 +2409,8 @@ public partial class GameManager
                 string hand = pay.UsedOffHand ? "off-hand" : "main-hand";
                 CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"[Disarm] Attempt #{_disarmAttemptNumber} ({hand}) used BAB {CharacterStats.FormatMod(pay.StepBab ?? 0)}."));
                 CombatUI?.ShowCombatLog(CombatLogHelper.Info("↻", left > 0
-                    ? $"{name} has {left} disarm-capable attack(s) remaining (next BAB {CharacterStats.FormatMod(nextBab)})."
-                    : $"{name} has no disarm-capable attacks remaining this turn."));
+                    ? $"{PartyLog.Who(attacker, name)} has {left} disarm-capable attack(s) remaining (next BAB {CharacterStats.FormatMod(nextBab)})."
+                    : $"{PartyLog.Who(attacker, name)} has no disarm-capable attacks remaining this turn."));
                 _pendingDisarmUseOffHandSelection = false;
                 ClearDisarmSequenceState();
                 break;
@@ -2422,8 +2422,8 @@ public partial class GameManager
                 string hand = pay.UsedOffHand ? "off-hand" : "main-hand";
                 CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"[Sunder] Attempt #{_sunderAttemptNumber} ({hand}) used BAB {CharacterStats.FormatMod(pay.StepBab ?? 0)}."));
                 CombatUI?.ShowCombatLog(CombatLogHelper.Info("↻", left > 0
-                    ? $"{name} has {left} sunder-capable attack(s) remaining (next BAB {CharacterStats.FormatMod(nextBab)})."
-                    : $"{name} has no sunder-capable attacks remaining this turn."));
+                    ? $"{PartyLog.Who(attacker, name)} has {left} sunder-capable attack(s) remaining (next BAB {CharacterStats.FormatMod(nextBab)})."
+                    : $"{PartyLog.Who(attacker, name)} has no sunder-capable attacks remaining this turn."));
                 _pendingSunderUseOffHandSelection = false;
                 ClearSunderSequenceState();
                 break;
@@ -2463,7 +2463,7 @@ public partial class GameManager
         switch (outcome.Kind)
         {
             case ManeuverOutcomeKind.Refused:
-                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{attacker.Stats.CharacterName} cannot use {type}: {(outcome.Reason ?? "no eligible action remaining").TrimEnd('.')}."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(attacker)} cannot use {type}: {(outcome.Reason ?? "no eligible action remaining").TrimEnd('.')}."));
                 ClearPcManeuverSelection(type);
                 ShowActionChoices();
                 return;
@@ -2572,7 +2572,7 @@ public partial class GameManager
             return;
 
         string name = attacker != null && attacker.Stats != null ? attacker.Stats.CharacterName : "The attacker";
-        CombatUI?.ShowCombatLog(CombatLogHelper.CriticalFailure("⛔", $"{name} is incapacitated {when}."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.CriticalFailure("⛔", $"{PartyLog.Who(attacker, name)} is incapacitated {when}."));
         if (IsPlayerTurn)
             EndActivePCTurn();
     }
@@ -2668,7 +2668,7 @@ public partial class GameManager
 
         if (!hasAdjacentWall)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} is not adjacent to any intact Wall of Ice."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} is not adjacent to any intact Wall of Ice."));
             ShowActionChoices();
             return;
         }
@@ -2771,7 +2771,7 @@ public partial class GameManager
             TryDeclareRapidShotForAttack(attacker, firstWeapon, true, wanted: true);
         if (!attacker.TryCommitFullAttackAction(out string fullAttackRefusal))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{attacker.Stats.CharacterName} cannot full attack: {fullAttackRefusal}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(attacker)} cannot full attack: {fullAttackRefusal}."));
             ShowActionChoices();
             yield break;
         }
@@ -2810,7 +2810,7 @@ public partial class GameManager
             left += attacker.GetRemainingNaturalAttacksBesideWeapon();
         }
         if (outcome.AttacksMade == 0 && !string.IsNullOrEmpty(outcome.StopReason) && !outcome.AttackerOutOfFight && !outcome.StartedGrapple)
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{attacker.Stats.CharacterName} makes no attack ({outcome.StopReason})."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{PartyLog.Who(attacker)} makes no attack ({outcome.StopReason})."));
         else if (outcome.StartedGrapple && attacker.IsGrappling() && CanUseGrappleAttackOption(attacker)
             && !outcome.AttackerOutOfFight && !CombatEndRules.IsOutOfFight(attacker) && !ReadyRules.TriggerActorStopped(attacker))
         {
@@ -2818,7 +2818,7 @@ public partial class GameManager
             // one in place of each attack left (PHB p.156), as the NPC sequence hands over to its grapple turn
             // (NPCAttackSequence -> AI_GrappleRestrictedTurn; CMB-189, combat basics step 21). The action menu offers the
             // grapple buttons with the steps the pool has left; the turn ends from there.
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🪢", $"{attacker.Stats.CharacterName} is grappling: its {GetRemainingGrappleAttackActions(attacker)} remaining attack(s) are grapple actions (PHB p.156)."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🪢", $"{PartyLog.Who(attacker)} is grappling: its {GetRemainingGrappleAttackActions(attacker)} remaining attack(s) are grapple actions (PHB p.156)."));
             _isAwaitingRangedRetargetSelection = false;
             _selectedRangedRetarget = null;
             _rangedRetargetSelectionCancelled = false;
@@ -2832,9 +2832,9 @@ public partial class GameManager
             yield break;
         }
         else if (outcome.StartedGrapple && left > 0)
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🪢", $"{attacker.Stats.CharacterName} is grappling: its {left} remaining attack(s) are not made as ordinary attacks (PHB p.156)."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🪢", $"{PartyLog.Who(attacker)} is grappling: its {left} remaining attack(s) are not made as ordinary attacks (PHB p.156)."));
         else if (left > 0 && !string.IsNullOrEmpty(outcome.StopReason) && !outcome.AttackerOutOfFight)
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{attacker.Stats.CharacterName} ends full attack early ({outcome.StopReason}). {left} attack(s) unused."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{PartyLog.Who(attacker)} ends full attack early ({outcome.StopReason}). {left} attack(s) unused."));
 
         // D&D 3.5: You can also 5-foot step after attacks (not an attacker a reaction, an AoO or a readied action dropped or
         // left unable to act).
@@ -2854,7 +2854,7 @@ public partial class GameManager
         _fullAttackFiveFootStepSelectionCancelled = false;
         _fullAttackFiveFootStepWasTaken = false;
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Success("✅", $"{attacker.Stats.CharacterName} completes {modeLabel} full attack ({outcome.AttacksMade}/{budget} attacks used)."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Success("✅", $"{PartyLog.Who(attacker)} completes {modeLabel} full attack ({outcome.AttacksMade}/{budget} attacks used)."));
         UpdateAllStatsUI();
         Grid.ClearAllHighlights();
         _highlightedCells.Clear();
@@ -2891,7 +2891,7 @@ public partial class GameManager
         if (slain != null && slain.Stats != null)
         {
             if (remaining > 0)
-                CombatUI?.ShowCombatLog(CombatLogHelper.Death("💀", $"{slain.Stats.CharacterName} is defeated! {remaining} attack(s) remaining."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Death("💀", $"{PartyLog.Who(slain)} is defeated! {remaining} attack(s) remaining."));
             if (slain == currentTarget || AttackSquare.IsFree(currentSquare))
             {
                 currentTarget = null;
@@ -2965,7 +2965,7 @@ public partial class GameManager
                 Legality sequenceLegality = ClickLegality(attacker, currentTarget, stepIntent, currentSquare);
                 CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", !sequenceLegality.Ok
                     ? sequenceLegality.Reason
-                    : $"{currentTarget.Stats.CharacterName} is no longer in {modeLabel} reach."));
+                    : $"{PartyLog.Who(currentTarget)} is no longer in {modeLabel} reach."));
             }
 
             // A natural step's targets are those in natural reach, not the weapon's (a longspear's wielder bites the adjacent foe).
@@ -3021,8 +3021,8 @@ public partial class GameManager
 
             ClickLegality(attacker, currentTarget, stepIntent, currentSquare, out AttackAim aim);
             CombatUI?.ShowCombatLog(CombatLogHelper.Info("🎯", aim != null && aim.Random
-                ? $"{attacker.Stats.CharacterName} strikes {AttackedText(attacker, currentTarget, aim)}."
-                : $"{attacker.Stats.CharacterName} switches to {AttackedText(attacker, currentTarget, aim)}."));
+                ? $"{PartyLog.Who(attacker)} strikes {AttackedText(attacker, currentTarget, aim)}."
+                : $"{PartyLog.Who(attacker)} switches to {AttackedText(attacker, currentTarget, aim)}."));
         }
 
         answer?.Invoke(AttackStepChoice.At(currentTarget, currentSquare));
@@ -3197,7 +3197,7 @@ public partial class GameManager
         if (!outcome.Performed)
         {
             if (outcome.Refusal.Bar == LegalityBar.Action)
-                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{npc.Stats.CharacterName} has no standard action available."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(npc)} has no standard action available."));
             yield break;
         }
         yield return CombatPacing.Wait(1.0f);
@@ -3221,7 +3221,7 @@ public partial class GameManager
         if (!outcome.Performed)
         {
             if (outcome.Refusal.Bar == LegalityBar.Action)
-                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{npc.Stats.CharacterName} has no standard action available."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(npc)} has no standard action available."));
             yield break;
         }
         yield return CombatPacing.Wait(1.0f);

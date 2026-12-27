@@ -36,7 +36,7 @@ public class SoftenEarthAreaEffect : PersistentAreaEffect
         if (character != null && character.Stats != null && !character.Stats.IsDead)
         {
             string timing = isInitial ? "is standing in" : "enters";
-            LogEffect($"{character.Stats.CharacterName} {timing} softened earth (difficult terrain — double movement cost).");
+            LogEffect($"{PartyLog.Who(character)} {timing} softened earth (difficult terrain — double movement cost).");
         }
     }
 

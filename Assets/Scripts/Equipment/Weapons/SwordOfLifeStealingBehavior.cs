@@ -39,20 +39,20 @@ public class SwordOfLifeStealingBehavior : SpecificItemBehavior
         if (creatureType.Equals("Undead", System.StringComparison.OrdinalIgnoreCase) ||
             creatureType.Equals("Construct", System.StringComparison.OrdinalIgnoreCase))
         {
-            logNotes.Add($"💀 Sword of Life Stealing: {target.Stats.CharacterName} is {creatureType} — no life stealing effect.");
+            logNotes.Add($"💀 Sword of Life Stealing: {PartyLog.Who(target)} is {creatureType} — no life stealing effect.");
             return;
         }
 
         // D&D 3.5e: Creatures immune to critical hits are also immune to energy drain from weapons
         if (target.Stats.Immunities != null && target.Stats.Immunities.immuneToCriticalHits)
         {
-            logNotes.Add($"💀 Sword of Life Stealing: {target.Stats.CharacterName} is {PartyLog.Unaffected(target, "immune to the life stealing effect")}.");
+            logNotes.Add($"💀 Sword of Life Stealing: {PartyLog.Who(target)} is {PartyLog.Unaffected(target, "immune to the life stealing effect")}.");
             return;
         }
 
         // Bestow 1 negative level
         target.ApplyNegativeLevels(1, "Sword of Life Stealing");
-        logNotes.Add($"💀 <color=#8B0000>Sword of Life Stealing</color> bestows a negative level on {target.Stats.CharacterName}! (Fort DC {NegativeLevelRemovalDC} to remove after 24 hrs)");
+        logNotes.Add($"💀 <color=#8B0000>Sword of Life Stealing</color> bestows a negative level on {PartyLog.Who(target)}! (Fort DC {NegativeLevelRemovalDC} to remove after 24 hrs)");
         Log($"Negative level bestowed on {target.Stats.CharacterName}");
 
         // Grant 1d6 temporary HP to wielder
@@ -60,7 +60,7 @@ public class SwordOfLifeStealingBehavior : SpecificItemBehavior
         if (Wielder.Stats != null)
         {
             Wielder.Stats.TempHP = Mathf.Max(Wielder.Stats.TempHP, tempHP);
-            logNotes.Add($"💀 <color=#8B0000>{Wielder.Stats.CharacterName}</color> gains{PartyLog.Hp(Wielder, $" {tempHP}")} temporary HP from life stealing!");
+            logNotes.Add($"💀 <color=#8B0000>{PartyLog.Who(Wielder)}</color> gains{PartyLog.Hp(Wielder, $" {tempHP}")} temporary HP from life stealing!");
             Log($"Wielder gains {tempHP} temp HP");
         }
     }

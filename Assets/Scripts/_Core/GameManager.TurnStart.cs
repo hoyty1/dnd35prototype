@@ -95,7 +95,7 @@ public partial class GameManager
         string stanceLine = GazeRules.ApplyPendingStance(actor, this);
         if (stanceLine != null)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("👁", stanceLine));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("👁", PartyLog.Naming(actor, stanceLine)));
             UpdateAllStatsUI();
         }
         // Shut eyes stay blind while the stance holds, whatever cure or expiry ended a blindness (batch 16 step 13 review).
@@ -194,7 +194,7 @@ public partial class GameManager
         {
             if (compulsion.ConfusionForcesTurn)
                 return BeginForcedPCTurn(actor, ExecuteConfusedForcedPCTurn(actor, compulsion.Confused));
-            CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌀", $"{actor.Stats.CharacterName} is confused but acts normally this turn."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌀", $"{PartyLog.Who(actor)} is confused but acts normally this turn."));
         }
 
         // A creature under a suggestion follows its course (the bard's Suggestion, PHB p.29; CHR-026).
@@ -210,7 +210,7 @@ public partial class GameManager
                 compulsion.ChoosesFlight = true;
                 CharacterController source = compulsion.FlightSources[0];
                 CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("😱",
-                    $"{actor.Stats.CharacterName} must flee from {source.Stats.CharacterName}: only flight is possible this turn ({FlightRules.Why(compulsion)})."));
+                    $"{PartyLog.Who(actor)} must flee from {PartyLog.Who(source)}: only flight is possible this turn ({FlightRules.Why(compulsion)})."));
                 return false;
             }
 
@@ -243,7 +243,7 @@ public partial class GameManager
             if (fearSource == null || fearSource.Stats == null || fearSource.Stats.IsDead)
                 FrightenedBehaviorController.EndFearWithoutSource(this, actor);
             else if (FlightRules.IsFearAtRest(actor, fearSource))
-                CombatUI?.ShowCombatLog(CombatLogHelper.Info("😰", $"{actor.Stats.CharacterName} neither sees nor hears {fearSource.Stats.CharacterName} any more: still shaken, it may act as it wants (DMG p.294)."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Info("😰", $"{PartyLog.Who(actor)} neither sees nor hears {PartyLog.Who(fearSource)} any more: still shaken, it may act as it wants (DMG p.294)."));
             else
                 compulsion.Fear = fear;
         }
@@ -337,7 +337,7 @@ public partial class GameManager
             return;
 
         RemoveCondition(actor, CombatConditionType.Fascinated);
-        CombatUI?.ShowCombatLog(CombatLogHelper.Info("👁", $"{actor.Stats.CharacterName} is no longer fascinated."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("👁", $"{PartyLog.Who(actor)} is no longer fascinated."));
     }
 
     /// <summary>
@@ -386,7 +386,7 @@ public partial class GameManager
         // It made no attack on its own turn before it delayed (DelayRules), so an attack it made meanwhile was an attack of
         // opportunity, no attack of this turn (PHB p.137; step 15 review): it may still delay again or fight defensively.
         character.HasAttackedThisTurn = false;
-        CombatUI?.ShowCombatLog(CombatLogHelper.Info("⏳", $"{character.Stats.CharacterName} acts on its delayed turn (initiative {_turnService?.GetInitiative(character)?.Total})."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("⏳", $"{PartyLog.Who(character)} acts on its delayed turn (initiative {_turnService?.GetInitiative(character)?.Total})."));
         GameEventSystem.Instance.Publish(new TurnStartedEvent
         {
             Character = character,
@@ -410,7 +410,7 @@ public partial class GameManager
     {
         if (character == null || character.Stats == null)
             return;
-        CombatUI?.ShowCombatLog(CombatLogHelper.Info("⏳", $"{character.Stats.CharacterName}'s own initiative count comes up before it acted: its delayed action is lost (it takes its regular turn and may delay again)."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("⏳", $"{PartyLog.Who(character)}'s own initiative count comes up before it acted: its delayed action is lost (it takes its regular turn and may delay again)."));
     }
 
     /// <summary>
@@ -427,7 +427,7 @@ public partial class GameManager
             return;
         if (CurrentPhase == TurnPhase.CombatOver)
             return;
-        CombatUI?.ShowCombatLog(CombatLogHelper.Info("⏳", $"{character.Stats.CharacterName}'s turn of round {suspendedRound}, suspended by its delay, ends."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("⏳", $"{PartyLog.Who(character)}'s turn of round {suspendedRound}, suspended by its delay, ends."));
         RunEndOfTurnEffects(character, suspendedRound, closingSuspendedTurn: true);
         EvaluateCombatEnd("SuspendedTurnClosing");
         UpdateAllStatsUI();
@@ -447,7 +447,7 @@ public partial class GameManager
         Legality start = def != null && def.Executor != null ? def.Executor.CanStart(pc) : Legality.Refused(LegalityBar.Other, "no executor");
         if (!start.Ok)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot delay now ({start.Reason})."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} cannot delay now ({start.Reason})."));
             ShowActionChoices();
             return;
         }
@@ -515,7 +515,7 @@ public partial class GameManager
         Legality start = def != null && def.Executor != null ? def.Executor.CanStart(pc) : Legality.Refused(LegalityBar.Other, "no executor");
         if (!start.Ok)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot start a full-round action now ({start.Reason})."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} cannot start a full-round action now ({start.Reason})."));
             ShowActionChoices();
             return;
         }
@@ -574,12 +574,12 @@ public partial class GameManager
         CharacterStats s = barbarian.Stats;
         if (!s.IsRaging)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"😫 {s.CharacterName}'s rage has ended! Now fatigued."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"😫 {PartyLog.Who(barbarian)}'s rage has ended! Now fatigued."));
             UpdateAllStatsUI();
         }
         else
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Damage("⚡", $"{s.CharacterName}: Rage - {s.RageRoundsRemaining} rounds remaining"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Damage("⚡", $"{PartyLog.Who(barbarian)}: Rage - {s.RageRoundsRemaining} rounds remaining"));
         }
     }
 }

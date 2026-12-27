@@ -300,7 +300,7 @@ public static class NoticeRules
         AddPart("hears", heard);
         AddPart("spots", spotted);
         Show(gameManager, felt.Count > 0 ? "🐾" : smelled.Count > 0 ? "👃" : heard.Count > 0 ? "👂" : "👁",
-            observer.Stats.CharacterName + " " + string.Join("; it ", parts) + ".");
+            observer.Stats.CharacterName + " " + string.Join("; it ", parts) + ".", observer);
 
         void Tell(NoticeLevel level, List<string> into, CharacterController foe)
         {
@@ -399,7 +399,7 @@ public static class NoticeRules
             // One that hides, or waits, is found or not; it need not have moved, and who knows its square may still not see it (batch 17 step 10).
             if (!nose && !ear && HidingRules.LookFinds(observer, foe, roll + (tracker.HasLastKnownPosition(foe) ? SpotRememberedBonus : 0), gameManager))
             {
-                noticed.Add($"{foe.Stats.CharacterName} at {PlaceText(foe.GridPosition, foe.ElevationFeet)}");
+                noticed.Add($"{PartyLog.Found(foe, foe.Stats.CharacterName)} at {PlaceText(foe.GridPosition, foe.ElevationFeet)}");
                 continue;
             }
             if (tracker.IsPinpointedThisRound(foe))
@@ -426,7 +426,7 @@ public static class NoticeRules
                 noticed.Add(what);
         }
         string verb = nose ? "sniffs the air" : ear ? "listens again" : "looks around again";
-        Show(gameManager, nose ? "👃" : ear ? "👂" : "👁", $"{observer.Stats.CharacterName} {verb} and notices {(noticed.Count > 0 ? string.Join(", ", noticed) : "nothing new")}.");
+        Show(gameManager, nose ? "👃" : ear ? "👂" : "👁", $"{observer.Stats.CharacterName} {verb} and notices {(noticed.Count > 0 ? string.Join(", ", noticed) : "nothing new")}.", observer);
         return noticed.Count > 0;
     }
 
@@ -458,7 +458,7 @@ public static class NoticeRules
                && before.Turn == tracker.TurnBeganAt && before.Direction == DirectionTo(victim, striker);
         Learn(tracker, victim, striker, level);
         if (!known)
-            Show(gameManager, "❗", $"{victim.Stats.CharacterName} is struck by {Describe(victim, striker, level)}.");
+            Show(gameManager, "❗", $"{victim.Stats.CharacterName} is struck by {Describe(victim, striker, level)}.", victim);
     }
 
     // ── What is learned ──────────────────────────────────────────────────────────────────────────────────────────
@@ -501,10 +501,16 @@ public static class NoticeRules
         return new Vector2Int(way.x > half ? 1 : way.x < -half ? -1 : 0, way.y > half ? 1 : way.y < -half ? -1 : 0);
     }
 
-    internal static void Show(GameManager gameManager, string icon, string line)
+    /// <summary>
+    /// Shows a line. With <paramref name="observer"/> it tells what that creature found out, and under fair information the player reads it of
+    /// the party's own side alone (batch 17 step 22d, UI-072).
+    /// </summary>
+    internal static void Show(GameManager gameManager, string icon, string line, CharacterController observer = null)
     {
         GameManager gm = gameManager != null ? gameManager : GameManager.Instance;
-        if (gm != null)
-            gm.CombatUI?.ShowCombatLog(CombatLogHelper.Info(icon, line));
+        if (gm == null)
+            return;
+        string text = CombatLogHelper.Info(icon, line);
+        gm.CombatUI?.ShowCombatLog(observer != null ? PartyLog.Noticed(observer, text) : text);
     }
 }

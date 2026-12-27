@@ -90,9 +90,9 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"<color=#88CC66>🐾 {casterName} casts Magic Fang on {recipientName}!</color>");
+        sb.AppendLine($"<color=#88CC66>🐾 {PartyLog.Who(caster, casterName)} casts Magic Fang on {PartyLog.Who(recipient, recipientName)}!</color>");
         sb.AppendLine($"  School: Transmutation | Level: 1 (Druid/Ranger)");
-        sb.AppendLine($"  {recipientName}'s {naturalWeaponName} gains +{enhancementBonus} enhancement bonus to attack and damage.");
+        sb.AppendLine($"  {PartyLog.Who(recipient, recipientName)}'s {naturalWeaponName} gains +{enhancementBonus} enhancement bonus to attack and damage.");
         sb.AppendLine($"  Duration: {durationRounds} rounds (CL {casterLevel})");
         sb.Append("═══════════════════════════════════");
         CombatUI?.ShowCombatLog(sb.ToString());

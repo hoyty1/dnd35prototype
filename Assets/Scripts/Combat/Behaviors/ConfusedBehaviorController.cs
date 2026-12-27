@@ -74,16 +74,16 @@ public sealed class ConfusedBehaviorController
             ? decision.CasterSource.Stats.CharacterName
             : "the confusion source";
 
-        gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌀", $"{actorName} is confused (d% {decision.Roll:00})."));
+        gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌀", $"{PartyLog.Who(actor, actorName)} is confused (d% {decision.Roll:00})."));
 
         switch (decision.Mode)
         {
             case ConfusedTurnMode.ActNormally:
-                gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌀", $"{actorName} fights through confusion and acts normally."));
+                gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌀", $"{PartyLog.Who(actor, actorName)} fights through confusion and acts normally."));
                 yield break;
 
             case ConfusedTurnMode.Babble:
-                gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌀", $"{actorName} babbles incoherently and does nothing."));
+                gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌀", $"{PartyLog.Who(actor, actorName)} babbles incoherently and does nothing."));
                 yield return CombatPacing.Wait(0.35f);
                 yield break;
 
@@ -97,7 +97,7 @@ public sealed class ConfusedBehaviorController
                 // PHB p.212 has it close with the caster then; that move is AI-043's fix, as for the out-of-reach caster.
                 if (!AiLegal.CanAttackNow(actor, gameManager))
                 {
-                    gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌀", $"{actorName} lashes out at {casterName} but cannot attack this turn."));
+                    gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌀", $"{PartyLog.Who(actor, actorName)} lashes out at {PartyLog.Who(decision.CasterSource, casterName)} but cannot attack this turn."));
                     yield break;
                 }
                 // The AI attack guard (batch 13 step 5, D1), melee reach for a throwable weapon (C1).
@@ -116,14 +116,14 @@ public sealed class ConfusedBehaviorController
                         yield break; // dropped by an attack of opportunity while standing up
                     if (decision.PreferredTarget.Stats == null || decision.PreferredTarget.Stats.IsDead || !AiLegal.CanAttackNow(actor, gameManager))
                     {
-                        gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌀", $"{actorName} stands up but cannot attack {casterName} this turn."));
+                        gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌀", $"{PartyLog.Who(actor, actorName)} stands up but cannot attack {PartyLog.Who(decision.CasterSource, casterName)} this turn."));
                         yield break;
                     }
                     onCaster = AiAttackGuard.Check(actor, decision.PreferredTarget, allowThrow: false);
                 }
                 if (onCaster.Ok)
                 {
-                    gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌀", $"{actorName} lashes out at the confusion source ({casterName})!"));
+                    gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌀", $"{PartyLog.Who(actor, actorName)} lashes out at the confusion source ({PartyLog.Who(decision.CasterSource, casterName)})!"));
                     yield return gameManager.StartCoroutine(gameManager.NPCPerformAttackForAI(actor, decision.PreferredTarget));
                     yield break;
                 }
@@ -132,9 +132,9 @@ public sealed class ConfusedBehaviorController
                 // the caster out of reach or range; another refusal (a Resilient Sphere, a known failed ward save, no
                 // ammunition) is no attack at all.
                 if (onCaster.Bar == LegalityBar.Reach || onCaster.Bar == LegalityBar.Range)
-                    yield return ResolveSelfAttack(actor, gameManager, $"🌀 {actorName} cannot reach {casterName} and attacks itself in confusion!");
+                    yield return ResolveSelfAttack(actor, gameManager, $"🌀 {PartyLog.Who(actor, actorName)} cannot reach {PartyLog.Who(decision.CasterSource, casterName)} and attacks itself in confusion!");
                 else
-                    gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌀", $"{actorName} lashes out at {casterName} but cannot attack: {onCaster.Reason}."));
+                    gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌀", $"{PartyLog.Who(actor, actorName)} lashes out at {PartyLog.Who(decision.CasterSource, casterName)} but cannot attack: {onCaster.Reason}."));
                 yield break;
             }
 
@@ -161,14 +161,14 @@ public sealed class ConfusedBehaviorController
                             var fleeMove = new MoveAttempt();
                             yield return gameManager.StartCoroutine(gameManager.MoveCharacterAlongComputedPathForAI(
                                 ConfusedMove(gameManager, actor, fleeCell.Coords, fleeMove)
-                                    .LoggingOnStart(CombatLogHelper.Debuff("🌀", $"{actorName} panics and flees from {casterName}!"))));
+                                    .LoggingOnStart(CombatLogHelper.Debuff("🌀", $"{PartyLog.Who(actor, actorName)} panics and flees from {PartyLog.Who(decision.CasterSource, casterName)}!"))));
                             if (!fleeMove.Refused) // a refused move spends nothing (D3); the executor spent this one first
                                 moved = true;
                         }
                     }
 
                     if (!moved)
-                        gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌀", $"{actorName} tries to flee from {casterName} but cannot move."));
+                        gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌀", $"{PartyLog.Who(actor, actorName)} tries to flee from {PartyLog.Who(decision.CasterSource, casterName)} but cannot move."));
 
                     yield return CombatPacing.Wait(0.25f);
                     yield break;
@@ -179,7 +179,7 @@ public sealed class ConfusedBehaviorController
                     CharacterController target = decision.PreferredTarget;
                     if (target == null || target.Stats == null || target.Stats.IsDead)
                     {
-                        gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌀", $"{actorName} finds no creature to attack and babbles incoherently."));
+                        gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌀", $"{PartyLog.Who(actor, actorName)} finds no creature to attack and babbles incoherently."));
                         yield break;
                     }
 
@@ -187,7 +187,7 @@ public sealed class ConfusedBehaviorController
                     // babble (PHB p.212; DR37), and a prone one does not stand up for it first.
                     if (IsBarredWhereverItStands(actor, target))
                     {
-                        yield return BabbleAtBarredTarget(gameManager, actorName, target);
+                        yield return BabbleAtBarredTarget(gameManager, PartyLog.Who(actor, actorName), target);
                         yield break;
                     }
 
@@ -209,7 +209,7 @@ public sealed class ConfusedBehaviorController
                     Legality onNearest = AiAttackGuard.Check(actor, target, allowThrow: false);
                     if (!onNearest.Ok && !IsBarOfPlace(onNearest.Bar))
                     {
-                        yield return BabbleAtBarredTarget(gameManager, actorName, target);
+                        yield return BabbleAtBarredTarget(gameManager, PartyLog.Who(actor, actorName), target);
                         yield break;
                     }
 
@@ -234,17 +234,17 @@ public sealed class ConfusedBehaviorController
                     // with its converted standard action, or a nauseated one, declares no attack (PHB p.139, p.143, p.310).
                     if (AiAttackGuard.Passes(actor, target, allowThrow: false) && AiLegal.CanAttackNow(actor, gameManager))
                     {
-                        gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌀", $"{actorName} attacks the nearest creature ({target.Stats.CharacterName})!"));
+                        gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌀", $"{PartyLog.Who(actor, actorName)} attacks the nearest creature ({PartyLog.Who(target)})!"));
                         yield return gameManager.StartCoroutine(gameManager.NPCPerformAttackForAI(actor, target));
                     }
                     else if (approachRefused)
                     {
                         // No move line for a move that never started (batch 13 step 10), or one with nowhere to go.
-                        gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌀", $"{actorName} cannot reach {target.Stats.CharacterName} this turn."));
+                        gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌀", $"{PartyLog.Who(actor, actorName)} cannot reach {PartyLog.Who(target)} this turn."));
                     }
                     else
                     {
-                        gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌀", $"{actorName} stumbles toward {target.Stats.CharacterName} but cannot attack this turn."));
+                        gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌀", $"{PartyLog.Who(actor, actorName)} stumbles toward {PartyLog.Who(target)} but cannot attack this turn."));
                     }
 
                     yield break;
@@ -269,7 +269,7 @@ public sealed class ConfusedBehaviorController
 
     private static IEnumerator BabbleAtBarredTarget(GameManager gameManager, string actorName, CharacterController target)
     {
-        gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌀", $"{actorName} cannot attack the nearest creature ({target.Stats.CharacterName}) and babbles incoherently."));
+        gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌀", $"{actorName} cannot attack the nearest creature ({PartyLog.Who(target)}) and babbles incoherently."));
         yield return CombatPacing.Wait(0.35f);
     }
 
@@ -455,7 +455,7 @@ public sealed class ConfusedBehaviorController
         // (escape only, PHB p.156) cannot make it (batch 12 step 7: both now reach the confusion roll, decision D4).
         if (actor.IsPinned() || actor.Actions == null || !actor.CommitStandardAction())
         {
-            gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌀", $"{actor.Stats.CharacterName} flails in confusion but cannot attack this turn."));
+            gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌀", $"{PartyLog.Who(actor)} flails in confusion but cannot attack this turn."));
             yield return CombatPacing.Wait(0.25f);
             yield break;
         }
@@ -478,7 +478,7 @@ public sealed class ConfusedBehaviorController
         DamageResolutionResult result = actor.Stats.ApplyIncomingDamage(raw, packet);
         int hpAfter = actor.Stats.CurrentHP;
 
-        gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Damage("🩸", $"{actor.Stats.CharacterName} hits itself for {result.FinalDamage} damage{PartyLog.Hp(actor, $" ({hpBefore} → {hpAfter} HP)")}."));
+        gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Damage("🩸", $"{PartyLog.Who(actor)} hits itself for {result.FinalDamage} damage{PartyLog.Hp(actor, $" ({hpBefore} → {hpAfter} HP)")}."));
 
         yield return CombatPacing.Wait(0.35f);
     }

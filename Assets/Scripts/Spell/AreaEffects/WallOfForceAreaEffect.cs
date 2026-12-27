@@ -128,7 +128,7 @@ public class WallOfForceAreaEffect : PersistentAreaEffect, ILineOfEffectBlocker,
             // PHB p.298: "You can form the wall... so that it is not flush with the surface
             // and leave small holes or gaps." — We allow the caster to place it, but
             // creatures in the path at creation time are pushed to adjacent cells.
-            LogEffect($"  ⚠ {character.Stats.CharacterName} is adjacent to the forming Wall of Force.");
+            LogEffect($"  ⚠ {PartyLog.Who(character)} is adjacent to the forming Wall of Force.");
         }
     }
 

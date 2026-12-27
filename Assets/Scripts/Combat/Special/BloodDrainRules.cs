@@ -84,7 +84,7 @@ public static class BloodDrainRules
                 ? $" and gains {PartyLog.Hp(pinner, $"{drain.TempHitPoints} ")}temporary hit points."
                 : PartyLog.Hp(pinner, $"; its {before} temporary hit points do not stack with {drain.TempHitPoints} more") + ".";
         }
-        return $"{pinner.Stats.CharacterName} feeds on {victim.Stats.CharacterName}'s blood{temp}";
+        return $"{PartyLog.Who(pinner)} feeds on {PartyLog.Who(victim)}'s blood{temp}";
     }
 
     /// <summary>

@@ -284,7 +284,7 @@ public class SummoningService : MonoBehaviour
                 {
                     summon.HasEnteredPostConcentrationDuration = true;
                     summon.RemainingRounds = Mathf.Max(1, summon.TotalDurationRounds);
-                    CombatUI?.ShowCombatLog(CombatLogHelper.Expired("", $"{summon.Controller.Stats.CharacterName}: concentration ended, {summon.RemainingRounds} rounds until dismissal."));
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Expired("", $"{PartyLog.Who(summon.Controller)}: concentration ended, {summon.RemainingRounds} rounds until dismissal."));
                 }
                 else
                 {
@@ -299,9 +299,9 @@ public class SummoningService : MonoBehaviour
             if (!holdByConcentration)
             {
                 if (summon.RemainingRounds == 2)
-                    CombatUI?.ShowCombatLog(CombatLogHelper.SummonRaw($"{summon.Controller.Stats.CharacterName}: 2 rounds remaining."));
+                    CombatUI?.ShowCombatLog(CombatLogHelper.SummonRaw($"{PartyLog.Who(summon.Controller)}: 2 rounds remaining."));
                 else if (summon.RemainingRounds == 1)
-                    CombatUI?.ShowCombatLog(CombatLogHelper.Buff("", $"{summon.Controller.Stats.CharacterName}: 1 round remaining!"));
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Buff("", $"{PartyLog.Who(summon.Controller)}: 1 round remaining!"));
             }
 
             if (!holdByConcentration && summon.RemainingRounds <= 0)

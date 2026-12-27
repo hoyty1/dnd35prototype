@@ -408,7 +408,7 @@ public static class TouchAttackRules
     /// words whether the foe dodged it, was lost to its concealment or was not there at all (batch 17 step 8, DR11).
     /// </summary>
     internal static string MissedHeldTouchText(CharacterController caster, string where, SpellData spell)
-        => CombatLogHelper.Info("✋", $"{caster.Stats.CharacterName} reaches for {where} with the held {spell?.Name ?? "charge"}: miss. The charge is still held.");
+        => CombatLogHelper.Info("✋", $"{PartyLog.Who(caster)} reaches for {where} with the held {spell?.Name ?? "charge"}: miss. The charge is still held.");
 
     /// <summary>The words a touch log line appends for a hit lost to concealment (<see cref="MissesByConcealment"/>).</summary>
     public static string ConcealmentNote(int roll, int missChance)

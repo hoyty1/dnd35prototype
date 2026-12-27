@@ -98,7 +98,7 @@ public class RegenerationEffect : MonoBehaviour
             Debug.Log($"[Regeneration] {_owner.Stats.CharacterName}'s Ring of Regeneration stabilizes at {_owner.Stats.CurrentHP} HP!");
 
             if (GameManager.Instance != null)
-                GameManager.Instance.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"💍 {_owner.Stats.CharacterName}'s Ring of Regeneration prevents death!{PartyLog.Hp(_owner, $" Stabilized at {_owner.Stats.CurrentHP} HP.")}"));
+                GameManager.Instance.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"💍 {PartyLog.Who(_owner)}'s Ring of Regeneration prevents death!{PartyLog.Hp(_owner, $" Stabilized at {_owner.Stats.CurrentHP} HP.")}"));
         }
     }
 

@@ -56,7 +56,7 @@ public partial class GameManager
         int cha = turner.Stats.CHAMod;
         bool greater = turner.Stats.GreaterTurningActive;
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Death("✝", $"️ {name} invokes {(greater ? "Greater Turning" : "Turn Undead")}! (Attempt {turner.Stats.TurnUndeadAttemptsUsedToday}/{turner.Stats.MaxTurnUndeadAttemptsPerDay})"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Death("✝", $"️ {PartyLog.Who(turner, name)} invokes {(greater ? "Greater Turning" : "Turn Undead")}! (Attempt {turner.Stats.TurnUndeadAttemptsUsedToday}/{turner.Stats.MaxTurnUndeadAttemptsPerDay})"));
 
         int checkRoll = DiceService.D20("Turning check");
         // +2 with 5 ranks in Knowledge (religion) (PHB p.33, p.78, p.159).
@@ -68,7 +68,7 @@ public partial class GameManager
 
         List<CharacterController> candidates = GetTurnUndeadCandidates(turner, out List<CharacterController> blocked);
         foreach (CharacterController undead in blocked)
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   {undead.Stats.CharacterName} has no line of effect from {name} (total cover): not affected."));
+            CombatUI?.ShowCombatLog(PartyLog.Because(undead, CombatLogHelper.Info("", $"   {PartyLog.Who(undead)} has no line of effect from {PartyLog.Who(turner, name)} (total cover): not affected.")));
 
         // The turnable undead of this attempt, in order: the check's limit, and the skip over already turned ones.
         var order = new List<CharacterController>();
@@ -77,12 +77,12 @@ public partial class GameManager
             int hd = undead.Stats.GetHitDice();
             if (!includeTurned && IsTurnedUndead(undead))
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   {undead.Stats.CharacterName} is already turned: skipped."));
+                CombatUI?.ShowCombatLog(PartyLog.Because(undead, CombatLogHelper.Info("", $"   {PartyLog.Who(undead)} is already turned: skipped.")));
                 continue;
             }
             if (hd > maxHd)
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   {undead.Stats.CharacterName}{PartyLog.Hd(undead, $" ({hd} HD)")} is too powerful to be turned."));
+                CombatUI?.ShowCombatLog(PartyLog.Because(undead, CombatLogHelper.Info("", $"   {PartyLog.Who(undead)}{PartyLog.Hd(undead, $" ({hd} HD)")} is too powerful to be turned.")));
                 continue;
             }
             order.Add(undead);
@@ -106,7 +106,7 @@ public partial class GameManager
                 int hd = undead.Stats.GetHitDice();
                 if (hd > pool)
                 {
-                    CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   {undead.Stats.CharacterName}{PartyLog.Hd(undead, $" ({hd} HD)")} needs more than the {PartyLog.Hd(null, $"{pool} ")}HD left: the turning stops here."));
+                    CombatUI?.ShowCombatLog(PartyLog.Because(undead, CombatLogHelper.Info("", $"   {PartyLog.Who(undead)}{PartyLog.Hd(undead, $" ({hd} HD)")} needs more than the {PartyLog.Hd(null, $"{pool} ")}HD left: the turning stops here.")));
                     break;
                 }
                 pool -= hd;
@@ -119,7 +119,7 @@ public partial class GameManager
                     HandleSummonDeathCleanup(undead);
                     destroyed++;
                     string source = greater && !canDestroy ? "Greater Turning" : "holy power";
-                    CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   💥 {undead.Stats.CharacterName} is destroyed by {source}!{PartyLog.Hd(undead, $" ({hd} HD)")}"));
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   💥 {PartyLog.Who(undead)} is destroyed by {source}!{PartyLog.Hd(undead, $" ({hd} HD)")}"));
                 }
                 else
                 {
@@ -130,7 +130,7 @@ public partial class GameManager
 
                     RegisterTurnUndeadTracker(undead, turner);
                     turned++;
-                    CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   ↩ {undead.Stats.CharacterName} is turned for 10 rounds and flees!{PartyLog.Hd(undead, $" ({hd} HD)")}"));
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   ↩ {PartyLog.Who(undead)} is turned for 10 rounds and flees!{PartyLog.Hd(undead, $" ({hd} HD)")}"));
                 }
             }
 
@@ -177,7 +177,7 @@ public partial class GameManager
         CharacterStats s = actor.Stats;
         int bonus = s.RageAbilityBonus;
         CombatUI?.ShowCombatLog(CombatLogHelper.Damage("⚡",
-            $"{s.CharacterName} enters a BARBARIAN RAGE! +{bonus} STR, +{bonus} CON, +{bonus / 2} Will, -2 AC for {s.RageRoundsRemaining} rounds!"));
+            $"{PartyLog.Who(actor)} enters a BARBARIAN RAGE! +{bonus} STR, +{bonus} CON, +{bonus / 2} Will, -2 AC for {s.RageRoundsRemaining} rounds!"));
         UpdateAllStatsUI();
     }
 

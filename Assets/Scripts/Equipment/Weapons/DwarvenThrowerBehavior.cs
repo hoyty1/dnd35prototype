@@ -38,12 +38,12 @@ public class DwarvenThrowerBehavior : SpecificItemBehavior
         if (!RacialTraitRules.IsOfKind(character.Stats, "Dwarf"))
         {
             Log($"WARNING: {character.Stats.CharacterName} ({race}) equips Dwarven Thrower — no special abilities for non-dwarves");
-            GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.Damage("⚠", $"{character.Stats.CharacterName} is not a dwarf — Dwarven Thrower functions as a normal warhammer."));
+            GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.Damage("⚠", $"{PartyLog.Who(character)} is not a dwarf — Dwarven Thrower functions as a normal warhammer."));
         }
         else
         {
             Log($"Equipped by dwarf {character.Stats.CharacterName}");
-            GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"🪓 Dwarven Thrower bonds with {character.Stats.CharacterName}!"));
+            GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"🪓 Dwarven Thrower bonds with {PartyLog.Who(character)}!"));
         }
     }
 
@@ -114,7 +114,7 @@ public class DwarvenThrowerBehavior : SpecificItemBehavior
         // Returning behavior on thrown hit
         if (!IsTargetAdjacent(target))
         {
-            logNotes.Add($"🪓 Dwarven Thrower returns to {Wielder.Stats.CharacterName}'s hand!");
+            logNotes.Add($"🪓 Dwarven Thrower returns to {PartyLog.Who(Wielder)}'s hand!");
             Log("Returned after thrown attack");
         }
     }

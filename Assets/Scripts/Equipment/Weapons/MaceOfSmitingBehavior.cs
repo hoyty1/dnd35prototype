@@ -60,7 +60,7 @@ public class MaceOfSmitingBehavior : SpecificItemBehavior
                 // The destruction effect is a special property, not a normal crit
             }
 
-            logNotes.Add($"{DisplayName}: CONSTRUCT DESTROYED! {target.Stats.CharacterName} is instantly shattered!");
+            logNotes.Add($"{DisplayName}: CONSTRUCT DESTROYED! {PartyLog.Who(target)} is instantly shattered!");
             Log($"Mace of Smiting: {target.Stats.CharacterName} (Construct) destroyed on critical hit!");
 
             target.Stats.CurrentHP = -100;

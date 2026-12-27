@@ -305,7 +305,7 @@ public class AIService : MonoBehaviour
         string turnText = PartyView.TurnText(npc, _gameManager.GetSummonDisplayName(npc));
         if (turnText != null)
             _gameManager.CombatUI?.SetTurnIndicator(turnText);
-        _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Summon("", $"<color={turnColor}>{turnIcon} {_gameManager.GetSummonDisplayName(npc)}'s turn begins</color>"));
+        _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Summon("", $"<color={turnColor}>{turnIcon} {PartyLog.Who(npc, _gameManager.GetSummonDisplayName(npc))}'s turn begins</color>"));
         yield return CombatPacing.Wait(0.6f);
         if (CombatEnded())
             yield break;
@@ -323,7 +323,7 @@ public class AIService : MonoBehaviour
                 yield break;
             }
 
-            _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌀", $"{npc.Stats.CharacterName} is confused but acts normally."));
+            _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌀", $"{PartyLog.Who(npc)} is confused but acts normally."));
         }
 
         // Charm only restricts targets: a suggestion, fear or turning takes the turn over first, as on a PC's turn
@@ -350,7 +350,7 @@ public class AIService : MonoBehaviour
         {
             CharacterController source = fascinatedDecision != null ? fascinatedDecision.CasterSource : null;
             string sourceName = source != null && source.Stats != null ? source.Stats.CharacterName : "nothing";
-            _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("👁", $"{npc.Stats.CharacterName} stares blankly at {sourceName} and takes no actions."));
+            _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("👁", $"{PartyLog.Who(npc)} stares blankly at {PartyLog.Who(source, sourceName)} and takes no actions."));
             yield return CombatPacing.Wait(0.25f);
             yield break;
         }
@@ -419,7 +419,7 @@ public class AIService : MonoBehaviour
                 }
                 if (crawl.Performed)
                 {
-                    _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{npc.Stats.CharacterName} crawls 5 feet and stays prone."));
+                    _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{PartyLog.Who(npc)} crawls 5 feet and stays prone."));
                     _stayedProneThisTurn = npc;
                 }
                 else
@@ -432,7 +432,7 @@ public class AIService : MonoBehaviour
             }
             else if (proneChoice == ProneStartChoice.StayProne)
             {
-                _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{npc.Stats.CharacterName} stays prone and fights from the ground."));
+                _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{PartyLog.Who(npc)} stays prone and fights from the ground."));
                 _stayedProneThisTurn = npc;
             }
             if (proneChoice == ProneStartChoice.StandUp || (proneChoice == ProneStartChoice.Crawl && !crawlSquare.HasValue))
@@ -533,11 +533,11 @@ public class AIService : MonoBehaviour
                 if (CombatEnded() || !npc.CanTakeTurnActions() || groped.CoreOutcome is true)
                     yield break;
                 string npcName = npc.Stats != null ? npc.Stats.CharacterName : npc.name;
-                _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Failure("", $"{npcName} cannot find a target and keeps searching the battlefield."));
+                _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Failure("", $"{PartyLog.Who(npc, npcName)} cannot find a target and keeps searching the battlefield."));
                 yield break;
             }
 
-            _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{npc.Stats.CharacterName} spots {targetPC.Stats.CharacterName} after searching."));
+            _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{PartyLog.Who(npc)} spots {PartyLog.Who(targetPC)} after searching."));
         }
 
         // The weapon fallback (batch 13 step 15, AI-073): a creature that holds no weapon it can fight with (empty hands
@@ -627,7 +627,7 @@ public class AIService : MonoBehaviour
         // cannot pass the boundary (PHB p.263). The sphere is now a stationary area effect.
         if (ResilientSphereAreaEffect.IsCharacterInAnySphere(npc))
         {
-            _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.IceBlue("🔮", $"{npc.Stats.CharacterName} is enclosed in a Resilient Sphere — attacks and spells cannot pass through the boundary!"));
+            _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.IceBlue("🔮", $"{PartyLog.Who(npc)} is enclosed in a Resilient Sphere — attacks and spells cannot pass through the boundary!"));
             // NPC skips offensive actions but could still move within sphere
             yield return CombatPacing.Wait(0.5f);
             yield break;
@@ -947,7 +947,7 @@ public class AIService : MonoBehaviour
             yield break;
 
         string npcName = npc.Stats.CharacterName;
-        _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{npcName} has no valid targets and starts searching."));
+        _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{PartyLog.Who(npc, npcName)} has no valid targets and starts searching."));
 
         // Needs no movement: an entangled or rooted creature listens as well as any (the entry's own gate tests the move action).
         if (TryLookAgainForAI(npc))
@@ -958,14 +958,14 @@ public class AIService : MonoBehaviour
 
         if (!npc.Actions.HasMoveAction || npc.Stats.MovementBlockedByCondition)
         {
-            _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Failure("", $"{npcName} cannot move to search this turn."));
+            _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Failure("", $"{PartyLog.Who(npc, npcName)} cannot move to search this turn."));
             yield break;
         }
 
         Vector2Int searchDestination;
         if (!TryFindSearchDestination(npc, out searchDestination) || searchDestination == npc.GridPosition)
         {
-            _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{npcName} scans the area but finds no better position."));
+            _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{PartyLog.Who(npc, npcName)} scans the area but finds no better position."));
             yield break;
         }
 
@@ -981,7 +981,7 @@ public class AIService : MonoBehaviour
             yield break; // refused before the first step (no path, or the shared legality): nothing spent (D3)
         // The move executor spent the move action before the first step (D3).
 
-        _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{npcName} moves to search for enemies."));
+        _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{PartyLog.Who(npc, npcName)} moves to search for enemies."));
         yield return CombatPacing.Wait(0.35f);
     }
 
@@ -1211,7 +1211,7 @@ public class AIService : MonoBehaviour
         // Cornered: it cowers (PHB p.159; the glossary's cowering, p.307: no actions, -2 AC, no Dex bonus) until its next
         // turn, when the compulsion pass looks again.
         _gameManager.ApplyCondition(npc, CombatConditionType.Cowering, 1, source, sourceNameOverride: "Turned (cornered)", sourceCategory: "Turned");
-        _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{npc.Stats.CharacterName} is turned and cannot flee: it cowers, unable to act."));
+        _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{PartyLog.Who(npc)} is turned and cannot flee: it cowers, unable to act."));
         yield return CombatPacing.Wait(0.35f);
     }
 
@@ -1239,7 +1239,7 @@ public class AIService : MonoBehaviour
             _gameManager.MoveCharacterAlongComputedPathForAI(MoveRequest.ForAI(npc, bestCell.Coords, _gameManager.GetPlayerMoveSecondsPerStepForAI(), MoveSpend.MoveAction, advanceMove)));
         if (CombatEnded() || !npc.CanTakeTurnActions() || advanceMove.Refused)
             yield break; // a refused move spends nothing (D3); the executor spent this one before the first step
-        _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{npc.Stats.CharacterName} advances toward {target.Stats.CharacterName}!"));
+        _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{PartyLog.Who(npc)} advances toward {PartyLog.Who(target)}!"));
         yield return CombatPacing.Wait(0.5f);
     }
 
@@ -1482,7 +1482,7 @@ public class AIService : MonoBehaviour
                 // moved this round, and the step provokes no AoO), then the priced move (AI-088).
                 if (!approach && ctx.Threatened && TryFiveFootStepOutOfThreat(npc, from, breaksTurning))
                 {
-                    _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{name} takes a 5-foot step away from {from.Stats.CharacterName} to keep its distance."));
+                    _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{PartyLog.Who(npc, name)} takes a 5-foot step away from {PartyLog.Who(from)} to keep its distance."));
                     yield return CombatPacing.Wait(0.35f);
                     // The step is no action (PHB p.144), so the move action is still there to direct its spell effect
                     // (batch 15 step 14 review), planned again from the new square.
@@ -1503,8 +1503,8 @@ public class AIService : MonoBehaviour
                 if (CombatEnded() || !move.Performed || npc.Stats == null || !npc.CanTakeTurnActions())
                     yield break;
                 _gameManager.CombatUI?.ShowCombatLog(approach
-                    ? CombatLogHelper.Info("", $"{name} advances toward {from.Stats.CharacterName}.")
-                    : CombatLogHelper.Info("", $"{name} backs away from {from.Stats.CharacterName} to keep its distance."));
+                    ? CombatLogHelper.Info("", $"{PartyLog.Who(npc, name)} advances toward {PartyLog.Who(from)}.")
+                    : CombatLogHelper.Info("", $"{PartyLog.Who(npc, name)} backs away from {PartyLog.Who(from)} to keep its distance."));
                 yield return CombatPacing.Wait(0.5f);
                 yield break;
             }
@@ -2337,7 +2337,7 @@ public class AIService : MonoBehaviour
                 {
                     if (!_gameManager.TryTakeFiveFootStepForAI(npc, ctx.TouchSquare.Value))
                         yield break;
-                    _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{name} takes a 5-foot step to reach {patientName}."));
+                    _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{PartyLog.Who(npc, name)} takes a 5-foot step to reach {PartyLog.Who(patient, patientName)}."));
                     yield return CombatPacing.Wait(0.35f);
                 }
                 else
@@ -2353,7 +2353,7 @@ public class AIService : MonoBehaviour
                     }
                     if (!move.Performed)
                         yield break; // refused, nothing spent: today's turn
-                    _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{name} moves to reach {patientName}."));
+                    _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{PartyLog.Who(npc, name)} moves to reach {PartyLog.Who(patient, patientName)}."));
                     yield return CombatPacing.Wait(0.5f);
                 }
                 outcome.Moved = true;
@@ -2389,7 +2389,7 @@ public class AIService : MonoBehaviour
                 if (!move.Performed)
                     yield break;
                 outcome.Moved = true;
-                _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{name} moves toward {patientName} to heal them."));
+                _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{PartyLog.Who(npc, name)} moves toward {PartyLog.Who(patient, patientName)} to heal them."));
                 yield return CombatPacing.Wait(0.5f);
                 yield break;
             }
@@ -2546,7 +2546,7 @@ public class AIService : MonoBehaviour
             {
                 if (!_gameManager.TryTakeFiveFootStepForAI(npc, square.Value))
                     yield break;
-                _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{name} takes a 5-foot step to reach {patientName}."));
+                _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{PartyLog.Who(npc, name)} takes a 5-foot step to reach {PartyLog.Who(patient, patientName)}."));
                 yield return CombatPacing.Wait(0.35f);
             }
             else
@@ -2562,7 +2562,7 @@ public class AIService : MonoBehaviour
                 }
                 if (!move.Performed)
                     yield break; // refused, nothing spent: the turn the priority picked
-                _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{name} moves to reach {patientName}."));
+                _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{PartyLog.Who(npc, name)} moves to reach {PartyLog.Who(patient, patientName)}."));
                 yield return CombatPacing.Wait(0.5f);
             }
             outcome.Moved = true;
@@ -2707,7 +2707,7 @@ public class AIService : MonoBehaviour
             _gameManager.MoveCharacterAlongComputedPathForAI(MoveRequest.ForAI(npc, destination, _gameManager.GetPlayerMoveSecondsPerStepForAI(), MoveSpend.MoveAction, attempt)
                 .ConvertingStandard()
                 .AtElevation(feet)
-                .LoggingOnStart(CombatLogHelper.Info("", $"{npc.Stats.CharacterName} gives up its standard action to move toward {focus.Stats.CharacterName}."))));
+                .LoggingOnStart(CombatLogHelper.Info("", $"{PartyLog.Who(npc)} gives up its standard action to move toward {PartyLog.Who(focus)}."))));
         if (attempt.Started && !CombatEnded())
             yield return CombatPacing.Wait(0.5f);
     }
@@ -2861,7 +2861,7 @@ public class AIService : MonoBehaviour
                     if (npc.HasTerrainManipulation)
                         ActivateTerrainManipulation(npc);
 
-                    _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{npc.Stats.CharacterName} advances toward {target.Stats.CharacterName}!"));
+                    _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{PartyLog.Who(npc)} advances toward {PartyLog.Who(target)}!"));
                     yield return CombatPacing.Wait(0.5f);
                 }
             }
@@ -3097,7 +3097,7 @@ public class AIService : MonoBehaviour
             else
             {
                 _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("🔥",
-                    $"{npc.Stats.CharacterName} moves into position to use its breath weapon!"));
+                    $"{PartyLog.Who(npc)} moves into position to use its breath weapon!"));
                 yield return CombatPacing.Wait(0.4f);
             }
         }
@@ -3693,7 +3693,7 @@ public class AIService : MonoBehaviour
                 {
                     // The executor spent the move action before the first step.
                     _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("🐉",
-                        $"{npc.Stats.CharacterName} maneuvers into optimal breath weapon position!"));
+                        $"{PartyLog.Who(npc)} maneuvers into optimal breath weapon position!"));
                     yield return CombatPacing.Wait(0.4f);
                 }
             }
@@ -3747,7 +3747,7 @@ public class AIService : MonoBehaviour
                                     yield break; // dropped while moving (CMB-073), or refused before the first step: nothing spent (D3)
                                 // The executor spent the move action before the first step.
                                 _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("🐉",
-                                    $"{npc.Stats.CharacterName} repositions after breath weapon."));
+                                    $"{PartyLog.Who(npc)} repositions after breath weapon."));
                                 yield return CombatPacing.Wait(0.3f);
                             }
                         }
@@ -3814,7 +3814,7 @@ public class AIService : MonoBehaviour
 
                 if (!advanceMove.Refused) // a refused move spends nothing and the routine goes on (D3; the executor spent this one first)
                 {
-                    _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{npc.Stats.CharacterName} advances toward {target.Stats.CharacterName}!"));
+                    _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{PartyLog.Who(npc)} advances toward {PartyLog.Who(target)}!"));
                     yield return CombatPacing.Wait(0.5f);
                 }
             }
@@ -3899,9 +3899,9 @@ public class AIService : MonoBehaviour
             // And only with an attack left to declare (AiLegal.CanAttackNow; batch 14 step 10, AI-080).
             bool blindAttackAllowed = AiLegal.CanAttackNow(npc, _gameManager) && AiAttackGuard.Passes(npc, closestPC);
             if (blindAttackAllowed && tracker.IsPinpointedThisRound(closestPC))
-                _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{npc.Stats.CharacterName} cannot see {closestPC.Stats.CharacterName} and attacks the square it has pinpointed."));
+                _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{PartyLog.Who(npc)} cannot see {PartyLog.Who(closestPC)} and attacks the square it has pinpointed."));
             else if (blindAttackAllowed && lastKnown.HasValue)
-                _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Failure("", $"{npc.Stats.CharacterName} cannot see {closestPC.Stats.CharacterName} clearly and fires at the last known position."));
+                _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Failure("", $"{PartyLog.Who(npc)} cannot see {PartyLog.Who(closestPC)} clearly and fires at the last known position."));
 
             if (blindAttackAllowed && (tracker.IsPinpointedThisRound(closestPC) || lastKnown.HasValue))
             {
@@ -3923,7 +3923,7 @@ public class AIService : MonoBehaviour
                     if (!npc.CanTakeTurnActions() || blindMove.Refused)
                         yield break; // dropped while moving (CMB-073), or refused before the first step: nothing spent (D3)
                     // The executor spent the move action before the first step.
-                    _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{npc.Stats.CharacterName} advances, trying to reacquire line of sight through concealment."));
+                    _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{PartyLog.Who(npc)} advances, trying to reacquire line of sight through concealment."));
                     yield return CombatPacing.Wait(0.4f);
                 }
             }
@@ -3984,7 +3984,7 @@ public class AIService : MonoBehaviour
                 {
                     tookTacticalStep = true;
                     riskIsTooHigh = false;
-                    _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Damage("", $"{npc.Stats.CharacterName} takes a tactical 5-foot step to avoid incoming attacks before firing."));
+                    _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Damage("", $"{PartyLog.Who(npc)} takes a tactical 5-foot step to avoid incoming attacks before firing."));
                     Debug.Log($"[AI][RangedAoO] {npc.Stats.CharacterName} 5-foot steps to {stepDestination} (expected={riskAssessment.ExpectedDamage:F1}, tolerance={riskAssessment.RiskTolerance:F1})");
                     yield return CombatPacing.Wait(0.35f);
                 }
@@ -4035,9 +4035,9 @@ public class AIService : MonoBehaviour
                 if (!retreatMove.Refused) // a refused move spends nothing and the routine goes on (D3; the executor spent this one first)
                 {
                     if (shouldRetreatForRisk)
-                        _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{npc.Stats.CharacterName} repositions to avoid provoking attacks of opportunity."));
+                        _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{PartyLog.Who(npc)} repositions to avoid provoking attacks of opportunity."));
                     else
-                        _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{npc.Stats.CharacterName} retreats to maintain distance!"));
+                        _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{PartyLog.Who(npc)} retreats to maintain distance!"));
 
                     yield return CombatPacing.Wait(0.5f);
                 }
@@ -4368,7 +4368,7 @@ public class AIService : MonoBehaviour
                 // A withdraw the executor refused (no path, or the shared legality) leaves the turn to the rest of the routine.
                 if (withdrawAttempt.Started)
                 {
-                    _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{npc.Stats.CharacterName} withdraws from {target.Stats.CharacterName}."));
+                    _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{PartyLog.Who(npc)} withdraws from {PartyLog.Who(target)}."));
                     yield return CombatPacing.Wait(0.45f);
                     yield break;
                 }
@@ -4431,7 +4431,7 @@ public class AIService : MonoBehaviour
 
                 if (!advanceMove.Refused) // a refused move spends nothing and the routine goes on (D3; the executor spent this one first)
                 {
-                    _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{npc.Stats.CharacterName} advances methodically toward {target.Stats.CharacterName}."));
+                    _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{PartyLog.Who(npc)} advances methodically toward {PartyLog.Who(target)}."));
                     yield return CombatPacing.Wait(0.5f);
                 }
             }
@@ -4491,7 +4491,7 @@ public class AIService : MonoBehaviour
         {
             if (CombatEnded() || !swarm.CanTakeTurnActions())
                 yield break;
-            _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{swarm.Stats.CharacterName} stays where it was summoned and swarms over its square."));
+            _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{PartyLog.Who(swarm)} stays where it was summoned and swarms over its square."));
             yield return CombatPacing.Wait(0.3f);
             yield return _gameManager.StartCoroutine(ApplySwarmDamageToOccupants(swarm));
             yield break;
@@ -4512,22 +4512,22 @@ public class AIService : MonoBehaviour
 
         if (target == null)
         {
-            _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{swarm.Stats.CharacterName} finds no living creatures to swarm."));
+            _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{PartyLog.Who(swarm)} finds no living creatures to swarm."));
             yield return CombatPacing.Wait(0.3f);
             yield return _gameManager.StartCoroutine(ApplySwarmDamageToOccupants(swarm));
             yield break;
         }
 
-        _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{swarm.Stats.CharacterName} scans for nearest creature: {target.Stats.CharacterName}."));
+        _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{PartyLog.Who(swarm)} scans for nearest creature: {PartyLog.Who(target)}."));
 
         // Indiscriminate swarms (Summon Swarm) attack nearest creature regardless of team
         if (indiscriminate && TeamUtility.IsAlly(swarm, target))
         {
             CharacterController summonCaster = _gameManager.GetSummonCasterForAI(swarm);
             if (summonCaster != null && target == summonCaster)
-                _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{swarm.Stats.CharacterName} is uncontrolled and attacks its summoner {target.Stats.CharacterName}!"));
+                _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(swarm)} is uncontrolled and attacks its summoner {PartyLog.Who(target)}!"));
             else
-                _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{swarm.Stats.CharacterName} is uncontrolled and attacks ally {target.Stats.CharacterName}!"));
+                _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(swarm)} is uncontrolled and attacks ally {PartyLog.Who(target)}!"));
         }
 
         if (AiLegal.CanMoveNow(swarm, _gameManager) && SwarmMoveSquare(swarm, target, indiscriminate, out int? moveFeet) is Vector2Int moveSquare)
@@ -4575,15 +4575,15 @@ public class AIService : MonoBehaviour
 
         if (target == null)
         {
-            _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{swarm.Stats.CharacterName} finds nothing where it went."));
+            _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{PartyLog.Who(swarm)} finds nothing where it went."));
         }
         else if (SwarmKnowsPlaceOf(swarm, target) && swarm.IsTargetInCurrentWeaponRange(target))
         {
-            _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{swarm.Stats.CharacterName} occupies {target.Stats.CharacterName}'s space and continues swarming."));
+            _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{PartyLog.Who(swarm)} occupies {PartyLog.Who(target)}'s space and continues swarming."));
         }
         else
         {
-            _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{swarm.Stats.CharacterName} shuffles toward {target.Stats.CharacterName}."));
+            _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{PartyLog.Who(swarm)} shuffles toward {PartyLog.Who(target)}."));
         }
 
         yield return CombatPacing.Wait(0.3f);
@@ -4779,7 +4779,7 @@ public class AIService : MonoBehaviour
                 // checks (SPL-004, AI-006).
                 string dmgTypeStr = traits.SwarmDamageType.ToString();
                 DamageResolutionResult dealt = _gameManager.DealDamage(victim, damage, SwarmRules.AttackPacket(swarm));
-                _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Interrupted("", $"🐝 {swarm.Stats.CharacterName} swarm damage: {dealt.FinalDamage} {dmgTypeStr} damage to {victim.Stats.CharacterName}! (no attack roll){GameManager.DescribeMitigation(dealt)}"));
+                _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Interrupted("", $"🐝 {PartyLog.Who(swarm)} swarm damage: {dealt.FinalDamage} {dmgTypeStr} damage to {PartyLog.Who(victim)}! (no attack roll){GameManager.DescribeMitigation(dealt)}"));
                 NoticeRules.Attacked(swarm);
                 NoticeRules.OnStruck(victim, swarm, ranged: false, _gameManager);
 
@@ -4788,7 +4788,7 @@ public class AIService : MonoBehaviour
                 // Check if victim died from swarm damage
                 if (victim.Stats.IsDead)
                 {
-                    _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Death("💀", $"{victim.Stats.CharacterName} is killed by the swarm!"));
+                    _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Death("💀", $"{PartyLog.Who(victim)} is killed by the swarm!"));
                     continue;
                 }
 
@@ -4801,11 +4801,11 @@ public class AIService : MonoBehaviour
 
                     if (saveResult.Succeeded)
                     {
-                        _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Success("💪", $"{victim.Stats.CharacterName} resists distraction (Fort {saveResult.Total} vs DC {traits.DistractionDC})."));
+                        _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Success("💪", $"{PartyLog.Who(victim)} resists distraction (Fort {saveResult.Total} vs DC {traits.DistractionDC})."));
                     }
                     else
                     {
-                        _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"🤢 {victim.Stats.CharacterName} fails distraction save (Fort {saveResult.Total} vs DC {traits.DistractionDC}) — nauseated for 1 round!"));
+                        _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"🤢 {PartyLog.Who(victim)} fails distraction save (Fort {saveResult.Total} vs DC {traits.DistractionDC}) — nauseated for 1 round!"));
                         victim.ApplyNauseatedCondition(1, $"{swarm.Stats.CharacterName} Distraction");
                     }
                     yield return CombatPacing.Wait(0.2f);
@@ -6417,7 +6417,7 @@ public class AIService : MonoBehaviour
                 var touchMove = new MoveAttempt();
                 yield return _gameManager.StartCoroutine(
                     _gameManager.MoveCharacterAlongComputedPathForAI(MoveRequest.ForAI(npc, approach.Value, _gameManager.GetPlayerMoveSecondsPerStepForAI(), MoveSpend.MoveAction, touchMove)
-                        .LoggingOnStart(CombatLogHelper.Info("✋", $"{npc.Stats.CharacterName} moves to touch {candidate.Stats.CharacterName} with the held {held.Name}."))));
+                        .LoggingOnStart(CombatLogHelper.Info("✋", $"{PartyLog.Who(npc)} moves to touch {PartyLog.Who(candidate)} with the held {held.Name}."))));
                 if (CombatEnded() || ThreatSystem.IsMoverIncapacitated(npc))
                     yield break; // dropped by an attack of opportunity on the way (CMB-073)
                 if (touchMove.Refused)
@@ -7482,7 +7482,7 @@ public class AIService : MonoBehaviour
 
         // Log the attack
         _gameManager.CombatUI?.ShowCombatLog(
-            CombatLogHelper.Info("", $"{npc.Stats.CharacterName} uses {attack.Name} against {target.Stats.CharacterName}!"));
+            CombatLogHelper.Info("", $"{PartyLog.Who(npc)} uses {attack.Name} against {PartyLog.Who(target)}!"));
 
         // Apply cooldown
         npc.ApplyRangedSpecialAttackCooldown();
@@ -7518,7 +7518,7 @@ public class AIService : MonoBehaviour
                 specialPacket.SourceCreature = npc;
                 DamageResolutionResult dealt = _gameManager.DealDamage(target, damage, specialPacket);
                 _gameManager.CombatUI?.ShowCombatLog(
-                    CombatLogHelper.Damage("💥", $"{npc.Stats.CharacterName}'s {attack.Name} hits for {dealt.FinalDamage} {attack.DamageType} damage{GameManager.DescribeMitigation(dealt)}!"));
+                    CombatLogHelper.Damage("💥", $"{PartyLog.Who(npc)}'s {attack.Name} hits for {dealt.FinalDamage} {attack.DamageType} damage{GameManager.DescribeMitigation(dealt)}!"));
 
                 // Check for on-hit effects (blinding on crit, etc.)
                 if (!string.IsNullOrEmpty(attack.OnHitStatusEffectType) && !attack.OnHitOnCritOnly)
@@ -7529,7 +7529,7 @@ public class AIService : MonoBehaviour
             else
             {
                 _gameManager.CombatUI?.ShowCombatLog(
-                    CombatLogHelper.Failure("❌", $"{npc.Stats.CharacterName}'s {attack.Name} misses!"));
+                    CombatLogHelper.Failure("❌", $"{PartyLog.Who(npc)}'s {attack.Name} misses!"));
             }
         }
         finally
@@ -7589,7 +7589,7 @@ public class AIService : MonoBehaviour
         }
 
         _gameManager.CombatUI?.ShowCombatLog(
-            CombatLogHelper.Info("", $"{npc.Stats.CharacterName} attempts to engulf {target.Stats.CharacterName}!"));
+            CombatLogHelper.Info("", $"{PartyLog.Who(npc)} attempts to engulf {PartyLog.Who(target)}!"));
 
         // Target makes Reflex save to avoid
         var saveResult = SavingThrowResolver.ResolveReflexSave(target.Stats, engulf.ReflexSaveDC, "Engulf",
@@ -7603,12 +7603,12 @@ public class AIService : MonoBehaviour
         if (saveResult.Succeeded)
         {
             _gameManager.CombatUI?.ShowCombatLog(
-                CombatLogHelper.Success("💨", $"{target.Stats.CharacterName} evades engulf (Reflex {saveResult.Total} vs DC {engulf.ReflexSaveDC})!"));
+                CombatLogHelper.Success("💨", $"{PartyLog.Who(target)} evades engulf (Reflex {saveResult.Total} vs DC {engulf.ReflexSaveDC})!"));
             return true;
         }
 
         _gameManager.CombatUI?.ShowCombatLog(
-            CombatLogHelper.Damage("⚠", $"{target.Stats.CharacterName} is engulfed (Reflex {saveResult.Total} vs DC {engulf.ReflexSaveDC})!"));
+            CombatLogHelper.Damage("⚠", $"{PartyLog.Who(target)} is engulfed (Reflex {saveResult.Total} vs DC {engulf.ReflexSaveDC})!"));
         
         // Apply engulfed condition
         target.ApplyEngulfedCondition(npc, engulf);
@@ -7630,7 +7630,7 @@ public class AIService : MonoBehaviour
             return;
 
         _gameManager.CombatUI?.ShowCombatLog(
-            CombatLogHelper.Info("", $"{npc.Stats.CharacterName} activates {terrain.Name} in a {terrain.RadiusFeet}-ft radius!"));
+            CombatLogHelper.Info("", $"{PartyLog.Who(npc)} activates {terrain.Name} in a {terrain.RadiusFeet}-ft radius!"));
 
         // Mark terrain as difficult in the area around the NPC
         // This would typically interact with the GridSystem to mark affected cells
@@ -7724,14 +7724,14 @@ public class AIService : MonoBehaviour
         if (hit && SpellCaster.TouchAttackMissesByConcealment(attacker, target, true, out int missRoll, out int missChance))
         {
             Debug.Log($"[AI] Ranged touch attack misses due to concealment ({missRoll} ≤ {missChance}).");
-            _gameManager?.CombatUI?.ShowCombatLog(CombatLogHelper.Failure("🌫", $"{attacker.Stats.CharacterName}'s ranged touch attack misses {target.Stats.CharacterName} due to concealment ({missRoll} ≤ {missChance}%)."));
+            _gameManager?.CombatUI?.ShowCombatLog(CombatLogHelper.Failure("🌫", $"{PartyLog.Who(attacker)}'s ranged touch attack misses {PartyLog.Who(target)} due to concealment ({missRoll} ≤ {missChance}%)."));
             return false;
         }
 
         // A blinking monster's own 20% (PHB p.206; a natural attack, not a spell; combat basics step 7 review).
         if (hit && TouchAttackRules.MissesByAttackerBlink(attacker, out int blinkRoll, out int blinkChance))
         {
-            _gameManager?.CombatUI?.ShowCombatLog(CombatLogHelper.Failure("🌀", $"{attacker.Stats.CharacterName}'s ranged touch attack hits {target.Stats.CharacterName}{TouchAttackRules.BlinkMissNote(blinkRoll, blinkChance)}."));
+            _gameManager?.CombatUI?.ShowCombatLog(CombatLogHelper.Failure("🌀", $"{PartyLog.Who(attacker)}'s ranged touch attack hits {PartyLog.Who(target)}{TouchAttackRules.BlinkMissNote(blinkRoll, blinkChance)}."));
             return false;
         }
 
@@ -7783,7 +7783,7 @@ public class AIService : MonoBehaviour
             if (saveResult.Succeeded)
             {
                 _gameManager.CombatUI?.ShowCombatLog(
-                    CombatLogHelper.Success("💪", $"{target.Stats.CharacterName} resists {attack.OnHitStatusEffectType} ({saveTypeName} {saveResult.Total} vs DC {attack.OnHitSaveDC})!"));
+                    CombatLogHelper.Success("💪", $"{PartyLog.Who(target)} resists {attack.OnHitStatusEffectType} ({saveTypeName} {saveResult.Total} vs DC {attack.OnHitSaveDC})!"));
                 return;
             }
         }
@@ -7799,13 +7799,13 @@ public class AIService : MonoBehaviour
             case "blinded":
                 target.ApplyBlindedCondition(duration, "Special Attack");
                 _gameManager.CombatUI?.ShowCombatLog(
-                    CombatLogHelper.Debuff("🌑", $"{target.Stats.CharacterName} is blinded for {duration} round(s)!"));
+                    CombatLogHelper.Debuff("🌑", $"{PartyLog.Who(target)} is blinded for {duration} round(s)!"));
                 break;
             
             case "sickened":
                 target.ApplySickenedCondition(duration, "Special Attack");
                 _gameManager.CombatUI?.ShowCombatLog(
-                    CombatLogHelper.Debuff("🤢", $"{target.Stats.CharacterName} is sickened for {duration} round(s)!"));
+                    CombatLogHelper.Debuff("🤢", $"{PartyLog.Who(target)} is sickened for {duration} round(s)!"));
                 break;
             
             default:

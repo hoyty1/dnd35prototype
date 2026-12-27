@@ -79,7 +79,7 @@ public class StinkingCloudAreaEffect : PersistentAreaEffect
             return;
 
         string timing = isInitial ? "is within" : "enters";
-        LogEffect($"{character.Stats.CharacterName} {timing} the stinking cloud.");
+        LogEffect($"{PartyLog.Who(character)} {timing} the stinking cloud.");
         ApplyConcealment(character);
 
         // If creature had lingering nausea from this cloud and re-entered, remove from lingering
@@ -92,7 +92,7 @@ public class StinkingCloudAreaEffect : PersistentAreaEffect
         }
         else
         {
-            LogEffect($"  {character.Stats.CharacterName} is {PartyLog.Unaffected(character, "immune to the nauseating vapors")}.");
+            LogEffect($"  {PartyLog.Who(character)} is {PartyLog.Unaffected(character, "immune to the nauseating vapors")}.");
         }
     }
 
@@ -109,7 +109,7 @@ public class StinkingCloudAreaEffect : PersistentAreaEffect
         // If already nauseated by this cloud, remains nauseated (no new save)
         if (_nauseatedCreatures.Contains(character))
         {
-            LogEffect($"  {character.Stats.CharacterName} remains nauseated in the stinking cloud.");
+            LogEffect($"  {PartyLog.Who(character)} remains nauseated in the stinking cloud.");
             return;
         }
 
@@ -123,7 +123,7 @@ public class StinkingCloudAreaEffect : PersistentAreaEffect
             return;
 
         RemoveConcealment(character);
-        LogEffect($"{character.Stats.CharacterName} leaves the stinking cloud.");
+        LogEffect($"{PartyLog.Who(character)} leaves the stinking cloud.");
 
         // If creature was nauseated, start lingering nausea timer
         if (_nauseatedCreatures.Contains(character))
@@ -131,7 +131,7 @@ public class StinkingCloudAreaEffect : PersistentAreaEffect
             int lingeringRounds = SpellDiceRules.Roll(SpellDice.Of(1, 4, 1), Metamagic, null); // 1d4+1, the cast's Empower and Maximize (batch 11 step 19)
             _lingeringNausea[character] = lingeringRounds;
             _nauseatedCreatures.Remove(character);
-            LogEffect($"  {character.Stats.CharacterName} is still nauseated for {lingeringRounds} rounds after leaving.");
+            LogEffect($"  {PartyLog.Who(character)} is still nauseated for {lingeringRounds} rounds after leaving.");
         }
     }
 
@@ -151,7 +151,7 @@ public class StinkingCloudAreaEffect : PersistentAreaEffect
                     int lingeringRounds = SpellDiceRules.Roll(SpellDice.Of(1, 4, 1), Metamagic, null); // 1d4+1, the cast's Empower and Maximize (batch 11 step 19)
                     // Re-apply with explicit duration so the condition system ticks it down
                     character.ApplyCondition(CombatConditionType.Nauseated, lingeringRounds, "Stinking Cloud (lingering)");
-                    LogEffect($"  {character.Stats.CharacterName} remains nauseated for {lingeringRounds} rounds after cloud expires.");
+                    LogEffect($"  {PartyLog.Who(character)} remains nauseated for {lingeringRounds} rounds after cloud expires.");
                 }
             }
         }
@@ -189,11 +189,11 @@ public class StinkingCloudAreaEffect : PersistentAreaEffect
 
         if (save.Succeeded)
         {
-            LogEffect($"  💨 {creature.Stats.CharacterName} Fort save:{PartyLog.Save(creature, $"d20({save.Roll}) + {save.Modifier} = ", save.Total, save.NaturalSuffix)} vs DC {SaveDC} — SUCCESS{save.NaturalSuffix} (not nauseated this round).");
+            LogEffect($"  💨 {PartyLog.Who(creature)} Fort save:{PartyLog.Save(creature, $"d20({save.Roll}) + {save.Modifier} = ", save.Total, save.NaturalSuffix)} vs DC {SaveDC} — SUCCESS{save.NaturalSuffix} (not nauseated this round).");
         }
         else
         {
-            LogEffect($"  💨 {creature.Stats.CharacterName} Fort save:{PartyLog.Save(creature, $"d20({save.Roll}) + {save.Modifier} = ", save.Total, save.NaturalSuffix)} vs DC {SaveDC} — FAILED{save.NaturalSuffix} → NAUSEATED!");
+            LogEffect($"  💨 {PartyLog.Who(creature)} Fort save:{PartyLog.Save(creature, $"d20({save.Roll}) + {save.Modifier} = ", save.Total, save.NaturalSuffix)} vs DC {SaveDC} — FAILED{save.NaturalSuffix} → NAUSEATED!");
             ApplyNauseated(creature);
         }
     }
@@ -297,12 +297,12 @@ public class StinkingCloudAreaEffect : PersistentAreaEffect
             {
                 toRemove.Add(creature);
                 creature.RemoveCondition(CombatConditionType.Nauseated);
-                LogEffect($"  {creature.Stats.CharacterName}'s nausea from Stinking Cloud wears off.");
+                LogEffect($"  {PartyLog.Who(creature)}'s nausea from Stinking Cloud wears off.");
             }
             else
             {
                 _lingeringNausea[creature] = remaining;
-                LogEffect($"  {creature.Stats.CharacterName} still nauseated ({remaining} round(s) remaining).");
+                LogEffect($"  {PartyLog.Who(creature)} still nauseated ({remaining} round(s) remaining).");
             }
         }
 

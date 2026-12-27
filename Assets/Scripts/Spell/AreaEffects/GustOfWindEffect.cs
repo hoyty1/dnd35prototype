@@ -57,7 +57,7 @@ public class GustOfWindEffect
                 continue;
 
             string targetName = target.Stats.CharacterName;
-            log.AppendLine($"  → {targetName}");
+            log.AppendLine($"  → {PartyLog.Who(target, targetName)}");
 
             // The one spell resistance check (SpellSaveRules, batch 11 step 18, SPL-122): d20 + CL + Spell Penetration.
             if (spell != null && spell.SpellResistanceApplies && target.Stats.SpellResistance > 0)

@@ -467,7 +467,7 @@ public partial class GameManager
         PC3.DebugPrintTags();
 
         CombatUI?.ShowCombatLog(CombatLogHelper.Buff("🏹", "Armor Targeting Test: Skeleton archers prioritize Unarmored > Light > Medium > Heavy when targets are in range."));
-        CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   {PC1.Stats.CharacterName}: {PC1.GetArmorTag()} | {PC2.Stats.CharacterName}: {PC2.GetArmorTag()} | {PC3.Stats.CharacterName}: {PC3.GetArmorTag()}"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   {PartyLog.Who(PC1)}: {PC1.GetArmorTag()} | {PartyLog.Who(PC2)}: {PC2.GetArmorTag()} | {PartyLog.Who(PC3)}: {PC3.GetArmorTag()}"));
     }
 
     private void ConfigureTigerHuntTestParty()

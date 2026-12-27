@@ -48,7 +48,7 @@ public partial class GameManager
         // Melee touch missed → no effect
         if (result.RequiredAttackRoll && !result.AttackHit)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Failure("❌", $"Vampiric Touch misses {target.Stats.CharacterName}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Failure("❌", $"Vampiric Touch misses {PartyLog.Who(target)}."));
             return true;
         }
 
@@ -79,7 +79,7 @@ public partial class GameManager
         result.TargetHPAfter = hpAfter;
         result.TargetKilled = target.Stats.IsDead;
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"🖤 {caster.Stats.CharacterName}'s Vampiric Touch deals {damage} negative energy damage to {target.Stats.CharacterName}{PartyLog.Hp(target, $" ({hpBefore} → {hpAfter} HP)")}."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"🖤 {PartyLog.Who(caster)}'s Vampiric Touch deals {damage} negative energy damage to {PartyLog.Who(target)}{PartyLog.Hp(target, $" ({hpBefore} → {hpAfter} HP)")}."));
 
         // Concentration on damage is checked downstream in the touch pipeline (uses result.DamageDealt).
 
@@ -102,12 +102,12 @@ public partial class GameManager
 
             caster.ApplyFalseLifeEffect(vampiricTempHP);
 
-            CombatUI?.ShowCombatLog(CombatLogHelper.Failure("🩸", $"{caster.Stats.CharacterName} drains{PartyLog.Hp(caster, $" {tempHP}")} temporary HP from {target.Stats.CharacterName} (lasts 1 hour)."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Failure("🩸", $"{PartyLog.Who(caster)} drains{PartyLog.Hp(caster, $" {tempHP}")} temporary HP from {PartyLog.Who(target)} (lasts 1 hour)."));
         }
 
         if (target.Stats.IsDead)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("💀", $"{target.Stats.CharacterName} is slain by Vampiric Touch!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("💀", $"{PartyLog.Who(target)} is slain by Vampiric Touch!"));
             // OnDeath/HandleSummonDeathCleanup are called downstream in the touch pipeline (uses result.TargetKilled).
         }
 

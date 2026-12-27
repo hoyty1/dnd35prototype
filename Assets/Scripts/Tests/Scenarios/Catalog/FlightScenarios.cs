@@ -756,7 +756,7 @@ namespace Tests.Scenarios
                     var targets = GustKeys.Select(k => ctx.Get(k)).ToList();
                     var effect = new GustOfWindEffect();
                     effect.Initialize(wiz, SpellDatabase.GetSpell(SpellNames.GUST_OF_WIND).Clone(), Rect(3, 14, 10, 10), targets, 14, 3);
-                    string log = effect.ResolveEffect() ?? string.Empty;
+                    string log = PartyLog.Plain(effect.ResolveEffect() ?? string.Empty);
                     foreach (string k in GustKeys)
                         Fact(ctx, k + ".outcome", Outcome(log, ctx.Get(k).Stats.CharacterName));
                     return log.Length > 0;

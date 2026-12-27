@@ -68,16 +68,16 @@ public class SpikeStoneAreaEffect : PersistentAreaEffect
             int hpAfter = character.Stats.CurrentHP;
 
             string saveStr = saved ? $"Reflex{PartyLog.Save(character, string.Empty, reflexTotal, reflexSave.NaturalSuffix)} vs DC {ReflexDC} SAVED (half){reflexSave.NaturalSuffix}" : $"Reflex{PartyLog.Save(character, string.Empty, reflexTotal, reflexSave.NaturalSuffix)} vs DC {ReflexDC} FAILED{reflexSave.NaturalSuffix}";
-            LogEffect($"💎 {character.Stats.CharacterName} steps on spike stones: 1d8={damage} → {dealt.FinalDamage} piercing ({saveStr}){GameManager.DescribeMitigation(dealt)}{PartyLog.Hp(character, $" [{hpBefore}→{hpAfter} HP]")}");
+            LogEffect($"💎 {PartyLog.Who(character)} steps on spike stones: 1d8={damage} → {dealt.FinalDamage} piercing ({saveStr}){GameManager.DescribeMitigation(dealt)}{PartyLog.Hp(character, $" [{hpBefore}→{hpAfter} HP]")}");
 
             if (character.Stats.IsDead)
             {
-                LogEffect($"💀 {character.Stats.CharacterName} has been slain by spike stones!");
+                LogEffect($"💀 {PartyLog.Who(character)} has been slain by spike stones!");
             }
         }
         else
         {
-            LogEffect($"{character.Stats.CharacterName} is standing on spike stones (half speed, 1d8 per 5 ft moved).");
+            LogEffect($"{PartyLog.Who(character)} is standing on spike stones (half speed, 1d8 per 5 ft moved).");
         }
     }
 

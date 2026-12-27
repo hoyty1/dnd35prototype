@@ -60,7 +60,7 @@ public class ObscuringMistAreaEffect : PersistentAreaEffect
             return;
 
         string timing = isInitial ? "is within" : "enters";
-        LogEffect($"{character.Stats.CharacterName} {timing} the obscuring mist.");
+        LogEffect($"{PartyLog.Who(character)} {timing} the obscuring mist.");
         ApplyConcealment(character);
     }
 
@@ -78,7 +78,7 @@ public class ObscuringMistAreaEffect : PersistentAreaEffect
             return;
 
         RemoveConcealment(character);
-        LogEffect($"{character.Stats.CharacterName} leaves the obscuring mist and loses concealment from it.");
+        LogEffect($"{PartyLog.Who(character)} leaves the obscuring mist and loses concealment from it.");
     }
 
     protected override void OnAreaExpires()
@@ -135,7 +135,7 @@ public class ObscuringMistAreaEffect : PersistentAreaEffect
 
         TurnDurations.SustainAtRoundBoundary(effect, 1);
         statusMgr.ActiveEffects.Add(effect);
-        LogEffect($"{character.Stats.CharacterName} is shrouded by mist (20% at 5 ft, 50% beyond 5 ft).");
+        LogEffect($"{PartyLog.Who(character)} is shrouded by mist (20% at 5 ft, 50% beyond 5 ft).");
     }
 
     private void RemoveConcealment(CharacterController character)

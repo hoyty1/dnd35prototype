@@ -6336,7 +6336,7 @@ public static class GrappleDamageRulesTests
         {
             ScenarioHooks.RollFilter = TripDice(20, 1, 20, 20, 1);
             ScenarioHooks.ManeuverResolved = (by, target, type, r) => { if (r != null && r.IsCounterTrip) counters.Add(by); };
-            ScenarioHooks.CombatLog = line => { if (line != null) logLines.Add(line); };
+            ScenarioHooks.CombatLog = line => { if (line != null) logLines.Add(PartyLog.Plain(line)); };
 
             npc = CreateIterativeAttacker("ExecutorCounterTripNpc");
             npc.IsControllable = false;

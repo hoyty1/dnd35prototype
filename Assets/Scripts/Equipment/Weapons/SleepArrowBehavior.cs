@@ -27,12 +27,12 @@ public class SleepArrowBehavior : SpecificItemBehavior
         {
             // Sleep for a long duration (effectively until woken — standard action to wake)
             target.ApplyCondition(CombatConditionType.Asleep, 100, "Sleep Arrow");
-            logNotes.Add($"Sleep Arrow: {target.Stats.CharacterName} falls asleep! (Will DC {SleepDC} failed{PartyLog.Save(target, ": ", $"{save.Roll}, ", $"total {save.Total}", save.NaturalSuffix)})");
+            logNotes.Add($"Sleep Arrow: {PartyLog.Who(target)} falls asleep! (Will DC {SleepDC} failed{PartyLog.Save(target, ": ", $"{save.Roll}, ", $"total {save.Total}", save.NaturalSuffix)})");
             Log($"{target.Stats.CharacterName} falls asleep (Will {save.Total} < DC {SleepDC})");
         }
         else
         {
-            logNotes.Add($"Sleep Arrow: {target.Stats.CharacterName} resists sleep (Will DC {SleepDC}{PartyLog.Save(target, ": ", $"roll {save.Roll}, ", $"total {save.Total}", save.NaturalSuffix)})");
+            logNotes.Add($"Sleep Arrow: {PartyLog.Who(target)} resists sleep (Will DC {SleepDC}{PartyLog.Save(target, ": ", $"roll {save.Roll}, ", $"total {save.Total}", save.NaturalSuffix)})");
             Log($"{target.Stats.CharacterName} resists sleep (Will {save.Total} >= DC {SleepDC})");
         }
     }

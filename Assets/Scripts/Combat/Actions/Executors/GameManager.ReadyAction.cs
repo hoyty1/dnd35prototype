@@ -50,7 +50,7 @@ public partial class GameManager
             return false;
         }
         actor.ReadiedAction = readied;
-        CombatUI?.ShowCombatLog(CombatLogHelper.Info("⏳", $"{actor.Stats.CharacterName} readies an action: {readied.Describe()}."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("⏳", $"{PartyLog.Who(actor)} readies an action: {PartyLog.Naming(readied.Watched, readied.Describe())}."));
         UpdateInitiativeUI();
         return true;
     }
@@ -415,7 +415,7 @@ public partial class GameManager
             CombatPresentation.MarkStop(StopKind.PlayerReaction, readier);
         readier.ReadiedAction = null;
         MoveReadierInInitiative(readier);
-        CombatUI?.ShowCombatLog(CombatLogHelper.Special("⚡", $"{readier.Stats.CharacterName}'s readied action triggers: {triggerText}."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Special("⚡", $"{PartyLog.Who(readier)}'s readied action triggers: {PartyLog.Naming(triggerCreature, triggerText)}."));
         Debug.Log($"[Ready] {readier.Stats.CharacterName} fires its readied action ({ra.Describe()}) at {triggerCreature.Stats.CharacterName}.");
 
         _readiedFireCount++;
@@ -698,7 +698,7 @@ public partial class GameManager
             _readiedPromptReadier = readier;
             _readiedPromptOpen = true;
             _readiedPromptTake = true;
-            CombatUI.ShowCombatLog(CombatLogHelper.Info("⏳", $"{triggerText}: {name}'s readied action can trigger ({ra.Describe()})."));
+            CombatUI.ShowCombatLog(CombatLogHelper.Info("⏳", $"{PartyLog.Naming(trigger, triggerText)}: {PartyLog.Who(readier, name)}'s readied action can trigger ({PartyLog.Naming(ra.Watched, ra.Describe())})."));
             CombatUI.ShowConfirmationDialog(
                 title: "Readied Action",
                 message: $"{PartyView.Told(triggerText, trigger)}.\n{name} readied: {PartyView.Told(ra.Describe(), ra.Watched)}.\nTake the readied action?",
@@ -719,7 +719,7 @@ public partial class GameManager
             if (!take)
             {
                 ra.Declined = TriggerInstance(trigger, key);
-                CombatUI.ShowCombatLog(CombatLogHelper.Info("⏳", $"{name} lets the trigger pass; the action stays readied."));
+                CombatUI.ShowCombatLog(CombatLogHelper.Info("⏳", $"{PartyLog.Who(readier, name)} lets the trigger pass; the action stays readied."));
             }
         }
     }

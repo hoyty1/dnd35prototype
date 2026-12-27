@@ -58,10 +58,10 @@ public partial class GameManager
             return false;
 
         string actionName = string.IsNullOrWhiteSpace(attemptedActionLabel) ? "that action" : attemptedActionLabel;
-        CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{actor.Stats.CharacterName} is pinned and cannot use {actionName}. Only grapple escape actions are allowed."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(actor)} is pinned and cannot use {actionName}. Only grapple escape actions are allowed."));
 
         if (!actor.Actions.HasStandardAction)
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{actor.Stats.CharacterName} has no standard action left to attempt an escape and must end the turn."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(actor)} has no standard action left to attempt an escape and must end the turn."));
 
         // Grapple actions are now presented as direct action buttons in the main action panel.
         ShowActionChoices();
@@ -84,7 +84,7 @@ public partial class GameManager
         if (!pc.IsGrappling())
         {
             LogMenuFlow("ShowGrappleActionMenu(PUBLIC):PC_NOT_GRAPPLING", pc);
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} is not currently grappling."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} is not currently grappling."));
             ShowActionChoices();
             return;
         }
@@ -92,7 +92,7 @@ public partial class GameManager
         if (!pc.TryGetGrappleState(out CharacterController opponent, out _, out _, out _))
         {
             LogMenuFlow("ShowGrappleActionMenu(PUBLIC):NO_GRAPPLE_STATE", pc);
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} is no longer in a grapple."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} is no longer in a grapple."));
             ShowActionChoices();
             return;
         }
@@ -209,7 +209,7 @@ public partial class GameManager
         bool isHolder = pc.IsHoldingWithImprovedGrab();
         if (!isHolder && (!pc.IsGrappling() || !pc.TryGetGrappleState(out _, out _, out _, out _)))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} is not currently in a valid grapple state."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} is not currently in a valid grapple state."));
             ShowActionChoices();
             return false;
         }
@@ -225,7 +225,7 @@ public partial class GameManager
         bool rakeStillOpen = actionType == GrappleActionType.AttackUnarmed && pc.UsesNaturalAttacksForGrappleAttack() && pc.CanRakeInGrapple(out _);
         if (CharacterController.IsIterativeGrappleAttackAction(actionType) && !rakeStillOpen && !CanUseGrappleAttackOption(pc, actionType))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} has no grapple attacks remaining in the shared attack pool this turn."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} has no grapple attacks remaining in the shared attack pool this turn."));
             ShowActionChoices();
             return false;
         }
@@ -300,7 +300,7 @@ public partial class GameManager
 
         if (!CanUseOverrun(pc, out string reason))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot use Overrun: {reason}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} cannot use Overrun: {reason}."));
             return;
         }
 
@@ -424,18 +424,18 @@ public partial class GameManager
         // Improved Precise Shot (PHB p.97, Benefit): a ranged weapon shot or thrown at a grappling opponent strikes the
         // opponent chosen, with no roll. The feat names ranged weapons, so a ray or other ranged touch spell still strikes
         // at random (step 21 review).
-        string attackerName = attacker.Stats != null ? attacker.Stats.CharacterName : attacker.name;
+        string attackerName = PartyLog.Who(attacker, attacker.Stats != null ? attacker.Stats.CharacterName : attacker.name);
         if (weaponAttack && FeatManager.HasImprovedPreciseShot(attacker.Stats))
         {
-            log = $"{attackerName}'s ranged attack into the grapple goes to its aim, {target.Stats.CharacterName}: Improved Precise Shot (PHB p.97).";
+            log = $"{attackerName}'s ranged attack into the grapple goes to its aim, {PartyLog.Who(target)}: Improved Precise Shot (PHB p.97).";
             return target;
         }
 
         int roll = DiceService.Roll(1, combatants.Count, "Ranged attack into a grapple");
         CharacterController struck = combatants[Mathf.Clamp(roll - 1, 0, combatants.Count - 1)];
         log = struck == target
-            ? $"{attackerName}'s ranged attack into the grapple goes to its aim, {target.Stats.CharacterName} (rolled {roll} of {combatants.Count}; PHB p.151)."
-            : $"{attackerName}'s ranged attack into the grapple strikes {struck.Stats.CharacterName} instead of {target.Stats.CharacterName} (rolled {roll} of {combatants.Count}; PHB p.151).";
+            ? $"{attackerName}'s ranged attack into the grapple goes to its aim, {PartyLog.Who(target)} (rolled {roll} of {combatants.Count}; PHB p.151)."
+            : $"{attackerName}'s ranged attack into the grapple strikes {PartyLog.Who(struck)} instead of {PartyLog.Who(target)} (rolled {roll} of {combatants.Count}; PHB p.151).";
         return struck;
     }
 
@@ -649,7 +649,7 @@ public partial class GameManager
             ConcentrationCheckType.Grappled,
             spell);
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Warning("🪢", $"{conditionLabel.ToUpperInvariant()} casting concentration ({caster.Stats.CharacterName}, {spell.Name}): {PartyLog.Bonus(caster, $"d20 {check.D20Roll} + conc {check.TotalBonus} = ")}{check.TotalRoll} vs DC {dc} (20 + spell level {spell.SpellLevel})"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Warning("🪢", $"{conditionLabel.ToUpperInvariant()} casting concentration ({PartyLog.Who(caster)}, {spell.Name}): {PartyLog.Bonus(caster, $"d20 {check.D20Roll} + conc {check.TotalBonus} = ")}{check.TotalRoll} vs DC {dc} (20 + spell level {spell.SpellLevel})"));
 
         CastStageTrace.Mark(caster, spell, CastStageTrace.Distraction, check.Success ? "grappled-passed" : "grappled-lost");
         return check.Success;
@@ -734,7 +734,7 @@ public partial class GameManager
         List<Vector2Int> validSquares = GetValidFreeAdjacentGrappleMoveSquares(actor);
         if (validSquares.Count == 0)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("", $"{actor.Stats.CharacterName} has no adjacent squares to move to after the grapple ends."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("", $"{PartyLog.Who(actor)} has no adjacent squares to move to after the grapple ends."));
             return false;
         }
 
@@ -840,7 +840,7 @@ public partial class GameManager
 
         CombatUI?.SetActionButtonsVisible(false);
         CombatUI?.SetTurnIndicator($"{actor.Stats.CharacterName} - Grapple ended: choose a free adjacent square");
-        CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{actor.Stats.CharacterName} finishes the escape by moving to an adjacent square (PHB p.156): choose one."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{PartyLog.Who(actor)} finishes the escape by moving to an adjacent square (PHB p.156): choose one."));
     }
 
     /// <summary>True when <paramref name="actor"/> may make the free escape move to <paramref name="destination"/>: an adjacent square it fits in.</summary>
@@ -894,13 +894,13 @@ public partial class GameManager
         if (outcome.StopMovement)
         {
             if (actor.Stats != null)
-                CombatUI?.ShowCombatLog(CombatLogHelper.CriticalFailure("⛔", $"{actor.Stats.CharacterName}'s escape move stops ({outcome.Reason}) after an attack of opportunity."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.CriticalFailure("⛔", $"{PartyLog.Who(actor)}'s escape move stops ({outcome.Reason}) after an attack of opportunity."));
         }
         else if (CanMakeFreeAdjacentGrappleMove(actor, destination))
         {
             actor.MoveToCell(Grid.GetCell(destination), markAsMoved: false);
             if (actor.GridPosition == destination)
-                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("", $"{actor.Stats.CharacterName} moves to ({destination.x},{destination.y}) (free action after ending grapple)."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("", $"{PartyLog.Who(actor)} moves{PartyLog.Place(actor, $" to ({destination.x},{destination.y})")} (free action after ending grapple)."));
         }
 
         RefreshFlankedConditions();
@@ -975,7 +975,7 @@ public partial class GameManager
             return false;
         if (GetValidFreeAdjacentGrappleMoveSquares(escaper).Count == 0)
             return false;
-        CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{escaper.Stats.CharacterName} must finish the escape by moving into an adjacent square (PHB p.156): choose one of the highlighted squares."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(escaper)} must finish the escape by moving into an adjacent square (PHB p.156): choose one of the highlighted squares."));
         return true;
     }
 
@@ -986,7 +986,7 @@ public partial class GameManager
         ClearFreeAdjacentGrappleMoveSelectionState();
 
         if (actor != null && actor.Stats != null)
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{actor.Stats.CharacterName} remains in place after ending the grapple."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{PartyLog.Who(actor)} remains in place after ending the grapple."));
 
         ShowActionChoices();
     }
@@ -1045,7 +1045,7 @@ public partial class GameManager
             // The selection's click.
             if (destination.HasValue && paths.TryGetValue(destination.Value, out List<Vector2Int> clickedPath))
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.Info("↔", $"{actor.Stats.CharacterName} selects grapple move destination ({destination.Value.x},{destination.Value.y})."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Info("↔", $"{PartyLog.Who(actor)} selects grapple move destination{PartyLog.Place(actor, $" ({destination.Value.x},{destination.Value.y})")}."));
                 StartCoroutine(ExecuteGrappleMovement(actor, clickedPath, uiContinuation: true));
             }
             else
@@ -1060,7 +1060,7 @@ public partial class GameManager
 
         if (pickedNow.HasValue && paths.TryGetValue(pickedNow.Value, out List<Vector2Int> path))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("↔", $"{actor.Stats.CharacterName} takes the grapple to ({pickedNow.Value.x},{pickedNow.Value.y})."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("↔", $"{PartyLog.Who(actor)} takes the grapple{PartyLog.Place(actor, $" to ({pickedNow.Value.x},{pickedNow.Value.y})")}."));
             IEnumerator move = ExecuteGrappleMovement(actor, path, uiContinuation: uiFlow);
             if (!uiFlow)
                 return move;
@@ -1074,7 +1074,7 @@ public partial class GameManager
             return null;
         }
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{actor.Stats.CharacterName} chooses not to move after winning grapple control."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{PartyLog.Who(actor)} chooses not to move after winning grapple control."));
         ClearGrappleMoveSelectionState();
         return null;
     }
@@ -1089,14 +1089,14 @@ public partial class GameManager
         failure = null;
         if (!actor.TryGetActiveGrappleOpponents(out List<CharacterController> opponents) || opponents.Count == 0)
         {
-            failure = $"{actor.Stats.CharacterName} cannot move the grapple: no valid grapple opponents.";
+            failure = $"{PartyLog.Who(actor)} cannot move the grapple: no valid grapple opponents.";
             return false;
         }
 
         int halfSpeedRange = Mathf.Max(0, GetMoveRangeSquaresIgnoringGrapple(actor) / 2);
         if (halfSpeedRange <= 0)
         {
-            failure = $"{actor.Stats.CharacterName} has no available movement (half speed is 0 squares). Grapple move action is spent.";
+            failure = $"{PartyLog.Who(actor)} has no available movement (half speed is 0 squares). Grapple move action is spent.";
             return false;
         }
 
@@ -1110,7 +1110,7 @@ public partial class GameManager
 
         if (_grappleMovePathsByDestination.Count == 0)
         {
-            failure = $"{actor.Stats.CharacterName} beats the grapple check but has no valid destination within half speed ({halfSpeedRange} squares) while dragging grappled opponents.";
+            failure = $"{PartyLog.Who(actor)} beats the grapple check but has no valid destination within half speed ({halfSpeedRange} squares) while dragging grappled opponents.";
             return false;
         }
         return true;
@@ -1432,7 +1432,7 @@ public partial class GameManager
         }
 
         Vector2Int destination = selectedPath[selectedPath.Count - 1];
-        CombatUI?.ShowCombatLog(CombatLogHelper.Info("↔", $"{actor.Stats.CharacterName} selects grapple move destination ({destination.x},{destination.y})."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("↔", $"{PartyLog.Who(actor)} selects grapple move destination{PartyLog.Place(actor, $" ({destination.x},{destination.y})")}."));
         StartCoroutine(ExecuteGrappleMovement(actor, selectedPath, uiContinuation: true));
     }
 
@@ -1495,7 +1495,7 @@ public partial class GameManager
         {
             RestoreOccupancy(temporarilyClearedOpponents);
             EndMoveInLegalSpace(actor, actorStart, actorPath);
-            CombatUI?.ShowCombatLog(CombatLogHelper.CriticalFailure("⛔", $"{actor.Stats.CharacterName}'s grapple move stops after an attack of opportunity; nobody is dragged further."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.CriticalFailure("⛔", $"{PartyLog.Who(actor)}'s grapple move stops after an attack of opportunity; nobody is dragged further."));
         }
         else if (movementDelta != Vector2Int.zero && movedOpponents.Count > 0)
         {
@@ -1521,7 +1521,7 @@ public partial class GameManager
                     SquareCell destinationCell = Grid.GetCell(opponentDestination);
                     if (destinationCell == null)
                     {
-                        CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"Grapple drag failed for {opponent.Stats.CharacterName}: invalid destination square."));
+                        CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"Grapple drag failed for {PartyLog.Who(opponent)}: invalid destination square."));
                         continue;
                     }
 
@@ -1529,12 +1529,12 @@ public partial class GameManager
                     if (opponent.GridPosition == opponentDestination)
                     {
                         movedSet.Add(opponent);
-                        draggedMessages.Add($"{opponent.Stats.CharacterName} dragged to ({opponentDestination.x},{opponentDestination.y})");
+                        draggedMessages.Add($"{PartyLog.Who(opponent)} dragged{PartyLog.Place(opponent, $" to ({opponentDestination.x},{opponentDestination.y})")}");
                     }
                     else if (opponentStartPositions.TryGetValue(opponent, out Vector2Int failedStart))
                     {
                         Grid.SetCreatureOccupancy(opponent, failedStart, opponent.GetVisualSquaresOccupied());
-                        CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"Grapple drag failed for {opponent.Stats.CharacterName}: destination blocked."));
+                        CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"Grapple drag failed for {PartyLog.Who(opponent)}: destination blocked."));
                     }
                 }
 
@@ -1565,7 +1565,7 @@ public partial class GameManager
             RestoreOccupancy(temporarilyClearedOpponents);
         }
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Info("↔", $"{actor.Stats.CharacterName} moves while grappling from ({actorStart.x},{actorStart.y}) to ({actor.GridPosition.x},{actor.GridPosition.y})."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("↔", $"{PartyLog.Who(actor)} moves while grappling{PartyLog.Place(actor, $" from ({actorStart.x},{actorStart.y}) to ({actor.GridPosition.x},{actor.GridPosition.y})")}."));
         for (int i = 0; i < draggedMessages.Count; i++)
             CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   • {draggedMessages[i]}"));
 
@@ -1599,7 +1599,7 @@ public partial class GameManager
         ClearGrappleMoveSelectionState();
 
         if (actor != null && actor.Stats != null)
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{actor.Stats.CharacterName} chooses not to move after winning grapple control."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{PartyLog.Who(actor)} chooses not to move after winning grapple control."));
 
         ShowActionChoices();
     }
@@ -1641,7 +1641,7 @@ public partial class GameManager
         if (!actor.TryGetGrappleState(out CharacterController liveOpponent, out _, out bool isPinned, out bool opponentPinned))
         {
             LogMenuFlow("ShowGrappleActionMenu:NO_LONGER_GRAPPLING", actor);
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{actor.Stats.CharacterName} is no longer in a grapple."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(actor)} is no longer in a grapple."));
             ShowActionChoices();
             return;
         }
@@ -1979,8 +1979,8 @@ public partial class GameManager
         if (options.Count == 0 && !canRake)
         {
             CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", canGrappleAttack
-                ? $"{actor.Stats.CharacterName} has no natural attack left this turn."
-                : $"{actor.Stats.CharacterName} has no grapple attack left on its BAB ladder this turn (PHB p.156)."));
+                ? $"{PartyLog.Who(actor)} has no natural attack left this turn."
+                : $"{PartyLog.Who(actor)} has no grapple attack left on its BAB ladder this turn (PHB p.156)."));
             ShowActionChoices();
             return;
         }
@@ -2047,7 +2047,7 @@ public partial class GameManager
         if (!actor.TryGetGrappleState(out CharacterController opponent, out _, out bool isPinned, out _))
         {
             LogMenuFlow("ShowUseOpponentWeaponHandSelectionMenu:NO_LONGER_GRAPPLING", actor);
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{actor.Stats.CharacterName} is no longer in a grapple."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(actor)} is no longer in a grapple."));
             ShowActionChoices();
             return;
         }
@@ -2055,7 +2055,7 @@ public partial class GameManager
         if (isPinned)
         {
             LogMenuFlow("ShowUseOpponentWeaponHandSelectionMenu:ACTOR_PINNED", actor);
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{actor.Stats.CharacterName} is pinned and cannot use opponent's weapon."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(actor)} is pinned and cannot use opponent's weapon."));
             ShowActionChoices();
             return;
         }
@@ -2066,7 +2066,7 @@ public partial class GameManager
         if (options == null || options.Count == 0)
         {
             LogMenuFlow("ShowUseOpponentWeaponHandSelectionMenu:NO_OPTIONS", actor, $"opponent={opponent.Stats.CharacterName}");
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{opponent.Stats.CharacterName} has no equipped light weapon to use."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(opponent)} has no equipped light weapon to use."));
             ShowActionChoices();
             return;
         }
@@ -2124,7 +2124,7 @@ public partial class GameManager
             && !actor.TryGetImprovedGrabHold(out opponent, out _))
         {
             LogMenuFlow("ShowGrappleDamageModeMenu:NO_LONGER_GRAPPLING", actor);
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{actor.Stats.CharacterName} is no longer in a grapple."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(actor)} is no longer in a grapple."));
             ShowActionChoices();
             return;
         }
@@ -2229,7 +2229,7 @@ public partial class GameManager
             string fallback = string.IsNullOrWhiteSpace(reason)
                 ? "no grapple attacks remain in the shared pool"
                 : reason;
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{actor.Stats.CharacterName} cannot use {actionType}: {fallback}"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(actor)} cannot use {actionType}: {fallback}"));
             Debug.LogWarning($"[GameManager][Grapple] Shared-pool consume failed for {actor.Stats.CharacterName} action={actionType} reason={fallback}");
             return false;
         }
@@ -2333,7 +2333,7 @@ public partial class GameManager
                 return;
             }
 
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("", $"{grappler.Stats.CharacterName} allows {escaper.Stats.CharacterName} to escape."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("", $"{PartyLog.Who(grappler)} allows {PartyLog.Who(escaper)} to escape."));
             bool pinOnly = escaper.EscapePinKeepingGrapple();
             if (!pinOnly)
                 escaper.ReleaseGrappleState("escape allowed by grappler");
@@ -2353,8 +2353,8 @@ public partial class GameManager
 
         string escaperName = escaper.Stats.CharacterName;
         string grapplerName = grappler.Stats.CharacterName;
-        CombatUI.ShowCombatLog(CombatLogHelper.Warning("", $"{escaperName} attempts to escape {grapplerName}'s grapple!"));
-        CombatUI.ShowCombatLog(CombatLogHelper.Warning("", $"Waiting for {grapplerName}'s decision..."));
+        CombatUI.ShowCombatLog(CombatLogHelper.Warning("", $"{PartyLog.Who(escaper, escaperName)} attempts to escape {PartyLog.Who(grappler, grapplerName)}'s grapple!"));
+        CombatUI.ShowCombatLog(CombatLogHelper.Warning("", $"Waiting for {PartyLog.Who(grappler, grapplerName)}'s decision..."));
 
         _escapeOppositionPromptGrappler = grappler;
         _escapeOppositionPromptAnswer = answer;
@@ -2394,7 +2394,7 @@ public partial class GameManager
         if (answer == null)
             return;
         if (oppose && grappler != null && grappler.Stats != null)
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("", $"{grappler.Stats.CharacterName} opposes the escape attempt!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("", $"{PartyLog.Who(grappler)} opposes the escape attempt!"));
         answer(oppose);
     }
 
@@ -2548,7 +2548,7 @@ public partial class GameManager
         }
         else if (!isFreeAction && !actor.CommitStandardAction())
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{actor.Stats.CharacterName} cannot use grapple action: standard action already spent."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(actor)} cannot use grapple action: standard action already spent."));
             ShowActionChoices();
             return;
         }
@@ -2598,7 +2598,7 @@ public partial class GameManager
             yield break;
 
         SpecialAttackResult result = npc.ResolveGrappleAction(GrappleActionType.DamageOpponent, AttackDamageMode.Lethal, null, attackBonusUsed);
-        string header = $"☠ {npc.Stats.CharacterName} chooses grapple action [{GrappleActionType.DamageOpponent}] [BAB {CharacterStats.FormatMod(attackBonusUsed)} | {remainingAttacks} left] against {held.Stats.CharacterName} (Improved Grab hold)";
+        string header = $"☠ {PartyLog.Who(npc)} chooses grapple action [{GrappleActionType.DamageOpponent}] [BAB {CharacterStats.FormatMod(attackBonusUsed)} | {remainingAttacks} left] against {PartyLog.Who(held)} (Improved Grab hold)";
         if (result != null && !string.IsNullOrEmpty(result.Log) && result.Log.Contains("\n"))
         {
             CombatUI?.ShowCombatLog(header);
@@ -2658,7 +2658,7 @@ public partial class GameManager
 
             if (!npc.TryGetGrappleState(out CharacterController opponent, out _, out bool actorPinned, out bool opponentPinned) || opponent == null || opponent.Stats == null)
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{npc.Stats.CharacterName} is in an invalid grapple state and cannot pick a grapple action."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(npc)} is in an invalid grapple state and cannot pick a grapple action."));
                 yield return CombatPacing.Wait(0.35f);
                 yield break;
             }
@@ -2683,7 +2683,7 @@ public partial class GameManager
             }
             if (chosenAction == null)
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{npc.Stats.CharacterName} has no legal grapple actions available."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(npc)} has no legal grapple actions available."));
                 yield return CombatPacing.Wait(0.35f);
                 yield break;
             }
@@ -2722,7 +2722,7 @@ public partial class GameManager
             }
             else if (!isFreeAction && !npc.CommitStandardAction())
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{npc.Stats.CharacterName} cannot use grapple action: standard action already spent."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(npc)} cannot use grapple action: standard action already spent."));
                 break;
             }
 
@@ -2749,7 +2749,7 @@ public partial class GameManager
             string iterativeLabel = usesIterativeAttack
                 ? $" [BAB {CharacterStats.FormatMod(iterativeAttackBonusOverride ?? 0)} | {remainingAttacks} left]"
                 : string.Empty;
-            string npcGrappleHeader = $"☠ {npc.Stats.CharacterName} chooses grapple action [{chosenAction.Value}]{iterativeLabel} against {opponent.Stats.CharacterName}";
+            string npcGrappleHeader = $"☠ {PartyLog.Who(npc)} chooses grapple action [{chosenAction.Value}]{iterativeLabel} against {PartyLog.Who(opponent)}";
             if (!string.IsNullOrEmpty(result.Log) && result.Log.Contains("\n"))
             {
                 CombatUI?.ShowCombatLog(npcGrappleHeader);

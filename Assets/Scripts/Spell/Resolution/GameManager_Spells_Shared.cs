@@ -142,9 +142,9 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"{spec.Emoji} {caster.Stats.CharacterName} casts {spell.Name}! ({shapeStr})");
+        sb.AppendLine($"{spec.Emoji} {PartyLog.Who(caster)} casts {spell.Name}! ({shapeStr})");
         sb.AppendLine($"  Damage: {dice} ({outsiderDice} to outsiders) to the opposed alignment, half to neutral | Will DC {saveDc} partial");
-        sb.AppendLine($"  Targets: {(targets != null ? targets.Count : 0)} creature(s)");
+        sb.AppendLine($"  Targets: {PartyLog.Count(targets)} creature(s)");
         sb.AppendLine();
 
         var areaRoll = new AreaDamageRoll();
@@ -159,7 +159,7 @@ public partial class GameManager
 
                 targetIndex++;
                 string targetName = target.Stats.CharacterName;
-                sb.AppendLine($"  --- Target {targetIndex}: {targetName} ---");
+                sb.AppendLine($"  --- Target {targetIndex}: {PartyLog.Who(target, targetName)} ---");
 
                 Alignment alignment = target.Stats.CharacterAlignment;
                 bool full = spec.IsFullDamage(alignment);
@@ -175,7 +175,7 @@ public partial class GameManager
                 sr.AppendToLog(sb);
                 if (!sr.Overcame)
                 {
-                    sb.AppendLine($"  {targetName} resists {spell.Name} via Spell Resistance!");
+                    sb.AppendLine($"  {PartyLog.Who(target, targetName)} resists {spell.Name} via Spell Resistance!");
                     sb.AppendLine();
                     continue;
                 }
@@ -201,7 +201,7 @@ public partial class GameManager
 
                 if (target.Stats.IsDead)
                 {
-                    sb.AppendLine($"  💀 {targetName} has been slain!");
+                    sb.AppendLine($"  💀 {PartyLog.Who(target, targetName)} has been slain!");
                 }
                 else if (full && !save.Saved)
                 {
@@ -211,7 +211,7 @@ public partial class GameManager
                             sourceCategory: "Spell", sourceId: spell.SpellId);
                     else
                         target.ApplyCondition(spec.Condition, rounds, spell.Name);
-                    sb.AppendLine($"  {targetName} is {spec.ConditionName} for {rounds} round(s).");
+                    sb.AppendLine($"  {PartyLog.Who(target, targetName)} is {spec.ConditionName} for {rounds} round(s).");
                 }
 
                 Debug.Log($"[{spell.Name}] {caster.Stats.CharacterName} -> {targetName}: {dealt.FinalDamage} damage, save {save.Total} vs DC {saveDc}, alignment={alignment}");
@@ -280,10 +280,10 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"✨ {caster.Stats.CharacterName} casts {spellName}! ({shapeStr})");
+        sb.AppendLine($"✨ {PartyLog.Who(caster)} casts {spellName}! ({shapeStr})");
         sb.AppendLine($"  [{(spell.SpellLevel == 0 ? "Cantrip" : $"Level {spell.SpellLevel}")}] {spell.School}");
         sb.AppendLine($"  Damage: {diceCount}d6 {damageType} | Reflex DC {saveDc} for half");
-        sb.AppendLine($"  Targets: {(targets != null ? targets.Count : 0)} creature(s)");
+        sb.AppendLine($"  Targets: {PartyLog.Count(targets)} creature(s)");
         sb.AppendLine();
 
         // One damage roll for the whole effect, with the cast's metamagic (SpellDiceRules; batch 11 step 19, SPL-038),
@@ -303,14 +303,14 @@ public partial class GameManager
                     continue;
 
                 targetIndex++;
-                sb.AppendLine($"  --- Target {targetIndex}: {target.Stats.CharacterName} ---");
+                sb.AppendLine($"  --- Target {targetIndex}: {PartyLog.Who(target)} ---");
 
                 // Check Spell Resistance
                 var srResult = SpellSaveResolver.RollSpellResistance(caster, target, casterLevel);
                 srResult.AppendToLog(sb);
                 if (!srResult.Overcame)
                 {
-                    sb.AppendLine($"  {target.Stats.CharacterName} resists {spellName} via Spell Resistance!");
+                    sb.AppendLine($"  {PartyLog.Who(target)} resists {spellName} via Spell Resistance!");
                     sb.AppendLine();
                     continue;
                 }
@@ -337,7 +337,7 @@ public partial class GameManager
                 sb.AppendLine("  " + PartyLog.HpChange(target, target.Stats.CharacterName, hpBefore, hpAfter));
 
                 if (target.Stats.IsDead)
-                    sb.AppendLine($"  💀 {target.Stats.CharacterName} has been slain!");
+                    sb.AppendLine($"  💀 {PartyLog.Who(target)} has been slain!");
 
                 sb.AppendLine();
             }

@@ -33,7 +33,7 @@ public class SlayingArrowBehavior : SpecificItemBehavior
         // Check if target matches the designated creature type
         if (!IsCreatureType(target, _designatedType))
         {
-            logNotes.Add($"{DisplayName}: {target.Stats.CharacterName} is not a {_designatedType} — no slaying effect.");
+            logNotes.Add($"{DisplayName}: {PartyLog.Who(target)} is not a {_designatedType} — no slaying effect.");
             return;
         }
 
@@ -42,7 +42,7 @@ public class SlayingArrowBehavior : SpecificItemBehavior
         if (!save.Succeeded)
         {
             // Instant death
-            logNotes.Add($"{DisplayName}: {target.Stats.CharacterName} SLAIN! (Fort DC {_saveDC} failed{PartyLog.Save(target, ": ", $"roll {save.Roll}, ", $"total {save.Total}", save.NaturalSuffix)})");
+            logNotes.Add($"{DisplayName}: {PartyLog.Who(target)} SLAIN! (Fort DC {_saveDC} failed{PartyLog.Save(target, ": ", $"roll {save.Roll}, ", $"total {save.Total}", save.NaturalSuffix)})");
             Log($"{target.Stats.CharacterName} slain by {DisplayName} (Fort {save.Total} < DC {_saveDC})");
 
             // Deal massive damage to kill the target
@@ -51,7 +51,7 @@ public class SlayingArrowBehavior : SpecificItemBehavior
         }
         else
         {
-            logNotes.Add($"{DisplayName}: {target.Stats.CharacterName} survives! (Fort DC {_saveDC}{PartyLog.Save(target, ": ", $"roll {save.Roll}, ", $"total {save.Total}", save.NaturalSuffix)})");
+            logNotes.Add($"{DisplayName}: {PartyLog.Who(target)} survives! (Fort DC {_saveDC}{PartyLog.Save(target, ": ", $"roll {save.Roll}, ", $"total {save.Total}", save.NaturalSuffix)})");
             Log($"{target.Stats.CharacterName} survives {DisplayName} (Fort {save.Total} >= DC {_saveDC})");
         }
     }

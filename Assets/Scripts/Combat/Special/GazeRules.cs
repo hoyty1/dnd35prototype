@@ -579,7 +579,7 @@ public static class GazeRules
         {
             Debug.Log($"[Gaze] {lookerName} vs {gazerName}'s {gaze.Name}{(active ? " (active)" : "")}: no save, {look.Reason}");
             if (active)
-                gm.CombatUI?.ShowCombatLog(CombatLogHelper.Info("👁", $"{lookerName} does not meet {gazerName}'s {gaze.Name}: {look.Reason}."));
+                gm.CombatUI?.ShowCombatLog(CombatLogHelper.Info("👁", $"{PartyLog.Who(looker, lookerName)} does not meet {PartyLog.Who(gazer, gazerName)}'s {gaze.Name}: {look.Reason}."));
             return false;
         }
 
@@ -588,7 +588,7 @@ public static class GazeRules
         {
             Debug.Log($"[Gaze] {lookerName} vs {gazerName}'s {gaze.Name}{(active ? " (active)" : "")}: no save, {immune}");
             if (active)
-                gm.CombatUI?.ShowCombatLog(CombatLogHelper.Info("👁", $"{lookerName} is unaffected by {gazerName}'s {gaze.Name}{PartyLog.Defense(looker, $": {immune}")}."));
+                gm.CombatUI?.ShowCombatLog(CombatLogHelper.Info("👁", $"{PartyLog.Who(looker, lookerName)} is unaffected by {PartyLog.Who(gazer, gazerName)}'s {gaze.Name}{PartyLog.Defense(looker, $": {immune}")}."));
             return false;
         }
 
@@ -596,7 +596,7 @@ public static class GazeRules
         {
             Debug.Log($"[Gaze] {lookerName} vs {gazerName}'s {gaze.Name}{(active ? " (active)" : "")}: no save, already charmed by it");
             if (active)
-                gm.CombatUI?.ShowCombatLog(CombatLogHelper.Info("👁", $"{lookerName} is already charmed by {gazerName}."));
+                gm.CombatUI?.ShowCombatLog(CombatLogHelper.Info("👁", $"{PartyLog.Who(looker, lookerName)} is already charmed by {PartyLog.Who(gazer, gazerName)}."));
             return false;
         }
 
@@ -611,7 +611,7 @@ public static class GazeRules
             {
                 if (ScenarioHooks.Special != null)
                     SpecialTrace.Mark(SpecialTrace.GazeObscured, looker, gazerName + "|" + gaze.Name + "|" + obscuredBy + "|d% " + d + activeTag);
-                gm.CombatUI?.ShowCombatLog(CombatLogHelper.Info("👁", $"{lookerName} does not catch {gazerName}'s {gaze.Name} through the {obscuredBy} (d% {d}, {obscured}%): no save{(active ? "" : " this round")}."));
+                gm.CombatUI?.ShowCombatLog(CombatLogHelper.Info("👁", $"{PartyLog.Who(looker, lookerName)} does not catch {PartyLog.Who(gazer, gazerName)}'s {gaze.Name} through the {obscuredBy} (d% {d}, {obscured}%): no save{(active ? "" : " this round")}."));
                 return false;
             }
         }
@@ -630,8 +630,8 @@ public static class GazeRules
                 if (ScenarioHooks.Special != null)
                     SpecialTrace.Mark(SpecialTrace.GazeAvert, looker, gazerName + "|" + gaze.Name + "|" + (ally ? "ally" : "averted") + "|d% " + d + activeTag);
                 gm.CombatUI?.ShowCombatLog(CombatLogHelper.Info("👁", ally
-                    ? $"{lookerName} keeps its eyes from its ally {gazerName}'s {gaze.Name} (d% {d}): no save this round."
-                    : $"{lookerName} averts its eyes from {gazerName}'s {gaze.Name} (d% {d}): no save{(active ? "" : " this round")}."));
+                    ? $"{PartyLog.Who(looker, lookerName)} keeps its eyes from its ally {PartyLog.Who(gazer, gazerName)}'s {gaze.Name} (d% {d}): no save this round."
+                    : $"{PartyLog.Who(looker, lookerName)} averts its eyes from {PartyLog.Who(gazer, gazerName)}'s {gaze.Name} (d% {d}): no save{(active ? "" : " this round")}."));
                 return false;
             }
             if (!ally)
@@ -653,12 +653,12 @@ public static class GazeRules
 
         if (save.Saved)
         {
-            gm.CombatUI?.ShowCombatLog(CombatLogHelper.Success("👁", $"{lookerName} meets {gazerName}'s {gaze.Name}{avertNote} and resists ({roll})."));
+            gm.CombatUI?.ShowCombatLog(CombatLogHelper.Success("👁", $"{PartyLog.Who(looker, lookerName)} meets {PartyLog.Who(gazer, gazerName)}'s {gaze.Name}{avertNote} and resists ({roll})."));
             return false;
         }
 
         int rounds = AuraEffectRules.RollDurationRounds(gaze, DurationDiceContext);
-        gm.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("👁", $"{lookerName} meets {gazerName}'s {gaze.Name}{avertNote} and fails its save ({roll})!"));
+        gm.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("👁", $"{PartyLog.Who(looker, lookerName)} meets {PartyLog.Who(gazer, gazerName)}'s {gaze.Name}{avertNote} and fails its save ({roll})!"));
         string what = gm.ApplyAuraEffect(gazer, looker, gaze, rounds, SourceCategory);
         if (!string.IsNullOrEmpty(what))
             gm.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("👁", "  " + what));
@@ -701,7 +701,7 @@ public static class GazeRules
         if (gazer == null || gazer.Stats == null || GazeOf(gazer) == null || gazer.GazeTurnedOff == off)
             return null;
         gazer.GazeTurnedOff = off;
-        return $"{gazer.Stats.CharacterName} turns its {GazeOf(gazer).Name} {(off ? "off (DMG p.294): nobody saves against it" : "on again")}.";
+        return $"{PartyLog.Who(gazer)} turns its {GazeOf(gazer).Name} {(off ? "off (DMG p.294): nobody saves against it" : "on again")}.";
     }
 
     /// <summary>The source name of the blindness that shut eyes impose (DR5: treated as blinded, DMG p.300).</summary>
@@ -953,7 +953,7 @@ public static class GazeRules
         if (gaze == null || target == null || target.Stats == null || gm == null || gm.CurrentPhase == GameManager.TurnPhase.CombatOver)
             return false;
         string gazerName = gazer.Stats != null ? gazer.Stats.CharacterName : "a creature";
-        gm.CombatUI?.ShowCombatLog(CombatLogHelper.Info("👁", $"{gazerName} fixes {target.Stats.CharacterName} with its {gaze.Name}!"));
+        gm.CombatUI?.ShowCombatLog(CombatLogHelper.Info("👁", $"{PartyLog.Who(gazer, gazerName)} fixes {PartyLog.Who(target)} with its {gaze.Name}!"));
         return ResolveGazeSave(target, gazer, gaze, gm, active: true);
     }
 }

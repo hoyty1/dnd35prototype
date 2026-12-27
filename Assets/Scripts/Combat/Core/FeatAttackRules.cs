@@ -332,7 +332,7 @@ public static class StunningFistRules
     public static string Declare(CharacterController actor)
     {
         actor.Stats.StunningFistDeclared = true;
-        return $"{actor.Stats.CharacterName} declares Stunning Fist on its next unarmed attack (Fortitude DC {Dc(actor.Stats)}; {UsesLeft(actor.Stats)} attempts left today).";
+        return $"{PartyLog.Who(actor)} declares Stunning Fist on its next unarmed attack (Fortitude DC {Dc(actor.Stats)}; {UsesLeft(actor.Stats)} attempts left today).";
     }
 
     /// <summary>The end of the creature's turn: an unused declaration lapses with no attempt spent. True when one lapsed.</summary>

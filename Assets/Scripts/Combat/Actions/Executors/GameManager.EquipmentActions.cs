@@ -99,7 +99,7 @@ public partial class GameManager
             Debug.LogWarning($"[Equipment] {actor.Stats.CharacterName}: {refusal} after its draw was paid");
             return false;
         }
-        CombatUI?.ShowCombatLog(CombatLogHelper.Info("🗡", $"{actor.Stats.CharacterName} draws {item.Name} ({EquipmentActionRules.Describe(payment)})."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("🗡", $"{PartyLog.Who(actor)} draws {item.Name} ({EquipmentActionRules.Describe(payment)})."));
         UpdateAllStatsUI();
         InvalidatePreviewThreats();
         return true;
@@ -190,7 +190,7 @@ public partial class GameManager
             Inventory inv = EquipmentActionRules.InventoryOf(actor);
             if (inv == null || !inv.Unequip(hand))
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{name} could not sheathe {item.Name}."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(actor, name)} could not sheathe {item.Name}."));
                 yield break;
             }
         }
@@ -200,10 +200,10 @@ public partial class GameManager
         }
         else
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{name} no longer holds {item.Name}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(actor, name)} no longer holds {item.Name}."));
             yield break;
         }
-        CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{name} sheathes {item.Name} (move action)."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{PartyLog.Who(actor, name)} sheathes {item.Name} (move action)."));
         UpdateAllStatsUI();
         InvalidatePreviewThreats();
     }
@@ -292,7 +292,7 @@ public partial class GameManager
                 o.Performed = true;
                 yield break;
             }
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🛡", $"{name} looses {dropped.Name} and drops it ({EquipmentActionRules.Describe(payment)})."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🛡", $"{PartyLog.Who(actor, name)} looses {dropped.Name} and drops it ({EquipmentActionRules.Describe(payment)})."));
         }
         else
         {
@@ -300,11 +300,11 @@ public partial class GameManager
             ItemData shield = inv.GeneralSlots[i];
             if (!inv.EquipFromInventory(i, EquipSlot.LeftHand))
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{name} could not ready {shield.Name}."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(actor, name)} could not ready {shield.Name}."));
                 o.Performed = true;
                 yield break;
             }
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🛡", $"{name} readies {shield.Name} ({EquipmentActionRules.Describe(payment)})."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🛡", $"{PartyLog.Who(actor, name)} readies {shield.Name} ({EquipmentActionRules.Describe(payment)})."));
         }
         o.Performed = true;
         UpdateAllStatsUI();
@@ -387,7 +387,7 @@ public partial class GameManager
         o.Performed = true;
         if (CombatEndRules.IsOutOfFight(actor))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Death("💀", $"{name} is struck down before picking up {groundItem.Name}!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Death("💀", $"{PartyLog.Who(actor, name)} is struck down before picking up {groundItem.Name}!"));
             UpdateAllStatsUI();
             o.ActorDown = true;
             yield break;
@@ -407,7 +407,7 @@ public partial class GameManager
             EquipSlot hand = EquipmentActionRules.HandForDraw(actor, groundItem, EquipSlot.None, out _);
             int i = ResolvePackIndex(inv, -1, groundItem);
             if (hand != EquipSlot.None && i >= 0 && inv.EquipFromInventory(i, hand))
-                CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{name} holds {groundItem.Name}."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{PartyLog.Who(actor, name)} holds {groundItem.Name}."));
         }
         UpdateAllStatsUI();
         InvalidatePreviewThreats();
@@ -486,7 +486,7 @@ public partial class GameManager
                 cell.AddGroundItem(d);
             }
             count++;
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("⬇", $"{name} drops {d.Name} ({suffix}, no attack of opportunity)."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("⬇", $"{PartyLog.Who(actor, name)} drops {d.Name} ({suffix}, no attack of opportunity)."));
         }
         if (count > 0)
         {

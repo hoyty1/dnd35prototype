@@ -133,7 +133,7 @@ public partial class GameManager
 
         roll = DiceService.Percentile("Arcane spell failure");
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("", $"ASF Check ({caster.Stats.CharacterName}, {spell.Name}): roll {roll}% vs {asfChance}%"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("", $"ASF Check ({PartyLog.Who(caster)}, {spell.Name}): roll {roll}% vs {asfChance}%"));
         CastStageTrace.Mark(caster, spell, CastStageTrace.Failure, roll <= asfChance ? "asf-failed" : "asf-passed");
         return roll <= asfChance;
     }
@@ -143,7 +143,7 @@ public partial class GameManager
         if (caster == null || caster.Stats == null || spell == null) return;
 
         CombatUI?.ShowCombatLog(CombatLogHelper.Info("", "═══════════════════════════════"));
-        CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("", $"{caster.Stats.CharacterName} attempts to cast {spell.Name}"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("", $"{PartyLog.Who(caster)} attempts to cast {spell.Name}"));
         CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("", $"Arcane Spell Failure: {roll}% ≤ {asfChance}%"));
         CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", "️ SPELL FAILS! Spell slot consumed, no effect."));
         CombatUI?.ShowCombatLog(CombatLogHelper.Info("", "═══════════════════════════════"));
@@ -334,6 +334,7 @@ public partial class GameManager
 
         CharacterController cc = summon.Controller;
 
+        string who = PartyLog.Who(cc); // while it is still there to be seen
         // Presentation first: the view detaches from the model before the model is destroyed and plays the fade alone.
         TokenView view = cc.View;
         if (view != null)
@@ -357,11 +358,11 @@ public partial class GameManager
 
         string despawnMessage;
         if (reason == "duration expired")
-            despawnMessage = $"<color=#66E8FF>{cc.Stats.CharacterName} disappears as the summoning ends.</color>";
+            despawnMessage = $"<color=#66E8FF>{who} disappears as the summoning ends.</color>";
         else if (reason == "dismissed")
-            despawnMessage = $"<color=#66E8FF>{cc.Stats.CharacterName} returns to its home plane.</color>";
+            despawnMessage = $"<color=#66E8FF>{who} returns to its home plane.</color>";
         else
-            despawnMessage = $"<color=#FF8F8F>{cc.Stats.CharacterName} is slain! (Summoning ended early)</color>";
+            despawnMessage = $"<color=#FF8F8F>{who} is slain! (Summoning ended early)</color>";
 
         CombatUI?.ShowCombatLog(despawnMessage);
         Debug.Log($"[Summon] Despawned {cc.Stats.CharacterName}: {reason}");
@@ -440,7 +441,7 @@ public partial class GameManager
                 {
                     summon.HasEnteredPostConcentrationDuration = true;
                     summon.RemainingRounds = Mathf.Max(1, summon.TotalDurationRounds);
-                    CombatUI?.ShowCombatLog(CombatLogHelper.Expired("", $"{summon.Controller.Stats.CharacterName}: concentration ended, {summon.RemainingRounds} rounds until dismissal."));
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Expired("", $"{PartyLog.Who(summon.Controller)}: concentration ended, {summon.RemainingRounds} rounds until dismissal."));
                 }
                 else
                 {
@@ -455,9 +456,9 @@ public partial class GameManager
             if (!holdByConcentration)
             {
                 if (summon.RemainingRounds == 2)
-                    CombatUI?.ShowCombatLog(CombatLogHelper.SummonRaw($"{summon.Controller.Stats.CharacterName}: 2 rounds remaining."));
+                    CombatUI?.ShowCombatLog(CombatLogHelper.SummonRaw($"{PartyLog.Who(summon.Controller)}: 2 rounds remaining."));
                 else if (summon.RemainingRounds == 1)
-                    CombatUI?.ShowCombatLog(CombatLogHelper.Buff("", $"{summon.Controller.Stats.CharacterName}: 1 round remaining!"));
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Buff("", $"{PartyLog.Who(summon.Controller)}: 1 round remaining!"));
             }
 
             if (!holdByConcentration && summon.RemainingRounds <= 0)
@@ -688,12 +689,12 @@ public partial class GameManager
         // The cast's caster level (CasterLevelRules, SPL-017), not the character level.
         int swarmCasterLevel = CasterLevelRules.ForCaster(caster, spell);
         int rangeFeet = CalculateSummonSwarmRangeFeet(swarmCasterLevel);
-        CombatUI?.ShowCombatLog(CombatLogHelper.SummonRaw($"{caster.Stats.CharacterName} casts {spell.Name}!"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.SummonRaw($"{PartyLog.Who(caster)} casts {spell.Name}!"));
         CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"  Range: {rangeFeet} ft (level {swarmCasterLevel} caster)"));
         CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"  Target location: ({targetCell.Coords.x}, {targetCell.Coords.y})"));
         CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"  Swarm type: {baseDef.Name}"));
         CombatUI?.ShowCombatLog(CombatLogHelper.Info("⚠", $"WARNING: The swarm is uncontrolled and will attack the nearest creature (NO friend/foe distinction - caster and allies ARE valid targets)!"));
-        CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("", $"{caster.Stats.CharacterName} is concentrating on {spell.Name}."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("", $"{PartyLog.Who(caster)} is concentrating on {spell.Name}."));
 
         FinishEffectCast(ctx, "summoned");
     }
@@ -766,7 +767,7 @@ public partial class GameManager
         creatureCount = Mathf.Max(1, creatureCount);
 
         string selectedListRoman = SummonMonsterLists.ToRomanLevel(Mathf.Max(1, selectedListLevel));
-        CombatUI?.ShowCombatLog(CombatLogHelper.SummonRaw($"{caster.Stats.CharacterName} casts {spell.Name} (using Level {selectedListRoman} list)."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.SummonRaw($"{PartyLog.Who(caster)} casts {spell.Name} (using Level {selectedListRoman} list)."));
         if (countInfo != null && countInfo.RequiresRoll)
             CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{rollLog}"));
 
@@ -848,7 +849,7 @@ public partial class GameManager
         if (ResilientSphereAreaEffect.IsCharacterInAnySphere(caster)
             && _pendingSpell.TargetType != SpellTargetType.Self)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.IceBlue("🔮", $"{caster.Stats.CharacterName}'s spell cannot pass through the Resilient Sphere!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.IceBlue("🔮", $"{PartyLog.Who(caster)}'s spell cannot pass through the Resilient Sphere!"));
             EndPendingCast();
             ShowActionChoices();
             return;
@@ -1028,7 +1029,7 @@ public partial class GameManager
         List<NPCDefinition> forms = AlterSelfRules.GetAvailableForms(caster, casterLevel);
         if (forms.Count == 0)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"No {caster.Stats.CreatureType} form of at most {AlterSelfRules.MaxFormHitDice(casterLevel)} HD within one size that {caster.Stats.CharacterName} can take here. Alter Self cancelled."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"No {caster.Stats.CreatureType} form of at most {AlterSelfRules.MaxFormHitDice(casterLevel)} HD within one size that {PartyLog.Who(caster)} can take here. Alter Self cancelled."));
             EndPendingCast();
             ShowActionChoices();
             return;
@@ -1713,7 +1714,7 @@ public partial class GameManager
         {
             if (!DeliverHeldChargeThroughAttackStep(caster, target, AttackDeciders.For(caster), req, () => RunHeldChargeDeliveryCast(ctx), out string refusal))
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{caster.Stats.CharacterName} cannot touch {(square.HasValue ? "that square" : target?.Stats?.CharacterName ?? "the target")} with the held {req.Spell.Name}: {refusal}."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(caster)} cannot touch {(square.HasValue ? "that square" : target != null ? PartyLog.Who(target) : "the target")} with the held {req.Spell.Name}: {refusal}."));
                 CancelSpellTargeting();
             }
             else if (req.DeliveryTouchedNobody)
@@ -3029,7 +3030,7 @@ public partial class GameManager
         CharacterController pc = ActivePC;
         if (pc != null && _pendingDefensiveAttackSelection && Combat_EndUnusedFightingDefensively(pc))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{pc.Stats.CharacterName} cancels defensive attack declaration."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{PartyLog.Who(pc)} cancels defensive attack declaration."));
             UpdateAllStatsUI();
         }
 
@@ -3188,11 +3189,11 @@ public partial class GameManager
                           spell.AoEShapeType == AoEShape.Burst ? "burst" :
                           spell.AoEShapeType == AoEShape.Cube ? "cube" : "line";
         logBuilder.AppendLine($"═══════════════════════════════════");
-        logBuilder.AppendLine($"✨ {caster.Stats.CharacterName} casts {spell.Name}! ({spell.AoESizeSquares * 5}-ft {shapeStr})");
+        logBuilder.AppendLine($"✨ {PartyLog.Who(caster)} casts {spell.Name}! ({spell.AoESizeSquares * 5}-ft {shapeStr})");
         logBuilder.AppendLine($"  [{(spell.SpellLevel == 0 ? "Cantrip" : $"Level {spell.SpellLevel}")}] {spell.School}");
         if (metamagic != null && metamagic.HasAnyMetamagic)
             logBuilder.AppendLine($"  Metamagic: {metamagic.GetDisplayName()}");
-        logBuilder.AppendLine($"  Targets: {targets.Count} creature(s) in {aoeCells.Count} squares");
+        logBuilder.AppendLine($"  Targets: {PartyLog.Count(targets)} creature(s) in {aoeCells.Count} squares");
         logBuilder.AppendLine();
 
         if (targets.Count == 0)
@@ -3210,7 +3211,7 @@ public partial class GameManager
             foreach (CharacterController target in targets)
             {
                 targetIndex++;
-                logBuilder.AppendLine($"  --- Target {targetIndex}: {target.Stats.CharacterName} ---");
+                logBuilder.AppendLine($"  --- Target {targetIndex}: {PartyLog.Who(target)} ---");
 
                 // A creature inside a globe of invulnerability that excludes this spell was dropped from the targets by
                 // the cast core's Globe stage before any area handler ran (CastStageAreaGlobe, SPL-141).
@@ -3273,7 +3274,7 @@ public partial class GameManager
                     {
                         target.OnDeath();
                         HandleSummonDeathCleanup(target);
-                        logBuilder.AppendLine($"  💀 {target.Stats.CharacterName} has been slain!");
+                        logBuilder.AppendLine($"  💀 {PartyLog.Who(target)} has been slain!");
                     }
                 }
                 // For healing spells
@@ -3319,8 +3320,8 @@ public partial class GameManager
 
         var sb = new System.Text.StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"✨ {caster.Stats.CharacterName} casts {spell.Name}! (enemies within {spell.AoESizeSquares * 5} ft.)");
-        sb.AppendLine($"  Targets: {(targets != null ? targets.Count : 0)} creature(s)");
+        sb.AppendLine($"✨ {PartyLog.Who(caster)} casts {spell.Name}! (enemies within {spell.AoESizeSquares * 5} ft.)");
+        sb.AppendLine($"  Targets: {PartyLog.Count(targets)} creature(s)");
         sb.AppendLine();
 
         int targetIndex = 0;
@@ -3333,7 +3334,7 @@ public partial class GameManager
 
                 targetIndex++;
                 string targetName = target.Stats.CharacterName;
-                sb.AppendLine($"  --- Target {targetIndex}: {targetName} ---");
+                sb.AppendLine($"  --- Target {targetIndex}: {PartyLog.Who(target, targetName)} ---");
 
                 SpellResult result = SpellCaster.Cast(spell, caster.Stats, target.Stats, ctx.Request.Metamagic, false, ctx.TargetForgoesSave(target), caster, target);
                 if (ScenarioHooks.CastStage != null)
@@ -3341,14 +3342,14 @@ public partial class GameManager
 
                 if (result.MindAffectingImmunityBlocked)
                 {
-                    sb.AppendLine($"  {targetName} is {PartyLog.Unaffected(target, "immune to mind-affecting effects")}.");
+                    sb.AppendLine($"  {PartyLog.Who(target, targetName)} is {PartyLog.Unaffected(target, "immune to mind-affecting effects")}.");
                 }
                 else if (!result.Success)
                 {
                     string why = !result.SpellResistancePassed
                         ? $"spell resistance (d20 {result.SpellResistanceRoll}, total {result.SpellResistanceTotal}{PartyLog.Defense(target, $" vs SR {result.SpellResistanceValue}")})"
                         : (result.NoEffectReason ?? "no effect");
-                    sb.AppendLine($"  {targetName} is unaffected: {why}.");
+                    sb.AppendLine($"  {PartyLog.Who(target, targetName)} is unaffected: {why}.");
                 }
                 else if (SpellUtilities.IsEffectNegatedBySave(spell, result, !target.IsIntelligentUndead()))
                 {
@@ -3362,8 +3363,8 @@ public partial class GameManager
                     if (ScenarioHooks.CastStage != null)
                         CastStageTrace.Mark(caster, spell, CastStageTrace.Buff, (applied != null ? "applied " : "no-effect ") + targetName);
                     sb.AppendLine(applied != null
-                        ? $"  DEBUFF APPLIED! {targetName}: -1 on attack rolls and on saves against fear."
-                        : $"  {targetName}: no effect.");
+                        ? $"  DEBUFF APPLIED! {PartyLog.Who(target, targetName)}: -1 on attack rolls and on saves against fear."
+                        : $"  {PartyLog.Who(target, targetName)}: no effect.");
                 }
                 sb.AppendLine();
             }
@@ -3454,7 +3455,7 @@ public partial class GameManager
 
         var logBuilder = new System.Text.StringBuilder();
         logBuilder.AppendLine("═══════════════════════════════════");
-        logBuilder.AppendLine($"✨ {caster.Stats.CharacterName} casts Hypnotism! (15-ft burst)");
+        logBuilder.AppendLine($"✨ {PartyLog.Who(caster)} casts Hypnotism! (15-ft burst)");
         logBuilder.AppendLine($"  HD Pool: {hdPool} | Duration: {fascinatedRounds} rounds | Will DC {saveDc} ({saveContextLabel})");
         logBuilder.AppendLine($"  Candidates: {candidates.Count} in area ({aoeCells.Count} squares)");
         logBuilder.AppendLine();
@@ -3468,7 +3469,7 @@ public partial class GameManager
             int targetHd = Mathf.Max(1, TeamUtility.GetHitDice(target));
             if (targetHd > remainingPool)
             {
-                logBuilder.AppendLine($"  • {target.Stats.CharacterName}{PartyLog.Hd(target, $" ({targetHd} HD)")} exceeds remaining pool{PartyLog.Hd(null, $" ({remainingPool})")} — skipped.");
+                logBuilder.AppendLine($"  • {PartyLog.Who(target)}{PartyLog.Hd(target, $" ({targetHd} HD)")} exceeds remaining pool{PartyLog.Hd(null, $" ({remainingPool})")} — skipped.");
                 continue;
             }
 
@@ -3480,7 +3481,7 @@ public partial class GameManager
                 SRResult sr = ctx.RollSpellResistance(target, "Hypnotism SR check");
                 if (!sr.Overcame)
                 {
-                    logBuilder.AppendLine($"  • {target.Stats.CharacterName}: SR blocks effect ({FormatAreaSpellResistanceCheck(sr)}).");
+                    logBuilder.AppendLine($"  • {PartyLog.Who(target)}: SR blocks effect ({FormatAreaSpellResistanceCheck(sr)}).");
                     continue;
                 }
             }
@@ -3490,7 +3491,7 @@ public partial class GameManager
             bool saved = save.Saved;
             if (saved)
             {
-                logBuilder.AppendLine($"  • {target.Stats.CharacterName}: Will save succeeds ({saveTotal} vs DC {saveDc}).");
+                logBuilder.AppendLine($"  • {PartyLog.Who(target)}: Will save succeeds ({saveTotal} vs DC {saveDc}).");
                 continue;
             }
 
@@ -3522,7 +3523,7 @@ public partial class GameManager
             }
 
             affectedCount++;
-            logBuilder.AppendLine($"  • {target.Stats.CharacterName}: Fascinated for {fascinatedRounds} rounds (Will {saveTotal} vs DC {saveDc}).");
+            logBuilder.AppendLine($"  • {PartyLog.Who(target)}: Fascinated for {fascinatedRounds} rounds (Will {saveTotal} vs DC {saveDc}).");
         }
 
         logBuilder.AppendLine();
@@ -3574,7 +3575,7 @@ public partial class GameManager
 
         var logBuilder = new System.Text.StringBuilder();
         logBuilder.AppendLine("═══════════════════════════════════");
-        logBuilder.AppendLine($"✨ {caster.Stats.CharacterName} casts Sleep! (10-ft burst)");
+        logBuilder.AppendLine($"✨ {PartyLog.Who(caster)} casts Sleep! (10-ft burst)");
         logBuilder.AppendLine($"  HD Pool: {hdPool} HD | Duration: {sleepRounds} rounds | Will DC {saveDc}");
         logBuilder.AppendLine($"  Candidates: {candidates.Count} in area ({aoeCells.Count} squares)");
         logBuilder.AppendLine();
@@ -3588,7 +3589,7 @@ public partial class GameManager
             int targetHd = SleepRules.PoolCost(target);
             if (targetHd > remainingPool)
             {
-                logBuilder.AppendLine($"  • {target.Stats.CharacterName}{PartyLog.Hd(target, $" ({targetHd} HD)")} exceeds remaining pool{PartyLog.Hd(null, $" ({remainingPool})")} — skipped.");
+                logBuilder.AppendLine($"  • {PartyLog.Who(target)}{PartyLog.Hd(target, $" ({targetHd} HD)")} exceeds remaining pool{PartyLog.Hd(null, $" ({remainingPool})")} — skipped.");
                 continue;
             }
 
@@ -3601,7 +3602,7 @@ public partial class GameManager
                 SRResult sr = ctx.RollSpellResistance(target, "Sleep SR check");
                 if (!sr.Overcame)
                 {
-                    logBuilder.AppendLine($"  • {target.Stats.CharacterName}: SR blocks effect ({FormatAreaSpellResistanceCheck(sr)}).");
+                    logBuilder.AppendLine($"  • {PartyLog.Who(target)}: SR blocks effect ({FormatAreaSpellResistanceCheck(sr)}).");
                     continue;
                 }
             }
@@ -3610,13 +3611,13 @@ public partial class GameManager
             int saveTotal = save.Total;
             if (save.Saved)
             {
-                logBuilder.AppendLine($"  • {target.Stats.CharacterName}: Will save succeeds ({saveTotal} vs DC {saveDc}).");
+                logBuilder.AppendLine($"  • {PartyLog.Who(target)}: Will save succeeds ({saveTotal} vs DC {saveDc}).");
                 continue;
             }
 
             ApplySleepState(caster, target, sleepRounds, saveDc, ctx.Request.Spell);
             affectedCount++;
-            logBuilder.AppendLine($"  • {target.Stats.CharacterName}: falls asleep for {sleepRounds} rounds (Will {saveTotal} vs DC {saveDc}).");
+            logBuilder.AppendLine($"  • {PartyLog.Who(target)}: falls asleep for {sleepRounds} rounds (Will {saveTotal} vs DC {saveDc}).");
         }
 
         logBuilder.AppendLine();
@@ -3659,7 +3660,7 @@ public partial class GameManager
 
         var logBuilder = new System.Text.StringBuilder();
         logBuilder.AppendLine("═══════════════════════════════════");
-        logBuilder.AppendLine($"✨ {caster.Stats.CharacterName} casts Deep Slumber! (10-ft burst)");
+        logBuilder.AppendLine($"✨ {PartyLog.Who(caster)} casts Deep Slumber! (10-ft burst)");
         logBuilder.AppendLine($"  HD Pool: {hdPool} (flat) | Duration: {sleepRounds} rounds | Will DC {saveDc}");
         logBuilder.AppendLine($"  Candidates: {candidates.Count} in area ({aoeCells.Count} squares)");
         logBuilder.AppendLine();
@@ -3673,7 +3674,7 @@ public partial class GameManager
             int targetHd = SleepRules.PoolCost(target);
             if (targetHd > remainingPool)
             {
-                logBuilder.AppendLine($"  • {target.Stats.CharacterName}{PartyLog.Hd(target, $" ({targetHd} HD)")} exceeds remaining pool{PartyLog.Hd(null, $" ({remainingPool})")} — skipped.");
+                logBuilder.AppendLine($"  • {PartyLog.Who(target)}{PartyLog.Hd(target, $" ({targetHd} HD)")} exceeds remaining pool{PartyLog.Hd(null, $" ({remainingPool})")} — skipped.");
                 continue;
             }
 
@@ -3686,7 +3687,7 @@ public partial class GameManager
                 SRResult sr = ctx.RollSpellResistance(target, "Color Spray SR check");
                 if (!sr.Overcame)
                 {
-                    logBuilder.AppendLine($"  • {target.Stats.CharacterName}: SR blocks effect ({FormatAreaSpellResistanceCheck(sr)}).");
+                    logBuilder.AppendLine($"  • {PartyLog.Who(target)}: SR blocks effect ({FormatAreaSpellResistanceCheck(sr)}).");
                     continue;
                 }
             }
@@ -3695,13 +3696,13 @@ public partial class GameManager
             int saveTotal = save.Total;
             if (save.Saved)
             {
-                logBuilder.AppendLine($"  • {target.Stats.CharacterName}: Will save succeeds ({saveTotal} vs DC {saveDc}).");
+                logBuilder.AppendLine($"  • {PartyLog.Who(target)}: Will save succeeds ({saveTotal} vs DC {saveDc}).");
                 continue;
             }
 
             ApplySleepState(caster, target, sleepRounds, saveDc, ctx.Request.Spell);
             affectedCount++;
-            logBuilder.AppendLine($"  • {target.Stats.CharacterName}: falls into deep slumber for {sleepRounds} rounds (Will {saveTotal} vs DC {saveDc}).");
+            logBuilder.AppendLine($"  • {PartyLog.Who(target)}: falls into deep slumber for {sleepRounds} rounds (Will {saveTotal} vs DC {saveDc}).");
         }
 
         logBuilder.AppendLine();
@@ -3727,8 +3728,8 @@ public partial class GameManager
 
         var logBuilder = new System.Text.StringBuilder();
         logBuilder.AppendLine("═══════════════════════════════════");
-        logBuilder.AppendLine($"✨ {caster.Stats.CharacterName} casts Color Spray! (15-ft cone)");
-        logBuilder.AppendLine($"  Will DC {saveDc} | Targets in cone: {targets.Count} ({aoeCells.Count} squares)");
+        logBuilder.AppendLine($"✨ {PartyLog.Who(caster)} casts Color Spray! (15-ft cone)");
+        logBuilder.AppendLine($"  Will DC {saveDc} | Targets in cone: {PartyLog.Count(targets)} ({aoeCells.Count} squares)");
         logBuilder.AppendLine();
 
         int affectedCount = 0;
@@ -3742,7 +3743,7 @@ public partial class GameManager
 
             if (IsImmuneToMindAffecting(target))
             {
-                logBuilder.AppendLine($"  • {target.Stats.CharacterName}: {PartyLog.Unaffected(target, "immune to mind-affecting effects")}.");
+                logBuilder.AppendLine($"  • {PartyLog.Who(target)}: {PartyLog.Unaffected(target, "immune to mind-affecting effects")}.");
                 continue;
             }
 
@@ -3755,7 +3756,7 @@ public partial class GameManager
                 SRResult sr = ctx.RollSpellResistance(target, "Dazing Touch SR check");
                 if (!sr.Overcame)
                 {
-                    logBuilder.AppendLine($"  • {target.Stats.CharacterName}: SR blocks Color Spray ({FormatAreaSpellResistanceCheck(sr)}).");
+                    logBuilder.AppendLine($"  • {PartyLog.Who(target)}: SR blocks Color Spray ({FormatAreaSpellResistanceCheck(sr)}).");
                     continue;
                 }
             }
@@ -3764,7 +3765,7 @@ public partial class GameManager
             int saveTotal = save.Total;
             if (save.Saved)
             {
-                logBuilder.AppendLine($"  • {target.Stats.CharacterName}: Will save succeeds ({saveTotal} vs DC {saveDc}).");
+                logBuilder.AppendLine($"  • {PartyLog.Who(target)}: Will save succeeds ({saveTotal} vs DC {saveDc}).");
                 continue;
             }
 
@@ -3779,7 +3780,7 @@ public partial class GameManager
                 _ => "stunned"
             };
 
-            logBuilder.AppendLine($"  • {target.Stats.CharacterName} {stageSummary} by Color Spray ({effectData.RemainingDuration} rounds){PartyLog.Hd(target, $" [HD {targetHd}]")}.");
+            logBuilder.AppendLine($"  • {PartyLog.Who(target)} {stageSummary} by Color Spray ({effectData.RemainingDuration} rounds){PartyLog.Hd(target, $" [HD {targetHd}]")}.");
         }
 
         logBuilder.AppendLine();
@@ -3936,14 +3937,14 @@ public partial class GameManager
         int nextStage = GetColorSprayNextStage(data.HdTier, data.CurrentStage);
         if (nextStage <= 0)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"{character.Stats.CharacterName} is no longer stunned."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"{PartyLog.Who(character)} is no longer stunned."));
             return true;
         }
 
         if (data.CurrentStage == 1 && data.HdTier == 1)
-            CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"{character.Stats.CharacterName} no longer unconscious, still blinded and stunned ({Mathf.Max(1, GetColorSprayStageDuration(data, nextStage))} rounds)."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"{PartyLog.Who(character)} no longer unconscious, still blinded and stunned ({Mathf.Max(1, GetColorSprayStageDuration(data, nextStage))} rounds)."));
         else if (((data.CurrentStage == 2 && data.HdTier == 1) || (data.CurrentStage == 1 && data.HdTier == 2)))
-            CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"{character.Stats.CharacterName} no longer blinded, still stunned ({Mathf.Max(1, GetColorSprayStageDuration(data, nextStage))} round{(Mathf.Max(1, GetColorSprayStageDuration(data, nextStage)) == 1 ? string.Empty : "s")})."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"{PartyLog.Who(character)} no longer blinded, still stunned ({Mathf.Max(1, GetColorSprayStageDuration(data, nextStage))} round{(Mathf.Max(1, GetColorSprayStageDuration(data, nextStage)) == 1 ? string.Empty : "s")})."));
 
         RemoveCondition(character, CombatConditionType.Unconscious);
         RemoveCondition(character, CombatConditionType.Blinded);
@@ -4043,7 +4044,7 @@ public partial class GameManager
                 ? $" by {waker.Stats.CharacterName}"
                 : string.Empty;
             string reasonText = string.IsNullOrWhiteSpace(reason) ? "" : $" ({reason})";
-            CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("💤", $"{target.Stats.CharacterName} wakes{wakerText}{reasonText}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("💤", $"{PartyLog.Who(target)} wakes{wakerText}{reasonText}."));
         }
 
         return true;
@@ -4062,7 +4063,7 @@ public partial class GameManager
         string targetName = target.Stats.CharacterName;
         string casterName = caster != null && caster.Stats != null ? caster.Stats.CharacterName : "Unknown";
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("✨", $"{casterName} casts Cause Fear on {targetName}."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("✨", $"{PartyLog.Who(caster, casterName)} casts Cause Fear on {PartyLog.Who(target, targetName)}."));
 
         // Spell failure, spell resistance (PHB p.177; Cause Fear SR: Yes) or a Lesser Globe already
         // stopped the spell: claim it so no later handler applies it, but apply nothing.
@@ -4077,7 +4078,7 @@ public partial class GameManager
                 result.NoEffectReason = $"{targetName} is immune to fear (not a living creature).";
             }
 
-            CombatUI?.ShowCombatLog(CombatLogHelper.Immune("", $"🧟 {targetName} is immune to fear effects."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Immune("", $"🧟 {PartyLog.Who(target, targetName)} is immune to fear effects."));
             return true;
         }
 
@@ -4090,7 +4091,7 @@ public partial class GameManager
                 result.NoEffectReason = $"{targetName} is too powerful to be frightened.";
             }
 
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{targetName} is too powerful to be frightened."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(target, targetName)} is too powerful to be frightened."));
             return true;
         }
 
@@ -4116,7 +4117,7 @@ public partial class GameManager
 
             result.BuffApplied = true;
             result.BuffDescription = $"Debuff: Shaken for {SpellDurationRules.DescribeRounds(shakenRounds)} (successful Will save reduces Cause Fear).";
-            CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("😰", $"{targetName} resists the worst of Cause Fear and is shaken for {SpellDurationRules.DescribeRounds(shakenRounds)}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("😰", $"{PartyLog.Who(target, targetName)} resists the worst of Cause Fear and is shaken for {SpellDurationRules.DescribeRounds(shakenRounds)}."));
             return true;
         }
 
@@ -4155,7 +4156,7 @@ public partial class GameManager
             result.BuffDescription = $"Debuff: Frightened for {frightenedRounds} rounds.";
         }
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("😱", $"{targetName} fails Will save - Frightened for {frightenedRounds} rounds! ({casterName} is the source of fear)"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("😱", $"{PartyLog.Who(target, targetName)} fails Will save - Frightened for {frightenedRounds} rounds! ({PartyLog.Who(caster, casterName)} is the source of fear)"));
         return true;
     }
 
@@ -4176,7 +4177,7 @@ public partial class GameManager
         string targetName = target.Stats.CharacterName;
         string casterName = caster != null && caster.Stats != null ? caster.Stats.CharacterName : "Unknown";
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("✨", $"{casterName} casts Ghoul Touch on {targetName}."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("✨", $"{PartyLog.Who(caster, casterName)} casts Ghoul Touch on {PartyLog.Who(target, targetName)}."));
 
         // Ghoul Touch only works on living humanoids (PHB p.235)
         if (!SpellTargetingService.IsLivingCreature(target))
@@ -4186,7 +4187,7 @@ public partial class GameManager
                 result.Success = false;
                 result.NoEffectReason = $"{targetName} is not a living creature.";
             }
-            CombatUI?.ShowCombatLog(CombatLogHelper.Immune("", $"🧟 {targetName} is immune to Ghoul Touch (not a living creature)."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Immune("", $"🧟 {PartyLog.Who(target, targetName)} is immune to Ghoul Touch (not a living creature)."));
             return true;
         }
 
@@ -4197,14 +4198,14 @@ public partial class GameManager
                 result.Success = false;
                 result.NoEffectReason = $"{targetName} is not a humanoid.";
             }
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{targetName} is immune to Ghoul Touch (not a humanoid)."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(target, targetName)} is immune to Ghoul Touch (not a humanoid)."));
             return true;
         }
 
         // Touch attack must hit
         if (result != null && result.RequiredAttackRoll && !result.AttackHit)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Failure("❌", $"{casterName}'s Ghoul Touch misses {targetName}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Failure("❌", $"{PartyLog.Who(caster, casterName)}'s Ghoul Touch misses {PartyLog.Who(target, targetName)}."));
             return true;
         }
 
@@ -4213,14 +4214,14 @@ public partial class GameManager
         // runs this handler with gate None, so it tests the result itself, as Cause Fear and Scare do.
         if (result != null && !result.Success)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Failure("❌", $"{casterName}'s Ghoul Touch fails to take hold on {targetName}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Failure("❌", $"{PartyLog.Who(caster, casterName)}'s Ghoul Touch fails to take hold on {PartyLog.Who(target, targetName)}."));
             return true;
         }
 
         // Fort save negates
         if (result != null && result.RequiredSave && result.SaveSucceeded)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("🛡", $"{targetName} resists Ghoul Touch with a successful Fortitude save."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("🛡", $"{PartyLog.Who(target, targetName)} resists Ghoul Touch with a successful Fortitude save."));
             return true;
         }
 
@@ -4248,8 +4249,8 @@ public partial class GameManager
             result.BuffDescription = $"Debuff: Paralyzed for {ghoulEffect.ParalysisDurationRounds} rounds (stench aura active).";
         }
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Failure("⛓", $"{targetName} is paralyzed by Ghoul Touch for {ghoulEffect.ParalysisDurationRounds} rounds!"));
-        CombatUI?.ShowCombatLog(CombatLogHelper.Info("☠", $"Carrion stench emanates from {targetName} (10-ft radius, sickens living creatures)."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Failure("⛓", $"{PartyLog.Who(target, targetName)} is paralyzed by Ghoul Touch for {ghoulEffect.ParalysisDurationRounds} rounds!"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("☠", $"Carrion stench emanates from {PartyLog.Who(target, targetName)} (10-ft radius, sickens living creatures)."));
 
         // Apply stench to nearby creatures immediately
         // The stench uses this cast's save DC (PHB p.235): the paralysis DC SpellCaster.Cast rolled against, else the
@@ -4280,7 +4281,7 @@ public partial class GameManager
             if (!ghoulEffect.IsValidStenchTarget(creature)) continue;
             if (ghoulEffect.IsCreaturePoisonImmune(creature))
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("🛡", $"{creature.Stats.CharacterName} is {PartyLog.Unaffected(creature, "immune to poison (stench has no effect)")}."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("🛡", $"{PartyLog.Who(creature)} is {PartyLog.Unaffected(creature, "immune to poison (stench has no effect)")}."));
                 continue;
             }
 
@@ -4301,7 +4302,7 @@ public partial class GameManager
 
             if (saved)
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("🛡", $"{creature.Stats.CharacterName} resists the carrion stench (Fort {fortSave} vs DC {spellDC})."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("🛡", $"{PartyLog.Who(creature)} resists the carrion stench (Fort {fortSave} vs DC {spellDC})."));
             }
             else
             {
@@ -4323,7 +4324,7 @@ public partial class GameManager
                         "Ghoul Touch stench");
                 }
 
-                CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"🤢 {creature.Stats.CharacterName} is sickened by the carrion stench! (-2 to attacks, damage, saves, checks) Fort {fortSave} vs DC {spellDC}"));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"🤢 {PartyLog.Who(creature)} is sickened by the carrion stench! (-2 to attacks, damage, saves, checks) Fort {fortSave} vs DC {spellDC}"));
             }
         }
     }
@@ -4346,7 +4347,7 @@ public partial class GameManager
         string casterName = caster != null && caster.Stats != null ? caster.Stats.CharacterName : "Unknown";
         int casterLevel = CasterLevelRules.ForCaster(caster, spell);
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("✨", $"{casterName} casts Scare on {targetName}."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("✨", $"{PartyLog.Who(caster, casterName)} casts Scare on {PartyLog.Who(target, targetName)}."));
 
         // Check mind-affecting immunity
         if (result != null && result.MindAffectingImmunityBlocked)
@@ -4365,7 +4366,7 @@ public partial class GameManager
                 result.Success = false;
                 result.NoEffectReason = $"{targetName} is immune to fear (not a living creature).";
             }
-            CombatUI?.ShowCombatLog(CombatLogHelper.Immune("", $"🧟 {targetName} is immune to Scare (not a living creature)."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Immune("", $"🧟 {PartyLog.Who(target, targetName)} is immune to Scare (not a living creature)."));
             return true;
         }
 
@@ -4378,7 +4379,7 @@ public partial class GameManager
                 result.Success = false;
                 result.NoEffectReason = $"{targetName}{PartyLog.Hd(target, $" has {targetHd} HD (6+ HD immune to Scare)")}.";
             }
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{targetName}{PartyLog.Hd(target, $" ({targetHd} HD)")} is too powerful to be affected by Scare."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(target, targetName)}{PartyLog.Hd(target, $" ({targetHd} HD)")} is too powerful to be affected by Scare."));
             return true;
         }
 
@@ -4408,7 +4409,7 @@ public partial class GameManager
                 result.BuffDescription = $"Debuff: Shaken for {SpellDurationRules.DescribeRounds(shakenRounds)} (successful Will save reduces Scare).";
             }
 
-            CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("😰", $"{targetName} resists the worst of Scare and is shaken for {SpellDurationRules.DescribeRounds(shakenRounds)} (-2 to attacks, saves, checks)."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("😰", $"{PartyLog.Who(target, targetName)} resists the worst of Scare and is shaken for {SpellDurationRules.DescribeRounds(shakenRounds)} (-2 to attacks, saves, checks)."));
             return true;
         }
 
@@ -4450,7 +4451,7 @@ public partial class GameManager
             result.BuffDescription = $"Debuff: Frightened for {frightenedRounds} rounds.";
         }
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("😱", $"{targetName} fails Will save - Frightened for {frightenedRounds} rounds! Must flee from {casterName}. (-2 to attacks, saves, checks)"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("😱", $"{PartyLog.Who(target, targetName)} fails Will save - Frightened for {frightenedRounds} rounds! Must flee from {PartyLog.Who(caster, casterName)}. (-2 to attacks, saves, checks)"));
         Debug.Log($"[GameManager] Scare: {targetName} frightened for {frightenedRounds} rounds by {casterName}");
         return true;
     }
@@ -4482,8 +4483,8 @@ public partial class GameManager
 
         var logBuilder = new System.Text.StringBuilder();
         logBuilder.AppendLine("═══════════════════════════════════");
-        logBuilder.AppendLine($"✨ {casterName} casts Fear! (30-ft cone)");
-        logBuilder.AppendLine($"  Will DC {saveDc} | Targets in cone: {targets.Count} ({aoeCells.Count} squares)");
+        logBuilder.AppendLine($"✨ {PartyLog.Who(caster, casterName)} casts Fear! (30-ft cone)");
+        logBuilder.AppendLine($"  Will DC {saveDc} | Targets in cone: {PartyLog.Count(targets)} ({aoeCells.Count} squares)");
         logBuilder.AppendLine();
 
         int panickedCount = 0;
@@ -4501,7 +4502,7 @@ public partial class GameManager
             // Check living creature (undead, constructs immune)
             if (!SpellTargetingService.IsLivingCreature(target))
             {
-                logBuilder.AppendLine($"  • {targetName}: Immune (not a living creature).");
+                logBuilder.AppendLine($"  • {PartyLog.Who(target, targetName)}: Immune (not a living creature).");
                 immuneCount++;
                 continue;
             }
@@ -4509,7 +4510,7 @@ public partial class GameManager
             // Check mind-affecting immunity
             if (IsImmuneToMindAffecting(target))
             {
-                logBuilder.AppendLine($"  • {targetName}: {PartyLog.Unaffected(target, "Immune to mind-affecting effects")}.");
+                logBuilder.AppendLine($"  • {PartyLog.Who(target, targetName)}: {PartyLog.Unaffected(target, "Immune to mind-affecting effects")}.");
                 immuneCount++;
                 continue;
             }
@@ -4520,7 +4521,7 @@ public partial class GameManager
                 SRResult sr = ctx.RollSpellResistance(target, "Fear SR check");
                 if (!sr.Overcame)
                 {
-                    logBuilder.AppendLine($"  • {targetName}: SR blocks Fear ({FormatAreaSpellResistanceCheck(sr)}).");
+                    logBuilder.AppendLine($"  • {PartyLog.Who(target, targetName)}: SR blocks Fear ({FormatAreaSpellResistanceCheck(sr)}).");
                     immuneCount++;
                     continue;
                 }
@@ -4553,7 +4554,7 @@ public partial class GameManager
                 }
 
                 shakenCount++;
-                logBuilder.AppendLine($"  • {targetName}: Will{PartyLog.Save(target, $"d20({saveRoll}) + {fearWillMod} = ", saveTotal, save.NaturalSuffix)} ≥ DC {saveDc} — Shaken for {SpellDurationRules.DescribeRounds(fearShakenRounds)}.");
+                logBuilder.AppendLine($"  • {PartyLog.Who(target, targetName)}: Will{PartyLog.Save(target, $"d20({saveRoll}) + {fearWillMod} = ", saveTotal, save.NaturalSuffix)} ≥ DC {saveDc} — Shaken for {SpellDurationRules.DescribeRounds(fearShakenRounds)}.");
             }
             else
             {
@@ -4603,7 +4604,7 @@ public partial class GameManager
                 target.ApplyScareEffect(scareData);
 
                 panickedCount++;
-                logBuilder.AppendLine($"  • {targetName}: Will{PartyLog.Save(target, $"d20({saveRoll}) + {fearWillMod} = ", saveTotal, save.NaturalSuffix)} < DC {saveDc} — PANICKED for {panickedRounds} rounds!");
+                logBuilder.AppendLine($"  • {PartyLog.Who(target, targetName)}: Will{PartyLog.Save(target, $"d20({saveRoll}) + {fearWillMod} = ", saveTotal, save.NaturalSuffix)} < DC {saveDc} — PANICKED for {panickedRounds} rounds!");
             }
         }
 
@@ -4668,11 +4669,11 @@ public partial class GameManager
                 ? "stronger"
                 : (penalty < previousPenalty ? "weaker" : "equally strong");
             string article = replacementDescriptor == "equally strong" ? "an" : "a";
-            CombatUI?.ShowCombatLog(CombatLogHelper.Success("♻", $"Previous enfeeblement replaced on {target.Stats.CharacterName}."));
-            CombatUI?.ShowCombatLog(CombatLogHelper.Death("💀", $"{target.Stats.CharacterName}'s enfeeblement is replaced by {article} {replacementDescriptor} effect (old STR -{previousPenalty} → new STR -{penalty})."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Success("♻", $"Previous enfeeblement replaced on {PartyLog.Who(target)}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Death("💀", $"{PartyLog.Who(target)}'s enfeeblement is replaced by {article} {replacementDescriptor} effect (old STR -{previousPenalty} → new STR -{penalty})."));
         }
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Death("💀", $"{target.Stats.CharacterName} is enfeebled by {casterName}: STR -{penalty} for {durationRounds} rounds (STR now {resultingStrength})."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Death("💀", $"{PartyLog.Who(target)} is enfeebled by {PartyLog.Who(caster, casterName)}: STR -{penalty} for {durationRounds} rounds (STR now {resultingStrength})."));
         return true;
     }
 
@@ -4724,7 +4725,7 @@ public partial class GameManager
         result.BuffApplied = true;
         result.BuffDescription = $"Debuff: Int -{intDamage}, Wis -{wisDamage}, Cha -{chaDamage} for {durationRounds} rounds.";
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("🧠", $"{target.Stats.CharacterName} is touched by idiocy for {durationRounds} rounds."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("🧠", $"{PartyLog.Who(target)} is touched by idiocy for {durationRounds} rounds."));
         CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   Ability damage: INT 1d6={intDamage}, WIS 1d6={wisDamage}, CHA 1d6={chaDamage}"));
         CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   INT {intBefore}→{intAfter}, WIS {wisBefore}→{wisAfter}, CHA {chaBefore}→{chaAfter}"));
 
@@ -4841,7 +4842,7 @@ public partial class GameManager
                 target.ApplyCondition(CombatConditionType.Dazed, dazeRounds, sourceName);
             }
 
-            CombatUI?.ShowCombatLog(CombatLogHelper.Buff("💫", $"{target.Stats.CharacterName} is dazed for {dazeRounds} round(s)!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Buff("💫", $"{PartyLog.Who(target)} is dazed for {dazeRounds} round(s)!"));
             Debug.Log($"[GameManager] {spell.Name} applied Dazed to {target.Stats.CharacterName} for {dazeRounds} round(s)");
             return null;
         }
@@ -4879,7 +4880,7 @@ public partial class GameManager
                 target.ApplyCondition(CombatConditionType.Prone, laughterRounds, fallbackSource);
             }
 
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"🤣 HAHAHA! {target.Stats.CharacterName} collapses in hideous laughter and falls prone for {laughterRounds} round(s)!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"🤣 HAHAHA! {PartyLog.Who(target)} collapses in hideous laughter and falls prone for {laughterRounds} round(s)!"));
             Debug.Log($"[GameManager] Tasha's Hideous Laughter applied to {target.Stats.CharacterName} for {laughterRounds} rounds");
             return null;
         }
@@ -4890,7 +4891,7 @@ public partial class GameManager
             int dazzledRounds = SpellDurationRules.RoundsPerMinute;
             string sourceName = caster != null && caster.Stats != null ? caster.Stats.CharacterName : spell.Name;
             target.ApplyCondition(CombatConditionType.Dazzled, dazzledRounds, sourceName);
-            CombatUI?.ShowCombatLog(CombatLogHelper.Buff("✨", $"{target.Stats.CharacterName} is dazzled (-1 attack, Spot, and Search) for {dazzledRounds} round(s)!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Buff("✨", $"{PartyLog.Who(target)} is dazzled (-1 attack, Spot, and Search) for {dazzledRounds} round(s)!"));
             Debug.Log($"[GameManager] Flare applied Dazzled to {target.Stats.CharacterName} for {dazzledRounds} round(s)");
             return null;
         }
@@ -4939,14 +4940,14 @@ public partial class GameManager
             {
                 var blindEffect = BlindnessDeafnessEffectData.CreateSpellBlindness(spell.SpellId, caster, casterLevel);
                 target.ApplyBlindnessEffect(blindEffect);
-                CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🔲", $"{target.Stats.CharacterName} is blinded by {spell.Name}!"));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🔲", $"{PartyLog.Who(target)} is blinded by {spell.Name}!"));
                 Debug.Log($"[GameManager] {spell.Name} applied Blindness to {target.Stats.CharacterName} (permanent)");
             }
             else
             {
                 var deafEffect = BlindnessDeafnessEffectData.CreateSpellDeafness(spell.SpellId, caster, casterLevel);
                 target.ApplyDeafnessEffect(deafEffect);
-                CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🔔", $"{target.Stats.CharacterName} is deafened by {spell.Name}!"));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🔔", $"{PartyLog.Who(target)} is deafened by {spell.Name}!"));
                 Debug.Log($"[GameManager] {spell.Name} applied Deafness to {target.Stats.CharacterName} (permanent)");
             }
             return null;
@@ -4968,7 +4969,7 @@ public partial class GameManager
             // Validate target is undead
             if (!target.CanBeCommandedAsUndead())
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{spell.Name} has no effect — {target.Stats.CharacterName} is not undead."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{spell.Name} has no effect — {PartyLog.Who(target)} is not undead."));
                 Debug.Log($"[GameManager] {spell.Name} failed: {target.Stats.CharacterName} is not undead (CreatureType={target.Stats.CreatureType})");
                 return null;
             }
@@ -4983,12 +4984,12 @@ public partial class GameManager
             if (isIntelligent)
             {
                 effectData = CommandUndeadEffectData.CreateForIntelligent(caster, target, casterLevel, commandRounds);
-                CombatUI?.ShowCombatLog(CombatLogHelper.Info("💀", $"{target.Stats.CharacterName} is now commanded by {caster.Stats.CharacterName}! (intelligent undead — Friendly attitude, {commandDays} day(s))"));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Info("💀", $"{PartyLog.Who(target)} is now commanded by {PartyLog.Who(caster)}! (intelligent undead — Friendly attitude, {commandDays} day(s))"));
             }
             else
             {
                 effectData = CommandUndeadEffectData.CreateForNonintelligent(caster, target, casterLevel, commandRounds);
-                CombatUI?.ShowCombatLog(CombatLogHelper.Info("💀", $"{target.Stats.CharacterName} is now commanded by {caster.Stats.CharacterName}! (mindless undead — full obedience, {commandDays} day(s))"));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Info("💀", $"{PartyLog.Who(target)} is now commanded by {PartyLog.Who(caster)}! (mindless undead — full obedience, {commandDays} day(s))"));
             }
 
             target.ApplyCommandUndeadEffect(effectData);
@@ -5022,7 +5023,7 @@ public partial class GameManager
                 target.ApplyCondition(CombatConditionType.Confused, confusionRounds, fallbackSource);
             }
 
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🌀", $"{target.Stats.CharacterName} is confused for {confusionRounds} round(s)!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🌀", $"{PartyLog.Who(target)} is confused for {confusionRounds} round(s)!"));
             return null;
         }
 
@@ -5032,7 +5033,7 @@ public partial class GameManager
             int charmRounds = SpellCastingHelper.CalculateDuration(spell, casterLevel);
             string charmerName = ApplyCharmPersonCondition(caster, target, spell, charmRounds, spell.Name, "Spell");
 
-            CombatUI?.ShowCombatLog(CombatLogHelper.Buff("💞", $"{target.Stats.CharacterName} is charmed by {charmerName} for {charmRounds} round(s)!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Buff("💞", $"{PartyLog.Who(target)} is charmed by {PartyLog.Who(caster, charmerName)} for {charmRounds} round(s)!"));
             LogControlSuppressedByWard(target, spell);
             return null;
         }
@@ -5054,7 +5055,7 @@ public partial class GameManager
             // Dominate Person only works on humanoids (PHB p.224)
             if (!SpellTargetingService.IsHumanoid(target))
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🧠", $"{caster.Stats.CharacterName} casts Dominate Person on {target.Stats.CharacterName} — no effect (not a humanoid)!"));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🧠", $"{PartyLog.Who(caster)} casts Dominate Person on {PartyLog.Who(target)} — no effect (not a humanoid)!"));
                 return null;
             }
 
@@ -5076,8 +5077,8 @@ public partial class GameManager
 
             target.ApplyCommandUndeadEffect(effectData);
 
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🧠", $"{caster.Stats.CharacterName} dominates {target.Stats.CharacterName}!"));
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   The target is under {caster.Stats.CharacterName}'s telepathic control for {durationRounds} round(s)."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🧠", $"{PartyLog.Who(caster)} dominates {PartyLog.Who(target)}!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   The target is under {PartyLog.Who(caster)}'s telepathic control for {durationRounds} round(s)."));
             LogControlSuppressedByWard(target, spell);
 
             Debug.Log($"[GameManager] Dominate Person: {target.Stats.CharacterName} controlled by {caster.Stats.CharacterName} for {durationRounds} rounds");
@@ -5089,7 +5090,7 @@ public partial class GameManager
             string sourceName = spell.Name;
             int negativeLevels = SpellDiceRules.RollFor(spell, SpellDice.Of(1, 4), "Enervation negative levels 1d4"); // the cast's metamagic (batch 11 step 19)
             int total = NegativeLevelSystem.ApplyNegativeLevels(target, negativeLevels, sourceName);
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("☠", $"{target.Stats.CharacterName} gains {negativeLevels} negative level(s) from Enervation (total {total})."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("☠", $"{PartyLog.Who(target)} gains {negativeLevels} negative level(s) from Enervation (total {total})."));
             return null;
         }
 
@@ -5115,7 +5116,7 @@ public partial class GameManager
                 target.ApplyCondition(CombatConditionType.Petrified, rounds, fallbackSource);
             }
 
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🪨", $"{target.Stats.CharacterName} is petrified!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🪨", $"{PartyLog.Who(target)} is petrified!"));
             return null;
         }
 
@@ -5123,7 +5124,7 @@ public partial class GameManager
         {
             bool removed = target.RemoveCondition(CombatConditionType.Petrified);
             if (removed)
-                CombatUI?.ShowCombatLog(CombatLogHelper.Info("✨", $"{target.Stats.CharacterName} returns to flesh."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Info("✨", $"{PartyLog.Who(target)} returns to flesh."));
             return null;
         }
 
@@ -5145,7 +5146,7 @@ public partial class GameManager
             if (spell.SpellId == SpellNames.GREATER_RESTORATION && target.RemoveCondition(CombatConditionType.Confused)) ended.Add("confusion");
             string extra = (abilityHealed > 0 ? $", {abilityHealed} point(s) of ability damage cured" : "")
                 + (ended.Count > 0 ? $", {string.Join(" and ", ended)} ended" : "");
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("✨", $"{target.Stats.CharacterName} recovers {removed} negative level(s){extra}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("✨", $"{PartyLog.Who(target)} recovers {removed} negative level(s){extra}."));
             return null;
         }
 
@@ -5157,7 +5158,7 @@ public partial class GameManager
 
             ApplySleepState(caster, target, sleepRounds, wakeDc, spell);
 
-            CombatUI?.ShowCombatLog(CombatLogHelper.StatusEnd($"💤 {target.Stats.CharacterName} falls asleep for {sleepRounds} round(s)!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.StatusEnd($"💤 {PartyLog.Who(target)} falls asleep for {sleepRounds} round(s)!"));
             Debug.Log($"[GameManager] Sleep applied Asleep/Unconscious to {target.Stats.CharacterName} for {sleepRounds} rounds");
             return null;
         }
@@ -5170,7 +5171,7 @@ public partial class GameManager
 
             ApplySleepState(caster, target, sleepRounds, wakeDc, spell);
 
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("💤", $"{target.Stats.CharacterName} falls into deep slumber for {sleepRounds} round(s)!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("💤", $"{PartyLog.Who(target)} falls into deep slumber for {sleepRounds} round(s)!"));
             Debug.Log($"[GameManager] Deep Slumber applied Asleep/Unconscious to {target.Stats.CharacterName} for {sleepRounds} rounds");
             return null;
         }
@@ -5197,7 +5198,7 @@ public partial class GameManager
                 target.ApplyCondition(CombatConditionType.Stunned, stunRounds, fallbackSource);
             }
 
-            CombatUI?.ShowCombatLog(CombatLogHelper.Buff("💫", $"{target.Stats.CharacterName} is stunned by {spell.Name} for {stunRounds} round(s)!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Buff("💫", $"{PartyLog.Who(target)} is stunned by {spell.Name} for {stunRounds} round(s)!"));
             Debug.Log($"[GameManager] {spell.Name} applied Stunned to {target.Stats.CharacterName} for {stunRounds} rounds");
             return null;
         }
@@ -5210,7 +5211,7 @@ public partial class GameManager
             bool wasExhausted = target.HasCondition(CombatConditionType.Exhausted);
             if (wasExhausted)
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.Buff("💤", $"{target.Stats.CharacterName} is already exhausted. Touch of Fatigue has no effect."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Buff("💤", $"{PartyLog.Who(target)} is already exhausted. Touch of Fatigue has no effect."));
                 Debug.Log($"[GameManager] Touch of Fatigue had no effect on {target.Stats.CharacterName} (already exhausted)");
                 return null;
             }
@@ -5221,12 +5222,12 @@ public partial class GameManager
             bool isNowExhausted = target.HasCondition(CombatConditionType.Exhausted);
             if (wasFatigued && isNowExhausted)
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🥵", $"{target.Stats.CharacterName} becomes exhausted for {casterLevel} round(s)!"));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🥵", $"{PartyLog.Who(target)} becomes exhausted for {casterLevel} round(s)!"));
                 Debug.Log($"[GameManager] Touch of Fatigue escalated {target.Stats.CharacterName} to Exhausted for {casterLevel} rounds");
             }
             else
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.Buff("😫", $"{target.Stats.CharacterName} is fatigued for {casterLevel} round(s)!"));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Buff("😫", $"{PartyLog.Who(target)} is fatigued for {casterLevel} round(s)!"));
                 Debug.Log($"[GameManager] Touch of Fatigue applied Fatigued to {target.Stats.CharacterName} for {casterLevel} rounds");
             }
 
@@ -5256,7 +5257,7 @@ public partial class GameManager
             effect.Initialize(recipient, this, CurrentRound);
 
             string casterName = recipient.Stats != null ? recipient.Stats.CharacterName : "Unknown";
-            CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("✨", $"{casterName} casts True Strike (+20 insight on next attack, ignores concealment)."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("✨", $"{PartyLog.Who(recipient, casterName)} casts True Strike (+20 insight on next attack, ignores concealment)."));
             return null;
         }
 
@@ -5291,7 +5292,7 @@ public partial class GameManager
                 if (recipientSpellComp != null)
                     recipientSpellComp.ActiveBuffs[spell.SpellId] = effect.RemainingRounds;
 
-                CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("🎭", $"{recipient.Stats.CharacterName} now appears as {recipient.DisplayedRace} ({effect.GetDurationDisplayString()})."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("🎭", $"{PartyLog.Who(recipient)} now appears as {recipient.DisplayedRace} ({effect.GetDurationDisplayString()})."));
             }
 
             UpdateAllStatsUI();
@@ -5319,7 +5320,7 @@ public partial class GameManager
                 if (recipientSpellComp != null)
                     recipientSpellComp.ActiveBuffs[spell.SpellId] = effect.RemainingRounds;
 
-                CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("💨", $"{recipient.Stats.CharacterName}'s land speed increases by +{effect.AppliedSpeedBonusFeet} ft ({effect.GetDurationDisplayString()})."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("💨", $"{PartyLog.Who(recipient)}'s land speed increases by +{effect.AppliedSpeedBonusFeet} ft ({effect.GetDurationDisplayString()})."));
             }
 
             UpdateAllStatsUI();
@@ -5348,7 +5349,7 @@ public partial class GameManager
                 if (recipientSpellComp != null)
                     recipientSpellComp.ActiveBuffs[spell.SpellId] = effect.RemainingRounds;
 
-                CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("👁", $"{recipient.Stats.CharacterName} can now see invisible creatures ({effect.GetDurationDisplayString()})."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("👁", $"{PartyLog.Who(recipient)} can now see invisible creatures ({effect.GetDurationDisplayString()})."));
             }
 
             UpdateAllStatsUI();
@@ -5380,6 +5381,7 @@ public partial class GameManager
             int casterLevel = CasterLevelRules.ForCaster(caster, spell); // the cast's caster level, not the character level (SPL-017)
             // The enemies that see the recipient now learn the square it vanishes in (before the effect hides it, CMB-094).
             SightRecorder.BeforeHiding(recipient);
+            string who = PartyLog.Who(recipient); // likewise the player still reads who vanishes
             ActiveSpellEffect effect = recipientStatusMgr.AddEffect(spell, caster != null && caster.Stats != null ? caster.Stats.CharacterName : spell.Name, casterLevel);
             if (effect != null)
             {
@@ -5389,7 +5391,7 @@ public partial class GameManager
                 if (recipientSpellComp != null)
                     recipientSpellComp.ActiveBuffs[spell.SpellId] = effect.RemainingRounds;
 
-                CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("👁", $"{recipient.Stats.CharacterName} becomes invisible ({effect.GetDurationDisplayString()})."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("👁", $"{who} becomes invisible ({effect.GetDurationDisplayString()})."));
             }
 
             UpdateAllStatsUI();
@@ -5422,8 +5424,8 @@ public partial class GameManager
                     : $"<color=#88FFEE>🌫 {casterName} casts Blur on {recipient.Stats.CharacterName}!</color>";
 
                 CombatUI?.ShowCombatLog(castLine);
-                CombatUI?.ShowCombatLog(CombatLogHelper.IceBlue("", $"   {recipient.Stats.CharacterName}'s outline becomes blurred and indistinct."));
-                CombatUI?.ShowCombatLog(CombatLogHelper.IceBlue("", $"   Attacks against {recipient.Stats.CharacterName} have 20% miss chance ({effect.GetDurationDisplayString()}, {Mathf.Max(0, effect.RemainingRounds)} rounds)."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.IceBlue("", $"   {PartyLog.Who(recipient)}'s outline becomes blurred and indistinct."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.IceBlue("", $"   Attacks against {PartyLog.Who(recipient)} have 20% miss chance ({effect.GetDurationDisplayString()}, {Mathf.Max(0, effect.RemainingRounds)} rounds)."));
             }
 
             UpdateAllStatsUI();
@@ -5492,7 +5494,7 @@ public partial class GameManager
             });
 
             string energyLabel = DamageTextUtils.GetDamageTypeDisplay(chosenDamageType);
-            CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("🛡", $"{recipient.Stats.CharacterName} gains Resist Energy{PartyLog.Defense(recipient, $" ({energyLabel} {resistance})")} for {Mathf.Max(0, durationRounds)} rounds."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("🛡", $"{PartyLog.Who(recipient)} gains Resist Energy{PartyLog.Defense(recipient, $" ({energyLabel} {resistance})")} for {Mathf.Max(0, durationRounds)} rounds."));
             UpdateAllStatsUI();
             return null;
         }
@@ -5541,7 +5543,7 @@ public partial class GameManager
             }
 
             string protEnergyLabel = DamageTextUtils.GetDamageTypeDisplay(chosenDamageTypeProtEnergy);
-            CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("🛡", $"{recipient.Stats.CharacterName} gains Protection from Energy ({protEnergyLabel}, {absorptionPool} pts) for {Mathf.Max(0, durationRoundsProtEnergy)} rounds (CL {casterLevel})."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("🛡", $"{PartyLog.Who(recipient)} gains Protection from Energy ({protEnergyLabel}, {absorptionPool} pts) for {Mathf.Max(0, durationRoundsProtEnergy)} rounds (CL {casterLevel})."));
             UpdateAllStatsUI();
             return null;
         }
@@ -5576,7 +5578,7 @@ public partial class GameManager
                 if (recipientSpellComp != null)
                     recipientSpellComp.ActiveBuffs[spell.SpellId] = effect.RemainingRounds;
 
-                CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("🛡", $"{recipient.Stats.CharacterName} gains Protection from Arrows{PartyLog.Defense(recipient, $" (DR {drAmount}/magic vs ranged weapons, {maxPool} absorption pool)")}."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("🛡", $"{PartyLog.Who(recipient)} gains Protection from Arrows{PartyLog.Defense(recipient, $" (DR {drAmount}/magic vs ranged weapons, {maxPool} absorption pool)")}."));
             }
 
             UpdateAllStatsUI();
@@ -5619,7 +5621,7 @@ public partial class GameManager
                 if (recipientSpellComp != null)
                     recipientSpellComp.ActiveBuffs[spell.SpellId] = effect.RemainingRounds;
 
-                CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("🪨", $"{recipient.Stats.CharacterName} gains Stoneskin{PartyLog.Defense(recipient, $" (DR 10/adamantine, {maxPool} absorption pool, CL {casterLevel})")}."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("🪨", $"{PartyLog.Who(recipient)} gains Stoneskin{PartyLog.Defense(recipient, $" (DR 10/adamantine, {maxPool} absorption pool, CL {casterLevel})")}."));
             }
 
             UpdateAllStatsUI();
@@ -5681,7 +5683,7 @@ public partial class GameManager
             // Check if caster has enough HP (must have at least 1 HP after loss)
             if (recipient.Stats.CurrentHP <= handHP)
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.Damage("👻", $"{recipient.Stats.CharacterName} does not have enough HP to create Spectral Hand{PartyLog.Hp(recipient, $" (needs >{handHP} HP)")}."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Damage("👻", $"{PartyLog.Who(recipient)} does not have enough HP to create Spectral Hand{PartyLog.Hp(recipient, $" (needs >{handHP} HP)")}."));
                 return null;
             }
 
@@ -5705,7 +5707,7 @@ public partial class GameManager
                 if (recipientSpellComp != null)
                     recipientSpellComp.ActiveBuffs[spell.SpellId] = effect.RemainingRounds;
 
-                CombatUI?.ShowCombatLog(CombatLogHelper.Success("👻", $"{recipient.Stats.CharacterName} casts Spectral Hand — loses {handHP} HP. " +
+                CombatUI?.ShowCombatLog(CombatLogHelper.Success("👻", $"{PartyLog.Who(recipient)} casts Spectral Hand — loses {handHP} HP. " +
                                         PartyLog.Ac(recipient, $"Hand HP: {handHP}, AC: {spectralHandEffect.HandAC} (22 + Int {intMod:+#;-#;+0}) ") + $"[{effect.GetDurationDisplayString()}]"));
                 Debug.Log($"[GameManager] Spectral Hand applied to {recipient.Stats.CharacterName}: " +
                           $"Hand HP {handHP}, AC {spectralHandEffect.HandAC}, CL {casterLevel}");
@@ -5761,7 +5763,7 @@ public partial class GameManager
                     : "";
                 string casterName = caster != null && caster.Stats != null ? caster.Stats.CharacterName : "Unknown";
 
-                CombatUI?.ShowCombatLog(CombatLogHelper.Success("💪", $"{casterName} casts {spellName} on {target.Stats.CharacterName} — " +
+                CombatUI?.ShowCombatLog(CombatLogHelper.Success("💪", $"{PartyLog.Who(caster, casterName)} casts {spellName} on {PartyLog.Who(target)} — " +
                     $"+{enhancementEffect.BonusAmount} enhancement bonus to {abilityName}{PartyLog.Hp(target, hpNote)} " +
                     $"[{effect.GetDurationDisplayString()}]"));
                 Debug.Log($"[GameManager] {spellName} applied to {target.Stats.CharacterName}: " +
@@ -5807,7 +5809,7 @@ public partial class GameManager
                 if (recipientSpellComp != null)
                     recipientSpellComp.ActiveBuffs[spell.SpellId] = effect.RemainingRounds;
 
-                CombatUI?.ShowCombatLog(CombatLogHelper.Success("💀", $"{recipient.Stats.CharacterName} casts False Life — gains {PartyLog.Hp(recipient, $"{falseLifeEffect.CurrentTempHP} ")}temporary HP " +
+                CombatUI?.ShowCombatLog(CombatLogHelper.Success("💀", $"{PartyLog.Who(recipient)} casts False Life — gains {PartyLog.Hp(recipient, $"{falseLifeEffect.CurrentTempHP} ")}temporary HP " +
                                         $"(1d10+{Mathf.Min(casterLevel, 10)}) [{effect.GetDurationDisplayString()}]"));
                 Debug.Log($"[GameManager] False Life applied to {recipient.Stats.CharacterName}: {falseLifeEffect.CurrentTempHP} temp HP, CL {casterLevel}");
             }
@@ -5847,7 +5849,7 @@ public partial class GameManager
                 if (recipientSpellComp != null)
                     recipientSpellComp.ActiveBuffs[spell.SpellId] = effect.RemainingRounds;
 
-                CombatUI?.ShowCombatLog(CombatLogHelper.Info("🛡", $"️ {recipient.Stats.CharacterName} casts Sanctuary — enemies must make Will save DC {saveDC} to attack [{effect.GetDurationDisplayString()}]"));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Info("🛡", $"️ {PartyLog.Who(recipient)} casts Sanctuary — enemies must make Will save DC {saveDC} to attack [{effect.GetDurationDisplayString()}]"));
                 Debug.Log($"[GameManager] Sanctuary applied to {recipient.Stats.CharacterName}: DC {saveDC}, CL {casterLevel}");
             }
 
@@ -5881,7 +5883,7 @@ public partial class GameManager
                 if (targetSpellComp != null)
                     targetSpellComp.ActiveBuffs[spell.SpellId] = effect.RemainingRounds;
 
-                CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"👻 {target.Stats.CharacterName} is hidden from undead — mindless undead auto-fail, intelligent undead Will DC {saveDC} [{effect.GetDurationDisplayString()}]"));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"👻 {PartyLog.Who(target)} is hidden from undead — mindless undead auto-fail, intelligent undead Will DC {saveDC} [{effect.GetDurationDisplayString()}]"));
                 Debug.Log($"[GameManager] Hide from Undead applied to {target.Stats.CharacterName}: DC {saveDC}, CL {casterLevel}");
             }
 
@@ -5934,7 +5936,7 @@ public partial class GameManager
                     targetSpellComp.ActiveBuffs[spell.SpellId] = effect.RemainingRounds;
 
                 string fearStatus = removedFear ? "Fear removed! " : "";
-                CombatUI?.ShowCombatLog(CombatLogHelper.Info("✨", $"{fearStatus}{target.Stats.CharacterName} gains +4 morale bonus vs fear [{effect.GetDurationDisplayString()}]"));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Info("✨", $"{fearStatus}{PartyLog.Who(target)} gains +4 morale bonus vs fear [{effect.GetDurationDisplayString()}]"));
                 Debug.Log($"[GameManager] Remove Fear applied to {target.Stats.CharacterName}: +4 morale vs fear, CL {casterLevel}, fear removed={removedFear}");
             }
 
@@ -5967,7 +5969,7 @@ public partial class GameManager
                 if (recipientSpellComp != null)
                     recipientSpellComp.ActiveBuffs[spell.SpellId] = effect.RemainingRounds;
 
-                CombatUI?.ShowCombatLog(CombatLogHelper.Info("🛡", $"️ {recipient.Stats.CharacterName} casts Entropic Shield — ranged attacks have 20% miss chance (CL {casterLevel}) [{effect.GetDurationDisplayString()}]"));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Info("🛡", $"️ {PartyLog.Who(recipient)} casts Entropic Shield — ranged attacks have 20% miss chance (CL {casterLevel}) [{effect.GetDurationDisplayString()}]"));
                 Debug.Log($"[GameManager] Entropic Shield applied to {recipient.Stats.CharacterName}: CL {casterLevel}");
             }
 
@@ -6002,7 +6004,7 @@ public partial class GameManager
                 if (recipientSpellComp != null)
                     recipientSpellComp.ActiveBuffs[spell.SpellId] = effect.RemainingRounds;
 
-                CombatUI?.ShowCombatLog(CombatLogHelper.Info("🪨", $"{recipient.Stats.CharacterName} casts Magic Stone — 3 pebbles enchanted (+1 atk, 1d6+1 dmg, magic) (CL {casterLevel}) [{effect.GetDurationDisplayString()}]"));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Info("🪨", $"{PartyLog.Who(recipient)} casts Magic Stone — 3 pebbles enchanted (+1 atk, 1d6+1 dmg, magic) (CL {casterLevel}) [{effect.GetDurationDisplayString()}]"));
                 Debug.Log($"[GameManager] Magic Stone applied to {recipient.Stats.CharacterName}: 3 charges, CL {casterLevel}");
             }
 
@@ -6053,7 +6055,7 @@ public partial class GameManager
                 string stackingNote = deflectionGain >= deflectionBonus ? ""
                     : deflectionGain <= 0 ? $" (no AC gain: existing deflection +{deflectionBefore} is as high or higher)"
                     : $" (AC rises by only +{deflectionGain}: deflection bonuses do not stack)";
-                CombatUI?.ShowCombatLog(CombatLogHelper.Info("🛡", $"️ {target.Stats.CharacterName} gains {PartyLog.Ac(target, $"+{deflectionBonus} ")}deflection bonus to AC from Shield of Faith (CL {casterLevel}){PartyLog.Ac(target, stackingNote)} [{effect.GetDurationDisplayString()}]"));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Info("🛡", $"️ {PartyLog.Who(target)} gains {PartyLog.Ac(target, $"+{deflectionBonus} ")}deflection bonus to AC from Shield of Faith (CL {casterLevel}){PartyLog.Ac(target, stackingNote)} [{effect.GetDurationDisplayString()}]"));
                 Debug.Log($"[GameManager] Shield of Faith applied to {target.Stats.CharacterName}: +{deflectionBonus} deflection, CL {casterLevel}");
             }
 
@@ -6086,7 +6088,7 @@ public partial class GameManager
         // each such effect on the subject, DC 11 + its caster level (DispelMagicService.PerformBreakEnchantment).
         if (spell != null && spell.SpellId == SpellNames.BREAK_ENCHANTMENT)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("✨", $"{caster.Stats.CharacterName} attempts to break enchantments on {target.Stats.CharacterName}!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("✨", $"{PartyLog.Who(caster)} attempts to break enchantments on {PartyLog.Who(target)}!"));
             PerformBreakEnchantment(caster, target, SpellDurationRules.CasterLevelFor(caster, spell));
             return null; // Break Enchantment is instantaneous
         }
@@ -6145,7 +6147,7 @@ public partial class GameManager
             ActiveSpellEffect globeEffect = globeStatusMgr.AddEffect(spell, caster.Stats.CharacterName, SpellDurationRules.CasterLevelFor(caster, spell));
             if (globeEffect == null)
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.Info("🔮", $"{caster.Stats.CharacterName}'s Globe of Invulnerability is already up; the new casting adds nothing."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Info("🔮", $"{PartyLog.Who(caster)}'s Globe of Invulnerability is already up; the new casting adds nothing."));
                 return null;
             }
 
@@ -6272,14 +6274,14 @@ public partial class GameManager
                     CasterName = genericCasterName
                 };
                 RegisterMagicCircle(mcData);
-                CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("🔵", $"{spell.Name} emanation (10-ft radius) centered on {target.Stats.CharacterName}."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("🔵", $"{spell.Name} emanation (10-ft radius) centered on {PartyLog.Who(target)}."));
             }
 
             string durStr = genericEffect.GetDurationDisplayString();
             bool isDebuff = spell.EffectType == SpellEffectType.Debuff || spell.EffectType == SpellEffectType.Control;
             string color = isDebuff ? "#FF8888" : "#88FF88";
             string effectLabel = isDebuff ? "debuff" : "buff";
-            CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("", $"<color={color}>✨ {spell.Name} {effectLabel} applied to {target.Stats.CharacterName} [{durStr}]</color>"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("", $"<color={color}>✨ {spell.Name} {effectLabel} applied to {PartyLog.Who(target)} [{durStr}]</color>"));
             Debug.Log($"[GameManager] {spell.Name} {effectLabel} applied to {target.Stats.CharacterName} via StatusEffectManager: {genericEffect.GetDetailedString()}");
         }
         else
@@ -6443,7 +6445,7 @@ public partial class GameManager
 
         CommandUndeadEffectData link = character.ActiveCommandUndeadEffect;
         if (link != null && link.IsActive && ControlWardRules.GrantsOngoingControl(link.SourceSpellId) && link.Caster != null && link.Caster.Stats != null)
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🧠", $"{character.Stats.CharacterName}'s ward is gone: {link.Caster.Stats.CharacterName}'s {link.SourceName} takes hold again (PHB p.266)."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🧠", $"{PartyLog.Who(character)}'s ward is gone: {PartyLog.Who(link.Caster)}'s {link.SourceName} takes hold again (PHB p.266)."));
 
         List<ConditionService.ActiveCondition> active = GetActiveConditions(character);
         if (active == null)
@@ -6457,7 +6459,7 @@ public partial class GameManager
                 continue;
             CharacterController charmer = condition.Source ?? (condition.Data as CharmedConditionData)?.Caster;
             string charmerName = charmer != null && charmer.Stats != null ? charmer.Stats.CharacterName : condition.SourceName;
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("💞", $"{character.Stats.CharacterName}'s ward is gone: the charm of {charmerName} takes hold again (PHB p.266)."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("💞", $"{PartyLog.Who(character)}'s ward is gone: the charm of {PartyLog.Who(charmer, charmerName)} takes hold again (PHB p.266)."));
         }
     }
 
@@ -6489,7 +6491,7 @@ public partial class GameManager
 
             string controllerName = link.Caster != null && link.Caster.Stats != null ? link.Caster.Stats.CharacterName : link.CasterName;
             if (c.Stats != null)
-                CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"{link.SourceName} expires: {c.Stats.CharacterName} is no longer under {controllerName}'s control."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"{link.SourceName} expires: {PartyLog.Who(c)} is no longer under {PartyLog.Who(link.Caster, controllerName)}'s control."));
         }
     }
 
@@ -6550,7 +6552,7 @@ public partial class GameManager
             bool expired = character.TickAlignmentDetectionDuration();
             if (expired)
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"{detSpellName} expires on {character.Stats.CharacterName}."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"{detSpellName} expires on {PartyLog.Who(character)}."));
                 ClearDetectionHighlights(character);
             }
         }
@@ -6579,51 +6581,51 @@ public partial class GameManager
 
             foreach (var effect in expired)
             {
-                string msg = $"⏱ {effect.Spell?.Name ?? "Unknown"} has expired on {character.Stats.CharacterName}!";
-                Debug.Log($"[SpellDuration] {msg}");
+                string msg = $"⏱ {effect.Spell?.Name ?? "Unknown"} has expired on {PartyLog.Who(character)}!";
+                Debug.Log($"[SpellDuration] {PartyLog.Plain(msg)}");
                 CombatUI?.ShowCombatLog(CombatLogHelper.Color(msg, CombatLogHelper.ColorOrange));
 
                 if (effect.Spell != null && string.Equals(effect.Spell.SpellId, SpellNames.DISGUISE_SELF, StringComparison.Ordinal))
                 {
-                    CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("🎭", $"{character.Stats.CharacterName}'s disguise fades; visible race returns to {character.DisplayedRace}."));
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("🎭", $"{PartyLog.Who(character)}'s disguise fades; visible race returns to {character.DisplayedRace}."));
                 }
                 else if (effect.Spell != null && string.Equals(effect.Spell.SpellId, SpellNames.EXPEDITIOUS_RETREAT, StringComparison.Ordinal))
                 {
                     ExpeditiousRetreatEffectData expiredData = character.RemoveExpeditiousRetreatEffect();
                     int speedDelta = expiredData != null ? Mathf.Max(0, expiredData.SpeedBonusFeet) : Mathf.Max(0, effect.AppliedSpeedBonusFeet);
-                    CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"Expeditious Retreat expires on {character.Stats.CharacterName}: speed -{speedDelta} ft."));
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"Expeditious Retreat expires on {PartyLog.Who(character)}: speed -{speedDelta} ft."));
                 }
                 else if (effect.Spell != null && (string.Equals(effect.Spell.SpellId, SpellNames.INVISIBILITY, StringComparison.Ordinal)
                     || string.Equals(effect.Spell.SpellId, SpellNames.GREATER_INVISIBILITY, StringComparison.Ordinal)
                     || string.Equals(effect.Spell.SpellId, SpellNames.MISLEAD, StringComparison.Ordinal)))
                 {
                     // Its record ended with it (StatusEffectManager); any other source's stays (SPL-418).
-                    CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"{effect.Spell.Name} expires on {character.Stats.CharacterName}."));
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"{effect.Spell.Name} expires on {PartyLog.Who(character)}."));
                 }
                 else if (effect.Spell != null && string.Equals(effect.Spell.SpellId, SpellNames.SEE_INVISIBLE, StringComparison.Ordinal))
                 {
                     character.ClearSeeInvisibilityEffect();
-                    CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"{character.Stats.CharacterName}'s See Invisible expires."));
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"{PartyLog.Who(character)}'s See Invisible expires."));
                 }
                 else if (effect.Spell != null && string.Equals(effect.Spell.SpellId, SpellNames.GLITTERDUST, StringComparison.Ordinal))
                 {
                     character.ClearGlitterdustEffect();
-                    CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"Glitterdust fades from {character.Stats.CharacterName}."));
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"Glitterdust fades from {PartyLog.Who(character)}."));
                 }
                 else if (effect.Spell != null && string.Equals(effect.Spell.SpellId, SpellNames.PROTECTION_FROM_ARROWS, StringComparison.Ordinal))
                 {
                     character.Stats.ActiveProtectionFromArrowsEffect = null;
-                    CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"Protection from Arrows expires on {character.Stats.CharacterName}."));
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"Protection from Arrows expires on {PartyLog.Who(character)}."));
                 }
                 else if (effect.Spell != null && string.Equals(effect.Spell.SpellId, SpellNames.STONESKIN, StringComparison.Ordinal))
                 {
                     character.Stats.ActiveStoneskinEffect = null;
-                    CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"Stoneskin expires on {character.Stats.CharacterName}."));
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"Stoneskin expires on {PartyLog.Who(character)}."));
                 }
                 else if (effect.Spell != null && string.Equals(effect.Spell.SpellId, SpellNames.DIMENSIONAL_ANCHOR, StringComparison.Ordinal))
                 {
                     character.Stats.ActiveDimensionalAnchorEffect = null;
-                    CombatUI?.ShowCombatLog(CombatLogHelper.Info("⏱", $"Dimensional Anchor fades from {character.Stats.CharacterName}. Extradimensional travel is no longer blocked."));
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Info("⏱", $"Dimensional Anchor fades from {PartyLog.Who(character)}. Extradimensional travel is no longer blocked."));
                 }
                 else if (effect.Spell != null && string.Equals(effect.Spell.SpellId, SpellNames.MIRROR_IMAGE, StringComparison.Ordinal))
                 {
@@ -6638,7 +6640,7 @@ public partial class GameManager
                         character.Stats.HasteACBonus = 0;
                         character.Stats.HasteReflexBonus = 0;
                     }
-                    CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"Haste expires on {character.Stats.CharacterName}: attack, AC, Reflex, and speed bonuses removed."));
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"Haste expires on {PartyLog.Who(character)}: attack, AC, Reflex, and speed bonuses removed."));
                 }
                 else if (effect.Spell != null && string.Equals(effect.Spell.SpellId, SpellNames.SLOW, StringComparison.Ordinal))
                 {
@@ -6650,7 +6652,7 @@ public partial class GameManager
                         character.Stats.SlowReflexPenalty = 0;
                         character.Stats.SlowSpeedMultiplier = 1f;
                     }
-                    CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"Slow expires on {character.Stats.CharacterName}: penalties removed, full actions restored."));
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"Slow expires on {PartyLog.Who(character)}: penalties removed, full actions restored."));
                 }
                 else if (effect.Spell != null && string.Equals(effect.Spell.SpellId, SpellNames.FIRE_SHIELD, StringComparison.Ordinal))
                 {
@@ -6661,13 +6663,13 @@ public partial class GameManager
                         character.Stats.FireShieldCasterLevel = 0;
                         character.Stats.FireShieldDurationRounds = 0;
                     }
-                    CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"Fire Shield expires on {character.Stats.CharacterName}: retribution and elemental damage reduction removed."));
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"Fire Shield expires on {PartyLog.Who(character)}: retribution and elemental damage reduction removed."));
                 }
                 else if (effect.Spell != null && AlignmentDetectionEffectData.IsDetectionSpell(effect.Spell.SpellId))
                 {
                     character.RemoveAlignmentDetectionEffect();
                     ClearDetectionHighlights(character);
-                    CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"{effect.Spell.Name} expires on {character.Stats.CharacterName}."));
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"{effect.Spell.Name} expires on {PartyLog.Who(character)}."));
                 }
                 // NOTE: Resilient Sphere expiry is now handled by the area effect system
                 // (ResilientSphereAreaEffect.OnRoundStart → RoundsRemaining countdown → ExpireEffect).
@@ -6803,7 +6805,7 @@ public partial class GameManager
                 continue;
 
             string spellName = string.IsNullOrWhiteSpace(effect.SpellName) ? "Item Spell" : effect.SpellName;
-            CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"{spellName} expires on {owner.Stats.CharacterName}'s {item.Name}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"{spellName} expires on {PartyLog.Who(owner)}'s {item.Name}."));
         }
     }
 
@@ -6893,7 +6895,7 @@ public partial class GameManager
         ConcentrationCheckResult check = ConcentrationManager.MakeSpellcastingConcentrationCheck(
             caster, dc, ConcentrationCheckType.Entangled, spell, diceContext: EntangledConcentrationDiceContext);
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Warning("🪢", $"Entangled casting concentration ({caster.Stats.CharacterName}, {spell.Name}): {PartyLog.Bonus(caster, $"d20 {check.D20Roll} + conc {check.TotalBonus} = ")}{check.TotalRoll} vs DC {dc} (15 + spell level {spellLevel})"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Warning("🪢", $"Entangled casting concentration ({PartyLog.Who(caster)}, {spell.Name}): {PartyLog.Bonus(caster, $"d20 {check.D20Roll} + conc {check.TotalBonus} = ")}{check.TotalRoll} vs DC {dc} (15 + spell level {spellLevel})"));
 
         CastStageTrace.Mark(caster, spell, CastStageTrace.Distraction, check.Success ? "entangled-passed" : "entangled-lost");
         return check.Success;
@@ -6914,11 +6916,11 @@ public partial class GameManager
 
         if (!check.Success)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Interrupted("💥", $"{caster.Stats.CharacterName} fails to cast defensively. {spell.Name} is lost!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Interrupted("💥", $"{PartyLog.Who(caster)} fails to cast defensively. {spell.Name} is lost!"));
             return false;
         }
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("🛡", $"{caster.Stats.CharacterName} casts defensively and avoids attacks of opportunity."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("🛡", $"{PartyLog.Who(caster)} casts defensively and avoids attacks of opportunity."));
         return true;
     }
 
@@ -6944,7 +6946,8 @@ public partial class GameManager
             return;
         }
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{caster.Stats.CharacterName} is casting {spell.Name} while threatened ({threateningEnemies.Count} adjacent)."));
+        CombatUI?.ShowCombatLog(PartyLog.Because(threateningEnemies, CombatLogHelper.Warning("⚠",
+            $"{PartyLog.Who(caster)} is casting {spell.Name} while threatened ({PartyLog.Count(threateningEnemies)} adjacent).")));
 
         int defensiveDC = ConcentrationService.GetDefensiveCastingDC(spell.SpellLevel);
         int concentrationBonus = ConcentrationService.GetConcentrationBonus(caster);
@@ -6991,7 +6994,8 @@ public partial class GameManager
             return true;
         }
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{caster.Stats.CharacterName} is casting {spell.Name} while threatened ({threateningEnemies.Count} adjacent)."));
+        CombatUI?.ShowCombatLog(PartyLog.Because(threateningEnemies, CombatLogHelper.Warning("⚠",
+            $"{PartyLog.Who(caster)} is casting {spell.Name} while threatened ({PartyLog.Count(threateningEnemies)} adjacent).")));
 
         bool castDefensively = AISpellcastingStrategist.ShouldCastDefensively(caster, spell);
         beforeRolls?.Invoke(); // the caster stopped concentrating to begin casting (decision D1)
@@ -7045,7 +7049,8 @@ public partial class GameManager
             return;
         }
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{caster.Stats.CharacterName} casts normally and provokes {threateningEnemies.Count} attack(s) of opportunity."));
+        CombatUI?.ShowCombatLog(PartyLog.Because(threateningEnemies, CombatLogHelper.Warning("⚠",
+            $"{PartyLog.Who(caster)} casts normally and provokes {PartyLog.Count(threateningEnemies)} attack(s) of opportunity.")));
 
         foreach (var enemy in threateningEnemies)
         {
@@ -7062,7 +7067,7 @@ public partial class GameManager
             // A disabled caster (0 HP) still rolls the damage Concentration check below.
             if (caster.IsDead || caster.IsUnconscious || caster.Stats.IsDead)
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.Interrupted("💀", $"{caster.Stats.CharacterName} is struck down while casting {spell.Name}!"));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Interrupted("💀", $"{PartyLog.Who(caster)} is struck down while casting {spell.Name}!"));
                 onResolved?.Invoke(false);
                 return;
             }
@@ -7083,7 +7088,7 @@ public partial class GameManager
 
                 if (!check.Success)
                 {
-                    CombatUI?.ShowCombatLog(CombatLogHelper.Interrupted("💥", $"{caster.Stats.CharacterName}'s casting is interrupted by damage. {spell.Name} is lost!"));
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Interrupted("💥", $"{PartyLog.Who(caster)}'s casting is interrupted by damage. {spell.Name} is lost!"));
                     onResolved?.Invoke(false);
                     return;
                 }
@@ -7106,7 +7111,7 @@ public partial class GameManager
         string status = check.Success ? "SUCCESS" : "FAIL";
         string color = check.Success ? "#88CCFF" : "#FF6644";
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("", $"<color={color}>Concentration [{reason}] {caster.Stats.CharacterName}: {PartyLog.Bonus(caster, $"d20 {check.Roll} + {check.Bonus} = ")}{check.Total} vs DC {check.DC} — {status}</color>"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("", $"<color={color}>Concentration [{reason}] {PartyLog.Who(caster)}: {PartyLog.Bonus(caster, $"d20 {check.Roll} + {check.Bonus} = ")}{check.Total} vs DC {check.DC} — {status}</color>"));
     }
 
     /// <summary>
@@ -7220,7 +7225,7 @@ public partial class GameManager
                 // the refund): say so rather than lose it silently.
                 string owner = caster.Stats != null ? caster.Stats.CharacterName : "The caster";
                 Debug.LogWarning($"[ScrollCast] {owner}'s pack has no room for the refunded {item.Name}; the item is lost.");
-                Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.Warning("", $"{owner}'s pack has no room for the refunded {item.Name}; it is lost."));
+                Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.Warning("", $"{PartyLog.Who(caster, owner)}'s pack has no room for the refunded {item.Name}; it is lost."));
             }
         }
 
@@ -7375,7 +7380,7 @@ public partial class GameManager
             summon.RemainingRounds = tail;
             summon.TotalDurationRounds = tail;
             string spellName = source != null ? source.Name : "the summoning";
-            CombatUI?.ShowCombatLog(CombatLogHelper.Expired("", $"Concentration on {spellName} ended ({reason}). {summon.Controller?.Stats?.CharacterName ?? "The summoned creature"} will last {tail} more round{(tail == 1 ? "" : "s")}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Expired("", $"Concentration on {spellName} ended ({reason}). {(summon.Controller != null ? PartyLog.Who(summon.Controller) : "The summoned creature")} will last {tail} more round{(tail == 1 ? "" : "s")}."));
         }
     }
 
@@ -7414,7 +7419,7 @@ public partial class GameManager
             {
                 string lostSpellName = spellComp.HeldTouchSpell.Name;
                 spellComp.ClearHeldTouchCharge("killed");
-                CombatUI?.ShowCombatLog(CombatLogHelper.Interrupted("💥", $"{character.Stats.CharacterName}'s held {lostSpellName} charge is lost (killed)!"));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Interrupted("💥", $"{PartyLog.Who(character)}'s held {lostSpellName} charge is lost (killed)!"));
             }
 
             UpdateAllStatsUI();
@@ -7438,7 +7443,7 @@ public partial class GameManager
             {
                 string lostSpellName = spellComp.HeldTouchSpell.Name;
                 spellComp.ClearHeldTouchCharge("failed concentration after damage");
-                CombatUI?.ShowCombatLog(CombatLogHelper.Interrupted("💥", $"{character.Stats.CharacterName} loses concentration and the held {lostSpellName} charge dissipates!"));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Interrupted("💥", $"{PartyLog.Who(character)} loses concentration and the held {lostSpellName} charge dissipates!"));
             }
         }
 
@@ -7550,7 +7555,7 @@ public partial class GameManager
         if (log == null)
         {
             if (caster != null && caster.Stats != null)
-                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{caster.Stats.CharacterName} cannot concentrate on a spell: {reason}."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(caster)} cannot concentrate on a spell: {reason}."));
             return false;
         }
         CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("🔵", log));
@@ -7652,7 +7657,7 @@ public partial class GameManager
             var old = caster.RemoveAlignmentDetectionEffect();
             if (old != null)
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"Previous {old.SpellDisplayName} ends as {caster.Stats.CharacterName} begins a new detection."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"Previous {old.SpellDisplayName} ends as {PartyLog.Who(caster)} begins a new detection."));
             }
         }
 
@@ -7685,7 +7690,7 @@ public partial class GameManager
         // Show combat log with initial results
         string typeName = detectionData.Type == DetectionType.Undead ? "undead" : detectionData.Type.ToString().ToLower();
         string emoji = GetDetectionEmoji(detectionData.Type);
-        CombatUI?.ShowCombatLog(CombatLogHelper.Defensive(emoji, $"{caster.Stats.CharacterName} begins concentrating on {detectionData.SpellDisplayName}."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Defensive(emoji, $"{PartyLog.Who(caster)} begins concentrating on {detectionData.SpellDisplayName}."));
 
         string summary = detectionData.GetDetectionSummary();
         CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"  → {summary}"));
@@ -7713,7 +7718,7 @@ public partial class GameManager
         if (detection.DurationRemainingRounds <= 0)
         {
             string emoji = GetDetectionEmoji(detection.Type);
-            CombatUI?.ShowCombatLog(CombatLogHelper.Expired(emoji, $"{character.Stats.CharacterName}'s {detection.SpellDisplayName} expires."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Expired(emoji, $"{PartyLog.Who(character)}'s {detection.SpellDisplayName} expires."));
             character.RemoveAlignmentDetectionEffect();
             ClearDetectionHighlights(character);
             return;

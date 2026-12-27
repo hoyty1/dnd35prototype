@@ -65,20 +65,20 @@ public partial class GameManager
 
         if (SmiteRules.CancelDeclaration(pc.Stats))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("✦", $"{pc.Stats.CharacterName} withdraws the declared smite (no use spent)."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("✦", $"{PartyLog.Who(pc)} withdraws the declared smite (no use spent)."));
             CombatUI?.UpdateActionButtons(pc);
             return;
         }
 
         if (!CanUseSmiteButton(pc, out string reason))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot smite: {reason}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} cannot smite: {reason}."));
             CombatUI?.UpdateActionButtons(pc);
             return;
         }
 
         if (!DeclareSmite(pc, out reason))
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot smite: {reason}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} cannot smite: {reason}."));
         CombatUI?.UpdateActionButtons(pc);
     }
 

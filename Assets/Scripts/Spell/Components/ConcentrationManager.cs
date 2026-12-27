@@ -168,7 +168,7 @@ public class ConcentrationManager : MonoBehaviour
         MaintainedThisTurn = true; // the casting was this turn's standard action (PHB p.176)
         RoundsConcentrated = 0;
         MaxRoundsForCurrent = ConcentrationRules.MaxRounds(effect.Spell, effect.CasterLevel);
-        log += $"🔵 {_stats.CharacterName} concentrates on {effect.Spell.Name}.";
+        log += $"🔵 {PartyLog.Who(Caster, _stats.CharacterName)} concentrates on {effect.Spell.Name}.";
         Debug.Log($"[Concentration] {_stats.CharacterName} begins concentrating on {effect.Spell.Name}");
 
         return log;
@@ -190,7 +190,7 @@ public class ConcentrationManager : MonoBehaviour
         string log = "";
         if (!silent)
         {
-            log = $"🔴 {_stats.CharacterName} ends concentration on {spellName}.";
+            log = $"🔴 {PartyLog.Who(Caster, _stats.CharacterName)} ends concentration on {spellName}.";
             Debug.Log($"[Concentration] {_stats.CharacterName} ends concentration on {spellName}");
         }
 
@@ -212,9 +212,9 @@ public class ConcentrationManager : MonoBehaviour
             return "";
         string why = string.IsNullOrEmpty(reason) ? "" : $" ({reason})";
         string log = tail > 0
-            ? $"🔴 {_stats.CharacterName} stops concentrating on {spellName}{why}; it lasts {tail} more round{(tail == 1 ? "" : "s")}."
-            : $"🔴 {_stats.CharacterName} stops concentrating on {spellName}{why}; it ends.";
-        Debug.Log($"[Concentration] {log}");
+            ? $"🔴 {PartyLog.Who(Caster, _stats.CharacterName)} stops concentrating on {spellName}{why}; it lasts {tail} more round{(tail == 1 ? "" : "s")}."
+            : $"🔴 {PartyLog.Who(Caster, _stats.CharacterName)} stops concentrating on {spellName}{why}; it ends.";
+        Debug.Log($"[Concentration] {PartyLog.Plain(log)}");
         return log;
     }
 
@@ -233,8 +233,8 @@ public class ConcentrationManager : MonoBehaviour
             return "";
         string spellName = ConcentrationSpellName;
         EndInternal(runTail: false);
-        string log = $"⏱ {_stats.CharacterName}'s {spellName} reaches its duration limit ({max} rounds) and ends.";
-        Debug.Log($"[Concentration] {log}");
+        string log = $"⏱ {PartyLog.Who(Caster, _stats.CharacterName)}'s {spellName} reaches its duration limit ({max} rounds) and ends.";
+        Debug.Log($"[Concentration] {PartyLog.Plain(log)}");
         return log;
     }
 
@@ -377,9 +377,9 @@ public class ConcentrationManager : MonoBehaviour
         string spellName = ConcentrationSpellName;
         int tail = EndInternal(runTail: true); // a "+N rounds" spell keeps going (delegated RAW reading 2026-10-15)
 
-        string log = $"💥 {_stats.CharacterName}'s concentration on {spellName} is broken ({reason})!"
+        string log = $"💥 {PartyLog.Who(Caster, _stats.CharacterName)}'s concentration on {spellName} is broken ({reason})!"
             + (tail > 0 ? $" It lasts {tail} more round{(tail == 1 ? "" : "s")}." : "");
-        Debug.Log($"[Concentration] {log}");
+        Debug.Log($"[Concentration] {PartyLog.Plain(log)}");
         return log;
     }
 

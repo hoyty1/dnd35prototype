@@ -421,17 +421,17 @@ public partial class GameManager
 
             totalForPair += b.Bonus;
             if (b.Aider != null && b.Aider.Stats != null)
-                names.Add(b.Aider.Stats.CharacterName);
+                names.Add(PartyLog.Who(b.Aider));
         }
 
         string sourceList = names.Count > 0 ? string.Join(", ", names) : "unknown";
         string expiryHint = names.Count > 1
             ? "each expires if unused by the start of its aider's next turn"
-            : $"expires if unused by the start of {aiderName}'s next turn";
+            : $"expires if unused by the start of {PartyLog.Who(aider)}'s next turn";
         if (aidType == AidType.Defense)
-            CombatUI?.ShowCombatLog(CombatLogHelper.Success("✅", $"{beneficiaryName} gains {PartyLog.Ac(beneficiary, $"+{totalForPair} ")}AC vs {targetName} (from {sourceList}; {expiryHint})."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Success("✅", $"{PartyLog.Who(beneficiary)} gains {PartyLog.Ac(beneficiary, $"+{totalForPair} ")}AC vs {PartyLog.Who(target)} (from {sourceList}; {expiryHint})."));
         else
-            CombatUI?.ShowCombatLog(CombatLogHelper.Success("✅", $"{beneficiaryName} gains +{totalForPair} attack vs {targetName} (from {sourceList}; {expiryHint})."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Success("✅", $"{PartyLog.Who(beneficiary)} gains +{totalForPair} attack vs {PartyLog.Who(target)} (from {sourceList}; {expiryHint})."));
 
         NotifyAidBonusStateChanged(beneficiary);
     }
@@ -461,8 +461,8 @@ public partial class GameManager
 
         if (totalBonus > 0)
         {
-            string from = string.Join(", ", consumed.ConvertAll(b => GetCombatantName(b.Aider)));
-            CombatUI?.ShowCombatLog(CombatLogHelper.Success("🤝", $"Aid offense consumed: +{totalBonus} attack for {attacker.Stats.CharacterName} vs {defender.Stats.CharacterName} (from {from})."));
+            string from = string.Join(", ", consumed.ConvertAll(b => PartyLog.Who(b.Aider)));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Success("🤝", $"Aid offense consumed: +{totalBonus} attack for {PartyLog.Who(attacker)} vs {PartyLog.Who(defender)} (from {from})."));
             for (int i = 0; i < consumed.Count; i++)
                 ActiveAidBonuses.Remove(consumed[i]);
             Debug.Log($"[AidBonus][Attack] Consumed {consumed.Count} offense bonuses; total applied +{totalBonus}");
@@ -501,8 +501,8 @@ public partial class GameManager
 
         if (totalBonus > 0)
         {
-            string from = string.Join(", ", consumed.ConvertAll(b => GetCombatantName(b.Aider)));
-            CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("🛡", $"Aid defense consumed: {PartyLog.Ac(defender, $"+{totalBonus} ")}AC for {defender.Stats.CharacterName} vs {attacker.Stats.CharacterName} (from {from})."));
+            string from = string.Join(", ", consumed.ConvertAll(b => PartyLog.Who(b.Aider)));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("🛡", $"Aid defense consumed: {PartyLog.Ac(defender, $"+{totalBonus} ")}AC for {PartyLog.Who(defender)} vs {PartyLog.Who(attacker)} (from {from})."));
             for (int i = 0; i < consumed.Count; i++)
                 ActiveAidBonuses.Remove(consumed[i]);
             Debug.Log($"[AidBonus][Defense] Consumed {consumed.Count} defense bonuses; total applied +{totalBonus}");
@@ -546,7 +546,7 @@ public partial class GameManager
         for (int i = 0; i < expiring.Count; i++)
         {
             AidBonus bonus = expiring[i];
-            CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⌛", $"Aid {GetAidTypeLabel(bonus.Type)} bonus expired: {GetCombatantName(bonus.Aider)} → {GetCombatantName(bonus.Beneficiary)} vs {GetCombatantName(bonus.Target)} (+{bonus.Bonus})."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⌛", $"Aid {GetAidTypeLabel(bonus.Type)} bonus expired: {PartyLog.Who(bonus.Aider)} → {PartyLog.Who(bonus.Beneficiary)} vs {PartyLog.Who(bonus.Target)} (+{bonus.Bonus})."));
             Debug.Log($"[AidBonus][Expire] Removing expired bonus: {DescribeAidBonus(bonus)}");
             ActiveAidBonuses.Remove(bonus);
         }
@@ -575,15 +575,15 @@ public partial class GameManager
         if (bonuses.Count == 0)
             return;
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Info("📋", $"{character.Stats.CharacterName}'s active Aid Another bonuses:"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("📋", $"{PartyLog.Who(character)}'s active Aid Another bonuses:"));
 
         for (int i = 0; i < bonuses.Count; i++)
         {
             AidBonus bonus = bonuses[i];
             if (bonus.Type == AidType.Defense)
-                CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   Defense: {PartyLog.Ac(bonus.Beneficiary, $"+{bonus.Bonus} ")}AC vs {GetCombatantName(bonus.Target)} (from {GetCombatantName(bonus.Aider)})"));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   Defense: {PartyLog.Ac(bonus.Beneficiary, $"+{bonus.Bonus} ")}AC vs {PartyLog.Who(bonus.Target)} (from {PartyLog.Who(bonus.Aider)})"));
             else
-                CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   Offense: +{bonus.Bonus} attack vs {GetCombatantName(bonus.Target)} (from {GetCombatantName(bonus.Aider)})"));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   Offense: +{bonus.Bonus} attack vs {PartyLog.Who(bonus.Target)} (from {PartyLog.Who(bonus.Aider)})"));
         }
     }
 
@@ -598,7 +598,7 @@ public partial class GameManager
 
         if (!CanUseAidAnother(pc, out string reason))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot Aid Another: {reason}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} cannot Aid Another: {reason}."));
             CombatUI?.UpdateActionButtons(pc);
             return;
         }
@@ -638,7 +638,7 @@ public partial class GameManager
 
         if (!canGrantBonus && !canWakeAlly)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{initiator.Stats.CharacterName} has no valid Aid Another targets."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(initiator)} has no valid Aid Another targets."));
             ShowActionChoices();
             return;
         }
@@ -684,7 +684,7 @@ public partial class GameManager
         List<CharacterController> threatenedEnemies = GetThreatenedEnemies(initiator);
         if (threatenedEnemies.Count == 0)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{initiator.Stats.CharacterName} doesn't threaten any enemies!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(initiator)} doesn't threaten any enemies!"));
             ShowActionChoices();
             return;
         }
@@ -777,7 +777,7 @@ public partial class GameManager
         List<CharacterController> alliesInRange = GetAlliesInMeleeRange(enemy, initiator);
         if (alliesInRange.Count == 0)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"No allies in melee range of {enemy.Stats.CharacterName}!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"No allies in melee range of {PartyLog.Who(enemy)}!"));
             ShowActionChoices();
             return;
         }
@@ -824,7 +824,7 @@ public partial class GameManager
         List<CharacterController> sleepingAllies = GetAdjacentSleepingAllies(initiator);
         if (sleepingAllies.Count == 0)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"No adjacent sleeping ally for {initiator.Stats.CharacterName} to wake."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"No adjacent sleeping ally for {PartyLog.Who(initiator)} to wake."));
             ShowActionChoices();
             return;
         }
@@ -947,28 +947,28 @@ public partial class GameManager
 
         if (charger.HasTakenFiveFootStep)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{charger.Stats.CharacterName} cannot charge after taking a 5-foot step."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(charger)} cannot charge after taking a 5-foot step."));
             return;
         }
 
         // A full-round action, or a partial charge for a creature limited to one action (PHB p.154, D2; CMB-108).
         if (!ChargeRules.HasChargeAction(charger, out _, out string chargeActionReason))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{charger.Stats.CharacterName} cannot charge: {chargeActionReason}"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(charger)} cannot charge: {chargeActionReason}"));
             return;
         }
 
         // A bull rush needs no weapon (PHB p.154).
         if (!_pendingChargeBullRush && !charger.HasMeleeWeaponEquipped())
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{charger.Stats.CharacterName} needs a melee weapon (or natural/unarmed attack) to charge."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(charger)} needs a melee weapon (or natural/unarmed attack) to charge."));
             return;
         }
 
         var validTargets = GetValidChargeTargets(charger, true);
         if (validTargets.Count == 0)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"No valid charge targets for {charger.Stats.CharacterName}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"No valid charge targets for {PartyLog.Who(charger)}."));
             return;
         }
 
@@ -1613,7 +1613,7 @@ public partial class GameManager
         if (rakeResult == null || rakeResult.Attacks == null || rakeResult.Attacks.Count == 0)
             return;
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Warning("🦶", $"{attacker.Stats.CharacterName} pounces and rakes with hind claws!"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Warning("🦶", $"{PartyLog.Who(attacker)} pounces and rakes with hind claws!"));
         CombatUI?.ShowCombatLog(CombatLogHelper.Damage("🩸", $"Pounce Rake: {rakeResult.GetFullSummary()}"));
 
         for (int i = 0; i < rakeResult.Attacks.Count; i++)
@@ -1673,7 +1673,7 @@ public partial class GameManager
     {
         if (!charger.CanBullRush(target, false, out string bullRushReason))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{charger.Stats.CharacterName}'s charge ends without a bull rush: {bullRushReason}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(charger)}'s charge ends without a bull rush: {bullRushReason}."));
             yield break;
         }
 
@@ -1687,7 +1687,7 @@ public partial class GameManager
         if (initiationOutcome == ManeuverAoOOutcome.Disrupted)
         {
             UpdateAllStatsUI();
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{charger.Stats.CharacterName}'s charge ends without a bull rush."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(charger)}'s charge ends without a bull rush."));
             yield break;
         }
 

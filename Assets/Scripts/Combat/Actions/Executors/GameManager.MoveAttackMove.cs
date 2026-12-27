@@ -247,7 +247,7 @@ public partial class GameManager
             req.Refused = true;
             req.Refusal = refusal;
             Debug.Log($"[MoveAttackMove] {mover.Stats.CharacterName} cannot use {feat}: {refusal} (nothing spent)");
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{mover.Stats.CharacterName} cannot use {feat}: {refusal}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(mover)} cannot use {feat}: {refusal}."));
             yield break;
         }
 
@@ -265,7 +265,7 @@ public partial class GameManager
             {
                 MoveRequest leg1 = BuildMoveAttackMoveLeg(req, plan.FirstLeg, plan.FirstLegProvoked, plan.FirstLegFlight,
                     req.AttackElevationFeet, speed - min, actionPaid: false,
-                    $"{mover.Stats.CharacterName} uses {feat} against {target.Stats.CharacterName}: {plan.FirstLegCost * 5} ft. before the attack, {plan.SecondLegCost * 5} ft. after (speed {speed * 5} ft., PHB p.100).");
+                    $"{PartyLog.Who(mover)} uses {feat} against {PartyLog.Who(target)}: {plan.FirstLegCost * 5} ft. before the attack, {plan.SecondLegCost * 5} ft. after (speed {speed * 5} ft., PHB p.100).");
                 yield return ExecuteMoveAction(leg1);
                 MoveAttempt a1 = leg1.Attempt;
                 if (a1.Refused && !a1.Started)
@@ -290,7 +290,7 @@ public partial class GameManager
                 if (req.FirstLegSquares < min)
                 {
                     req.StopReason = "it moved less than 5 ft before the attack";
-                    CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⛔", $"{mover.Stats.CharacterName}'s {feat} ends: it moved less than 5 ft. before the attack (PHB p.100)."));
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⛔", $"{PartyLog.Who(mover)}'s {feat} ends: it moved less than 5 ft. before the attack (PHB p.100)."));
                     yield break;
                 }
             }
@@ -310,7 +310,7 @@ public partial class GameManager
             if (noAttack != null)
             {
                 req.StopReason = noAttack;
-                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⛔", $"{mover.Stats.CharacterName} makes no {feat} attack: {noAttack}."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⛔", $"{PartyLog.Who(mover)} makes no {feat} attack: {noAttack}."));
                 yield break;
             }
             // Sanctuary and Hide from Undead end when the warded creature attacks (PHB p.274, p.241).
@@ -354,7 +354,7 @@ public partial class GameManager
                 if (route == null || route.Path == null || route.Path.Count == 0)
                 {
                     req.StopReason = "no route to the end square";
-                    CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⛔", $"{mover.Stats.CharacterName} cannot move on after the attack: no route to ({req.EndSquare.x},{req.EndSquare.y})."));
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⛔", $"{PartyLog.Who(mover)} cannot move on after the attack: no route{PartyLog.Place(mover, $" to ({req.EndSquare.x},{req.EndSquare.y})")}."));
                     yield break;
                 }
                 path2 = new List<Vector2Int>(route.Path);

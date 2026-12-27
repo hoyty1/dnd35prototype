@@ -57,7 +57,7 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"💨 {caster.Stats.CharacterName} casts Wind Wall!");
+        sb.AppendLine($"💨 {PartyLog.Who(caster)} casts Wind Wall!");
         sb.AppendLine($"  Wall: {maxLengthSquares} squares long, {Mathf.Max(1, casterLevel)} squares high (5 ft/level)");
         sb.AppendLine($"  Duration: {durationRounds} round(s)");
         sb.AppendLine("  • Deflects arrows, bolts, and tiny/smaller flying creatures");
@@ -258,7 +258,7 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"🔥 {caster.Stats.CharacterName} casts Wall of Fire ({modeLabel})!");
+        sb.AppendLine($"🔥 {PartyLog.Who(caster)} casts Wall of Fire ({modeLabel})!");
 
         if (isRingMode)
         {
@@ -533,16 +533,16 @@ public partial class GameManager
 
             if (success)
             {
-                saveLog.AppendLine($"🛡 {name} attempts Reflex save (DC {saveDC}){PartyLog.Save(aiCreature, ": ", $"d20({roll}) + {total - roll} = ", total.ToString(), natural)} — SUCCESS!");
-                saveLog.AppendLine($"  💥 {name} disrupts the Wall of Ice by moving into the wall's space!");
+                saveLog.AppendLine($"🛡 {PartyLog.Who(aiCreature, name)} attempts Reflex save (DC {saveDC}){PartyLog.Save(aiCreature, ": ", $"d20({roll}) + {total - roll} = ", total.ToString(), natural)} — SUCCESS!");
+                saveLog.AppendLine($"  💥 {PartyLog.Who(aiCreature, name)} disrupts the Wall of Ice by moving into the wall's space!");
                 aiDisruptor = aiCreature;
                 aiDisruptorTargetCell = FindClosestWallCell(aiCreature, aoeCells);
                 break; // First successful save disrupts the entire wall
             }
             else
             {
-                saveLog.AppendLine($"🛡 {name} attempts Reflex save (DC {saveDC}){PartyLog.Save(aiCreature, ": ", $"d20({roll}) + {total - roll} = ", total.ToString(), natural)} — FAILURE!");
-                saveLog.AppendLine($"  {name} fails to disrupt the wall.");
+                saveLog.AppendLine($"🛡 {PartyLog.Who(aiCreature, name)} attempts Reflex save (DC {saveDC}){PartyLog.Save(aiCreature, ": ", $"d20({roll}) + {total - roll} = ", total.ToString(), natural)} — FAILURE!");
+                saveLog.AppendLine($"  {PartyLog.Who(aiCreature, name)} fails to disrupt the wall.");
             }
         }
 
@@ -635,8 +635,8 @@ public partial class GameManager
 
                     if (success)
                     {
-                        accumulatedLog.AppendLine($"🛡 {pcName} attempts Reflex save (DC {saveDC}){PartyLog.Save(pc, ": ", $"d20({roll}) + {total - roll} = ", total.ToString(), natural)} — SUCCESS!");
-                        accumulatedLog.AppendLine($"  💥 {pcName} disrupts the Wall of Ice by moving into the wall's space!");
+                        accumulatedLog.AppendLine($"🛡 {PartyLog.Who(pc, pcName)} attempts Reflex save (DC {saveDC}){PartyLog.Save(pc, ": ", $"d20({roll}) + {total - roll} = ", total.ToString(), natural)} — SUCCESS!");
+                        accumulatedLog.AppendLine($"  💥 {PartyLog.Who(pc, pcName)} disrupts the Wall of Ice by moving into the wall's space!");
 
                         Vector2Int targetCell = FindClosestWallCell(pc, aoeCells);
                         MoveCreatureToWallCell(pc, targetCell);
@@ -648,14 +648,14 @@ public partial class GameManager
                     }
                     else
                     {
-                        accumulatedLog.AppendLine($"🛡 {pcName} attempts Reflex save (DC {saveDC}){PartyLog.Save(pc, ": ", $"d20({roll}) + {total - roll} = ", total.ToString(), natural)} — FAILURE!");
-                        accumulatedLog.AppendLine($"  {pcName} fails to disrupt the wall.");
+                        accumulatedLog.AppendLine($"🛡 {PartyLog.Who(pc, pcName)} attempts Reflex save (DC {saveDC}){PartyLog.Save(pc, ": ", $"d20({roll}) + {total - roll} = ", total.ToString(), natural)} — FAILURE!");
+                        accumulatedLog.AppendLine($"  {PartyLog.Who(pc, pcName)} fails to disrupt the wall.");
                     }
                 }
                 else
                 {
                     // Player chose not to attempt
-                    accumulatedLog.AppendLine($"🛡 {pcName} chooses not to attempt a Reflex save against the Wall of Ice.");
+                    accumulatedLog.AppendLine($"🛡 {PartyLog.Who(pc, pcName)} chooses not to attempt a Reflex save against the Wall of Ice.");
                 }
 
                 // Move to next player creature
@@ -666,7 +666,7 @@ public partial class GameManager
             onCancel: () =>
             {
                 // Treat cancel as declining to save
-                accumulatedLog.AppendLine($"🛡 {pcName} chooses not to attempt a Reflex save against the Wall of Ice.");
+                accumulatedLog.AppendLine($"🛡 {PartyLog.Who(pc, pcName)} chooses not to attempt a Reflex save against the Wall of Ice.");
 
                 ProcessPlayerWallOfIceReflexSaves(
                     caster, spell, targets, aoeCells, mode, saveDC,
@@ -696,11 +696,11 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"❄ {caster.Stats.CharacterName} casts Wall of Ice ({modeLabel})!");
+        sb.AppendLine($"❄ {PartyLog.Who(caster)} casts Wall of Ice ({modeLabel})!");
         sb.AppendLine();
         sb.Append(saveLog);
         sb.AppendLine();
-        sb.AppendLine($"  🚫 Wall of Ice fails to manifest! {disruptor.Stats.CharacterName} disrupted the wall.");
+        sb.AppendLine($"  🚫 Wall of Ice fails to manifest! {PartyLog.Who(disruptor)} disrupted the wall.");
         sb.AppendLine("  (Spell slot consumed)");
         sb.Append("═══════════════════════════════════");
 
@@ -792,7 +792,7 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"❄ {caster.Stats.CharacterName} casts Wall of Ice ({modeLabel})!");
+        sb.AppendLine($"❄ {PartyLog.Who(caster)} casts Wall of Ice ({modeLabel})!");
 
         if (isCircleMode)
         {
@@ -903,7 +903,7 @@ public partial class GameManager
         // Check if target is already inside an existing sphere
         if (ResilientSphereAreaEffect.IsCharacterInAnySphere(target))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🔮", $"{target.Stats.CharacterName} is already enclosed in a Resilient Sphere."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🔮", $"{PartyLog.Who(target)} is already enclosed in a Resilient Sphere."));
             return true;
         }
 
@@ -933,7 +933,7 @@ public partial class GameManager
             var srResult = SpellSaveResolver.RollSpellResistance(caster, creature, casterLevel);
             if (!srResult.Overcame)
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.Info("🔮", $"{creature.Stats.CharacterName} resists the Resilient Sphere via Spell Resistance — sphere fails to form!"));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Info("🔮", $"{PartyLog.Who(creature)} resists the Resilient Sphere via Spell Resistance — sphere fails to form!"));
                 return true;
             }
 
@@ -943,7 +943,7 @@ public partial class GameManager
             int reflexSave = sphereSave.Total;
             if (sphereSave.Saved)
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.Info("🔮", $"{creature.Stats.CharacterName} dodges the forming Resilient Sphere (Reflex {reflexSave} vs DC {saveDC}) — sphere fails!"));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Info("🔮", $"{PartyLog.Who(creature)} dodges the forming Resilient Sphere (Reflex {reflexSave} vs DC {saveDC}) — sphere fails!"));
                 return true; // Spell consumed but sphere doesn't form
             }
         }
@@ -967,8 +967,8 @@ public partial class GameManager
         string casterName = caster.Stats.CharacterName ?? "Unknown";
         string targetName = target.Stats.CharacterName ?? "Unknown";
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.IceBlue("🔮", $"A Resilient Sphere forms at {targetName}'s position!"));
-        CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"  Cast by {casterName} (CL {casterLevel})"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.IceBlue("🔮", $"A Resilient Sphere forms at {PartyLog.Who(target, targetName)}'s position!"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"  Cast by {PartyLog.Who(caster, casterName)} (CL {casterLevel})"));
         CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"  Sphere: {diameterFeet} ft diameter, {squareSize}×{squareSize} squares"));
         CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"  Creatures enclosed: {creaturesInArea.Count}"));
         CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"  Sphere is STATIONARY — creatures can move within but cannot leave"));
@@ -1013,19 +1013,19 @@ public partial class GameManager
         switch (destructionType)
         {
             case SphereDestructionType.Disintegrate:
-                CombatUI?.ShowCombatLog(CombatLogHelper.CriticalFailure("💥", $"Resilient Sphere at {targetName}'s position is destroyed by Disintegrate!"));
+                CombatUI?.ShowCombatLog(CombatLogHelper.CriticalFailure("💥", $"Resilient Sphere at {PartyLog.Who(target, targetName)}'s position is destroyed by Disintegrate!"));
                 Debug.Log($"[ResilientSphere] Destroyed by Disintegrate near {targetName}");
                 sphere.ExpireEffect();
                 break;
 
             case SphereDestructionType.RodOfCancellation:
-                CombatUI?.ShowCombatLog(CombatLogHelper.CriticalFailure("💥", $"Resilient Sphere at {targetName}'s position is destroyed by Rod of Cancellation!"));
+                CombatUI?.ShowCombatLog(CombatLogHelper.CriticalFailure("💥", $"Resilient Sphere at {PartyLog.Who(target, targetName)}'s position is destroyed by Rod of Cancellation!"));
                 Debug.Log($"[ResilientSphere] Destroyed by Rod of Cancellation near {targetName}");
                 sphere.ExpireEffect();
                 break;
 
             case SphereDestructionType.RodOfNegation:
-                CombatUI?.ShowCombatLog(CombatLogHelper.CriticalFailure("💥", $"Resilient Sphere at {targetName}'s position is destroyed by Rod of Negation!"));
+                CombatUI?.ShowCombatLog(CombatLogHelper.CriticalFailure("💥", $"Resilient Sphere at {PartyLog.Who(target, targetName)}'s position is destroyed by Rod of Negation!"));
                 Debug.Log($"[ResilientSphere] Destroyed by Rod of Negation near {targetName}");
                 sphere.ExpireEffect();
                 break;
@@ -1046,7 +1046,7 @@ public partial class GameManager
             return;
 
         string targetName = target.Stats != null ? target.Stats.CharacterName ?? "Unknown" : "Unknown";
-        CombatUI?.ShowCombatLog(CombatLogHelper.IceBlue("🔮", $"Resilient Sphere near {targetName} has been dispelled!"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.IceBlue("🔮", $"Resilient Sphere near {PartyLog.Who(target, targetName)} has been dispelled!"));
         Debug.Log($"[ResilientSphere] Area effect removed near {targetName}");
 
         sphere.ExpireEffect();
@@ -1089,9 +1089,9 @@ public partial class GameManager
                     affliction, spellId, isItemWish: false);
 
                 if (success)
-                    CombatUI?.ShowCombatLog(CombatLogHelper.Special("✨", $"{caster.Stats.CharacterName}'s Wish is granted!"));
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Special("✨", $"{PartyLog.Who(caster)}'s Wish is granted!"));
                 else
-                    CombatUI?.ShowCombatLog(CombatLogHelper.Failure("✨", $"{caster.Stats.CharacterName}'s Wish fails."));
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Failure("✨", $"{PartyLog.Who(caster)}'s Wish fails."));
 
                 EndPendingCast();
                 ShowActionChoices();
@@ -1099,7 +1099,7 @@ public partial class GameManager
 
             WishUI.OnCancelled = () =>
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("", $"{caster.Stats.CharacterName} decides not to make a Wish."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("", $"{PartyLog.Who(caster)} decides not to make a Wish."));
                 // Note: spell slot is already consumed; this is intentional for D&D 3.5e (casting began).
                 EndPendingCast();
                 ShowActionChoices();
@@ -1117,9 +1117,9 @@ public partial class GameManager
                 decision.ability, decision.affliction, decision.spellId, isItemWish: false);
 
             if (success)
-                CombatUI?.ShowCombatLog(CombatLogHelper.Special("✨", $"{caster.Stats.CharacterName}'s Wish is granted!"));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Special("✨", $"{PartyLog.Who(caster)}'s Wish is granted!"));
             else
-                CombatUI?.ShowCombatLog(CombatLogHelper.Failure("✨", $"{caster.Stats.CharacterName}'s Wish fails."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Failure("✨", $"{PartyLog.Who(caster)}'s Wish fails."));
 
             EndPendingCast();
             ShowActionChoices();
@@ -1150,7 +1150,7 @@ public partial class GameManager
                     affliction, spellId, isItemWish: true);
 
                 if (success)
-                    CombatUI?.ShowCombatLog(CombatLogHelper.Special("✨", $"The Luck Blade grants {caster.Stats.CharacterName}'s Wish!"));
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Special("✨", $"The Luck Blade grants {PartyLog.Who(caster)}'s Wish!"));
                 else
                     CombatUI?.ShowCombatLog(CombatLogHelper.Failure("✨", "The Wish from the Luck Blade fails."));
 
@@ -1159,7 +1159,7 @@ public partial class GameManager
 
             WishUI.OnCancelled = () =>
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("", $"{caster.Stats.CharacterName} decides not to use the Luck Blade's Wish."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("", $"{PartyLog.Who(caster)} decides not to use the Luck Blade's Wish."));
                 ShowActionChoices();
             };
 
@@ -1173,7 +1173,7 @@ public partial class GameManager
                 decision.ability, decision.affliction, decision.spellId, isItemWish: true);
 
             if (success)
-                CombatUI?.ShowCombatLog(CombatLogHelper.Special("✨", $"The Luck Blade grants {caster.Stats.CharacterName}'s Wish!"));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Special("✨", $"The Luck Blade grants {PartyLog.Who(caster)}'s Wish!"));
             else
                 CombatUI?.ShowCombatLog(CombatLogHelper.Failure("✨", "The Wish from the Luck Blade fails."));
         }

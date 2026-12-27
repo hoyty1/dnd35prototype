@@ -162,7 +162,7 @@ public class CombatResult
     public bool IsPlainMiss => AtUnseenSquare && !Hit && !ThrownBack;
 
     private string PlainMissText()
-        => $"{(Attacker != null && Attacker.Stats != null ? Attacker.Stats.CharacterName : "The attacker")} attacks {AimedAt}{(string.IsNullOrEmpty(WeaponName) ? string.Empty : $" with {WeaponName}")}: miss.";
+        => $"{(Attacker != null && Attacker.Stats != null ? PartyLog.Who(Attacker) : "The attacker")} attacks {AimedAt}{(string.IsNullOrEmpty(WeaponName) ? string.Empty : $" with {WeaponName}")}: miss.";
     /// <summary>" vs AC 15", tagged for the player's log (PartyLog).</summary>
     private string VsAc => PartyLog.Ac(Defender, $" vs AC {TargetAC}");
     private string ConcealmentRollText => ConcealmentRerolledFrom > 0 ? $"{ConcealmentRerolledFrom}, Blind-Fight reroll {ConcealmentRoll}" : ConcealmentRoll.ToString();
@@ -450,7 +450,7 @@ public class CombatResult
 
         string critSuffix = NaturalTwenty ? " (NAT 20)" : NaturalOne ? " (NAT 1)" : string.Empty;
         string actorPrefix = Attacker != null && Attacker.Stats != null && Defender != null && Defender.Stats != null
-            ? $"{Attacker.Stats.CharacterName} attacks {Defender.Stats.CharacterName}: "
+            ? $"{PartyLog.Who(Attacker)} attacks {PartyLog.Who(Defender)}: "
             : string.Empty;
 
         string summary = actorPrefix
@@ -538,7 +538,7 @@ public class CombatResult
         string aooNote = IsAttackOfOpportunity ? " [ATTACK OF OPPORTUNITY]" : "";
 
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"{attackerName} attacks {defenderName}{weaponNote} ({attackType}){aooNote}");
+        sb.AppendLine($"{PartyLog.Who(Attacker, attackerName)} attacks {PartyLog.Who(Defender, defenderName)}{weaponNote} ({attackType}){aooNote}");
 
         if (!string.IsNullOrEmpty(WeaponName))
             sb.AppendLine($"  Weapon: {WeaponName} ({attackType})");
@@ -700,7 +700,7 @@ public class CombatResult
             if (DefenderHPBefore > 0 || DefenderHPAfter >= 0)
                 sb.AppendLine("  " + PartyLog.HpChange(Defender, Defender.Stats.CharacterName, DefenderHPBefore, DefenderHPAfter));
             if (TargetKilled)
-                sb.AppendLine($"  {Defender.Stats.CharacterName} has been slain!");
+                sb.AppendLine($"  {PartyLog.Who(Defender)} has been slain!");
         }
 
         sb.Append("═══════════════════════════════════");

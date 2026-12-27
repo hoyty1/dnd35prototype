@@ -279,6 +279,8 @@ namespace Tests.Scenarios
         /// <summary>The AI actions aimed at a foe their actor did not know of (UnknownTargets); one fails the job. Outside the trace hash.</summary>
         public int UnknownTargetCount;
         public List<string> UnknownTargetLines = new List<string>();
+        /// <summary>The log lines of a fair job that name an unseen creature (ScenarioTrace.NamesLeft). A report, never a verdict; outside the trace hash.</summary>
+        public Dictionary<string, int> NamesLeft;
         /// <summary>The job's recorded groups (CombatPresentation.GroupLog), or 0 with grouping off.</summary>
         public int Groups;
         /// <summary>
@@ -2092,6 +2094,7 @@ namespace Tests.Scenarios
             if (job.Information != InformationMode.Open || job.InfoPaired)
                 result.Information = job.Information.ToString().ToLowerInvariant();
             // An AI action at a foe its actor did not know of fails the job (batch 17 step 15b); outside the trace and its hash.
+            result.NamesLeft = trace.NamesLeft;
             result.UnknownTargetCount = global::UnknownTargets.Total;
             result.UnknownTargetLines.AddRange(global::UnknownTargets.Lines);
             if (result.UnknownTargetCount > 0)
@@ -2377,6 +2380,27 @@ namespace Tests.Scenarios
             {
                 global::PresentationTrace.Stop();
             }
+        }
+
+        /// <summary>
+        /// The names that the combat log of the run's fair jobs did not hide (batch 17 step 22d): "namesLeft" in summary.json (lines and jobs)
+        /// and names-left.tsv, one row per kind of line, the most frequent first. Nothing when there are none.
+        /// </summary>
+        private void WriteNamesLeft(JsonObj summary)
+        {
+            List<JobResult> jobs = Results.Where(r => r.NamesLeft != null && r.NamesLeft.Count > 0).ToList();
+            if (jobs.Count == 0)
+                return;
+            var rows = jobs.SelectMany(r => r.NamesLeft.Select(n => (Line: n.Key, Lines: n.Value, Job: r.Id + " s" + r.Seed)))
+                .GroupBy(x => x.Line).Select(g => (Line: g.Key, Lines: g.Sum(x => x.Lines), Jobs: g.Count(), First: g.First().Job))
+                .OrderByDescending(x => x.Lines).ThenBy(x => x.Line, StringComparer.Ordinal).ToList();
+            summary.Set("namesLeft", new JsonObj().Set("lines", rows.Sum(x => x.Lines)).Set("kinds", rows.Count).Set("jobs", jobs.Count));
+            try
+            {
+                Json.WriteFileAtomic(Path.Combine(RunDir, "names-left.tsv"), "#lines\tjobs\tfirst\tline\n"
+                    + string.Concat(rows.Select(x => x.Lines + "\t" + x.Jobs + "\t" + x.First + "\t" + x.Line + "\n")));
+            }
+            catch (Exception ex) { Debug.LogWarning("[ScenarioHarness] names left: " + ex.Message); }
         }
 
         /// <summary>
@@ -2784,6 +2808,7 @@ namespace Tests.Scenarios
                 try { FoeSquareCount.WriteRows(RunDir, foeSquares); }
                 catch (Exception ex) { Debug.LogWarning("[ScenarioHarness] foe squares: " + ex.Message); }
             }
+            WriteNamesLeft(s);
             s.Set("actionSet", ActionSetSummary());
             // The AI decision time over the run (batch 14 step 1): the whole-run summary without the warm-up job, and
             // ai-timing.tsv, one line per AI turn. Outside every trace hash.

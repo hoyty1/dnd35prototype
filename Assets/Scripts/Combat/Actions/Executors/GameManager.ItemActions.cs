@@ -416,7 +416,7 @@ public partial class GameManager
             if (aim == null)
             {
                 _itemCastPaid = false;
-                resultMessage = $"{symbol} {actor.Stats.CharacterName} finds no aim for {item.Name} now.";
+                resultMessage = $"{symbol} {PartyLog.Who(actor)} finds no aim for {item.Name} now.";
                 return false;
             }
         }
@@ -436,7 +436,7 @@ public partial class GameManager
                 if (stillLegal == null || stillLegal.Kind != CastOutcomeKind.Resolved)
                 {
                     _itemCastPaid = false;
-                    resultMessage = $"{symbol} {actor.Stats.CharacterName} is stopped by a readied action before using {item.Name}.";
+                    resultMessage = $"{symbol} {PartyLog.Who(actor)} is stopped by a readied action before using {item.Name}.";
                     return false;
                 }
             }
@@ -446,8 +446,8 @@ public partial class GameManager
         _itemCastPaid = cast || (outcome != null && outcome.Kind != CastOutcomeKind.Refused && outcome.Kind != CastOutcomeKind.Cancelled);
         string at = aim != null ? aim.ToString() : target.Stats.CharacterName;
         resultMessage = cast
-            ? $"{symbol} {actor.Stats.CharacterName} {verb} {item.Name} at {at}."
-            : $"{symbol} {actor.Stats.CharacterName} cannot use {item.Name} now ({(outcome != null ? outcome.ToString() : "no cast")}).";
+            ? $"{symbol} {PartyLog.Who(actor)} {verb} {item.Name} at {at}."
+            : $"{symbol} {PartyLog.Who(actor)} cannot use {item.Name} now ({(outcome != null ? outcome.ToString() : "no cast")}).";
         return cast;
     }
 
@@ -556,7 +556,7 @@ public partial class GameManager
 
         actor.SetRetrievedItem(item);
         o.Performed = true;
-        CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{actor.Stats.CharacterName} retrieves {item.Name} (move action)."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{PartyLog.Who(actor)} retrieves {item.Name} (move action)."));
         UpdateAllStatsUI();
     }
 
@@ -629,7 +629,7 @@ public partial class GameManager
         {
             if (retrieved)
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{name} holds {item.Name}; using it takes {ItemUseRules.Describe(cost)}."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{PartyLog.Who(actor, name)} holds {item.Name}; using it takes {ItemUseRules.Describe(cost)}."));
                 yield break;
             }
             o.Refuse(Legality.Refused(LegalityBar.Action, "no action left to use " + item.Name));
@@ -680,7 +680,7 @@ public partial class GameManager
             o.Cancelled = false;
             o.Refusal = Legality.Allowed();
             o.Performed = true;
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{name} holds {item.Name} but does not use it."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{PartyLog.Who(actor, name)} holds {item.Name} but does not use it."));
             UpdateAllStatsUI();
             yield break;
         }
@@ -688,7 +688,7 @@ public partial class GameManager
             yield break;
         if (CombatEndRules.IsOutOfFight(actor))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Death("💀", $"{name} is struck down before using {item.Name}!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Death("💀", $"{PartyLog.Who(actor, name)} is struck down before using {item.Name}!"));
             UpdateAllStatsUI();
             o.ActorDown = true;
             o.Performed = true;
@@ -703,14 +703,14 @@ public partial class GameManager
                 // The spell is lost and the scroll with it, as for a reading lost to its casting checks (DMG p.238).
                 ConsumeOneFromStack(actor.InventoryComp.CharacterInventory, inventoryIndex, item);
                 actor.ClearRetrievedItem();
-                CombatUI?.ShowCombatLog(CombatLogHelper.Interrupted("💥", $"{name}'s reading of {item.Name} is interrupted by damage: the spell is lost and the scroll used up."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Interrupted("💥", $"{PartyLog.Who(actor, name)}'s reading of {item.Name} is interrupted by damage: the spell is lost and the scroll used up."));
             }
             else
             {
                 string what = administer
                     ? $"cannot give {item.Name} to {(target != null && target.Stats != null ? target.Stats.CharacterName : "the creature")}"
                     : $"cannot drink {item.Name}";
-                CombatUI?.ShowCombatLog(CombatLogHelper.Interrupted("💥", $"{name} is interrupted by damage and {what} (DMG p.229); it stays in hand."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Interrupted("💥", $"{PartyLog.Who(actor, name)} is interrupted by damage and {what} (DMG p.229); it stays in hand."));
             }
             UpdateAllStatsUI();
             yield break;
@@ -731,7 +731,7 @@ public partial class GameManager
         ConcentrationCheckResult check = ConcentrationManager.MakeSpellcastingConcentrationCheck(
             actor, dc, ConcentrationCheckType.DamagedWhileCasting, spell, damage);
         CombatUI?.ShowCombatLog(CombatLogHelper.Info("🧠",
-            $"{actor.Stats.CharacterName} Concentration to keep using {item.Name}: {PartyLog.Bonus(actor, $"d20 {check.D20Roll} + {check.TotalBonus} = ")}{check.TotalRoll} vs DC {dc} " +
+            $"{PartyLog.Who(actor)} Concentration to keep using {item.Name}: {PartyLog.Bonus(actor, $"d20 {check.D20Roll} + {check.TotalBonus} = ")}{check.TotalRoll} vs DC {dc} " +
             (check.Success ? "(success)" : "(failed)")));
         return check.Success;
     }
@@ -818,7 +818,7 @@ public partial class GameManager
             UpdateAllStatsUI();
             return;
         }
-        o.Refuse(Legality.Refused(LegalityBar.Equipment, resultMessage));
+        o.Refuse(Legality.Refused(LegalityBar.Equipment, PartyLog.Plain(resultMessage))); // a refusal is kept and compared, not a log line
         o.RefusalLogged = true;
     }
 }

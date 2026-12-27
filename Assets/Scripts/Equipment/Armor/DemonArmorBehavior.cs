@@ -47,7 +47,7 @@ public class DemonArmorBehavior : SpecificItemBehavior
             _negativeLevelApplied = true;
             Log($"Non-evil wielder {character.Stats.CharacterName} gains {NonEvilNegativeLevels} negative level");
 
-            GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.Curse("", $"👿 Demon Armor inflicts a negative level on {character.Stats.CharacterName} (non-evil wearer)!"));
+            GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.Curse("", $"👿 Demon Armor inflicts a negative level on {PartyLog.Who(character)} (non-evil wearer)!"));
         }
 
         Log($"Equipped by {character.Stats?.CharacterName} — grants claw attacks with contagion");
@@ -99,7 +99,7 @@ public class DemonArmorBehavior : SpecificItemBehavior
         DamageResolutionResult clawHit = GameManager.DealDamageFrom(target, damage,
             DamagePackets.Weapon("Demon Armor claw", DamageType.Slashing, DamageBypassTag.Magic, sourceCreature: Wielder));
         damage = clawHit.FinalDamage;
-        logNotes?.Add($"👿 <color=#8B0000>Demon Armor</color> claw attack hits {target.Stats.CharacterName} for {damage} damage{GameManager.DescribeMitigation(clawHit)}!");
+        logNotes?.Add($"👿 <color=#8B0000>Demon Armor</color> claw attack hits {PartyLog.Who(target)} for {damage} damage{GameManager.DescribeMitigation(clawHit)}!");
         Log($"Claw attack: {damage} damage to {target.Stats.CharacterName}");
 
         // Contagion effect: Fort save DC 14
@@ -109,12 +109,12 @@ public class DemonArmorBehavior : SpecificItemBehavior
         {
             // Apply sickened as contagion proxy (disease effect)
             target.ApplyCondition(CombatConditionType.Sickened, 10, "Demon Armor contagion");
-            logNotes?.Add($"🦠 {target.Stats.CharacterName} contracts contagion! (Fort DC {ContagionDC}{PartyLog.Save(target, ", rolled ", $"{save.Roll}+{save.Total - save.Roll}=", save.Total.ToString(), save.NaturalSuffix)}) — Sickened!");
+            logNotes?.Add($"🦠 {PartyLog.Who(target)} contracts contagion! (Fort DC {ContagionDC}{PartyLog.Save(target, ", rolled ", $"{save.Roll}+{save.Total - save.Roll}=", save.Total.ToString(), save.NaturalSuffix)}) — Sickened!");
             Log($"Contagion applied to {target.Stats.CharacterName} (failed Fort DC {ContagionDC})");
         }
         else
         {
-            logNotes?.Add($"{target.Stats.CharacterName} resists contagion (Fort DC {ContagionDC}{PartyLog.Save(target, ", rolled ", $"{save.Roll}+{save.Total - save.Roll}=", save.Total.ToString(), save.NaturalSuffix)})");
+            logNotes?.Add($"{PartyLog.Who(target)} resists contagion (Fort DC {ContagionDC}{PartyLog.Save(target, ", rolled ", $"{save.Roll}+{save.Total - save.Roll}=", save.Total.ToString(), save.NaturalSuffix)})");
             Log($"Contagion resisted by {target.Stats.CharacterName}");
         }
 

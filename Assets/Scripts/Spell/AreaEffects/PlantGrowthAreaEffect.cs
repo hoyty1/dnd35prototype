@@ -36,7 +36,7 @@ public class PlantGrowthAreaEffect : PersistentAreaEffect
         if (character != null && character.Stats != null && !character.Stats.IsDead)
         {
             string timing = isInitial ? "is standing in" : "enters";
-            LogEffect($"🌿 {character.Stats.CharacterName} {timing} overgrown vegetation (movement quartered).");
+            LogEffect($"🌿 {PartyLog.Who(character)} {timing} overgrown vegetation (movement quartered).");
         }
     }
 

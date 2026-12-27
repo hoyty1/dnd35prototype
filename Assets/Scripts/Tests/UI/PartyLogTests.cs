@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Text.RegularExpressions;
 using DND35.AI.Knowledge;
 using DND35e.Identifiers;
@@ -13,7 +14,8 @@ namespace Tests.UI
 /// <summary>
 /// The numbers in the combat log (batch 17 steps 22b and 22c, docs/designs/fair_sight_batch17.md Q4, UI-054): under open information the drawn
 /// line is the line without the tags, colours included; under fair information a stranger's armor class, hit points, defenses, save and check bonuses and Hit Dice are
-/// left out, the party's own stay, and what the harness reads is the same under both. Play mode only (FairBoard).
+/// left out, the party's own stay, and what the harness reads is the same under both. Names (step 22d, UI-072): what the map does not draw is
+/// "something", with or without a tag, and a check tells the player only what it told the party. Play mode only (FairBoard).
 /// </summary>
 public static class PartyLogTests
 {
@@ -24,7 +26,7 @@ public static class PartyLogTests
     {
         _passed = 0;
         _failed = 0;
-        Debug.Log("====== PARTY LOG TESTS (batch 17 steps 22b, 22c) ======");
+        Debug.Log("====== PARTY LOG TESTS (batch 17 steps 22b, 22c, 22d) ======");
         TestHelpers.EnsureCoreDatabasesInitialized();
         SpellDatabase.Init();
         if (!Application.isPlaying)
@@ -52,6 +54,18 @@ public static class PartyLogTests
             Run(TestWards);
             Run(TestMagicVestment);
             Run(TestDetectReport);
+            Run(TestUnseenNames);
+            Run(TestWhenTheNameIsAsked);
+            Run(TestNamesWithoutATag);
+            Run(TestNamesLeft);
+            Run(TestPlaces);
+            Run(TestCounts);
+            Run(TestCastingBesideAnUnseenFoe);
+            Run(TestSurpriseRound);
+            Run(TestVanishing);
+            Run(TestWhoseCheck);
+            Run(TestNamedLines);
+            Run(TestAwarenessLines);
             Run(TestTheFacade);
         }
         Debug.Log($"====== Party Log Results: {_passed} passed, {_failed} failed ======");
@@ -86,6 +100,7 @@ public static class PartyLogTests
             PartyView.PartyForTests = null;
             PartyView.ActingForTests = null;
             PartyView.Clear();
+            PartyLog.CreaturesForTests = null;
         }
     }
 
@@ -101,6 +116,7 @@ public static class PartyLogTests
             Foe = _board.Foe();
             PartyView.PartyForTests = new List<CharacterController> { Hero };
             PartyView.ActingForTests = Hero;
+            PartyLog.CreaturesForTests = _board.Creatures; // the list grows with Add
         }
 
         public CharacterController Add(string name, CharacterTeam team, int x, int level = 5) => _board.Add(name, team, x, level: level);
@@ -625,6 +641,271 @@ public static class PartyLogTests
         Same(Open(text), "2 evil aura(s) detected:\n  • Foe: Strong aura (HD 6)\n  • Friend: Faint aura (HD 2)", "Open information: a detect spell's report");
         Same(PartyLog.Filter(text), "2 evil aura(s) detected:\n  • Strong aura\n  • Friend: Faint aura (HD 2)", "Fair information: the auras (PHB p.218), no name and no Hit Dice of a stranger");
         Sound(text, "The report");
+    }
+
+    // ── Names (step 22d) ──
+
+    private static void Hide(CharacterController c, string setup)
+    {
+        FairBoard.Vanish(c);
+        PartyView.Clear();
+        Assert(!PartyView.Of(c).Draws, $"Setup: {setup} is not drawn");
+    }
+
+    private static void TestUnseenNames()
+    {
+        using var field = new Field();
+        CharacterController hero = field.Hero, foe = field.Foe;
+        Same(PartyLog.Filter($"{PartyLog.Who(foe)} strikes {PartyLog.Who(hero)}."), "Foe strikes Watcher.", "Creatures in view keep their names");
+        Hide(foe, "the invisible foe");
+        string line = $"<color=#FF0000>⚔ {PartyLog.Who(foe)} strikes {PartyLog.Who(hero)}; {PartyLog.Who(foe, "the Foe")} laughs.</color>\n  {PartyLog.Who(foe)} moves on.";
+        Same(PartyLog.Filter(line), "<color=#FF0000>⚔ Something strikes Watcher; something laughs.</color>\n  Something moves on.",
+            "An unseen one is something, with a capital where a line begins with it");
+        Same(Open(line), "<color=#FF0000>⚔ Foe strikes Watcher; the Foe laughs.</color>\n  Foe moves on.", "Open information names everybody");
+        Same(Hashed(line), Hashed(Open(line)), "and the harness reads the same");
+        Same(PartyLog.Filter(PartyLog.Who(foe) + "'s blade"), "Something's blade", "The possessive");
+        Same(PartyLog.Filter(PartyLog.Naming(foe, "Foe casts Sleep")), "Something casts Sleep", "A phrase written elsewhere");
+        Same(PartyLog.Naming(null, "x") + PartyLog.Naming(foe, null), "x", "No creature or no phrase: as it was");
+        Same(PartyLog.Who(null) + PartyLog.Who(null, "a trap"), "?a trap", "Without a creature the words stay");
+        FairBoard.Vanish(hero);
+        PartyView.Clear();
+        Same(PartyLog.Filter($"{PartyLog.Who(hero)} waits."), "Watcher waits.", "The party's own names always show");
+    }
+
+    /// <summary>Drawn when the line was written or when it is shown: one is enough.</summary>
+    private static void TestWhenTheNameIsAsked()
+    {
+        using var field = new Field();
+        string written = PartyLog.Who(field.Foe) + PartyLog.Place(field.Foe, " at (3,4)");
+        Hide(field.Foe, "the foe that vanished since");
+        Same(PartyLog.Filter(written + " vanishes."), "Foe at (3,4) vanishes.", "A creature seen as it vanished keeps its name and its square");
+        Same(PartyLog.Filter($"{PartyLog.Who(field.Foe)} is hit; {written}; Foe falls."), "Something is hit; Foe at (3,4); Foe falls.",
+            "What the line has told, its untagged text may say too");
+
+        string before = PartyLog.Who(field.Foe) + " appears.";
+        Same(PartyLog.Filter(before), "Something appears.", "Setup: written and shown while it is unseen");
+        field.Foe.StatusEffectManager.RemoveEffectsBySpellId(SpellNames.INVISIBILITY);
+        field.Foe.ClearInvisibilityEffect();
+        PartyView.Clear();
+        Assert(PartyView.Of(field.Foe).Draws, "Setup: the foe is drawn again");
+        Same(PartyLog.Filter(before), "Foe appears.", "Written while it was unseen, shown when it is in view");
+    }
+
+    private static void TestNamesWithoutATag()
+    {
+        using var field = new Field();
+        CharacterController archer = field.Add("Foe Archer", CharacterTeam.Enemy, 64);
+        CharacterController twin = field.Add("Twin", CharacterTeam.Enemy, 65), hidden = field.Add("Twin", CharacterTeam.Enemy, 66);
+        Same(PartyLog.Filter("Foe and Foe Archer and Twin."), "Foe and Foe Archer and Twin.", "All in view");
+        Hide(hidden, "one of the twins");
+        Same(PartyLog.Filter("Twin moves."), "Twin moves.", "A name that a creature in view bears too stays");
+        Same(PartyLog.Filter(PartyLog.Who(hidden) + " moves; " + PartyLog.Who(twin) + " waits."), "Something moves; Twin waits.", "With tags the two are told apart");
+        Hide(field.Foe, "the foe");
+        Same(PartyLog.Filter("Foe calls; Foe Archer shoots at Foe, not at Foeman or aFoe."), "Something calls; Foe Archer shoots at something, not at Foeman or aFoe.",
+            "The longest name counts, and only whole words");
+        Hide(archer, "the archer");
+        Same(PartyLog.Filter("<b>Foe Archer</b> hits Foe's shield."), "<b>Something</b> hits something's shield.", "Names inside names");
+        Same(Open("Foe Archer hits Foe."), "Foe Archer hits Foe.", "Open information changes nothing");
+        Same(PartyLog.Filter("Watcher waits."), "Watcher waits.", "Nor does a line about the party");
+    }
+
+    /// <summary>What the harness counts in a fair fight.</summary>
+    private static void TestNamesLeft()
+    {
+        using var field = new Field();
+        CharacterController seen = field.Add("Twin", CharacterTeam.Enemy, 65), hidden = field.Add("Twin", CharacterTeam.Enemy, 66);
+        Assert(PartyLog.NamesLeft("Twin moves.") == null, "Nobody unseen, nothing left");
+        Hide(hidden, "one of the twins");
+        List<string> left = PartyLog.NamesLeft("Twin strikes Twin, then Watcher.");
+        Assert(left != null && left.Count == 1 && left[0] == "Twin", "An untagged name that an unseen creature shares is reported once", left == null ? "none" : string.Join(",", left));
+        Assert(PartyLog.NamesLeft(PartyLog.Who(seen) + " and " + PartyLog.Who(hidden) + " move.") == null, "A tagged one is not");
+        Hide(field.Foe, "the foe");
+        Assert(PartyLog.NamesLeft("Foe moves.") == null, "Nor one that the filter replaces");
+        IKnowledgeProvider fair = KnowledgeService.Provider;
+        KnowledgeService.Provider = OmniscientKnowledgeProvider.Instance;
+        try { Assert(PartyLog.NamesLeft("Twin moves.") == null, "Nor anything under open information"); }
+        finally { KnowledgeService.Provider = fair; }
+    }
+
+    private static void TestPlaces()
+    {
+        using var field = new Field();
+        string Line() => $"{PartyLog.Who(field.Foe)} moves back{PartyLog.Place(field.Foe, " to (3,4)")} (PHB p.148).";
+        Same(PartyLog.Filter(Line()), "Foe moves back to (3,4) (PHB p.148).", "A square in view shows");
+        string Drop() => $"{PartyLog.Who(field.Foe)} falls{PartyLog.Place(field.Foe, " 20 ft.")} in the stall{PartyLog.Place(field.Foe, ", to 10 ft")}.";
+        string Grope() => $"{PartyLog.Who(field.Foe)} gropes{PartyLog.Place(field.Foe, " in the squares (4, 6) and (5, 6)")}: something unseen{PartyLog.Place(field.Foe, " is at (5, 6)")}.";
+        Same(PartyLog.Filter(Drop()), "Foe falls 20 ft. in the stall, to 10 ft.", "So does a height");
+        Hide(field.Foe, "the foe");
+        Same(PartyLog.Filter(Line()), "Something moves back (PHB p.148).", "The square goes with the name");
+        Same(PartyLog.Filter(Drop()), "Something falls in the stall.", "and the height");
+        Same(PartyLog.Filter(Grope()), "Something gropes: something unseen.", "and the squares it feels about in");
+        Same(Open(Line()), "Foe moves back to (3,4) (PHB p.148).", "Open information shows both");
+        FairBoard.Vanish(field.Hero);
+        PartyView.Clear();
+        Same(PartyLog.Filter("Watcher moves" + PartyLog.Place(field.Hero, " to (3,4)")), "Watcher moves to (3,4)", "The party's own square always shows");
+    }
+
+    /// <summary>Lines about creatures they do not name: how many threaten a caster, and that anyone does.</summary>
+    private static void TestCounts()
+    {
+        using var field = new Field();
+        CharacterController second = field.Add("Second", CharacterTeam.Enemy, 64);
+        var threats = new List<CharacterController> { field.Foe, second };
+        string Line() => PartyLog.Because(threats, $"<b>Watcher casts while threatened ({PartyLog.Count(threats)} adjacent).</b>");
+        Same(PartyLog.Filter(Line()), "<b>Watcher casts while threatened (2 adjacent).</b>", "Two threats in view are counted");
+        Hide(second, "the second foe");
+        Same(PartyLog.Filter(Line()), "<b>Watcher casts while threatened (1 adjacent).</b>", "Of an unseen one among them the count says nothing");
+        Hide(field.Foe, "the first foe");
+        Assert(PartyLog.TookAll(Line(), PartyLog.Filter(Line())), "Nothing betrays that only unseen foes threaten", PartyLog.Filter(Line()));
+        Same(Open(Line()), "<b>Watcher casts while threatened (2 adjacent).</b>", "Open information counts them all");
+        Same(PartyLog.Count(null) + PartyLog.Filter(PartyLog.Count(new List<CharacterController> { field.Hero, second })), "01", "Nobody is none, and the party's own always count");
+        Same(PartyLog.Filter("Reflex" + PartyLog.Because(second, " fails") + "."), "Reflex.", "What is said of one unseen creature");
+    }
+
+    /// <summary>The log of a caster that casts beside an unseen foe which cannot strike: no row may tell of it (GameManager.ResolveSpellcastAoOs).</summary>
+    private static void TestCastingBesideAnUnseenFoe()
+    {
+        GameManager gm = GameManager.Instance;
+        if (gm == null || gm.CombatUI == null)
+        {
+            Assert(false, "The check of a threatened cast needs the scene's GameManager and CombatUI");
+            return;
+        }
+        using var field = new Field();
+        CharacterController foe = field.Foe;
+        foe.ApplyCondition(CombatConditionType.Stunned, 5, "test");
+        Assert(!ThreatSystem.CanMakeAoOAgainst(foe, field.Hero), "Setup: the foe has no attack of opportunity");
+        MethodInfo resolve = typeof(GameManager).GetMethod("ResolveThreatenedSpellcast", BindingFlags.Instance | BindingFlags.NonPublic);
+        string Cast() => Heard(() => resolve.Invoke(gm, new object[] { field.Hero, SpellDatabase.GetSpell(SpellNames.MAGIC_MISSILE), new List<CharacterController> { foe }, false }));
+        string seen = Cast();
+        Assert(PartyLog.Filter(seen).Contains("Watcher casts normally and provokes 1 attack(s) of opportunity."), "Beside a foe in view the player reads that the cast provokes", seen);
+        Hide(foe, "the foe");
+        string unseen = Cast();
+        Assert(unseen != "" && PartyLog.TookAll(unseen, PartyLog.Filter(unseen)), "Beside an unseen one nothing tells of it", PartyLog.Filter(unseen));
+        Same(Hashed(unseen), Hashed(seen), "and the harness reads the same");
+    }
+
+    /// <summary>The line of the surprise round lists whom the initiative strip lists (GameManager.SurpriseRoundLine).</summary>
+    private static void TestSurpriseRound()
+    {
+        using var field = new Field();
+        CharacterController hero = field.Hero, foe = field.Foe, second = field.Add("Second", CharacterTeam.Enemy, 64);
+        var foes = new List<CharacterController> { foe, second };
+        var party = new List<CharacterController> { hero };
+        string Line(List<CharacterController> acting, List<CharacterController> surprised) => GameManager.SurpriseRoundLine(acting, surprised);
+        Same(PartyLog.Plain(Line(foes, party)), "Surprise round: Foe, Second act, each with one move or standard action (PHB p.137-138); Watcher is surprised, flat-footed until its turn in round 1, and rolls initiative after this round.",
+            "The whole line, one surprised");
+        Same(Open(Line(party, foes)), "Surprise round: Watcher acts, each with one move or standard action (PHB p.137-138); Foe, Second are surprised, flat-footed until their turns in round 1, and roll initiative after this round.",
+            "and one that acts, under open information");
+        const string act = " with one move or standard action (PHB p.137-138)", caught = " surprised, flat-footed until round 1, initiative after this round";
+        Same(PartyLog.Filter(Line(foes, party)), $"Surprise round: Foe, Second{act}; Watcher{caught}.", "Fair information, all in view");
+        Hide(foe, "the first foe");
+        Assert(PartyView.StripName(foe) == null, "Setup: the party does not know of it");
+        Same(PartyLog.Filter(Line(foes, party)), $"Surprise round: Second{act}; Watcher{caught}.", "One that nobody noticed is not on the list, nor its comma, nor counted");
+        Same(PartyLog.Filter(Line(new List<CharacterController> { hero, foe }, new List<CharacterController> { second })), $"Surprise round: Watcher{act}; Second{caught}.", "At the end of a list neither");
+        Hide(second, "the second foe");
+        Same(PartyLog.Filter(Line(foes, party)), $"Surprise round: Watcher{caught}.", "With nobody known who acts");
+        Same(PartyLog.Filter(Line(party, foes)), $"Surprise round: Watcher{act}.", "With nobody known who is surprised");
+        Same(Hashed(Line(foes, party)), Hashed(Open(Line(foes, party))), "The harness reads it whole");
+        FairBoard.Saw(hero, second);
+        PartyView.Clear();
+        Assert(!PartyView.Of(second).Draws && PartyView.StripName(second) == PartyView.UnseenName, "Setup: one that the party remembers", PartyView.StripName(second));
+        Same(PartyLog.Filter(Line(foes, party)), $"Surprise round: something{act}; Watcher{caught}.", "One that it knows of without seeing it has no name");
+    }
+
+    /// <summary>What a leap from one place to another tells (Dimension Door): each end by whether the creature was seen there.</summary>
+    private static void TestVanishing()
+    {
+        using var field = new Field();
+        CharacterController foe = field.Foe;
+        string who = PartyLog.Who(foe), from = PartyLog.Because(foe, " from (1,2)"), away = PartyLog.Because(foe, " 40 ft away");
+        string Line() => $"{who} vanishes in a flash{PartyLog.Place(foe, " and reappears" + away)}! teleported{from}{PartyLog.Place(foe, " to (9,2)")}.";
+        Same(PartyLog.Filter(Line()), "Foe vanishes in a flash and reappears 40 ft away! teleported from (1,2) to (9,2).", "Seen at both ends");
+        Hide(foe, "the foe");
+        Same(PartyLog.Filter(Line()), "Foe vanishes in a flash! teleported from (1,2).", "Seen as it vanished: its name and where it stood, not where it went");
+        who = PartyLog.Who(foe);
+        from = PartyLog.Because(foe, " from (1,2)");
+        away = PartyLog.Because(foe, " 40 ft away");
+        Same(PartyLog.Filter(Line()), "Something vanishes in a flash! teleported.", "Seen at neither end");
+        Same(Open(Line()), "Foe vanishes in a flash and reappears 40 ft away! teleported from (1,2) to (9,2).", "Open information tells it all");
+        foe.ForceEndInvisibility("test");
+        PartyView.Clear();
+        Assert(PartyView.Of(foe).Draws, "Setup: it is in view again");
+        Same(PartyLog.Filter(Line()), "Foe vanishes in a flash and reappears! teleported to (9,2).", "Seen where it lands: nothing of where it came from");
+    }
+
+    /// <summary>What a check told: the party's own, and nothing of a stranger's or of what it was rolled against (DMG p.18).</summary>
+    private static void TestWhoseCheck()
+    {
+        using var field = new Field();
+        string Notice(CharacterController observer, CharacterController found) =>
+            PartyLog.Noticed(observer, $"<b>{observer.Stats.CharacterName} spots {PartyLog.Found(found, found.Stats.CharacterName)}: Spot 19{PartyLog.Secret(" against Hide 18")}.</b>");
+        Same(PartyLog.Filter(Notice(field.Hero, field.Foe)), "<b>Watcher spots Foe: Spot 19.</b>", "The party's find: its total, not what it had to beat");
+        Assert(PartyLog.TookAll(Notice(field.Foe, field.Hero), PartyLog.Filter(Notice(field.Foe, field.Hero))), "A foe's find leaves no row",
+            PartyLog.Filter(Notice(field.Foe, field.Hero)));
+        Same(Open(Notice(field.Foe, field.Hero)), "<b>Foe spots Watcher: Spot 19 against Hide 18.</b>", "Open information shows it whole");
+        Same(PartyLog.Filter($"Watcher hears {PartyLog.Someone(field.Foe, "Foe")}."), "Watcher hears something.", "A sound has no name, in view or not");
+        Same(PartyLog.Filter($"Foe hears {PartyLog.Someone(field.Hero, "Watcher")}."), "Foe hears Watcher.", "but the party's own");
+        Hide(field.Foe, "the foe");
+        Same(PartyLog.Filter(Notice(field.Hero, field.Foe)), "<b>Watcher spots Foe: Spot 19.</b>", "Who was found keeps its name, though the map draws it only afterwards");
+        string shown = Heard(() => NoticeRules.Show(GameManager.Instance, "👁", "Foe spots Watcher.", field.Foe));
+        if (GameManager.Instance != null && GameManager.Instance.CombatUI != null)
+            Assert(PartyLog.Plain(shown).Contains("Foe spots Watcher.") && PartyLog.TookAll(shown, PartyLog.Filter(shown)), "NoticeRules.Show: the harness hears a foe's line, the player does not read it", shown);
+    }
+
+    /// <summary>The lines of attacks and spells.</summary>
+    private static void TestNamedLines()
+    {
+        using var field = new Field();
+        string Attack(bool foeStruck) => Blow(field, foeStruck).GetDetailedSummary();
+        Assert(PartyLog.Filter(Attack(false)).Contains("Foe attacks Watcher"), "An attacker in view is named", PartyLog.Filter(Attack(false)));
+        string cast = null;
+        SpellResult Bolt() => new SpellResult
+        {
+            Spell = SpellDatabase.GetSpell(SpellNames.MAGIC_MISSILE), CasterName = "Foe", TargetName = "Watcher", Target = field.Hero, Success = true,
+            CasterInLog = PartyLog.Who(field.Foe), TargetInLog = PartyLog.Who(field.Hero),
+        };
+        string seenCast = Bolt().GetFormattedLog();
+        Hide(field.Foe, "the foe");
+        string attack = Attack(false), struck = Attack(true);
+        Assert(PartyLog.Filter(attack).Contains("Something attacks Watcher") && !PartyLog.Filter(attack).Contains("Foe"), "An unseen attacker is something", PartyLog.Filter(attack));
+        Assert(PartyLog.Filter(struck).Contains("Watcher attacks something") && !PartyLog.Filter(struck).Contains("Foe"), "and so is an unseen target", PartyLog.Filter(struck));
+        Assert(Open(attack).Contains("Foe attacks Watcher") && Hashed(attack) == Hashed(Open(attack)), "Open information names it", Open(attack));
+        cast = Bolt().GetFormattedLog();
+        Assert(PartyLog.Filter(cast).Contains("Something casts") && !PartyLog.Filter(cast).Contains("Foe"), "An unseen caster", PartyLog.Filter(cast));
+        Assert(PartyLog.Filter(seenCast).Contains("Foe casts"), "A caster that was seen as it cast keeps its name", PartyLog.Filter(seenCast));
+        Assert(Open(cast).Contains("Foe casts") && Open(cast) == Open(seenCast), "Open information draws the two alike", Open(cast));
+        Sound(attack, "The attack");
+        Sound(cast, "The spell");
+    }
+
+    /// <summary>The hearing at the battle start (EncounterAwareness.Decide, UI-072).</summary>
+    private static void TestAwarenessLines()
+    {
+        using var field = new Field();
+        CharacterController hero = field.Hero, foe = field.Foe, ally = field.Add("Friend", CharacterTeam.Player, 60 - 2);
+        AwarenessEntry[] Decide(int heroListens, int allyListens, int foeListens)
+        {
+            EncounterAwarenessResult result = EncounterAwareness.Decide(new List<CharacterController> { hero, ally, foe }, (CharacterController c, string skill, string context, out int total) =>
+            {
+                total = skill == "Listen" ? c == hero ? heroListens : c == ally ? allyListens : foeListens : 10;
+                return true;
+            });
+            return new[] { result.EntryOf(hero), result.EntryOf(ally), result.EntryOf(foe) };
+        }
+        AwarenessEntry[] heard = Decide(25, 24, 23);
+        Same(Open(heard[0].Line), PartyLog.Plain(heard[0].Line), "Open information draws the whole line");
+        Assert(Open(heard[0].Line).Contains("Watcher hears Foe: Listen 25 against Move Silently 10"), "with the name and the DC", Open(heard[0].Line));
+        Same(PartyLog.Filter(heard[0].Line), EncounterAwareness.LinePrefix + "Watcher hears something: Listen 25.", "Fair information: the party's own success with its total, no name and no DC");
+        Assert(PartyLog.TookAll(heard[2].Line, PartyLog.Filter(heard[2].Line)), "A foe's check leaves no row", PartyLog.Filter(heard[2].Line));
+
+        AwarenessEntry[] warned = Decide(25, 1, 23);
+        Assert(warned[1].Aware && Open(warned[1].Line).Contains("Friend hears no one: Listen 1"), "Setup: the ally hears nothing and is warned", Open(warned[1].Line));
+        Same(PartyLog.Filter(warned[1].Line), EncounterAwareness.LinePrefix + "Friend hears no one; warned by its ally Watcher, it is aware.", "Of a failed check only that it found nobody, beside the warning");
+
+        AwarenessEntry[] deaf = Decide(1, 1, 23);
+        Assert(!deaf[0].Aware && Open(deaf[0].Line).Contains("Watcher hears no one: Listen 1"), "Setup: the party hears nothing", Open(deaf[0].Line));
+        Assert(PartyLog.TookAll(deaf[0].Line, PartyLog.Filter(deaf[0].Line)), "A failed check leaves no row", PartyLog.Filter(deaf[0].Line));
     }
 
     // ── Where it is drawn ──

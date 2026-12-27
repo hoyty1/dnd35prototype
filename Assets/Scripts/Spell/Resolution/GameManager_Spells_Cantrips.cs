@@ -38,7 +38,7 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"👻 {casterName} casts Ghost Sound!");
+        sb.AppendLine($"👻 {PartyLog.Who(caster, casterName)} casts Ghost Sound!");
         sb.AppendLine($"  School: Illusion (Figment) | Level: 0 (Cantrip)");
         sb.AppendLine($"  Illusory sounds echo through the area — footsteps, voices, rattling chains...");
         sb.AppendLine($"  Will disbelief (if interacted with). Duration: {SpellDurationRules.DescribeRounds(SpellDurationRules.Rounds(spell, SpellDurationRules.CasterLevelFor(caster, spell)))}.");
@@ -73,7 +73,7 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"💧 {casterName} casts Create Water!");
+        sb.AppendLine($"💧 {PartyLog.Who(caster, casterName)} casts Create Water!");
         sb.AppendLine($"  School: Conjuration (Creation) | Level: 0 (Orison)");
         sb.AppendLine($"  {gallons} gallons of pure, drinkable water spring into existence.");
         sb.Append("═══════════════════════════════════");
@@ -105,7 +105,7 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"💬 {casterName} casts Message!");
+        sb.AppendLine($"💬 {PartyLog.Who(caster, casterName)} casts Message!");
         sb.AppendLine($"  School: Transmutation | Level: 0 (Cantrip)");
         sb.AppendLine($"  Whispered messages can now be delivered across the battlefield.");
         sb.AppendLine($"  Duration: {SpellDurationRules.DescribeRounds(SpellDurationRules.Rounds(spell, SpellDurationRules.CasterLevelFor(caster, spell)))}. Targets can whisper back.");
@@ -139,7 +139,7 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"✨ {casterName} casts Prestidigitation!");
+        sb.AppendLine($"✨ {PartyLog.Who(caster, casterName)} casts Prestidigitation!");
         sb.AppendLine($"  School: Universal | Level: 0 (Cantrip)");
         sb.AppendLine($"  A minor magical effect manifests — colours shift, objects warm or chill,");
         sb.AppendLine($"  small items are cleaned or soiled. Duration: 1 hour.");
@@ -175,7 +175,7 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"🍞 {casterName} casts Purify Food and Drink!");
+        sb.AppendLine($"🍞 {PartyLog.Who(caster, casterName)} casts Purify Food and Drink!");
         sb.AppendLine($"  School: Transmutation | Level: 0 (Orison)");
         sb.AppendLine($"  Up to {casterLevel} cu. ft. of food and water is purified and made safe to consume.");
         sb.Append("═══════════════════════════════════");
@@ -210,7 +210,7 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"🔧 {casterName} casts Mending!");
+        sb.AppendLine($"🔧 {PartyLog.Who(caster, casterName)} casts Mending!");
         sb.AppendLine($"  School: Transmutation | Level: 0 (Cantrip)");
         sb.AppendLine($"  A nearby item is magically repaired — cracks seal, tears mend, links re-forge.");
         sb.Append("═══════════════════════════════════");
@@ -243,9 +243,9 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"🧭 {casterName} casts Know Direction!");
+        sb.AppendLine($"🧭 {PartyLog.Who(caster, casterName)} casts Know Direction!");
         sb.AppendLine($"  School: Divination | Level: 0 (Cantrip)");
-        sb.AppendLine($"  {casterName} instantly knows which way is north.");
+        sb.AppendLine($"  {PartyLog.Who(caster, casterName)} instantly knows which way is north.");
         sb.Append("═══════════════════════════════════");
         CombatUI?.ShowCombatLog(sb.ToString());
         Debug.Log($"[Cantrip] Know Direction cast by {casterName}");
@@ -279,9 +279,9 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"🎵 {casterName} casts Lullaby on {targetName}!");
+        sb.AppendLine($"🎵 {PartyLog.Who(caster, casterName)} casts Lullaby on {PartyLog.Who(target, targetName)}!");
         sb.AppendLine($"  School: Enchantment (Compulsion) | Level: 0 (Cantrip)");
-        sb.AppendLine($"  {targetName} feels drowsy... –5 on Listen and Spot checks, –2 on Will saves vs sleep.");
+        sb.AppendLine($"  {PartyLog.Who(target, targetName)} feels drowsy... –5 on Listen and Spot checks, –2 on Will saves vs sleep.");
         sb.AppendLine($"  Duration: {SpellDurationRules.DescribeRounds(SpellDurationRules.Rounds(spell, SpellDurationRules.CasterLevelFor(caster, spell)))}.");
         sb.Append("═══════════════════════════════════");
         CombatUI?.ShowCombatLog(sb.ToString());

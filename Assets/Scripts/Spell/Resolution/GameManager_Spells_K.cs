@@ -63,7 +63,7 @@ public partial class GameManager
 
         if (weaponOptions.Count == 0 && !hasAmmo)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{target.Stats.CharacterName} has no eligible slashing/piercing weapon and {(caster != null ? caster.Stats.CharacterName : "caster")} has no ammunition for Keen Edge."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(target)} has no eligible slashing/piercing weapon and {(caster != null ? PartyLog.Who(caster) : "caster")} has no ammunition for Keen Edge."));
             return CastChoiceFill.Refused;
         }
 
@@ -216,7 +216,7 @@ public partial class GameManager
         weapon.AddOrReplaceItemSpellEffect(effect);
 
         string recipientName = target != null && target.Stats != null ? target.Stats.CharacterName : "target";
-        CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("🗡", $"{spell.Name} sharpens {recipientName}'s {weapon.Name}: threat range doubled to {newThreatMin}-20 [{effect.GetDurationDisplayString()}]."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("🗡", $"{spell.Name} sharpens {PartyLog.Who(target, recipientName)}'s {weapon.Name}: threat range doubled to {newThreatMin}-20 [{effect.GetDurationDisplayString()}]."));
         Debug.Log($"[GameManager] Keen Edge: {weapon.Name} threat {baseThreatMin}-20 → {newThreatMin}-20 (modifier {critModifier}), CL {casterLevel}");
 
         UpdateAllStatsUI();
@@ -239,7 +239,7 @@ public partial class GameManager
         var inventory = Combat_GetCharacterInventory(caster);
         if (inventory == null)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{caster.Stats.CharacterName} has no inventory for Keen Edge."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(caster)} has no inventory for Keen Edge."));
             return true;
         }
 
@@ -256,7 +256,7 @@ public partial class GameManager
 
         if (ammoStacks.Count == 0)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{caster.Stats.CharacterName} has no projectiles in inventory to enchant with Keen Edge."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(caster)} has no projectiles in inventory to enchant with Keen Edge."));
             return true;
         }
 
@@ -299,7 +299,7 @@ public partial class GameManager
             totalEnchanted += toEnchant;
         }
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("🗡", $"{casterName} casts Keen Edge — {totalEnchanted} projectiles now have doubled threat range (19-20) [{durationRounds} rounds]."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("🗡", $"{PartyLog.Who(caster, casterName)} casts Keen Edge — {totalEnchanted} projectiles now have doubled threat range (19-20) [{durationRounds} rounds]."));
         Debug.Log($"[GameManager] Keen Edge (Ammo): {casterName} enchanted {totalEnchanted} projectiles with doubled threat range, CL {casterLevel}, {durationRounds} rounds");
 
         UpdateAllStatsUI();

@@ -191,7 +191,7 @@ public partial class GameManager
 
         if (_highlightedCells.Count <= 0)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{attacker.Stats.CharacterName} has no reachable overrun destination."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(attacker)} has no reachable overrun destination."));
             ShowActionChoices();
         }
     }
@@ -323,7 +323,7 @@ public partial class GameManager
 
         if (!CanUseOverrun(attacker, out string reason))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{attacker.Stats.CharacterName} cannot overrun: {reason}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(attacker)} cannot overrun: {reason}."));
             ShowActionChoices();
             return;
         }
@@ -342,7 +342,7 @@ public partial class GameManager
 
         if (outcome.AttackerDown || ThreatSystem.IsMoverIncapacitated(pc))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.CriticalFailure("⛔", $"{pc.Stats.CharacterName}'s overrun ends: {pc.Stats.CharacterName} is down."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.CriticalFailure("⛔", $"{PartyLog.Who(pc)}'s overrun ends: {PartyLog.Who(pc)} is down."));
             if (EvaluateCombatEnd("Overrun.AttackerDown"))
                 yield break;
             EndActivePCTurn();
@@ -662,7 +662,7 @@ public partial class GameManager
                     refusal = invalid;
                 if (refusal != null)
                 {
-                    CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⛔", $"{attacker.Stats.CharacterName} stops before {opponents[0].Stats.CharacterName}: {refusal}."));
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⛔", $"{PartyLog.Who(attacker)} stops before {PartyLog.Who(opponents[0])}: {refusal}."));
                     outcome.StopReason = refusal;
                     break;
                 }
@@ -686,7 +686,7 @@ public partial class GameManager
                 outcome.AttackerDown = stepOutcome.Incapacitated;
                 outcome.StoppedByAoO = true;
                 CombatUI?.ShowCombatLog(CombatLogHelper.CriticalFailure("⛔",
-                    $"{attacker.Stats.CharacterName}'s movement stops ({stepOutcome.Reason}) after an attack of opportunity."));
+                    $"{PartyLog.Who(attacker)}'s movement stops ({stepOutcome.Reason}) after an attack of opportunity."));
                 break;
             }
 
@@ -732,7 +732,7 @@ public partial class GameManager
         EndMoveInLegalSpace(attacker, walkStart, path);
 
         if (outcome.Attempted && !outcome.Avoided && outcome.StopReason == null)
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{attacker.Stats.CharacterName} completes the overrun!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{PartyLog.Who(attacker)} completes the overrun!"));
 
         CheckTurnUndeadProximityBreakingForMover(attacker);
         PruneTurnUndeadTrackers();
@@ -755,7 +755,7 @@ public partial class GameManager
         outcome.Defender = defender;
         string attackerName = attacker.Stats.CharacterName;
         string defenderName = defender.Stats.CharacterName;
-        CombatUI?.ShowCombatLog(CombatLogHelper.Info("➤", $"{attackerName} tries to overrun {defenderName}!"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("➤", $"{PartyLog.Who(attacker, attackerName)} tries to overrun {PartyLog.Who(defender, defenderName)}!"));
 
         // Step 1: moving into the defender's space provokes its AoO, Improved Overrun or not (PHB p.157, p.96; CMB-086).
         ThreatSystem.MoverAoOSnapshot before = ThreatSystem.CaptureMoverState(attacker);
@@ -776,7 +776,7 @@ public partial class GameManager
             outcome.StandardSpent = attacker.CommitStandardAction();
             outcome.StoppedByAoO = true;
             outcome.StopReason = stopReason;
-            CombatUI?.ShowCombatLog(CombatLogHelper.CriticalFailure("⛔", $"{attackerName}'s overrun stops ({stopReason}) after {defenderName}'s attack of opportunity."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.CriticalFailure("⛔", $"{PartyLog.Who(attacker, attackerName)}'s overrun stops ({stopReason}) after {PartyLog.Who(defender, defenderName)}'s attack of opportunity."));
             proceed(false);
             yield break;
         }
@@ -785,7 +785,7 @@ public partial class GameManager
         {
             // Its own AoO's retribution (Fire Shield) can kill the defender or leave it helpless: a dead or helpless
             // creature does not block, and its square is moved through freely (PHB p.147).
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{defenderName} falls; {attackerName} moves on."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{PartyLog.Who(defender, defenderName)} falls; {PartyLog.Who(attacker, attackerName)} moves on."));
             proceed(true);
             yield break;
         }
@@ -794,7 +794,7 @@ public partial class GameManager
         bool block = true;
         if (attacker.Stats.HasFeat("Improved Overrun"))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{defenderName} cannot avoid {attackerName} (Improved Overrun)."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{PartyLog.Who(defender, defenderName)} cannot avoid {PartyLog.Who(attacker, attackerName)} (Improved Overrun)."));
         }
         else
         {
@@ -814,7 +814,7 @@ public partial class GameManager
         {
             // The attempt costs no action (PHB p.157), only the movement into the space.
             outcome.Avoided = true;
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("", $"{defenderName} avoids the overrun and lets {attackerName} by."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("", $"{PartyLog.Who(defender, defenderName)} avoids the overrun and lets {PartyLog.Who(attacker, attackerName)} by."));
             proceed(true);
             yield break;
         }
@@ -824,13 +824,13 @@ public partial class GameManager
         {
             // CanUseOverrun checked both actions at the start; with no standard action left there is nothing to block with.
             outcome.StopReason = "no standard action";
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("", $"{attackerName} has no standard action left; the overrun ends."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("", $"{PartyLog.Who(attacker, attackerName)} has no standard action left; the overrun ends."));
             proceed(false);
             yield break;
         }
         outcome.StandardSpent = true;
         outcome.Blocked = true;
-        CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{defenderName} blocks!"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{PartyLog.Who(defender, defenderName)} blocks!"));
         SpecialAttackResult result = attacker.ExecuteSpecialAttack(SpecialAttackType.Overrun, defender);
         CombatUI?.ShowCombatLog(CombatLogHelper.Buff("⚔", $"SPECIAL [Overrun]: {result.Log}"));
         UpdateAllStatsUI();
@@ -847,7 +847,7 @@ public partial class GameManager
         }
 
         outcome.StopReason = "blocked by " + defenderName;
-        CombatUI?.ShowCombatLog(CombatLogHelper.Warning("", $"{defenderName} stops the overrun; {attackerName}'s movement ends."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Warning("", $"{PartyLog.Who(defender, defenderName)} stops the overrun; {PartyLog.Who(attacker, attackerName)}'s movement ends."));
         proceed(false);
     }
 
@@ -879,7 +879,7 @@ public partial class GameManager
 
         string defenderName = defender.Stats.CharacterName;
         string attackerName = attacker.Stats.CharacterName;
-        CombatUI.ShowCombatLog(CombatLogHelper.Warning("", $"Waiting for {defenderName}'s decision: avoid or block {attackerName}'s overrun..."));
+        CombatUI.ShowCombatLog(CombatLogHelper.Warning("", $"Waiting for {PartyLog.Who(defender, defenderName)}'s decision: avoid or block {PartyLog.Who(attacker, attackerName)}'s overrun..."));
 
         _overrunResponsePromptDefender = defender;
         _overrunResponsePromptAnswer = answer;

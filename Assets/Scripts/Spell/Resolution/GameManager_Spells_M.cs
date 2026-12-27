@@ -35,7 +35,7 @@ public partial class GameManager
         int maxTargets = casterLevel; // One creature per caster level
         int saveDc = GetSpellSaveDC(caster, spell);
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Buff("📏", $"{casterName} casts {spellName}!"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Buff("📏", $"{PartyLog.Who(caster, casterName)} casts {spellName}!"));
 
         // Gather valid humanoid targets near the primary target.
         // "No two of which can be more than 30 ft. apart" — we use the primary target as anchor
@@ -99,13 +99,13 @@ public partial class GameManager
                     // Log SR check via CombatUI (no sb in this method)
                     if (!srResult.Skipped)
                     {
-                        string srLog = $"  SR Check ({target.Stats.CharacterName}): d20({srResult.Roll}) + {srResult.CasterLevel}{(srResult.PenetrationBonus > 0 ? $"+{srResult.PenetrationBonus}" : "")} = {srResult.Total}{PartyLog.Defense(target, $" vs SR {srResult.TargetSR}")} → {(srResult.Overcame ? "OVERCAME SR" : "BLOCKED by SR")}";
+                        string srLog = $"  SR Check ({PartyLog.Who(target)}): d20({srResult.Roll}) + {srResult.CasterLevel}{(srResult.PenetrationBonus > 0 ? $"+{srResult.PenetrationBonus}" : "")} = {srResult.Total}{PartyLog.Defense(target, $" vs SR {srResult.TargetSR}")} → {(srResult.Overcame ? "OVERCAME SR" : "BLOCKED by SR")}";
                         CombatUI?.ShowCombatLog(srLog);
                     }
 
                     if (!srResult.Overcame)
                     {
-                        CombatUI?.ShowCombatLog(CombatLogHelper.SpellResistance("", $" {target.Stats.CharacterName} resists {spellName} via Spell Resistance!"));
+                        CombatUI?.ShowCombatLog(CombatLogHelper.SpellResistance("", $" {PartyLog.Who(target)} resists {spellName} via Spell Resistance!"));
                         continue;
                     }
                 }
@@ -118,15 +118,15 @@ public partial class GameManager
                 var saveResult = RollSpellSave(caster, target, spell, SaveType.Fortitude, saveDc);
                 if (saveResult.Forgone)
                 {
-                    CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"  {target.Stats.CharacterName}: willing target, auto-accepts {spellName}."));
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"  {PartyLog.Who(target)}: willing target, auto-accepts {spellName}."));
                 }
                 else
                 {
-                    CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"  Fort Save ({target.Stats.CharacterName}):{PartyLog.Save(target, $"d20({saveResult.Roll}) + {saveResult.Modifier} = ", saveResult.Total, saveResult.NaturalSuffix)} vs DC {saveDc} → {(saveResult.Saved ? "SAVED" : "FAILED")}"));
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"  Fort Save ({PartyLog.Who(target)}):{PartyLog.Save(target, $"d20({saveResult.Roll}) + {saveResult.Modifier} = ", saveResult.Total, saveResult.NaturalSuffix)} vs DC {saveDc} → {(saveResult.Saved ? "SAVED" : "FAILED")}"));
 
                     if (saveResult.Saved)
                     {
-                        CombatUI?.ShowCombatLog(CombatLogHelper.SpellResisted(target.Stats.CharacterName, spellName));
+                        CombatUI?.ShowCombatLog(CombatLogHelper.SpellResisted(PartyLog.Who(target), spellName));
                         continue;
                     }
                 }
@@ -156,7 +156,7 @@ public partial class GameManager
                     ? "+2 STR, -2 DEX, -1 size penalty to AC/attack"
                     : "-2 STR, +2 DEX, +1 size bonus to AC/attack";
 
-                CombatUI?.ShowCombatLog(CombatLogHelper.Buff("", $"  📏 {target.Stats.CharacterName} is {(isEnlarge ? "enlarged" : "reduced")}! {sizeChangeDesc}"));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Buff("", $"  📏 {PartyLog.Who(target)} is {(isEnlarge ? "enlarged" : "reduced")}! {sizeChangeDesc}"));
             }
         }
 
@@ -242,7 +242,7 @@ public partial class GameManager
         bool selfCast = recipient == caster;
         string targetName = selfCast ? "self" : recipient.Stats.CharacterName;
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Success("🛡", $"{casterName} casts Magic Vestment on {targetName}!"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Success("🛡", $"{PartyLog.Who(caster, casterName)} casts Magic Vestment on {PartyLog.Who(recipient, targetName)}!"));
         CombatUI?.ShowCombatLog(CombatLogHelper.Success("", $"   {PartyLog.Ac(recipient, $"+{enhBonus} ")}enhancement bonus to armor (CL {casterLevel})"));
         CombatUI?.ShowCombatLog(CombatLogHelper.Success("", $"   Duration: {durationRounds} rounds ({durationRounds / 600} hours)"));
 

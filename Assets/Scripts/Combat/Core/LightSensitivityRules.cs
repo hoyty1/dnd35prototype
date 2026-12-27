@@ -38,14 +38,14 @@ public static class LightSensitivityRules
             return;
         if (!blinds)
         {
-            gm?.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("☀", $"{c.Stats.CharacterName} is dazzled by the daylight (light sensitivity: -1 on attack rolls, Search and Spot)."));
+            gm?.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("☀", $"{PartyLog.Who(c)} is dazzled by the daylight (light sensitivity: -1 on attack rolls, Search and Spot)."));
             return;
         }
         if (gm != null)
             gm.ApplyCondition(c, CombatConditionType.Blinded, 1, null, sourceNameOverride: BlindnessSource, sourceCategory: "Light");
         else
             c.ApplyCondition(CombatConditionType.Blinded, 1, BlindnessSource);
-        gm?.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("☀", $"{c.Stats.CharacterName} is blinded by the daylight for 1 round, and dazzled as long as it stays in it (light blindness)."));
+        gm?.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("☀", $"{PartyLog.Who(c)} is blinded by the daylight for 1 round, and dazzled as long as it stays in it (light blindness)."));
     }
 
     /// <summary>A Daylight or a magical darkness has come into play or left it (AreaEffectManager): <see cref="Update"/> for everybody.</summary>

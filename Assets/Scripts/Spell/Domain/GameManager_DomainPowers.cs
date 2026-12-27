@@ -207,7 +207,7 @@ public partial class GameManager
         string reason;
         if (!CanActivateDomainPower(cleric, "Strength", out reason))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{cleric.Stats.CharacterName} cannot use Feat of Strength: {reason}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(cleric)} cannot use Feat of Strength: {reason}."));
             return false;
         }
 
@@ -222,7 +222,7 @@ public partial class GameManager
         cleric.Stats.TemporarySTRBonus += enhBonus;
 
         var sb = new StringBuilder();
-        sb.AppendLine($"<color=#FFD700>💪 {cleric.Stats.CharacterName} activates Feat of Strength!</color>");
+        sb.AppendLine($"<color=#FFD700>💪 {PartyLog.Who(cleric)} activates Feat of Strength!</color>");
         sb.AppendLine($"   Enhancement bonus to STR: +{enhBonus} for 1 round");
         sb.AppendLine($"   STR: {cleric.Stats.STR} (effective {cleric.Stats.STR + enhBonus})");
         CombatUI?.ShowCombatLog(sb.ToString().TrimEnd());
@@ -240,14 +240,14 @@ public partial class GameManager
         string reason;
         if (!CanActivateDomainPower(cleric, "Destruction", out reason))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{cleric.Stats.CharacterName} cannot use Smite: {reason}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(cleric)} cannot use Smite: {reason}."));
             return false;
         }
 
         cleric.Stats.DestructionDomainUsesToday++;
         cleric.Stats.DestructionSmiteActive = true;
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.CriticalFailure("⚔️", $"{cleric.Stats.CharacterName} invokes Destruction Smite!"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.CriticalFailure("⚔️", $"{PartyLog.Who(cleric)} invokes Destruction Smite!"));
         CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   Next melee attack: +4 attack, +{cleric.Stats.GetClassLevel("Cleric")} damage"));
         return true;
     }
@@ -267,7 +267,7 @@ public partial class GameManager
         string reason;
         if (!CanActivateDomainPower(cleric, "Death", out reason))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{cleric.Stats.CharacterName} cannot use Death Touch: {reason}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(cleric)} cannot use Death Touch: {reason}."));
             return false;
         }
 
@@ -281,7 +281,7 @@ public partial class GameManager
         // anything is spent. A death ward does not make the target invalid; it only stops the death effect (below).
         if (!DeathTouchTargetValid(target, out string invalid))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"Death Touch cannot target {target.Stats.CharacterName} ({invalid})."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"Death Touch cannot target {PartyLog.Who(target)} ({invalid})."));
             return false;
         }
 
@@ -291,7 +291,7 @@ public partial class GameManager
         Legality gate = AttackLegality.Check(cleric, target, DirectAttackKind.Touch, null, AttackLegalityChecks.All);
         if (!gate.Ok)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{cleric.Stats.CharacterName} cannot use Death Touch on {target.Stats.CharacterName}: {gate.Reason}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(cleric)} cannot use Death Touch on {PartyLog.Who(target)}: {gate.Reason}."));
             return false;
         }
 
@@ -299,7 +299,7 @@ public partial class GameManager
         // keeps the use.
         if (!cleric.CommitStandardAction())
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{cleric.Stats.CharacterName} cannot use Death Touch: standard action unavailable."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(cleric)} cannot use Death Touch: standard action unavailable."));
             return false;
         }
 
@@ -336,7 +336,7 @@ public partial class GameManager
             hit = false;
 
         var sb = new StringBuilder();
-        sb.AppendLine($"<color=#8B008B>💀 {cleric.Stats.CharacterName} reaches out with Death Touch against {target.Stats.CharacterName}!</color>");
+        sb.AppendLine($"<color=#8B008B>💀 {PartyLog.Who(cleric)} reaches out with Death Touch against {PartyLog.Who(target)}!</color>");
         sb.AppendLine($"   Melee Touch: d20({attackRoll})+{attackMod}={attackTotal}{PartyLog.Ac(target, $" vs Touch AC {targetTouchAC}")} → {(hit ? "HIT" : string.IsNullOrEmpty(concealment) ? "MISS" : "HIT" + concealment)}");
 
         if (!hit)
@@ -350,7 +350,7 @@ public partial class GameManager
         // and has no effect (CRE-296 narrowed).
         if (DeathWardBlocks(target))
         {
-            sb.AppendLine($"   {target.Stats.CharacterName} is protected by death ward: Death Touch has no effect.");
+            sb.AppendLine($"   {PartyLog.Who(target)} is protected by death ward: Death Touch has no effect.");
             CombatUI?.ShowCombatLog(sb.ToString().TrimEnd());
             return true;
         }
@@ -373,7 +373,7 @@ public partial class GameManager
             // Instant death — no save
             int hpBefore = target.Stats.CurrentHP;
             target.Stats.CurrentHP = -10;
-            sb.AppendLine($"<color=#FF0000>   {target.Stats.CharacterName} is slain! ({PartyLog.Hp(target, $"{totalRoll} ≥ {hpBefore} HP — ")}no save)</color>");
+            sb.AppendLine($"<color=#FF0000>   {PartyLog.Who(target)} is slain! ({PartyLog.Hp(target, $"{totalRoll} ≥ {hpBefore} HP — ")}no save)</color>");
         }
         else
         {
@@ -495,7 +495,7 @@ public partial class GameManager
         string reason;
         if (!CanActivateDomainPower(cleric, "Sun", out reason))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{cleric.Stats.CharacterName} cannot use Greater Turning: {reason}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(cleric)} cannot use Greater Turning: {reason}."));
             return false;
         }
 
@@ -504,7 +504,7 @@ public partial class GameManager
         // Set flag for TurnUndeadSystem to pick up
         cleric.Stats.GreaterTurningActive = true;
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Special("☀️", $"{cleric.Stats.CharacterName} channels the power of the Sun for Greater Turning!"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Special("☀️", $"{PartyLog.Who(cleric)} channels the power of the Sun for Greater Turning!"));
         CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   This turning destroys the undead it would turn (PHB p.188)."));
         return true;
     }
@@ -520,7 +520,7 @@ public partial class GameManager
         string reason;
         if (!CanActivateDomainPower(cleric, "Travel", out reason))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{cleric.Stats.CharacterName} cannot use Freedom of Movement: {reason}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(cleric)} cannot use Freedom of Movement: {reason}."));
             return false;
         }
 
@@ -532,7 +532,7 @@ public partial class GameManager
 
         // Freedom of Movement: immune to movement-impairing effects
         // This is checked in grapple, web, entangle, hold person, etc.
-        CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"🗺️ {cleric.Stats.CharacterName} activates Freedom of Movement!"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"🗺️ {PartyLog.Who(cleric)} activates Freedom of Movement!"));
         CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   Duration: {durationRounds} rounds. Immune to movement-impairing effects."));
         return true;
     }
@@ -556,7 +556,7 @@ public partial class GameManager
                 int clericLevel = character.Stats.GetClassLevel("Cleric");
                 character.Stats.TemporarySTRBonus -= Mathf.Max(1, clericLevel);
                 if (character.Stats.TemporarySTRBonus < 0) character.Stats.TemporarySTRBonus = 0;
-                CombatUI?.ShowCombatLog(CombatLogHelper.ConditionFaded("💪", character.Stats.CharacterName, "Feat of Strength"));
+                CombatUI?.ShowCombatLog(CombatLogHelper.ConditionFaded("💪", PartyLog.Who(character), "Feat of Strength"));
             }
         }
 
@@ -566,7 +566,7 @@ public partial class GameManager
             character.Stats.TravelDomainFreedomRounds--;
             if (character.Stats.TravelDomainFreedomRounds <= 0)
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.ConditionFaded("🗺️", character.Stats.CharacterName, "Freedom of Movement"));
+                CombatUI?.ShowCombatLog(CombatLogHelper.ConditionFaded("🗺️", PartyLog.Who(character), "Freedom of Movement"));
             }
         }
     }
@@ -615,13 +615,13 @@ public partial class GameManager
         string reason;
         if (!CanActivateDomainPower(cleric, "Luck", out reason))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{cleric.Stats.CharacterName} cannot use Luck Reroll: {reason}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(cleric)} cannot use Luck Reroll: {reason}."));
             return false;
         }
 
         cleric.Stats.LuckRerollPending = true;
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"🍀 {cleric.Stats.CharacterName} invokes the Luck domain — next d20 roll will be rerolled!"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"🍀 {PartyLog.Who(cleric)} invokes the Luck domain — next d20 roll will be rerolled!"));
         return true;
     }
 
@@ -636,7 +636,7 @@ public partial class GameManager
         if (cleric.Stats.LuckRerollPending)
         {
             cleric.Stats.LuckRerollPending = false;
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"🍀 {cleric.Stats.CharacterName} disarms the Luck reroll (not consumed)."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"🍀 {PartyLog.Who(cleric)} disarms the Luck reroll (not consumed)."));
         }
     }
 
@@ -678,7 +678,7 @@ public partial class GameManager
         var powers = GetAvailableDomainPowers(activePC);
         if (powers.Count == 0)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{activePC.Stats.CharacterName} has no domain powers available."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(activePC)} has no domain powers available."));
             return;
         }
 
@@ -706,7 +706,7 @@ public partial class GameManager
                 // A greater turning replaces a turning attempt (PHB p.188): the turning preview, then the click.
                 if (!CanUseTurnUndead(activePC, out string turnReason))
                 {
-                    CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{activePC.Stats.CharacterName} cannot use Greater Turning: {turnReason}."));
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(activePC)} cannot use Greater Turning: {turnReason}."));
                     return;
                 }
                 EnterTurnUndeadTargeting(activePC, greaterTurning: true);
@@ -751,14 +751,14 @@ public partial class GameManager
         string reason;
         if (!CanActivateDomainPower(cleric, "Plant", out reason))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{cleric.Stats.CharacterName} cannot use Rebuke Plants: {reason}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(cleric)} cannot use Rebuke Plants: {reason}."));
             return false;
         }
 
         // Consume standard action
         if (!cleric.CommitStandardAction())
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{cleric.Stats.CharacterName} cannot use Rebuke Plants: standard action unavailable."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(cleric)} cannot use Rebuke Plants: standard action unavailable."));
             return false;
         }
 
@@ -769,7 +769,7 @@ public partial class GameManager
         var plants = GetPlantCreaturesInRange(cleric, 12); // 60ft = 12 squares
         if (plants.Count == 0)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Success("🌿", $"{cleric.Stats.CharacterName} channels energy to rebuke plants, but none are in range."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Success("🌿", $"{PartyLog.Who(cleric)} channels energy to rebuke plants, but none are in range."));
             CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   Remaining attempts today: {attemptsRemaining}"));
             return true; // the attempt and the action are spent
         }
@@ -786,7 +786,7 @@ public partial class GameManager
         if (turnPoolHd < 0) turnPoolHd = 0;
 
         var sb = new StringBuilder();
-        sb.AppendLine($"<color=#228B22>🌿 {cleric.Stats.CharacterName} channels energy to rebuke plant creatures!</color>");
+        sb.AppendLine($"<color=#228B22>🌿 {PartyLog.Who(cleric)} channels energy to rebuke plant creatures!</color>");
         sb.AppendLine($"   Rebuke Check: {PartyLog.Bonus(cleric, $"d20({checkRoll}) + CHA {CharacterStats.FormatMod(cleric.Stats.CHAMod)} = ")}{checkTotal} → affects plants up to {maxHD} HD");
         sb.AppendLine($"   Rebuke Pool: {PartyLog.Bonus(cleric, $"2d6({turnDamageRoll}) + level {clericLevel} + CHA {CharacterStats.FormatMod(cleric.Stats.CHAMod)} = ")}{turnPoolHd} total HD");
 
@@ -799,19 +799,19 @@ public partial class GameManager
             int plantHD = plant.Stats.GetHitDice();
             if (plantHD > maxHD)
             {
-                sb.AppendLine($"   {plant.Stats.CharacterName}{PartyLog.Hd(plant, $" ({plantHD} HD)")} is too powerful to rebuke.");
+                sb.AppendLine($"   {PartyLog.Who(plant)}{PartyLog.Hd(plant, $" ({plantHD} HD)")} is too powerful to rebuke.");
                 continue;
             }
             if (hdUsed + plantHD > turnPoolHd)
             {
-                sb.AppendLine($"   Insufficient HD pool for {plant.Stats.CharacterName}{PartyLog.Hd(plant, $" ({plantHD} HD)")}.");
+                sb.AppendLine($"   Insufficient HD pool for {PartyLog.Who(plant)}{PartyLog.Hd(plant, $" ({plantHD} HD)")}.");
                 break;
             }
             hdUsed += plantHD;
             rebuked++;
 
             // Rebuke: plant cowers for 10 rounds (like evil rebuke of undead)
-            sb.AppendLine($"<color=#00CC00>   {plant.Stats.CharacterName}{PartyLog.Hd(plant, $" ({plantHD} HD)")} is rebuked! (Cowers for 10 rounds)</color>");
+            sb.AppendLine($"<color=#00CC00>   {PartyLog.Who(plant)}{PartyLog.Hd(plant, $" ({plantHD} HD)")} is rebuked! (Cowers for 10 rounds)</color>");
             // Apply cowering condition via the standard condition system
             plant.ApplyCondition(CombatConditionType.Cowering, 10, cleric.Stats.CharacterName);
         }
@@ -902,14 +902,14 @@ public partial class GameManager
         string reason;
         if (!CanActivateDomainPower(cleric, domain, out reason))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{cleric.Stats.CharacterName} cannot use {domain} domain power: {reason}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(cleric)} cannot use {domain} domain power: {reason}."));
             return false;
         }
 
         // Consume standard action
         if (!cleric.CommitStandardAction())
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{cleric.Stats.CharacterName} cannot use {domain} domain power: standard action unavailable."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(cleric)} cannot use {domain} domain power: standard action unavailable."));
             return false;
         }
 
@@ -926,7 +926,7 @@ public partial class GameManager
         if (elementals.Count == 0)
         {
             string emoji = GetElementalEmoji(domain);
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{emoji} {cleric.Stats.CharacterName} channels energy to {actionVerb} {domain.ToLower()} creatures, but none are in range."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{emoji} {PartyLog.Who(cleric)} channels energy to {actionVerb} {domain.ToLower()} creatures, but none are in range."));
             CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   Remaining attempts today: {attemptsRemaining}"));
             return true; // the attempt and the action are spent
         }
@@ -945,7 +945,7 @@ public partial class GameManager
         string emoji2 = GetElementalEmoji(domain);
         string color = GetElementalColor(domain);
         var sb = new StringBuilder();
-        sb.AppendLine($"<color={color}>{emoji2} {cleric.Stats.CharacterName} channels energy to {actionVerb} {domain.ToLower()} creatures!</color>");
+        sb.AppendLine($"<color={color}>{emoji2} {PartyLog.Who(cleric)} channels energy to {actionVerb} {domain.ToLower()} creatures!</color>");
         sb.AppendLine($"   {actionVerbCap} Check: {PartyLog.Bonus(cleric, $"d20({checkRoll}) + CHA {CharacterStats.FormatMod(cleric.Stats.CHAMod)} = ")}{checkTotal} → affects creatures up to {maxHD} HD");
         sb.AppendLine($"   {actionVerbCap} Pool: {PartyLog.Bonus(cleric, $"2d6({turnDamageRoll}) + level {clericLevel} + CHA {CharacterStats.FormatMod(cleric.Stats.CHAMod)} = ")}{turnPoolHd} total HD");
 
@@ -958,12 +958,12 @@ public partial class GameManager
             int elemHD = elemental.Stats.GetHitDice();
             if (elemHD > maxHD)
             {
-                sb.AppendLine($"   {elemental.Stats.CharacterName}{PartyLog.Hd(elemental, $" ({elemHD} HD)")} is too powerful to {actionVerb}.");
+                sb.AppendLine($"   {PartyLog.Who(elemental)}{PartyLog.Hd(elemental, $" ({elemHD} HD)")} is too powerful to {actionVerb}.");
                 continue;
             }
             if (hdUsed + elemHD > turnPoolHd)
             {
-                sb.AppendLine($"   Insufficient HD pool for {elemental.Stats.CharacterName}{PartyLog.Hd(elemental, $" ({elemHD} HD)")}.");
+                sb.AppendLine($"   Insufficient HD pool for {PartyLog.Who(elemental)}{PartyLog.Hd(elemental, $" ({elemHD} HD)")}.");
                 break;
             }
             hdUsed += elemHD;
@@ -975,7 +975,7 @@ public partial class GameManager
                 // Command: if HD <= clericLevel / 2, creature is commanded instead
                 if (elemHD <= clericLevel / 2)
                 {
-                    sb.AppendLine($"<color={color}>   {elemental.Stats.CharacterName}{PartyLog.Hd(elemental, $" ({elemHD} HD)")} is commanded! (Under cleric's control)</color>");
+                    sb.AppendLine($"<color={color}>   {PartyLog.Who(elemental)}{PartyLog.Hd(elemental, $" ({elemHD} HD)")} is commanded! (Under cleric's control)</color>");
                     // With the cleric as the tracked source, so the combat end sees who commands it (CORE-038).
                     if (_conditionService != null)
                         ApplyCondition(elemental, CombatConditionType.Commanded, 100, source: cleric,
@@ -985,7 +985,7 @@ public partial class GameManager
                 }
                 else
                 {
-                    sb.AppendLine($"<color={color}>   {elemental.Stats.CharacterName}{PartyLog.Hd(elemental, $" ({elemHD} HD)")} is rebuked! (Cowers for 10 rounds)</color>");
+                    sb.AppendLine($"<color={color}>   {PartyLog.Who(elemental)}{PartyLog.Hd(elemental, $" ({elemHD} HD)")} is rebuked! (Cowers for 10 rounds)</color>");
                     elemental.ApplyCondition(CombatConditionType.Cowering, 10, cleric.Stats.CharacterName);
                 }
             }
@@ -997,11 +997,11 @@ public partial class GameManager
                 {
                     int hpBefore = elemental.Stats.CurrentHP;
                     elemental.Stats.CurrentHP = -10;
-                    sb.AppendLine($"<color=#FF0000>   {elemental.Stats.CharacterName}{PartyLog.Hd(elemental, $" ({elemHD} HD)")} is destroyed!{PartyLog.Hp(elemental, $" ({hpBefore} HP → -10)")}</color>");
+                    sb.AppendLine($"<color=#FF0000>   {PartyLog.Who(elemental)}{PartyLog.Hd(elemental, $" ({elemHD} HD)")} is destroyed!{PartyLog.Hp(elemental, $" ({hpBefore} HP → -10)")}</color>");
                 }
                 else
                 {
-                    sb.AppendLine($"<color={color}>   {elemental.Stats.CharacterName}{PartyLog.Hd(elemental, $" ({elemHD} HD)")} is turned! (Flees for 10 rounds)</color>");
+                    sb.AppendLine($"<color={color}>   {PartyLog.Who(elemental)}{PartyLog.Hd(elemental, $" ({elemHD} HD)")} is turned! (Flees for 10 rounds)</color>");
                     elemental.ApplyCondition(CombatConditionType.Turned, 10, cleric.Stats.CharacterName);
                 }
             }

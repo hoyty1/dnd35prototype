@@ -64,8 +64,8 @@ public partial class GameManager
             caster.ApplyCondition(CombatConditionType.Blinking, effect.RemainingRounds, spell.Name);
 
             string casterName = caster.Stats.CharacterName;
-            CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("✨", $"{casterName} casts Blink!"));
-            CombatUI?.ShowCombatLog(CombatLogHelper.PaleBlue("", $"  {casterName} begins blinking between the Material and Ethereal Planes."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("✨", $"{PartyLog.Who(caster, casterName)} casts Blink!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.PaleBlue("", $"  {PartyLog.Who(caster, casterName)} begins blinking between the Material and Ethereal Planes."));
             CombatUI?.ShowCombatLog(CombatLogHelper.PaleBlue("", $"  Defensive: 50% miss chance vs attacks ({effect.GetDurationDisplayString()})."));
             CombatUI?.ShowCombatLog(CombatLogHelper.PaleBlue("", "  Offensive: 20% miss chance, but +2 attack & deny Dex to AC."));
         }
@@ -125,14 +125,14 @@ public partial class GameManager
         // Melee touch missed → no effect (charge held)
         if (result.RequiredAttackRoll && !result.AttackHit)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Failure("❌", $"Bestow Curse touch misses {target.Stats.CharacterName}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Failure("❌", $"Bestow Curse touch misses {PartyLog.Who(target)}."));
             return true;
         }
 
         // Will save negates
         if (result.RequiredSave && result.SaveSucceeded)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Immune("🛡", $"{target.Stats.CharacterName} resists Bestow Curse with a Will save!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Immune("🛡", $"{PartyLog.Who(target)} resists Bestow Curse with a Will save!"));
             return true;
         }
 
@@ -168,7 +168,7 @@ public partial class GameManager
                     Type = CurseType.BestowCurseAbilityPenalty
                 });
 
-                CombatUI?.ShowCombatLog(CombatLogHelper.Curse("🔮", $"{target.Stats.CharacterName} is cursed! {curseDescription} (permanent)."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Curse("🔮", $"{PartyLog.Who(target)} is cursed! {curseDescription} (permanent)."));
                 CombatUI?.ShowCombatLog(CombatLogHelper.Color($"   Ability reduced by {penalty} (minimum effective score of 1).", "AA5555"));
                 break;
             }
@@ -191,7 +191,7 @@ public partial class GameManager
                     Type = CurseType.BestowCurseGeneralPenalty
                 });
 
-                CombatUI?.ShowCombatLog(CombatLogHelper.Curse("🔮", $"{target.Stats.CharacterName} is cursed! {curseDescription} (permanent)."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Curse("🔮", $"{PartyLog.Who(target)} is cursed! {curseDescription} (permanent)."));
                 break;
             }
 
@@ -211,7 +211,7 @@ public partial class GameManager
                     Type = CurseType.BestowCurseActionLoss
                 });
 
-                CombatUI?.ShowCombatLog(CombatLogHelper.Curse("🔮", $"{target.Stats.CharacterName} is cursed! {curseDescription} (permanent)."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Curse("🔮", $"{PartyLog.Who(target)} is cursed! {curseDescription} (permanent)."));
                 break;
             }
         }

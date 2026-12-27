@@ -107,6 +107,9 @@ public static class EncounterAwarenessTests
         }
     }
 
+    /// <summary>The line as open information draws it (batch 17 step 22d tags what fair information hides; PartyLogTests covers that).</summary>
+    private static string Text(AwarenessEntry e) => PartyLog.Plain(e?.Line);
+
     private static EncounterAwarenessResult Decide(Table t, params CharacterController[] all)
         => EncounterAwareness.Decide(new List<CharacterController>(all), t.Check);
 
@@ -127,14 +130,14 @@ public static class EncounterAwarenessTests
             AwarenessEntry e = r.EntryOf(listener);
             Assert(e != null && e.Aware && e.Reason == AwarenessReason.Heard && e.NamedDc == 16,
                 "Listen 16 meets Move Silently 12 + 4 (45 ft): heard (the result replaces the DC, PHB p.78)", Describe(e));
-            Assert(e != null && e.Line == EncounterAwareness.LinePrefix + "EA Listener hears EA Mover: Listen 16 against Move Silently 12 + 4 (45 ft).",
-                "The line names the opponent and both numbers", e?.Line);
+            Assert(e != null && Text(e) == EncounterAwareness.LinePrefix + "EA Listener hears EA Mover: Listen 16 against Move Silently 12 + 4 (45 ft).",
+                "The line names the opponent and both numbers", Text(e));
 
             t.Set(listener, "Listen", 15);
             e = Decide(t, listener, mover).EntryOf(listener);
             Assert(e != null && !e.Aware && e.Reason == AwarenessReason.Unheard, "Listen 15 against DC 16: unheard", Describe(e));
-            Assert(e != null && e.Line == EncounterAwareness.LinePrefix + "EA Listener hears no one: Listen 15; the easiest to hear, EA Mover, needed Move Silently 12 + 4 (45 ft).",
-                "The unaware line names the easiest opponent and its DC", e?.Line);
+            Assert(e != null && Text(e) == EncounterAwareness.LinePrefix + "EA Listener hears no one: Listen 15; the easiest to hear, EA Mover, needed Move Silently 12 + 4 (45 ft).",
+                "The unaware line names the easiest opponent and its DC", Text(e));
         }
         finally { Destroy(listener, mover); }
     }
@@ -196,7 +199,7 @@ public static class EncounterAwarenessTests
             Assert(!t.Calls.Exists(c => c.StartsWith("EA Zombie|Move Silently")), "The mindless creature makes no Move Silently check");
             Assert(t.Calls.Exists(c => c.StartsWith("EA Zombie|Listen")) && r.EntryOf(zombie).Aware,
                 "The mindless creature still listens (Listen is not barred to it) and hears the listener with 30");
-            Assert(e != null && e.Line.Contains("not moving quietly"), "The line says the mindless mover is not moving quietly", e?.Line);
+            Assert(e != null && Text(e).Contains("not moving quietly"), "The line says the mindless mover is not moving quietly", Text(e));
         }
         finally { Destroy(listener, zombie); }
     }
@@ -215,7 +218,7 @@ public static class EncounterAwarenessTests
             AwarenessEntry e = Decide(t, deaf, zombie).EntryOf(deaf);
             Assert(e != null && !e.Aware && e.Reason == AwarenessReason.Deafened, "A deafened creature hears no one, even a noisy adjacent zombie (PHB p.307)", Describe(e));
             Assert(!t.Calls.Exists(c => c.StartsWith("EA Deaf|Listen")), "A deafened creature rolls no Listen check");
-            Assert(e != null && e.Line == EncounterAwareness.LinePrefix + "EA Deaf is deafened and hears no one.", "The deafened line", e?.Line);
+            Assert(e != null && Text(e) == EncounterAwareness.LinePrefix + "EA Deaf is deafened and hears no one.", "The deafened line", Text(e));
         }
         finally { Destroy(deaf, zombie); }
     }
@@ -269,8 +272,8 @@ public static class EncounterAwarenessTests
             AwarenessEntry e2 = r.EntryOf(f2);
             Assert(r.IsAware(f1) && e2 != null && e2.Aware && e2.Reason == AwarenessReason.HiveMind && e2.Named == f1,
                 "A deafened formian is aware through the hive mind when a formian of its group heard (MM p.108)", Describe(e2));
-            Assert(e2 != null && e2.Line == EncounterAwareness.LinePrefix + "EA Formian 2 is aware through the hive mind: EA Formian 1 heard the other side.",
-                "The hive mind line", e2?.Line);
+            Assert(e2 != null && Text(e2) == EncounterAwareness.LinePrefix + "EA Formian 2 is aware through the hive mind: EA Formian 1 heard the other side.",
+                "The hive mind line", Text(e2));
             Assert(!r.IsAware(foeFormian) && r.EntryOf(foeFormian).Reason == AwarenessReason.Unheard,
                 "A formian of the other side shares nothing with them (its own group heard nothing through it)", Describe(r.EntryOf(foeFormian)));
         }
@@ -292,8 +295,8 @@ public static class EncounterAwarenessTests
             AwarenessEntry e = Decide(t, listener, plate, quiet, quieter).EntryOf(listener);
             Assert(e != null && e.Aware && e.HeardCount == 2 && e.Named == plate,
                 "It hears the two it beats, and its line names the easiest to hear (the plate wearer)", Describe(e));
-            Assert(e != null && e.Line.StartsWith(EncounterAwareness.LinePrefix + "EA Ogre Ear hears EA Plate (and 1 more): Listen 12 against Move Silently 3 + 0"),
-                "The line counts the others it heard", e?.Line);
+            Assert(e != null && Text(e).StartsWith(EncounterAwareness.LinePrefix + "EA Ogre Ear hears EA Plate (and 1 more): Listen 12 against Move Silently 3 + 0"),
+                "The line counts the others it heard", Text(e));
         }
         finally { Destroy(listener, plate, quiet, quieter); }
     }
@@ -393,8 +396,8 @@ public static class EncounterAwarenessTests
             AwarenessEntry e = r.EntryOf(listener);
             Assert(e != null && e.Aware && e.NamedDc == -3 && e.ListenTotal == -1 && e.Listened,
                 "Move Silently -3 at 5 ft is DC -3, and Listen -1 hears it (negative results count)", Describe(e));
-            Assert(e != null && e.Line == EncounterAwareness.LinePrefix + "EA Neg Listener hears EA Neg Mover: Listen -1 against Move Silently -3 + 0 (5 ft).",
-                "The line shows the negative Move Silently, not 'not moving quietly'", e?.Line);
+            Assert(e != null && Text(e) == EncounterAwareness.LinePrefix + "EA Neg Listener hears EA Neg Mover: Listen -1 against Move Silently -3 + 0 (5 ft).",
+                "The line shows the negative Move Silently, not 'not moving quietly'", Text(e));
             t.Set(listener, "Listen", -4);
             e = Decide(t, listener, clank).EntryOf(listener);
             Assert(e != null && !e.Aware && e.Reason == AwarenessReason.Unheard && e.ListenTotal == -4 && e.NamedDc == -3,
@@ -419,8 +422,8 @@ public static class EncounterAwarenessTests
             AwarenessEntry e = r.EntryOf(listener);
             Assert(e != null && !e.Aware && e.Reason == AwarenessReason.NoOpponentAudible,
                 "An incorporeal mover with an Intelligence score cannot be heard (MM p.311)", Describe(e));
-            Assert(e != null && e.Line == EncounterAwareness.LinePrefix + "EA Ghost Listener hears no one: every opponent is incorporeal.",
-                "The line says why", e?.Line);
+            Assert(e != null && Text(e) == EncounterAwareness.LinePrefix + "EA Ghost Listener hears no one: every opponent is incorporeal.",
+                "The line says why", Text(e));
             Assert(!t.Calls.Exists(c => c.StartsWith("EA Shade|Move Silently")) && !t.Calls.Exists(c => c.StartsWith("EA Ghost Listener|Listen")),
                 "No Move Silently for the incorporeal creature, no Listen for a listener with no audible opponent");
             Assert(r.IsAware(shade), "The incorporeal creature itself still hears (Listen 40)");
@@ -451,13 +454,13 @@ public static class EncounterAwarenessTests
             Assert(s != null && !s.Aware && s.Reason == AwarenessReason.Unconscious && !s.Listened,
                 "A magically asleep creature makes no Listen check and is unaware (DMG p.301)", Describe(s));
             Assert(k != null && !k.Aware && k.Reason == AwarenessReason.Unconscious
-                   && k.Line == EncounterAwareness.LinePrefix + "EA Knocked Out is unconscious and hears no one.",
+                   && Text(k) == EncounterAwareness.LinePrefix + "EA Knocked Out is unconscious and hears no one.",
                 "An unconscious creature is unaware, with its line", Describe(k));
             Assert(!t.Calls.Exists(c => c.StartsWith("EA Sleeper|")) && !t.Calls.Exists(c => c.StartsWith("EA Knocked Out|")),
                 "Neither rolls Listen or Move Silently");
             AwarenessEntry f = r.EntryOf(foe);
             Assert(f != null && !f.Aware && f.Reason == AwarenessReason.NoOpponentAudible
-                   && f.Line == EncounterAwareness.LinePrefix + "EA Waking Foe hears no one: every opponent is unconscious.",
+                   && Text(f) == EncounterAwareness.LinePrefix + "EA Waking Foe hears no one: every opponent is unconscious.",
                 "Unconscious opponents make no noise of approach (delegated reading)", Describe(f));
         }
         finally { Destroy(sleeper, ko, foe); }
@@ -489,9 +492,9 @@ public static class EncounterAwarenessTests
             Assert(r.EntryOf(ear).Reason == AwarenessReason.Heard && d != null && d.Aware && d.Reason == AwarenessReason.Warned
                    && d.OwnReason == AwarenessReason.Unheard && d.Named == ear && d.NamedDc == 0 && d.HeardCount == 0 && d.ListenTotal == 0,
                 "One hearer warns its side: the ally that heard no one is aware, warned (DMG p.22-23, PHB p.137; 2026-12-21)", Describe(d));
-            Assert(d != null && d.Line != null && d.Line.StartsWith(EncounterAwareness.LinePrefix + "EA Share Dull hears no one: Listen 0;")
-                   && d.Line.EndsWith("; warned by its ally EA Share Ear, it is aware."),
-                "The warned line keeps its own hearing and names the ally", d?.Line);
+            Assert(d != null && Text(d) != null && Text(d).StartsWith(EncounterAwareness.LinePrefix + "EA Share Dull hears no one: Listen 0;")
+                   && Text(d).EndsWith("; warned by its ally EA Share Ear, it is aware."),
+                "The warned line keeps its own hearing and names the ally", Text(d));
             AwarenessEntry g = r.EntryOf(golem);
             Assert(g != null && g.Aware && g.Reason == AwarenessReason.Warned && g.Named == ear,
                 "A mindless ally is warned too (whatever its type or Intelligence; delegated reading)", Describe(g));
@@ -551,7 +554,7 @@ public static class EncounterAwarenessTests
             AwarenessEntry k = r.EntryOf(ko);
             AwarenessEntry s = r.EntryOf(sleeper);
             Assert(r.IsAware(ear) && k != null && !k.Aware && k.Reason == AwarenessReason.Unconscious
-                   && k.Line == EncounterAwareness.LinePrefix + "EA KO Ally is unconscious and hears no one.",
+                   && Text(k) == EncounterAwareness.LinePrefix + "EA KO Ally is unconscious and hears no one.",
                 "An unconscious ally cannot be warned and stays unaware (delegated reading, 2026-12-21)", Describe(k));
             Assert(s != null && !s.Aware && s.Reason == AwarenessReason.Unconscious,
                 "A magically asleep ally cannot be warned either (DMG p.301)", Describe(s));
@@ -575,7 +578,7 @@ public static class EncounterAwarenessTests
             EncounterAwarenessResult r = Decide(t, ear, deaf, hushed, foe);
             AwarenessEntry d = r.EntryOf(deaf);
             Assert(d != null && d.Aware && d.Reason == AwarenessReason.Warned && d.OwnReason == AwarenessReason.Deafened && d.Named == ear
-                   && d.Line == EncounterAwareness.LinePrefix + "EA Sig Deaf is deafened and hears no one; warned by its ally EA Sig Ear, it is aware.",
+                   && Text(d) == EncounterAwareness.LinePrefix + "EA Sig Deaf is deafened and hears no one; warned by its ally EA Sig Ear, it is aware.",
                 "A deafened ally is warned (no sense condition bars a warning; delegated reading, 2026-12-21)", Describe(d));
             AwarenessEntry h = r.EntryOf(hushed);
             Assert(h != null && h.Aware && h.Reason == AwarenessReason.Warned && h.OwnReason == AwarenessReason.Silenced,
@@ -624,7 +627,7 @@ public static class EncounterAwarenessTests
 
     private static string Describe(AwarenessEntry e)
         => e == null ? "no entry" : "aware " + e.Aware + ", reason " + e.Reason + ", listen " + e.ListenTotal + ", named "
-           + (e.Named != null ? e.Named.Stats.CharacterName : "none") + " DC " + e.NamedDc + ", heard " + e.HeardCount + ", line " + e.Line;
+           + (e.Named != null ? e.Named.Stats.CharacterName : "none") + " DC " + e.NamedDc + ", heard " + e.HeardCount + ", line " + Text(e);
 
     // ── Batch 17 step 10: other senses, and creatures that wait ────
 
@@ -645,7 +648,7 @@ public static class EncounterAwarenessTests
             AwarenessEntry w = r.EntryOf(wolf), m = r.EntryOf(mate), a = r.EntryOf(asleep);
             Assert(w.Aware && w.Reason == AwarenessReason.Smelled && w.OwnReason == AwarenessReason.Smelled && w.Named == foe && w.HeardCount == 1,
                 "Scent makes a deafened wolf aware of the foe within 30 ft, not of the one beyond (DR30, MM p.314)", Describe(w));
-            Assert(w.Line == EncounterAwareness.LinePrefix + "EA Wolf smells EA Prey, 25 ft away.", "The line names the sense", w.Line);
+            Assert(Text(w) == EncounterAwareness.LinePrefix + "EA Wolf smells EA Prey, 25 ft away.", "The line names the sense", Text(w));
             Assert(!t.Calls.Exists(c => c.StartsWith("EA Wolf|Listen")), "It rolls no Listen check");
             Assert(m.Aware && m.Reason == AwarenessReason.Warned && m.Named == wolf, "It warns its pack as a hearer does (DR34)", Describe(m));
             Assert(!a.Aware && a.Reason == AwarenessReason.Unconscious, "but not the one asleep", Describe(a));
@@ -702,10 +705,10 @@ public static class EncounterAwarenessTests
             AwarenessEntry s = r.EntryOf(sharp), d = r.EntryOf(dull);
             Assert(s.Aware && s.Reason == AwarenessReason.Spotted && s.Noticed.Count == 1 && s.Noticed[0] == cube && s.Named == cube,
                 "A creature that waits is not heard, but spotted at DC 15, -1 per 10 ft (DR35, MM p.202)", Describe(s));
-            Assert(s.Line == EncounterAwareness.LinePrefix + "EA Sharp Eyes spots EA Cube: Spot 15 at 30 ft against DC 15.", "The line of the spotter", s.Line);
+            Assert(Text(s) == EncounterAwareness.LinePrefix + "EA Sharp Eyes spots EA Cube: Spot 15 at 30 ft against DC 15.", "The line of the spotter", Text(s));
             Assert(d.Aware && d.Reason == AwarenessReason.Warned && d.OwnReason == AwarenessReason.NoOpponentAudible && d.Noticed.Count == 0 && d.Named == sharp,
                 "Its finder warns its side, which does not see it for that (DR34, DR12)", Describe(d));
-            Assert(d.Line.StartsWith(EncounterAwareness.LinePrefix + "EA Dull Eyes hears no one; warned"), "Its line does not tell of what waits", d.Line);
+            Assert(Text(d).StartsWith(EncounterAwareness.LinePrefix + "EA Dull Eyes hears no one; warned"), "Its line does not tell of what waits", Text(d));
             Assert(!t.Calls.Exists(c => c.StartsWith("EA Cube|Move Silently") || c.StartsWith("EA Sharp Eyes|Listen")), "No Move Silently for one that waits, no Listen against it",
                 string.Join(", ", t.Calls));
             Assert(t.Calls.FindAll(c => c.StartsWith("EA Sharp Eyes|Spot")).Count == 1, "One Spot check against all of them");

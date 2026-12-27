@@ -48,7 +48,7 @@ public class EntangleAreaEffect : PersistentAreaEffect
         bool saved = save.Succeeded;
 
         string timing = isInitial ? "is in" : "enters";
-        LogEffect($"{character.Stats.CharacterName} {timing} Entangle: Reflex{PartyLog.Save(character, $"d20({save.Roll})+{save.Modifier}=", save.Total, save.NaturalSuffix)} vs DC {SaveDC} → {(saved ? "SAVED (half speed)" : "ENTANGLED")}{save.NaturalSuffix}");
+        LogEffect($"{PartyLog.Who(character)} {timing} Entangle: Reflex{PartyLog.Save(character, $"d20({save.Roll})+{save.Modifier}=", save.Total, save.NaturalSuffix)} vs DC {SaveDC} → {(saved ? "SAVED (half speed)" : "ENTANGLED")}{save.NaturalSuffix}");
 
         if (!saved)
         {
@@ -56,7 +56,7 @@ public class EntangleAreaEffect : PersistentAreaEffect
             // (OnCreatureInAreaAtRoundStart), so it ticks there, not at the caster's or the mover's count (CMB-006).
             using (TurnDurations.AtRoundBoundary())
                 character.ApplyCondition(CombatConditionType.Entangled, 1, "Entangle");
-            LogEffect($"🌿 {character.Stats.CharacterName} is entangled! (-2 attack, -4 Dex, can't move — DC {BreakFreeDC} Str/Escape Artist to break free)");
+            LogEffect($"🌿 {PartyLog.Who(character)} is entangled! (-2 attack, -4 Dex, can't move — DC {BreakFreeDC} Str/Escape Artist to break free)");
         }
     }
 
@@ -72,12 +72,12 @@ public class EntangleAreaEffect : PersistentAreaEffect
             int strCheck = DiceRoller.D20() + character.Stats.STRMod;
             bool breakFree = strCheck >= BreakFreeDC;
 
-            LogEffect($"{character.Stats.CharacterName} tries to break free: Str {PartyLog.Bonus(character, $"d20+{character.Stats.STRMod}=")}{strCheck} vs DC {BreakFreeDC} → {(breakFree ? "FREED" : "STILL ENTANGLED")}");
+            LogEffect($"{PartyLog.Who(character)} tries to break free: Str {PartyLog.Bonus(character, $"d20+{character.Stats.STRMod}=")}{strCheck} vs DC {BreakFreeDC} → {(breakFree ? "FREED" : "STILL ENTANGLED")}");
 
             if (breakFree)
             {
                 character.RemoveCondition(CombatConditionType.Entangled);
-                LogEffect($"🌿 {character.Stats.CharacterName} breaks free from the entangle!");
+                LogEffect($"🌿 {PartyLog.Who(character)} breaks free from the entangle!");
             }
         }
         else if (MovementTerrain.ZoneHindersMovement(character, this))
@@ -89,7 +89,7 @@ public class EntangleAreaEffect : PersistentAreaEffect
             if (!save.Succeeded)
             {
                 character.ApplyCondition(CombatConditionType.Entangled, 1, "Entangle");
-                LogEffect($"🌿 {character.Stats.CharacterName} becomes entangled again! Reflex{PartyLog.Save(character, string.Empty, save.Total, save.NaturalSuffix)} vs DC {SaveDC}{save.NaturalSuffix}");
+                LogEffect($"🌿 {PartyLog.Who(character)} becomes entangled again! Reflex{PartyLog.Save(character, string.Empty, save.Total, save.NaturalSuffix)} vs DC {SaveDC}{save.NaturalSuffix}");
             }
         }
     }

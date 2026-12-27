@@ -485,7 +485,7 @@ public partial class GameManager
         string reason = refusal.Reason != null ? refusal.Reason.TrimEnd().TrimEnd('.') : string.Empty;
         if (string.IsNullOrEmpty(reason))
             return;
-        CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{who} cannot {what.ToLowerInvariant()}: {reason}."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(actor, who)} cannot {what.ToLowerInvariant()}: {reason}."));
     }
 
     private static string DescribeAction(ActionContext ctx)

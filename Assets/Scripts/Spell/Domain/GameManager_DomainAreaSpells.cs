@@ -51,7 +51,7 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"🌿 {caster?.Stats?.CharacterName ?? "Caster"} casts Entangle!");
+        sb.AppendLine($"🌿 {(caster != null ? PartyLog.Who(caster) : "Caster")} casts Entangle!");
         sb.AppendLine($"  Area: 40-ft radius spread | Reflex DC {saveDc} | Duration: {durationRounds} rounds");
         sb.AppendLine($"  Entangled: -2 attack, -4 Dex, can't move. Break free: DC 20 Str/Escape Artist.");
         sb.AppendLine($"  Difficult terrain throughout area.");
@@ -102,7 +102,7 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"🪨 {caster?.Stats?.CharacterName ?? "Caster"} casts Soften Earth and Stone!");
+        sb.AppendLine($"🪨 {(caster != null ? PartyLog.Who(caster) : "Caster")} casts Soften Earth and Stone!");
         sb.AppendLine($"  Area: {casterLevel * 2} squares of earth/stone softened into mud/sand.");
         sb.AppendLine($"  Difficult terrain (double movement cost). No save, no SR.");
         sb.AppendLine($"  Effect is instantaneous (permanent change).");
@@ -152,7 +152,7 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"💎 {caster?.Stats?.CharacterName ?? "Caster"} casts Spike Stones!");
+        sb.AppendLine($"💎 {(caster != null ? PartyLog.Who(caster) : "Caster")} casts Spike Stones!");
         sb.AppendLine($"  Area: 20-ft radius | Duration: {durationRounds} rounds");
         sb.AppendLine($"  1d8 piercing per 5 ft moved. Reflex DC 15 half. Half speed.");
         sb.Append("═══════════════════════════════════");
@@ -202,7 +202,7 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"🌿 {caster?.Stats?.CharacterName ?? "Caster"} casts Plant Growth!");
+        sb.AppendLine($"🌿 {(caster != null ? PartyLog.Who(caster) : "Caster")} casts Plant Growth!");
         sb.AppendLine($"  Area: 100-ft radius overgrowth.");
         sb.AppendLine($"  Movement quartered (×4 cost). No save, no SR.");
         sb.AppendLine($"  Instantaneous effect (permanent overgrowth).");

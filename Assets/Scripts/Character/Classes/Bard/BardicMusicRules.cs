@@ -577,7 +577,7 @@ public static class BardicMusicRules
         bard.CommitStandardAction(); // checked above; a disabled bard takes 1 damage once the act is done (PHB p.145)
         string uses = $"({d.RemainingUses}/{d.MaxUsesPerDay} uses left)";
         if (DeafFailure(bard, log))
-            return BardicMusicResult.Done($"{name} tries to begin {BardicAbilityInfo.GetDisplayName(ability)}.{log} {uses}");
+            return BardicMusicResult.Done($"{PartyLog.Who(bard, name)} tries to begin {BardicAbilityInfo.GetDisplayName(ability)}.{log} {uses}");
 
         d.BeginActive(ability);
         switch (ability)
@@ -594,13 +594,13 @@ public static class BardicMusicRules
                 if (!d.InspiredAllies.Contains(bard) && IsInspireCourageRecipient(bard, bard))
                     d.InspiredAllies.Add(bard);
                 RefreshInspireCourage(d.InspiredAllies, all);
-                log.Insert(0, $"{name} begins Inspire Courage: +{d.InspireCourageValue} morale on attack and weapon damage rolls and on saves against charm and fear for {d.InspiredAllies.Count} creature(s) who hear the song. ");
+                log.Insert(0, $"{PartyLog.Who(bard, name)} begins Inspire Courage: +{d.InspireCourageValue} morale on attack and weapon damage rolls and on saves against charm and fear for {PartyLog.Count(d.InspiredAllies)} creature(s) who hear the song. ");
                 break;
             }
             case BardicAbility.Countersong:
             {
                 d.LastPerformCheck = RollPerformCheck(bard);
-                log.Insert(0, $"{name} begins a countersong (Perform {d.LastPerformCheck}): creatures within 30 ft may use it in place of saves against sonic or language-dependent magic. ");
+                log.Insert(0, $"{PartyLog.Who(bard, name)} begins a countersong (Perform {d.LastPerformCheck}): creatures within 30 ft may use it in place of saves against sonic or language-dependent magic. ");
                 log.Append(CountersongOngoingEffects(bard, all));
                 break;
             }
@@ -610,14 +610,14 @@ public static class BardicMusicRules
                 d.CompetenceAlly = ally;
                 d.CompetenceSkill = skill;
                 ally.Stats.Bonuses.Set(CompetenceBonusSource, BonusTarget.Skill, BonusType.Competence, 2, "Inspire Competence", skill);
-                log.Insert(0, $"{name} inspires competence in {ally.Stats.CharacterName}: +2 competence bonus on {skill} checks while {name} concentrates. ");
+                log.Insert(0, $"{PartyLog.Who(bard, name)} inspires competence in {PartyLog.Who(ally)}: +2 competence bonus on {skill} checks while {PartyLog.Who(bard, name)} concentrates. ");
                 break;
             }
             case BardicAbility.Fascinate:
             {
                 d.LastPerformCheck = RollPerformCheck(bard);
                 int casterLevel = d.BardLevel;
-                log.Insert(0, $"{name} performs to fascinate (Perform {d.LastPerformCheck} = the Will DC): ");
+                log.Insert(0, $"{PartyLog.Who(bard, name)} performs to fascinate (Perform {d.LastPerformCheck} = the Will DC): ");
                 for (int i = 0; i < chosen.Count; i++)
                 {
                     CharacterController t = chosen[i];
@@ -625,14 +625,14 @@ public static class BardicMusicRules
                     SRResult sr = SpellSaveResolver.RollSpellResistance(bard, t, casterLevel);
                     if (!sr.Overcame)
                     {
-                        log.Append($"{tName}: spell resistance {PartyLog.Defense(t, $"{sr.TargetSR} ")}holds (d20 {sr.Roll} + {casterLevel} = {sr.Total}). ");
+                        log.Append($"{PartyLog.Who(t, tName)}: spell resistance {PartyLog.Defense(t, $"{sr.TargetSR} ")}holds (d20 {sr.Roll} + {casterLevel} = {sr.Total}). ");
                         continue;
                     }
                     SaveResult save = SpellSaveResolver.RollSave(t, SaveType.Will, d.LastPerformCheck, FascinateSaveContext());
                     if (save.Saved)
                     {
                         d.FascinateResistedToday.Add(t);
-                        log.Append($"{tName} saves (Will {save.Total} vs {d.LastPerformCheck}) and cannot be fascinated by {name} for 24 hours. ");
+                        log.Append($"{PartyLog.Who(t, tName)} saves (Will {save.Total} vs {d.LastPerformCheck}) and cannot be fascinated by {PartyLog.Who(bard, name)} for 24 hours. ");
                         continue;
                     }
                     var data = new FascinatedConditionData
@@ -646,7 +646,7 @@ public static class BardicMusicRules
                     };
                     Apply(t, CombatConditionType.Fascinated, d.BardLevel, bard, data, "Fascinate", FascinateSourceId);
                     d.FascinatedTargets.Add(t);
-                    log.Append($"{tName} is fascinated (Will {save.Total} vs {d.LastPerformCheck}). ");
+                    log.Append($"{PartyLog.Who(t, tName)} is fascinated (Will {save.Total} vs {d.LastPerformCheck}). ");
                 }
                 if (d.FascinatedTargets.Count == 0)
                 {
@@ -668,7 +668,7 @@ public static class BardicMusicRules
         BardicMusicData d = Data(bard.Stats);
         bard.CommitStandardAction(); // checked above; a disabled bard takes 1 damage once the act is done (PHB p.145)
         d.ConcentratedThisTurn = true;
-        return BardicMusicResult.Done($"{bard.Stats.CharacterName} keeps up {BardicAbilityInfo.GetDisplayName(d.ActiveAbility)} (concentration).");
+        return BardicMusicResult.Done($"{PartyLog.Who(bard)} keeps up {BardicAbilityInfo.GetDisplayName(d.ActiveAbility)} (concentration).");
     }
 
     /// <summary>
@@ -688,7 +688,7 @@ public static class BardicMusicRules
         bard.CommitStandardAction(); // checked above; a disabled bard takes 1 damage once the act is done (PHB p.145)
         d.ConcentratedThisTurn = true;
 
-        var log = new StringBuilder($"{name} makes a suggestion to {tName}: ");
+        var log = new StringBuilder($"{PartyLog.Who(bard, name)} makes a suggestion to {PartyLog.Who(target, tName)}: ");
         if (DeafFailure(bard, log))
             return BardicMusicResult.Done(log.ToString());
 
@@ -711,7 +711,7 @@ public static class BardicMusicRules
         };
         Apply(target, CombatConditionType.Suggested, SuggestionRoundsPerLevel * Mathf.Max(1, d.BardLevel), bard, data, "Suggestion", SuggestionSourceId);
         d.SuggestedTargets.Add(target);
-        return BardicMusicResult.Done(log.Append($"Will {save.Total} vs DC {dc}: {tName} will leave the fight once the song releases it.").ToString());
+        return BardicMusicResult.Done(log.Append($"Will {save.Total} vs DC {dc}: {PartyLog.Who(target, tName)} will leave the fight once the song releases it.").ToString());
     }
 
     /// <summary>Stops the current performance (no action). Inspire Courage lingers 5 rounds; the rest end at once.</summary>
@@ -731,7 +731,7 @@ public static class BardicMusicRules
             return string.Empty;
         string name = bard.Stats.CharacterName;
         BardicAbility ability = d.ActiveAbility;
-        string text = $"{name} {why}: {BardicAbilityInfo.GetDisplayName(ability)} ends";
+        string text = $"{PartyLog.Who(bard, name)} {why}: {BardicAbilityInfo.GetDisplayName(ability)} ends";
         switch (ability)
         {
             case BardicAbility.Fascinate:
@@ -844,7 +844,7 @@ public static class BardicMusicRules
         string saveNote = automaticFailureDC.HasValue ? $"{saveTotal}, natural 1" : saveTotal.ToString();
         Debug.Log($"[BardicMusic] {target.Stats.CharacterName} uses a countersong result {result.Value} in place of save {saveNote} ({context.Label})");
         string shownNote = automaticFailureDC.HasValue ? PartyLog.Bonus(target, $"{saveTotal}, ") + "natural 1" : saveNote; // the total less 1 is the bonus
-        gm?.CombatUI?.ShowCombatLog(CombatLogHelper.Info("♪", $"{target.Stats.CharacterName} uses the countersong (Perform {result.Value}) in place of its save ({shownNote}) against {context.Label ?? "the effect"}."));
+        gm?.CombatUI?.ShowCombatLog(CombatLogHelper.Info("♪", $"{PartyLog.Who(target)} uses the countersong (Perform {result.Value}) in place of its save ({shownNote}) against {context.Label ?? "the effect"}."));
         total = result.Value;
         return true;
     }
@@ -873,7 +873,7 @@ public static class BardicMusicRules
                 if (dc <= 0 || d.LastPerformCheck < dc)
                     continue;
                 Remove(c, ConditionRules.Normalize(cond.Type));
-                log.Append($" {c.Stats.CharacterName} breaks free of {cond.SourceName ?? cond.Type.ToString()} with the countersong ({d.LastPerformCheck} vs DC {dc}).");
+                log.Append($" {PartyLog.Who(c)} breaks free of {cond.SourceName ?? cond.Type.ToString()} with the countersong ({d.LastPerformCheck} vs DC {dc}).");
             }
         }
         return log.ToString();
@@ -938,7 +938,7 @@ public static class BardicMusicRules
             else if (d.ActiveAbility == BardicAbility.Countersong)
             {
                 d.LastPerformCheck = RollPerformCheck(bard);
-                log.Append($"{bard.Stats.CharacterName}'s countersong goes on (Perform {d.LastPerformCheck}).");
+                log.Append($"{PartyLog.Who(bard)}'s countersong goes on (Perform {d.LastPerformCheck}).");
                 log.Append(CountersongOngoingEffects(bard, all));
             }
             else if (d.ActiveAbility == BardicAbility.InspireCourage && all != null)
@@ -961,7 +961,7 @@ public static class BardicMusicRules
                 var was = new List<CharacterController>(d.InspiredAllies);
                 d.InspiredAllies.Clear();
                 RefreshInspireCourage(was, all);
-                log.Append($"{bard.Stats.CharacterName}'s Inspire Courage fades.");
+                log.Append($"{PartyLog.Who(bard)}'s Inspire Courage fades.");
             }
         }
 
@@ -1012,7 +1012,7 @@ public static class BardicMusicRules
         foreach (CharacterController c in dropped)
             if (c != null && c.Stats != null)
                 names.Add(c.Stats.CharacterName);
-        return $"{bard.Stats.CharacterName}'s Inspire Courage fades for {string.Join(", ", names)} (5 rounds without hearing the song).";
+        return $"{PartyLog.Who(bard)}'s Inspire Courage fades for {string.Join(", ", names)} (5 rounds without hearing the song).";
     }
 
     /// <summary>

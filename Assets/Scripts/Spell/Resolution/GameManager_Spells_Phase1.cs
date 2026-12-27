@@ -40,10 +40,10 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"❄ {caster.Stats.CharacterName} casts Cone of Cold!");
+        sb.AppendLine($"❄ {PartyLog.Who(caster)} casts Cone of Cold!");
         sb.AppendLine($"  School: Evocation [Cold] | Level: 5 | 60-ft Cone");
         sb.AppendLine($"  Damage: {diceCount}d6 cold | Reflex DC {saveDc} half | SR: Yes");
-        sb.AppendLine($"  Targets: {(targets != null ? targets.Count : 0)} creature(s)");
+        sb.AppendLine($"  Targets: {PartyLog.Count(targets)} creature(s)");
         sb.AppendLine();
 
         // One damage roll for the whole cone, shared by every creature in it (AreaDamageRoll, decision D6; delegated RAW
@@ -61,14 +61,14 @@ public partial class GameManager
             {
                 if (target == null || target.Stats == null || target.Stats.IsDead) continue;
                 targetIndex++;
-                sb.AppendLine($"  --- Target {targetIndex}: {target.Stats.CharacterName} ---");
+                sb.AppendLine($"  --- Target {targetIndex}: {PartyLog.Who(target)} ---");
 
                 // Spell Resistance check
                 var srResult = SpellSaveResolver.RollSpellResistance(caster, target, casterLevel);
                 srResult.AppendToLog(sb);
                 if (!srResult.Overcame)
                 {
-                    sb.AppendLine($"  {target.Stats.CharacterName} resists Cone of Cold via Spell Resistance!");
+                    sb.AppendLine($"  {PartyLog.Who(target)} resists Cone of Cold via Spell Resistance!");
                     sb.AppendLine();
                     continue;
                 }
@@ -93,7 +93,7 @@ public partial class GameManager
                 sb.AppendLine("  " + PartyLog.HpChange(target, target.Stats.CharacterName, hpBefore, hpAfter));
 
                 if (target.Stats.IsDead)
-                    sb.AppendLine($"  💀 {target.Stats.CharacterName} has been slain!");
+                    sb.AppendLine($"  💀 {PartyLog.Who(target)} has been slain!");
                 sb.AppendLine();
             }
         }
@@ -135,11 +135,11 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"⚡ {caster.Stats.CharacterName} casts Chain Lightning!");
+        sb.AppendLine($"⚡ {PartyLog.Who(caster)} casts Chain Lightning!");
         sb.AppendLine($"  School: Evocation [Electricity] | Level: 6 | Range: Long");
         sb.AppendLine($"  Primary: {diceCount}d6 = {primaryDamage} electricity | Secondary: {secondaryDamage}");
         sb.AppendLine($"  Reflex DC {saveDc} half | SR: Yes | Up to {maxSecondary} secondary targets");
-        sb.AppendLine($"  Targets: {(targets != null ? targets.Count : 0)} creature(s)");
+        sb.AppendLine($"  Targets: {PartyLog.Count(targets)} creature(s)");
         sb.AppendLine();
 
         if (targets == null || targets.Count == 0)
@@ -158,7 +158,7 @@ public partial class GameManager
 
                 if (!isPrimary && targetIndex > maxSecondary + 1) break;
 
-                sb.AppendLine($"  --- {(isPrimary ? "PRIMARY" : "Secondary")} Target {targetIndex}: {target.Stats.CharacterName} ---");
+                sb.AppendLine($"  --- {(isPrimary ? "PRIMARY" : "Secondary")} Target {targetIndex}: {PartyLog.Who(target)} ---");
 
                 // SR check
                 var srResult = SpellSaveResolver.RollSpellResistance(caster, target, casterLevel);
@@ -185,7 +185,7 @@ public partial class GameManager
                 sb.AppendLine("  " + PartyLog.HpChange(target, target.Stats.CharacterName, hpBefore, hpAfter));
 
                 if (target.Stats.IsDead)
-                    sb.AppendLine($"  💀 {target.Stats.CharacterName} has been slain!");
+                    sb.AppendLine($"  💀 {PartyLog.Who(target)} has been slain!");
                 sb.AppendLine();
             }
         }
@@ -226,11 +226,11 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"💀 {caster.Stats.CharacterName} casts Circle of Death!");
+        sb.AppendLine($"💀 {PartyLog.Who(caster)} casts Circle of Death!");
         sb.AppendLine($"  School: Necromancy [Death] | Level: 6 | 40-ft radius burst");
         sb.AppendLine($"  HD Pool: {hdDiceCount}d4 = {hdPool} HD worth of creatures");
         sb.AppendLine($"  Fort DC {saveDc} negates | SR: Yes | Lowest HD first");
-        sb.AppendLine($"  Targets: {(targets != null ? targets.Count : 0)} creature(s)");
+        sb.AppendLine($"  Targets: {PartyLog.Count(targets)} creature(s)");
         sb.AppendLine();
 
         if (targets == null || targets.Count == 0)
@@ -255,7 +255,7 @@ public partial class GameManager
                 if (remainingHd <= 0) break;
 
                 int targetHd = target.Stats.GetHitDice();
-                sb.AppendLine($"  --- {target.Stats.CharacterName}{PartyLog.Hd(target, $" ({targetHd} HD)")} ---");
+                sb.AppendLine($"  --- {PartyLog.Who(target)}{PartyLog.Hd(target, $" ({targetHd} HD)")} ---");
 
                 if (targetHd > remainingHd)
                 {
@@ -282,7 +282,7 @@ public partial class GameManager
 
                 if (saveResult.Saved)
                 {
-                    sb.AppendLine($"  {target.Stats.CharacterName} survives Circle of Death.");
+                    sb.AppendLine($"  {PartyLog.Who(target)} survives Circle of Death.");
                     sb.AppendLine();
                     continue;
                 }
@@ -292,7 +292,7 @@ public partial class GameManager
                 target.Stats.CurrentHP = -11;
                 target.OnDeath();
                 HandleSummonDeathCleanup(target);
-                sb.AppendLine($"  ☠ {target.Stats.CharacterName} is slain by Circle of Death!{PartyLog.Hd(null, $" (HD pool remaining: {remainingHd})")}");
+                sb.AppendLine($"  ☠ {PartyLog.Who(target)} is slain by Circle of Death!{PartyLog.Hd(null, $" (HD pool remaining: {remainingHd})")}");
                 sb.AppendLine();
             }
         }
@@ -328,7 +328,7 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"😢 {caster.Stats.CharacterName} casts Crushing Despair!");
+        sb.AppendLine($"😢 {PartyLog.Who(caster)} casts Crushing Despair!");
         sb.AppendLine($"  School: Enchantment [Mind-Affecting] | Level: 4 | 30-ft Cone");
         sb.AppendLine($"  Effect: -2 attacks, saves, checks, damage | Duration: {durationRounds} rounds");
         sb.AppendLine($"  Will DC {saveDc} negates | SR: Yes");
@@ -343,7 +343,7 @@ public partial class GameManager
             foreach (CharacterController target in targets)
             {
                 if (target == null || target.Stats == null || target.Stats.IsDead) continue;
-                sb.AppendLine($"  --- {target.Stats.CharacterName} ---");
+                sb.AppendLine($"  --- {PartyLog.Who(target)} ---");
 
                 if (SpellUtilities.IsImmuneToMindAffecting(target))
                 {
@@ -379,7 +379,7 @@ public partial class GameManager
                     target.ApplyCondition(CombatConditionType.Shaken, durationRounds, caster.Stats.CharacterName);
                 }
 
-                sb.AppendLine($"  😢 {target.Stats.CharacterName} is crushed by despair for {durationRounds} rounds! (-2 attacks/saves/checks/damage)");
+                sb.AppendLine($"  😢 {PartyLog.Who(target)} is crushed by despair for {durationRounds} rounds! (-2 attacks/saves/checks/damage)");
                 sb.AppendLine();
             }
         }
@@ -415,7 +415,7 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"🌫 {caster.Stats.CharacterName} casts Mind Fog!");
+        sb.AppendLine($"🌫 {PartyLog.Who(caster)} casts Mind Fog!");
         sb.AppendLine($"  School: Enchantment [Mind-Affecting] | Level: 5 | 20-ft radius");
         sb.AppendLine($"  Effect: -10 penalty on Wis checks and Will saves");
         sb.AppendLine($"  Will DC {saveDc} negates | SR: Yes | Fog duration: 30 min");
@@ -430,7 +430,7 @@ public partial class GameManager
             foreach (CharacterController target in targets)
             {
                 if (target == null || target.Stats == null || target.Stats.IsDead) continue;
-                sb.AppendLine($"  --- {target.Stats.CharacterName} ---");
+                sb.AppendLine($"  --- {PartyLog.Who(target)} ---");
 
                 if (SpellUtilities.IsImmuneToMindAffecting(target))
                 {
@@ -465,7 +465,7 @@ public partial class GameManager
                     target.ApplyCondition(CombatConditionType.Frightened, fogDurationRounds, caster.Stats.CharacterName);
                 }
 
-                sb.AppendLine($"  🌫 {target.Stats.CharacterName}'s mind is fogged! -10 Wis checks and Will saves!");
+                sb.AppendLine($"  🌫 {PartyLog.Who(target)}'s mind is fogged! -10 Wis checks and Will saves!");
                 sb.AppendLine();
             }
         }
@@ -502,7 +502,7 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"💬 {caster.Stats.CharacterName} casts Mass Suggestion!");
+        sb.AppendLine($"💬 {PartyLog.Who(caster)} casts Mass Suggestion!");
         sb.AppendLine($"  School: Enchantment [Mind-Affecting] | Level: 6 | Up to {maxTargets} targets");
         sb.AppendLine($"  Duration: {durationRounds} rounds | Will DC {saveDc} negates | SR: Yes");
         sb.AppendLine();
@@ -519,7 +519,7 @@ public partial class GameManager
                 if (target == null || target.Stats == null || target.Stats.IsDead) continue;
                 if (affected >= maxTargets) break;
 
-                sb.AppendLine($"  --- {target.Stats.CharacterName} ---");
+                sb.AppendLine($"  --- {PartyLog.Who(target)} ---");
 
                 if (SpellUtilities.IsImmuneToMindAffecting(target))
                 {
@@ -533,7 +533,7 @@ public partial class GameManager
                 string languageProblem = LanguageDependentRules.SpellProblem(spell, caster, target);
                 if (languageProblem != null)
                 {
-                    sb.AppendLine($"  {target.Stats.CharacterName} {languageProblem}: no effect.");
+                    sb.AppendLine($"  {PartyLog.Who(target)} {languageProblem}: no effect.");
                     sb.AppendLine();
                     continue;
                 }
@@ -564,7 +564,7 @@ public partial class GameManager
                     {
                         target.ApplyCondition(CombatConditionType.Charmed, durationRounds, caster.Stats.CharacterName);
                     }
-                    sb.AppendLine($"  💬 {target.Stats.CharacterName} is compelled by Mass Suggestion for {durationRounds} rounds!");
+                    sb.AppendLine($"  💬 {PartyLog.Who(target)} is compelled by Mass Suggestion for {durationRounds} rounds!");
                 }
                 sb.AppendLine();
             }
@@ -619,7 +619,7 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"🦗 {caster.Stats.CharacterName} casts Insect Plague!");
+        sb.AppendLine($"🦗 {PartyLog.Who(caster)} casts Insect Plague!");
         sb.AppendLine($"  School: Conjuration (Summoning) | Level: {spell.SpellLevel} | Caster level {casterLevel}: {numSwarms} locust swarm(s)");
         sb.AppendLine($"  Duration: {durationRounds} rounds | The swarms stay where they appear and attack any creature in their squares");
 
@@ -682,7 +682,7 @@ public partial class GameManager
             InsertIntoInitiative(swarm, caster);
             RegisterActiveSummon(swarm, caster, spell.SpellId, durationRoundsOverride: durationRounds);
             placed++;
-            sb.AppendLine($"  🦗 {swarm.Stats.CharacterName} appears at ({squares[i].x}, {squares[i].y}){DescribeSwarmSquareOccupants(swarm, squares[i])}");
+            sb.AppendLine($"  🦗 {PartyLog.Who(swarm)} appears{PartyLog.Place(swarm, $" at ({squares[i].x}, {squares[i].y})")}{DescribeSwarmSquareOccupants(swarm, squares[i])}");
         }
 
         if (placed < numSwarms)
@@ -806,7 +806,7 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"🌿 {caster.Stats.CharacterName} casts Wall of Thorns!");
+        sb.AppendLine($"🌿 {PartyLog.Who(caster)} casts Wall of Thorns!");
         sb.AppendLine($"  School: Conjuration (Creation) | Level: 5 | Duration: {durationRounds} rounds");
         sb.AppendLine($"  Creatures caught in it take 25 - AC (without Dexterity and dodge bonuses) slashing damage.");
         sb.AppendLine();
@@ -823,8 +823,8 @@ public partial class GameManager
                 {
                     // Woodland Stride passes through unhurt: delegated RAW reading 2026-10-14 (RULES_COVERAGE 4.1).
                     sb.AppendLine(target.Stats.HasWoodlandStride
-                        ? $"  🌿 {target.Stats.CharacterName} moves through the thorns unhindered (Woodland Stride): no damage."
-                        : $"  🌿 {target.Stats.CharacterName} is caught in the thorns{PartyLog.Ac(target, $", but its AC {thornAc} (without Dexterity and dodge) is 25 or more")}: no damage.");
+                        ? $"  🌿 {PartyLog.Who(target)} moves through the thorns unhindered (Woodland Stride): no damage."
+                        : $"  🌿 {PartyLog.Who(target)} is caught in the thorns{PartyLog.Ac(target, $", but its AC {thornAc} (without Dexterity and dodge) is 25 or more")}: no damage.");
                     sb.AppendLine();
                     continue;
                 }
@@ -833,11 +833,11 @@ public partial class GameManager
                 DamageResolutionResult dealt = DealDamage(target, thornDmg, DamagePackets.Spell(spell.Name, DamageType.Slashing)); // slashing, PHB p.300
                 int hpAfter = target.Stats.CurrentHP;
 
-                sb.AppendLine($"  🌿 {target.Stats.CharacterName} caught in thorns!{PartyLog.Ac(target, $" 25 - AC({thornAc}, without Dexterity and dodge) =")} {thornDmg} slashing damage{DescribeMitigation(dealt)}.");
+                sb.AppendLine($"  🌿 {PartyLog.Who(target)} caught in thorns!{PartyLog.Ac(target, $" 25 - AC({thornAc}, without Dexterity and dodge) =")} {thornDmg} slashing damage{DescribeMitigation(dealt)}.");
                 sb.AppendLine("  " + PartyLog.HpChange(target, target.Stats.CharacterName, hpBefore, hpAfter));
 
                 if (target.Stats.IsDead)
-                    sb.AppendLine($"  💀 {target.Stats.CharacterName} has been slain!");
+                    sb.AppendLine($"  💀 {PartyLog.Who(target)} has been slain!");
                 sb.AppendLine();
             }
         }
@@ -871,7 +871,7 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"🎭 {caster.Stats.CharacterName} casts Persistent Image!");
+        sb.AppendLine($"🎭 {PartyLog.Who(caster)} casts Persistent Image!");
         sb.AppendLine($"  School: Illusion (Figment) | Level: 5 | Range: Long");
         sb.AppendLine($"  Creates a visual, auditory, olfactory, and thermal illusion.");
         sb.AppendLine($"  No concentration required. Will disbelief on interaction.");
@@ -919,7 +919,7 @@ public partial class GameManager
             target.ApplyCondition(CombatConditionType.Helpless, holdRounds, fallback);
         }
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("⛓", $"{target.Stats.CharacterName} is paralyzed by Hold Monster for {holdRounds} round(s)! (Will save each round with cumulative +2 to break free)"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("⛓", $"{PartyLog.Who(target)} is paralyzed by Hold Monster for {holdRounds} round(s)! (Will save each round with cumulative +2 to break free)"));
         Debug.Log($"[GameManager] Hold Monster: Paralyzed+Helpless on {target.Stats.CharacterName} for {holdRounds} rounds (CL {casterLevel})");
         return null;
     }
@@ -965,7 +965,7 @@ public partial class GameManager
             target.ApplyCondition(CombatConditionType.Charmed, charmRounds, fallback);
         }
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Buff("💞", $"{target.Stats.CharacterName} is charmed by {spell.Name} for {charmRounds} round(s)! (No HD/type limit)"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Buff("💞", $"{PartyLog.Who(target)} is charmed by {spell.Name} for {charmRounds} round(s)! (No HD/type limit)"));
         LogControlSuppressedByWard(target, spell);
         Debug.Log($"[GameManager] Charm Monster: Charmed on {target.Stats.CharacterName} for {charmRounds} rounds (CL {casterLevel})");
         return null;
@@ -1010,7 +1010,7 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"🔮 {caster.Stats.CharacterName} casts Globe of Invulnerability!");
+        sb.AppendLine($"🔮 {PartyLog.Who(caster)} casts Globe of Invulnerability!");
         sb.AppendLine($"  School: Abjuration | Level: 6 | 10-ft radius emanation");
         sb.AppendLine($"  Blocks all spell effects of 4th level or lower");
         sb.AppendLine($"  Duration: {durationRounds} rounds (Dismissible) | CL {casterLevel}");
@@ -1055,7 +1055,7 @@ public partial class GameManager
         string casterName = caster != null && caster.Stats != null ? caster.Stats.CharacterName : "Caster";
         // The 50 gp ruby dust is tested at the cast core's Legality stage and spent with the slot, which logs it
         // (SpellComponentRules; batch 11 step 17).
-        CombatUI?.ShowCombatLog(CombatLogHelper.Buff("🔥", $"{casterName} casts Continual Flame! A permanent, heatless flame springs forth."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Buff("🔥", $"{PartyLog.Who(caster, casterName)} casts Continual Flame! A permanent, heatless flame springs forth."));
         Debug.Log($"[GameManager] Continual Flame: permanent light effect applied (CL {casterLevel})");
 
         return effect;
@@ -1125,7 +1125,7 @@ public partial class GameManager
 
         int casterLevel = SpellCastingHelper.GetEffectiveCasterLevel(caster, spell);
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"📦 {caster.Stats.CharacterName} casts Shrink Item! An item is reduced to 1/16 its normal size. Duration: {casterLevel} day(s)."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"📦 {PartyLog.Who(caster)} casts Shrink Item! An item is reduced to 1/16 its normal size. Duration: {casterLevel} day(s)."));
         Debug.Log($"[GameManager] Shrink Item cast (CL {casterLevel}, duration {casterLevel} days)");
 
         return null;
@@ -1186,7 +1186,7 @@ public partial class GameManager
         string amuletNote = effect != null && recipient.Stats.WondrousNaturalArmorBonus >= natArmorBonus
             ? $" (no AC gain: an amulet's +{recipient.Stats.WondrousNaturalArmorBonus} natural armor enhancement is as high)"
             : "";
-        CombatUI?.ShowCombatLog(CombatLogHelper.Success("", $"🌿 {casterName} casts Barkskin on {recipient.Stats.CharacterName}! {PartyLog.Ac(recipient, $"+{natArmorBonus} ")}enhancement to natural armor for {durationRounds} rounds (CL {casterLevel}){PartyLog.Ac(recipient, amuletNote)}"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Success("", $"🌿 {PartyLog.Who(caster, casterName)} casts Barkskin on {PartyLog.Who(recipient)}! {PartyLog.Ac(recipient, $"+{natArmorBonus} ")}enhancement to natural armor for {durationRounds} rounds (CL {casterLevel}){PartyLog.Ac(recipient, amuletNote)}"));
 
         UpdateAllStatsUI();
         return effect;
@@ -1210,7 +1210,7 @@ public partial class GameManager
         int durationRounds = SpellCastingHelper.CalculateDuration(spell, casterLevel);
         int depthFt = 10 + (Mathf.Max(0, (casterLevel - 9)) / 3) * 5;
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"🚪 {caster.Stats.CharacterName} casts Passwall! A passage (5 ft × 8 ft × {depthFt} ft deep) opens through the wall. Duration: {durationRounds} rounds."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"🚪 {PartyLog.Who(caster)} casts Passwall! A passage (5 ft × 8 ft × {depthFt} ft deep) opens through the wall. Duration: {durationRounds} rounds."));
         Debug.Log($"[GameManager] Passwall cast (CL {casterLevel}, depth {depthFt} ft, duration {durationRounds} rounds)");
 
         return null;
@@ -1255,9 +1255,9 @@ public partial class GameManager
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"🫳 {casterName} casts Telekinesis (combat maneuver: bull rush)!");
+        sb.AppendLine($"🫳 {PartyLog.Who(caster, casterName)} casts Telekinesis (combat maneuver: bull rush)!");
         sb.AppendLine($"  School: Transmutation | Level: 5 | No save | SR: Yes | No attacks of opportunity");
-        sb.AppendLine($"  Target: {targetName}");
+        sb.AppendLine($"  Target: {PartyLog.Who(target, targetName)}");
 
         // The landed cast already checked spell resistance (SpellCaster.Cast); roll it only without one (harness).
         if (castResult == null)
@@ -1266,7 +1266,7 @@ public partial class GameManager
             srResult.AppendToLog(sb);
             if (!srResult.Overcame)
             {
-                sb.AppendLine($"  ✦ {targetName} resists (Spell Resistance)!");
+                sb.AppendLine($"  ✦ {PartyLog.Who(target, targetName)} resists (Spell Resistance)!");
                 sb.Append("═══════════════════════════════════");
                 CombatUI?.ShowCombatLog(sb.ToString());
                 return null;
@@ -1276,7 +1276,7 @@ public partial class GameManager
         // Bull rush as normal (PHB p.154): the defender may be at most one size category larger than the bull rusher.
         if ((int)target.GetCurrentSizeCategory() - (int)caster.GetCurrentSizeCategory() > 1)
         {
-            sb.AppendLine($"  ✘ {targetName} is more than one size category larger than {casterName}: no bull rush.");
+            sb.AppendLine($"  ✘ {PartyLog.Who(target, targetName)} is more than one size category larger than {PartyLog.Who(caster, casterName)}: no bull rush.");
             sb.Append("═══════════════════════════════════");
             CombatUI?.ShowCombatLog(sb.ToString());
             return null;
@@ -1292,16 +1292,16 @@ public partial class GameManager
 
         BullRushCheckResult defense = target.RollBullRushDefenderCheck();
         int defenseMod = defense.Total - defense.BaseRoll;
-        sb.AppendLine($"  {targetName} resists: " + PartyLog.Bonus(target, $"d20({defense.BaseRoll}) + STR({defense.StrengthModifier:+#;-#;+0}) + size({defense.SizeModifier:+#;-#;+0})"
+        sb.AppendLine($"  {PartyLog.Who(target, targetName)} resists: " + PartyLog.Bonus(target, $"d20({defense.BaseRoll}) + STR({defense.StrengthModifier:+#;-#;+0}) + size({defense.SizeModifier:+#;-#;+0})"
             + (defense.StabilityBonus != 0 ? $" + stability({defense.StabilityBonus:+#;-#;+0})" : "")
             + (defense.MiscModifier != 0 ? $" + other({defense.MiscModifier:+#;-#;+0})" : "")
             + " = ") + defense.Total);
 
         bool success = CharacterController.DoesAttackerWinOpposedCheck(attackTotal, attackMod, defense.Total, defenseMod);
         if (success)
-            sb.AppendLine($"  ✦ SUCCESS! The telekinetic force shoves {targetName} 5 ft away from {casterName}.");
+            sb.AppendLine($"  ✦ SUCCESS! The telekinetic force shoves {PartyLog.Who(target, targetName)} 5 ft away from {PartyLog.Who(caster, casterName)}.");
         else
-            sb.AppendLine($"  ✘ FAILED! {targetName} holds its ground (no reactive attempt).");
+            sb.AppendLine($"  ✘ FAILED! {PartyLog.Who(target, targetName)} holds its ground (no reactive attempt).");
 
         sb.Append("═══════════════════════════════════");
         CombatUI?.ShowCombatLog(sb.ToString());

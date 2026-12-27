@@ -99,11 +99,11 @@ public class ResilientSphereAreaEffect : PersistentAreaEffect, ILineOfEffectBloc
 
         if (isInitial)
         {
-            LogEffect($"  🔮 {character.Stats.CharacterName} is enclosed within the Resilient Sphere!");
+            LogEffect($"  🔮 {PartyLog.Who(character)} is enclosed within the Resilient Sphere!");
         }
         else
         {
-            LogEffect($"  {character.Stats.CharacterName} enters the Resilient Sphere area.");
+            LogEffect($"  {PartyLog.Who(character)} enters the Resilient Sphere area.");
         }
     }
 
@@ -112,7 +112,7 @@ public class ResilientSphereAreaEffect : PersistentAreaEffect, ILineOfEffectBloc
         if (character == null || character.Stats == null)
             return;
 
-        LogEffect($"  {character.Stats.CharacterName} is no longer inside the Resilient Sphere.");
+        LogEffect($"  {PartyLog.Who(character)} is no longer inside the Resilient Sphere.");
     }
 
     protected override void OnAreaExpires()

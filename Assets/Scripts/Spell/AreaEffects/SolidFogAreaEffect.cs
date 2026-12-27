@@ -110,7 +110,7 @@ public class SolidFogAreaEffect : PersistentAreaEffect
             return;
 
         string timing = isInitial ? "is within" : "enters";
-        LogEffect($"{character.Stats.CharacterName} {timing} the solid fog.");
+        LogEffect($"{PartyLog.Who(character)} {timing} the solid fog.");
         ApplyConcealment(character);
     }
 
@@ -128,7 +128,7 @@ public class SolidFogAreaEffect : PersistentAreaEffect
             return;
 
         RemoveConcealment(character);
-        LogEffect($"{character.Stats.CharacterName} leaves the solid fog and loses concealment from it.");
+        LogEffect($"{PartyLog.Who(character)} leaves the solid fog and loses concealment from it.");
     }
 
     protected override void OnAreaExpires()
@@ -315,7 +315,7 @@ public class SolidFogAreaEffect : PersistentAreaEffect
 
         TurnDurations.SustainAtRoundBoundary(effect, 1);
         statusMgr.ActiveEffects.Add(effect);
-        LogEffect($"{character.Stats.CharacterName} is shrouded by solid fog (20% at 5 ft, 50% beyond 5 ft).");
+        LogEffect($"{PartyLog.Who(character)} is shrouded by solid fog (20% at 5 ft, 50% beyond 5 ft).");
     }
 
     private void RemoveConcealment(CharacterController character)

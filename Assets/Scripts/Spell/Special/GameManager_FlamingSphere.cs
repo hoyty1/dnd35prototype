@@ -353,7 +353,7 @@ public partial class GameManager
             if (sphere.MovedThisTurn || sphere.WarnedNotMovedThisTurn)
                 continue;
 
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{character.Stats.CharacterName} ends turn without moving Flaming Sphere."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(character)} ends turn without moving Flaming Sphere."));
             sphere.WarnedNotMovedThisTurn = true;
         }
     }
@@ -410,14 +410,14 @@ public partial class GameManager
                 if (LesserGlobeOfInvulnerabilityAreaEffect.DoesAnyGlobeBlockSpell(spell, occupant, out LesserGlobeOfInvulnerabilityAreaEffect blockingGlobe))
                 {
                     CastStageTrace.Mark(caster, spell, CastStageTrace.Globe, "blocked " + occupant.Stats.CharacterName);
-                    impactLog.AppendLine($"  🛡 Initial impact: {occupant.Stats.CharacterName} is inside {LesserGlobeOfInvulnerabilityAreaEffect.DescribeBlock(blockingGlobe)}: no effect.");
+                    impactLog.AppendLine($"  🛡 Initial impact: {PartyLog.Who(occupant)} is inside {LesserGlobeOfInvulnerabilityAreaEffect.DescribeBlock(blockingGlobe)}: no effect.");
                     continue;
                 }
                 SpellResult impactResult = ResolveFlamingSphereImpactDamage(caster, sphere, occupant, spell, "on creation");
                 if (impactResult == null)
                     continue;
                 anyImpact = true;
-                impactLog.AppendLine($"  Initial impact: {occupant.Stats.CharacterName}");
+                impactLog.AppendLine($"  Initial impact: {PartyLog.Who(occupant)}");
                 if (impactResult.RequiredSave)
                 {
                     string saveOutcome = impactResult.SaveSucceeded ? "SUCCESS" : "FAIL";
@@ -437,7 +437,7 @@ public partial class GameManager
 
         StringBuilder sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
-        sb.AppendLine($"✨ {caster.Stats.CharacterName} casts Flaming Sphere!");
+        sb.AppendLine($"✨ {PartyLog.Who(caster)} casts Flaming Sphere!");
         sb.AppendLine($"  Sphere placed at ({targetCell.x}, {targetCell.y})");
         sb.AppendLine($"  Duration: {durationRounds} rounds");
         sb.AppendLine($"  Control: move action each turn, up to 30 ft");
@@ -558,7 +558,7 @@ public partial class GameManager
         _hoverMarker?.Hide();
 
         if (showCancelLog && caster != null && caster.Stats != null)
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{caster.Stats.CharacterName} cancels Flaming Sphere control."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{PartyLog.Who(caster)} cancels Flaming Sphere control."));
 
         ShowActionChoices();
     }
@@ -605,7 +605,7 @@ public partial class GameManager
         if (showLog)
         {
             string who = caster.Stats != null ? caster.Stats.CharacterName : "Caster";
-            CombatUI?.ShowCombatLog(CombatLogHelper.Damage("🔥", $"{who} rolls Flaming Sphere to ({finalPos.x}, {finalPos.y})."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Damage("🔥", $"{PartyLog.Who(caster, who)} rolls Flaming Sphere to ({finalPos.x}, {finalPos.y})."));
         }
 
         if (hitTarget != null)
@@ -810,12 +810,12 @@ public partial class GameManager
             if (result.RequiredSave)
             {
                 string saveOutcome = result.SaveSucceeded ? "negates" : "fails";
-                CombatUI?.ShowCombatLog(CombatLogHelper.Damage("🔥", $"Flaming Sphere hits {target.Stats.CharacterName} {context}: Reflex {saveOutcome} ({PartyLog.Save(target, string.Empty, $"d20 {result.SaveRoll} + {result.SaveMod} = ", $"{result.SaveTotal} ", result.SaveNaturalSuffix)}vs DC {result.SaveDC})."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Damage("🔥", $"Flaming Sphere hits {PartyLog.Who(target)} {context}: Reflex {saveOutcome} ({PartyLog.Save(target, string.Empty, $"d20 {result.SaveRoll} + {result.SaveMod} = ", $"{result.SaveTotal} ", result.SaveNaturalSuffix)}vs DC {result.SaveDC})."));
             }
 
             if (result.DamageDealt > 0)
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   {target.Stats.CharacterName} takes {result.DamageDealt} fire damage{PartyLog.Hp(target, $" ({result.TargetHPBefore} → {result.TargetHPAfter} HP)")}."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   {PartyLog.Who(target)} takes {result.DamageDealt} fire damage{PartyLog.Hp(target, $" ({result.TargetHPBefore} → {result.TargetHPAfter} HP)")}."));
                 CheckConcentrationOnDamage(target, result.DamageDealt);
             }
 
@@ -823,7 +823,7 @@ public partial class GameManager
             {
                 target.OnDeath();
                 HandleSummonDeathCleanup(target);
-                CombatUI?.ShowCombatLog(CombatLogHelper.Death("💀", $"{target.Stats.CharacterName} is slain by Flaming Sphere."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Death("💀", $"{PartyLog.Who(target)} is slain by Flaming Sphere."));
             }
         }
 
@@ -898,7 +898,7 @@ public partial class GameManager
 
         CharacterController caster = sphere.Caster;
         string casterName = caster != null && caster.Stats != null ? caster.Stats.CharacterName : "Unknown";
-        CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("", $"🕯 Flaming Sphere ({casterName}) dissipates: {reason}"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("", $"🕯 Flaming Sphere ({PartyLog.Who(caster, casterName)}) dissipates: {reason}"));
 
         _activeFlamingSpheres.Remove(sphere);
         if (_selectedFlamingSphereForControl == sphere)

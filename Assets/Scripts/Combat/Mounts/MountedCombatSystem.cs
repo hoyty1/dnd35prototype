@@ -169,12 +169,12 @@ public static class MountedCombatSystem
             DamageResolutionResult hoofHit = GameManager.DealDamageFrom(target, hoof.RollDamage(),
                 DamagePackets.CreatureAttack($"{mount.Data.Name} {hoof.Name}", NaturalAttackDamageType(hoof)));
             damage = hoofHit.FinalDamage;
-            log = $"🐎 Trample: {mount.Data.Name} hoof attack hits {target.Stats.CharacterName}! " +
+            log = $"🐎 Trample: {mount.Data.Name} hoof attack hits {PartyLog.Who(target)}! " +
                   $"(d20({roll})+{hoof.AttackBonus}+4(prone)={totalAttack}{PartyLog.Ac(target, $" vs AC {targetAC}")}) for {damage} damage{GameManager.DescribeMitigation(hoofHit)}";
         }
         else
         {
-            log = $"🐎 Trample: {mount.Data.Name} hoof attack misses {target.Stats.CharacterName}. " +
+            log = $"🐎 Trample: {mount.Data.Name} hoof attack misses {PartyLog.Who(target)}. " +
                   $"(d20({roll})+{hoof.AttackBonus}+4(prone)={totalAttack}{PartyLog.Ac(target, $" vs AC {targetAC}")})";
         }
 
@@ -260,9 +260,9 @@ public static class MountedCombatSystem
             }
         }
 
-        string result = $"🐎 {mount.Data.Name} attacks {target.Stats.CharacterName}: " + string.Join("; ", logs);
+        string result = $"🐎 {mount.Data.Name} attacks {PartyLog.Who(target)}: " + string.Join("; ", logs);
         if (totalDamage > 0) result += $" [Total: {totalDamage} damage]";
-        Debug.Log($"[MountedCombat] {result}");
+        Debug.Log($"[MountedCombat] {PartyLog.Plain(result)}");
         return result;
     }
 

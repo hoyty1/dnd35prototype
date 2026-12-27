@@ -236,7 +236,7 @@ public static class StenchRules
             if (!header)
             {
                 header = true;
-                gm.CombatUI?.ShowCombatLog(CombatLogHelper.Special("🤢", $"{bearerName}'s {stench.Name.ToLowerInvariant()} fills the air ({stench.RangeFeet} ft., {saveName} DC {dc})."));
+                gm.CombatUI?.ShowCombatLog(CombatLogHelper.Special("🤢", $"{PartyLog.Who(bearer, bearerName)}'s {stench.Name.ToLowerInvariant()} fills the air ({stench.RangeFeet} ft., {saveName} DC {dc})."));
             }
 
             SaveRoll save = SaveRollRules.Roll(target.Stats, stench.Save, dc, SaveContextFor(bearer, stench), SaveDiceContext);
@@ -248,7 +248,7 @@ public static class StenchRules
             if (save.Succeeded)
             {
                 AIService.GrantAuraSaveImmunity(target, bearer, LedgerName);
-                gm.CombatUI?.ShowCombatLog(CombatLogHelper.Success("💪", $"  {targetName} resists the stench ({roll}) and is immune to {bearerName}'s stench for 24 hours."));
+                gm.CombatUI?.ShowCombatLog(CombatLogHelper.Success("💪", $"  {PartyLog.Who(target, targetName)} resists the stench ({roll}) and is immune to {PartyLog.Who(bearer, bearerName)}'s stench for 24 hours."));
                 continue;
             }
 
@@ -257,7 +257,7 @@ public static class StenchRules
             gm.ApplyCondition(target, stench.Condition, rounds, source: bearer, sourceNameOverride: bearerName,
                 sourceCategory: SourceCategory, sourceId: stench.Name);
             _sickUntil[(target, bearer)] = round + rounds;
-            gm.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🤢", $"  {targetName} is {stench.Condition.ToString().ToLowerInvariant()} by the stench for {rounds} rounds ({roll})!"));
+            gm.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🤢", $"  {PartyLog.Who(target, targetName)} is {stench.Condition.ToString().ToLowerInvariant()} by the stench for {rounds} rounds ({roll})!"));
             affected = true;
         }
         return affected;

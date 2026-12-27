@@ -118,7 +118,7 @@ public class AnimatedShieldBehavior : SpecificItemBehavior
                 _animationActive = false;
                 Log("Shield animation expired — returns to arm");
 
-                GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.RoyalBlue("🛡", $"️ {DisplayName} stops floating and returns to {Wielder?.Stats?.CharacterName ?? "wielder"}'s arm."));
+                GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.RoyalBlue("🛡", $"️ {DisplayName} stops floating and returns to {(Wielder != null ? PartyLog.Who(Wielder) : "wielder")}'s arm."));
             }
             else
             {

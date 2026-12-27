@@ -52,7 +52,7 @@ public class OathbowBehavior : SpecificItemBehavior
 
         if (_hasSwornEnemy && _swornEnemy != null && !_swornEnemy.IsDead)
         {
-            GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.Warning("🏹", $"Oathbow reminds {character.Stats?.CharacterName}: sworn enemy {_swornEnemy.Stats?.CharacterName} still lives!"));
+            GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.Warning("🏹", $"Oathbow reminds {PartyLog.Who(character, character.Stats?.CharacterName)}: sworn enemy {PartyLog.Who(_swornEnemy, _swornEnemy.Stats?.CharacterName)} still lives!"));
         }
     }
 
@@ -106,7 +106,7 @@ public class OathbowBehavior : SpecificItemBehavior
         logNotes?.Add($"⚠️ Oathbow: {NonSwornPenalty} penalty and no magic bonus vs all others until oath fulfilled");
         Log($"Sworn enemy designated: {targetName}");
 
-        GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.Death("🏹", $"{wielderName} speaks the Oathbow's oath against {targetName}!"));
+        GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.Death("🏹", $"{PartyLog.Who(Wielder, wielderName)} speaks the Oathbow's oath against {PartyLog.Who(target, targetName)}!"));
 
         return true;
     }
@@ -198,10 +198,10 @@ public class OathbowBehavior : SpecificItemBehavior
     {
         if (_hasSwornEnemy && target == _swornEnemy)
         {
-            logNotes?.Add($"🏹 <color=#FFD700>Sworn enemy {target.Stats?.CharacterName} slain! Oath fulfilled!</color>");
+            logNotes?.Add($"🏹 <color=#FFD700>Sworn enemy {PartyLog.Who(target, target.Stats?.CharacterName)} slain! Oath fulfilled!</color>");
             Log($"Sworn enemy slain: {target.Stats?.CharacterName}");
 
-            GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.Special("🏹", $"{Wielder?.Stats?.CharacterName}'s oath is fulfilled! {target.Stats?.CharacterName} is slain!"));
+            GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.Special("🏹", $"{PartyLog.Who(Wielder, Wielder?.Stats?.CharacterName)}'s oath is fulfilled! {PartyLog.Who(target, target.Stats?.CharacterName)} is slain!"));
 
             _swornEnemy = null;
             _hasSwornEnemy = false;

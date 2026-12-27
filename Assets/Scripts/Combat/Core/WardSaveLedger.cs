@@ -185,7 +185,7 @@ public static class WardSaveLedger
             {
                 if (IsMindless(attacker))
                 {
-                    Log(CombatLogHelper.Failure("", $"👻 {Name(attacker)} cannot perceive {Name(target)}: Hide from Undead (mindless, no save; PHB p.241). The attack is lost."));
+                    Log(CombatLogHelper.Failure("", $"👻 {PartyLog.Who(attacker)} cannot perceive {PartyLog.Who(target)}: Hide from Undead (mindless, no save; PHB p.241). The attack is lost."));
                     return WardVerdict.Failed;
                 }
                 // An intelligent undead attacking before its perception step saves now; either way the attack goes on,
@@ -199,7 +199,7 @@ public static class WardSaveLedger
             {
                 if (!known)
                 {
-                    Log(CombatLogHelper.Failure("🛡", $"{Name(attacker)} cannot attack {Name(target)}: it already failed its save against this {Label(w.Kind)}. The attack is lost."));
+                    Log(CombatLogHelper.Failure("🛡", $"{PartyLog.Who(attacker)} cannot attack {PartyLog.Who(target)}: it already failed its save against this {Label(w.Kind)}. The attack is lost."));
                     return WardVerdict.Failed;
                 }
                 continue;
@@ -210,11 +210,11 @@ public static class WardSaveLedger
 
             if (save.Succeeded)
             {
-                Log(CombatLogHelper.Defensive("🛡", $"{Name(attacker)} overcomes {Name(target)}'s Sanctuary (Will{PartyLog.Save(attacker, string.Empty, save.Total, save.NaturalSuffix)} vs DC {w.Dc}{save.NaturalSuffix}) and is unaffected by it from now on."));
+                Log(CombatLogHelper.Defensive("🛡", $"{PartyLog.Who(attacker)} overcomes {PartyLog.Who(target)}'s Sanctuary (Will{PartyLog.Save(attacker, string.Empty, save.Total, save.NaturalSuffix)} vs DC {w.Dc}{save.NaturalSuffix}) and is unaffected by it from now on."));
                 continue;
             }
 
-            Log(CombatLogHelper.Defensive("🛡", $"{Name(attacker)} cannot follow through against {Name(target)}: Sanctuary! (Will{PartyLog.Save(attacker, string.Empty, save.Total, save.NaturalSuffix)} vs DC {w.Dc}{save.NaturalSuffix}) The attack is lost, and it cannot attack {Name(target)} while the spell lasts (PHB p.274)."));
+            Log(CombatLogHelper.Defensive("🛡", $"{PartyLog.Who(attacker)} cannot follow through against {PartyLog.Who(target)}: Sanctuary! (Will{PartyLog.Save(attacker, string.Empty, save.Total, save.NaturalSuffix)} vs DC {w.Dc}{save.NaturalSuffix}) The attack is lost, and it cannot attack {PartyLog.Who(target)} while the spell lasts (PHB p.274)."));
             OutcomeRecorder.OnSanctuaryHeld(target);
             return WardVerdict.Failed;
         }
@@ -267,8 +267,8 @@ public static class WardSaveLedger
         SavingThrowResolver.SaveResult save = RollSave(observer, target, w);
         _saves[key] = save.Succeeded;
         Log(save.Succeeded
-            ? CombatLogHelper.Info("", $"👻 {Name(observer)} sees through {Name(target)}'s Hide from Undead (Will{PartyLog.Save(observer, string.Empty, save.Total, save.NaturalSuffix)} vs DC {w.Dc}{save.NaturalSuffix}); the spell goes on for the others.")
-            : CombatLogHelper.Info("", $"👻 {Name(observer)} cannot see, hear or smell {Name(target)}: Hide from Undead (Will{PartyLog.Save(observer, string.Empty, save.Total, save.NaturalSuffix)} vs DC {w.Dc}{save.NaturalSuffix}). {Name(target)} is unseen by it while the spell lasts (PHB p.241)."));
+            ? CombatLogHelper.Info("", $"👻 {PartyLog.Who(observer)} sees through {PartyLog.Who(target)}'s Hide from Undead (Will{PartyLog.Save(observer, string.Empty, save.Total, save.NaturalSuffix)} vs DC {w.Dc}{save.NaturalSuffix}); the spell goes on for the others.")
+            : CombatLogHelper.Info("", $"👻 {PartyLog.Who(observer)} cannot see, hear or smell {PartyLog.Who(target)}: Hide from Undead (Will{PartyLog.Save(observer, string.Empty, save.Total, save.NaturalSuffix)} vs DC {w.Dc}{save.NaturalSuffix}). {PartyLog.Who(target)} is unseen by it while the spell lasts (PHB p.241)."));
     }
 
     private static SavingThrowResolver.SaveResult RollSave(CharacterController attacker, CharacterController target, Ward w)

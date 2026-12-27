@@ -67,7 +67,7 @@ public partial class GameManager
             return;
         if (!CanUseBardicMusicButton(pc, out string reason))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("♪", $"{pc.Stats.CharacterName} cannot use bardic music: {reason}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("♪", $"{PartyLog.Who(pc)} cannot use bardic music: {reason}."));
             CombatUI?.UpdateActionButtons(pc);
             return;
         }
@@ -132,7 +132,7 @@ public partial class GameManager
 
         if (labels.Count == 0)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("♪", $"{pc.Stats.CharacterName} has no bardic music to use now."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("♪", $"{PartyLog.Who(pc)} has no bardic music to use now."));
             return;
         }
         if (CombatUI == null)
@@ -257,7 +257,7 @@ public partial class GameManager
         string actorName = actor != null && actor.Stats != null ? actor.Stats.CharacterName : "?";
         if (result == null || !result.Performed)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("♪", $"{actorName} cannot {what}: {result?.Refusal ?? "refused"}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("♪", $"{PartyLog.Who(actor, actorName)} cannot {what}: {result?.Refusal ?? "refused"}."));
             return false;
         }
         CombatUI?.ShowCombatLog(CombatLogHelper.Buff("♪", result.Log));

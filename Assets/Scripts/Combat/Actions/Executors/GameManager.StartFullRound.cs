@@ -21,7 +21,7 @@ public partial class GameManager
         if (!actor.CommitStandardAction())
             return false;
         StartedFullRoundAction started = StartedFullRoundRules.Begin(actor, template, CurrentRoundNumber);
-        CombatUI?.ShowCombatLog(CombatLogHelper.Info("⏳", $"{actor.Stats.CharacterName} starts {started.Describe()} (standard action) and completes it next round with another standard action (PHB p.142)."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("⏳", $"{PartyLog.Who(actor)} starts {PartyLog.Naming(started.Target, started.Describe())} (standard action) and completes it next round with another standard action (PHB p.142)."));
         if (started.Kind == StartedFullRoundKind.CastSpell && started.Spell != null)
         {
             CastSource source = started.Source;

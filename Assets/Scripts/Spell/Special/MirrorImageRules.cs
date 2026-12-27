@@ -323,7 +323,7 @@ public static class MirrorImageRules
 
         figures.Images--;
         string casterName = caster.Stats != null ? caster.Stats.CharacterName : "the caster";
-        Log(CombatLogHelper.Color($"🪞 An image of {casterName} vanishes ({reason}); {figures.Images} remain.", "D5C8FF"));
+        Log(CombatLogHelper.Color($"🪞 An image of {PartyLog.Who(caster, casterName)} vanishes ({reason}); {figures.Images} remain.", "D5C8FF"));
         if (figures.Images <= 0)
             End(caster, "all images destroyed", removeStatusEffect: true, log: true);
     }
@@ -403,7 +403,7 @@ public static class MirrorImageRules
         if (log)
         {
             string casterName = caster.Stats != null ? caster.Stats.CharacterName : "Caster";
-            Log(CombatLogHelper.Expired("⏱", $"Mirror Image ends on {casterName} ({reason})."));
+            Log(CombatLogHelper.Expired("⏱", $"Mirror Image ends on {PartyLog.Who(caster, casterName)} ({reason})."));
         }
     }
 

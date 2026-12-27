@@ -73,8 +73,9 @@ public static class CallRules
 
         if (aloud)
             NoticeRules.CalledOut(speaker);
-        NoticeRules.Show(gameManager, "📣", speaker.Stats.CharacterName + (aloud ? " calls out" : " tells its allies without a sound")
-            + " where an unseen foe is: " + string.Join("; ", places) + ".");
+        // Nobody but its allies knows what a creature tells them without a sound.
+        NoticeRules.Show(gameManager, "📣", PartyLog.Who(speaker) + (aloud ? " calls out" : " tells its allies without a sound")
+            + " where an unseen foe is: " + string.Join("; ", places) + ".", aloud ? null : speaker);
     }
 
     /// <summary>

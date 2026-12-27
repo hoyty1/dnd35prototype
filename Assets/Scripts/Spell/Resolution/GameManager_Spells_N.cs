@@ -39,7 +39,7 @@ public partial class GameManager
             target.RemoveCondition(CombatConditionType.Poisoned);
         // A ghast's or troglodyte's stench sickness ends too (MM p.119, p.247; StenchRules, batch 16 step 14).
         if (StenchRules.RemoveStenchSickness(target, this))
-            CombatUI?.ShowCombatLog(CombatLogHelper.Success("🌿", $"The stench's sickness on {targetName} ends."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Success("🌿", $"The stench's sickness on {PartyLog.Who(target, targetName)} ends."));
 
         // Grant immunity
         target.Stats.NeutralizePoisonImmunityActive = true;
@@ -53,7 +53,7 @@ public partial class GameManager
         }
 
         string curedMsg = wasPoisoned ? " Poison cured!" : "";
-        CombatUI?.ShowCombatLog(CombatLogHelper.Success("🌿✨", $"Neutralize Poison! {casterName} neutralizes poison on {targetName}.{curedMsg} Poison immunity for {durationRounds} rounds."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Success("🌿✨", $"Neutralize Poison! {PartyLog.Who(caster, casterName)} neutralizes poison on {PartyLog.Who(target, targetName)}.{curedMsg} Poison immunity for {durationRounds} rounds."));
         Debug.Log($"[NeutralizePoison] {casterName} -> {targetName}: cured={wasPoisoned}, immunity {durationRounds} rounds");
 
         result.BuffApplied = true;

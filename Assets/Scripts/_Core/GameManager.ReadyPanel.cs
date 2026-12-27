@@ -43,7 +43,7 @@ public partial class GameManager
         Legality start = def != null && def.Executor != null ? def.Executor.CanStart(pc) : Legality.Refused(LegalityBar.Other, "no executor");
         if (!start.Ok)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot ready an action now ({start.Reason})."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} cannot ready an action now ({start.Reason})."));
             ShowActionChoices();
             return;
         }
@@ -71,7 +71,7 @@ public partial class GameManager
         }
         if (labels.Count == 0)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} has no action to ready."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} has no action to ready."));
             ShowActionChoices();
             return;
         }
@@ -210,7 +210,7 @@ public partial class GameManager
         }
         if (watched.Count == 0)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} has no creature to watch."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{PartyLog.Who(pc)} has no creature to watch."));
             ShowActionChoices();
             return;
         }

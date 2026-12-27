@@ -130,9 +130,9 @@ internal static class GropeRules
             found.Add(where);
         }
         HidingRules.AfterAttack(actor);
-        string name = actor.Stats.CharacterName;
+        string name = PartyLog.Who(actor);
         string squares = NoticeRules.PlaceText(request.First.Coords, FeetOf(actor, request.First)) + " and " + NoticeRules.PlaceText(request.Second.Coords, FeetOf(actor, request.Second));
-        NoticeRules.Show(gm, "✋", $"{name} gropes in the squares {squares}: " + (found.Count > 0 ? "something unseen is at " + string.Join(" and at ", found) + "."
+        NoticeRules.Show(gm, "✋", $"{name} gropes{PartyLog.Place(actor, $" in the squares {squares}")}: " + (found.Count > 0 ? "something unseen" + PartyLog.Place(actor, " is at " + string.Join(" and at ", found)) + "."
             : stopped ? "it gets no further." : "nothing found."));
         return found.Count > 0;
     }

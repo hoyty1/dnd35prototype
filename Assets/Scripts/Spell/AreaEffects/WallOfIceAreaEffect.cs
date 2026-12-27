@@ -210,14 +210,14 @@ public class WallOfIceAreaEffect : PersistentAreaEffect, ILineOfEffectBlocker
             int coldDamage = Mathf.Max(1, CasterLevel);
             DamageResolutionResult dealt = DealSpellDamage(character, coldDamage, DamageType.Cold);
 
-            LogEffect($"  ❄ {character.Stats.CharacterName} is caught in the forming Wall of Ice: {dealt.FinalDamage} cold damage{GameManager.DescribeMitigation(dealt)}!");
+            LogEffect($"  ❄ {PartyLog.Who(character)} is caught in the forming Wall of Ice: {dealt.FinalDamage} cold damage{GameManager.DescribeMitigation(dealt)}!");
 
             if (character.Stats.IsDead)
-                LogEffect($"  💀 {character.Stats.CharacterName} is frozen to death!");
+                LogEffect($"  💀 {PartyLog.Who(character)} is frozen to death!");
         }
         else
         {
-            LogEffect($"  {character.Stats.CharacterName} is adjacent to the Wall of Ice.");
+            LogEffect($"  {PartyLog.Who(character)} is adjacent to the Wall of Ice.");
         }
     }
 
@@ -226,7 +226,7 @@ public class WallOfIceAreaEffect : PersistentAreaEffect, ILineOfEffectBlocker
         if (character == null || character.Stats == null)
             return;
 
-        LogEffect($"{character.Stats.CharacterName} moves away from the Wall of Ice.");
+        LogEffect($"{PartyLog.Who(character)} moves away from the Wall of Ice.");
     }
 
     protected override void OnAreaExpires()
@@ -506,7 +506,7 @@ public class WallOfIceAreaEffect : PersistentAreaEffect, ILineOfEffectBlocker
         if (_breachedCells.Contains(cell))
         {
             Debug.Log($"[WallOfIce] {attackerName} attacks already-breached cell ({cell.x},{cell.y})");
-            LogEffect($"⚠ {attackerName} attacks an already-breached Wall of Ice section at ({cell.x},{cell.y}).");
+            LogEffect($"⚠ {PartyLog.Who(attacker, attackerName)} attacks an already-breached Wall of Ice section at ({cell.x},{cell.y}).");
             return true;
         }
 
@@ -516,11 +516,11 @@ public class WallOfIceAreaEffect : PersistentAreaEffect, ILineOfEffectBlocker
 
         if (breached)
         {
-            LogEffect($"⚔️ {attackerName} attacks Wall of Ice section ({cell.x},{cell.y}) — {damage} damage dealt, section BREACHED!");
+            LogEffect($"⚔️ {PartyLog.Who(attacker, attackerName)} attacks Wall of Ice section ({cell.x},{cell.y}) — {damage} damage dealt, section BREACHED!");
         }
         else
         {
-            LogEffect($"⚔️ {attackerName} attacks Wall of Ice section ({cell.x},{cell.y}) — {damage} damage dealt, {hpAfter}/{CellMaxHP} HP remaining");
+            LogEffect($"⚔️ {PartyLog.Who(attacker, attackerName)} attacks Wall of Ice section ({cell.x},{cell.y}) — {damage} damage dealt, {hpAfter}/{CellMaxHP} HP remaining");
         }
 
         return breached;
@@ -556,7 +556,7 @@ public class WallOfIceAreaEffect : PersistentAreaEffect, ILineOfEffectBlocker
 
         if (_breachedCells.Contains(cell))
         {
-            LogEffect($"⚠ {charName} tries to breach an already-breached Wall of Ice section at ({cell.x},{cell.y}).");
+            LogEffect($"⚠ {PartyLog.Who(character, charName)} tries to breach an already-breached Wall of Ice section at ({cell.x},{cell.y}).");
             return true;
         }
 
@@ -568,12 +568,12 @@ public class WallOfIceAreaEffect : PersistentAreaEffect, ILineOfEffectBlocker
 
         if (success)
         {
-            LogEffect($"💪 {charName} smashes through Wall of Ice at ({cell.x},{cell.y})! Strength check: {PartyLog.Bonus(character, $"d20({roll}) + {strMod} = ")}{total} vs DC {dc} — SUCCESS!");
+            LogEffect($"💪 {PartyLog.Who(character, charName)} smashes through Wall of Ice at ({cell.x},{cell.y})! Strength check: {PartyLog.Bonus(character, $"d20({roll}) + {strMod} = ")}{total} vs DC {dc} — SUCCESS!");
             BreachCell(cell);
         }
         else
         {
-            LogEffect($"💪 {charName} fails to breach Wall of Ice at ({cell.x},{cell.y}). Strength check: {PartyLog.Bonus(character, $"d20({roll}) + {strMod} = ")}{total} vs DC {dc} — FAILURE!");
+            LogEffect($"💪 {PartyLog.Who(character, charName)} fails to breach Wall of Ice at ({cell.x},{cell.y}). Strength check: {PartyLog.Bonus(character, $"d20({roll}) + {strMod} = ")}{total} vs DC {dc} — FAILURE!");
         }
 
         return success;
@@ -607,11 +607,11 @@ public class WallOfIceAreaEffect : PersistentAreaEffect, ILineOfEffectBlocker
         int coldDamage = SpellDiceRules.Roll(SpellDice.Of(1, 6, CasterLevel), Metamagic, null); // the cast's Empower and Maximize (batch 11 step 19)
         DamageResolutionResult dealt = DealSpellDamage(character, coldDamage, DamageType.Cold);
 
-        LogEffect($"❄️ {character.Stats.CharacterName} takes {dealt.FinalDamage} cold damage{GameManager.DescribeMitigation(dealt)} passing through breached Wall of Ice at ({cell.x},{cell.y})");
+        LogEffect($"❄️ {PartyLog.Who(character)} takes {dealt.FinalDamage} cold damage{GameManager.DescribeMitigation(dealt)} passing through breached Wall of Ice at ({cell.x},{cell.y})");
 
         if (character.Stats.IsDead)
         {
-            LogEffect($"  💀 {character.Stats.CharacterName} is frozen to death passing through the Wall of Ice!");
+            LogEffect($"  💀 {PartyLog.Who(character)} is frozen to death passing through the Wall of Ice!");
         }
     }
 

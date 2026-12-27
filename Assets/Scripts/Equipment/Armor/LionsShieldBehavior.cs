@@ -175,7 +175,7 @@ public class LionsShieldBehavior : SpecificItemBehavior
         if (target.Stats.IsDead)
         {
             target.OnDeath();
-            logNotes.Add($"{ShieldName}: {target.Stats.CharacterName} is slain by the lion bite!");
+            logNotes.Add($"{ShieldName}: {PartyLog.Who(target)} is slain by the lion bite!");
         }
 
         return true;
@@ -217,7 +217,7 @@ public class LionsShieldBehavior : SpecificItemBehavior
         CharacterController summon = gm != null ? gm.SpawnItemSummon(Wielder, _summonNpcId, SummonDurationRounds) : null;
         if (summon == null)
         {
-            logNotes.Add($"{ShieldName}: the {npcDef.Name} cannot appear (no free space beside {Wielder.Stats?.CharacterName}).");
+            logNotes.Add($"{ShieldName}: the {npcDef.Name} cannot appear (no free space beside {PartyLog.Who(Wielder, Wielder.Stats?.CharacterName)}).");
             return false;
         }
 

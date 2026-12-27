@@ -109,7 +109,7 @@ public partial class GameManager
         // RULES_COVERAGE 4.1).
         int affectedCount = 0;
         StringBuilder sb = new StringBuilder();
-        sb.Append($"<color=#FFFF99>✨ {caster.Stats.CharacterName} casts Consecrate! Positive energy fills the area.</color>\n");
+        sb.Append($"<color=#FFFF99>✨ {PartyLog.Who(caster)} casts Consecrate! Positive energy fills the area.</color>\n");
 
         if (targets != null)
         {
@@ -120,7 +120,7 @@ public partial class GameManager
                 {
                     ApplyConsecrateDebuffs(t);
                     affectedCount++;
-                    sb.Append($"  💀 {t.Stats.CharacterName} (undead) suffers -1 to attacks, damage, and saves!\n");
+                    sb.Append($"  💀 {PartyLog.Who(t)} (undead) suffers -1 to attacks, damage, and saves!\n");
                 }
             }
         }
@@ -173,7 +173,7 @@ public partial class GameManager
         // RULES_COVERAGE 4.1).
         int affectedCount = 0;
         StringBuilder sb = new StringBuilder();
-        sb.Append($"<color=#CC66FF>💀 {caster.Stats.CharacterName} casts Desecrate! Negative energy fills the area.</color>\n");
+        sb.Append($"<color=#CC66FF>💀 {PartyLog.Who(caster)} casts Desecrate! Negative energy fills the area.</color>\n");
 
         if (targets != null)
         {
@@ -184,7 +184,7 @@ public partial class GameManager
                 {
                     ApplyDesecrateBuffs(t);
                     affectedCount++;
-                    sb.Append($"  💀 {t.Stats.CharacterName} (undead) gains +1 to attacks, damage, and saves!\n");
+                    sb.Append($"  💀 {PartyLog.Who(t)} (undead) gains +1 to attacks, damage, and saves!\n");
                 }
             }
         }
@@ -336,23 +336,23 @@ public partial class GameManager
             if (inConsecrate && !character.Stats.ConsecrateActive)
             {
                 ApplyConsecrateDebuffs(character);
-                CombatUI?.ShowCombatLog(CombatLogHelper.Color($"✨ {character.Stats.CharacterName} enters consecrated ground (undead: -1 attacks/damage/saves).", "FFFF99"));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Color($"✨ {PartyLog.Who(character)} enters consecrated ground (undead: -1 attacks/damage/saves).", "FFFF99"));
             }
             else if (!inConsecrate && character.Stats.ConsecrateActive)
             {
                 RemoveConsecrateDebuffs(character);
-                CombatUI?.ShowCombatLog(CombatLogHelper.Info("✨", $"{character.Stats.CharacterName} leaves consecrated ground."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Info("✨", $"{PartyLog.Who(character)} leaves consecrated ground."));
             }
 
             if (inDesecrate && !character.Stats.DesecrateActive)
             {
                 ApplyDesecrateBuffs(character);
-                CombatUI?.ShowCombatLog(CombatLogHelper.Color($"💀 {character.Stats.CharacterName} enters desecrated ground (undead: +1 attacks/damage/saves).", "CC66FF"));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Color($"💀 {PartyLog.Who(character)} enters desecrated ground (undead: +1 attacks/damage/saves).", "CC66FF"));
             }
             else if (!inDesecrate && character.Stats.DesecrateActive)
             {
                 RemoveDesecrateBuffs(character);
-                CombatUI?.ShowCombatLog(CombatLogHelper.Info("💀", $"{character.Stats.CharacterName} leaves desecrated ground."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Info("💀", $"{PartyLog.Who(character)} leaves desecrated ground."));
             }
         }
     }

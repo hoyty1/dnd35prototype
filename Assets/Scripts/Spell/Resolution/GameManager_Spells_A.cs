@@ -51,7 +51,7 @@ public partial class GameManager
         int alignedRounds = EffectService.ApplyAlignWeapon(target, spell, caster.Stats.CharacterName, casterLevel, durationRounds, alignment);
         string appliedAlignment = target.Stats.AlignWeaponAlignment;
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Buff("⚔✨", $"Align Weapon! {target.Stats.CharacterName}'s weapon is now {appliedAlignment}-aligned for {SpellDurationRules.DescribeRounds(alignedRounds)}. Bypasses DR/{appliedAlignment}."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Buff("⚔✨", $"Align Weapon! {PartyLog.Who(target)}'s weapon is now {appliedAlignment}-aligned for {SpellDurationRules.DescribeRounds(alignedRounds)}. Bypasses DR/{appliedAlignment}."));
         Debug.Log($"[AlignWeapon] {target.Stats.CharacterName}'s weapon aligned as '{appliedAlignment}' for {alignedRounds} rounds (this cast {durationRounds})");
 
         return true;

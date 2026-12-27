@@ -370,7 +370,7 @@ public partial class GameManager
             outcome.GrabAttempted = true;
             if (choice == ImprovedGrabChoice.Skip)
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.Info("↷", $"{attacker.Stats.CharacterName} declines to start a grapple."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Info("↷", $"{PartyLog.Who(attacker)} declines to start a grapple."));
                 continue;
             }
 
@@ -503,7 +503,7 @@ public partial class GameManager
         // body part is not a grapple for the holder (MM p.310), so a holder may still cleave into another creature.
         if (attacker.IsGrappling() && !attacker.IsHoldingWithImprovedGrab())
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🪢", $"{attacker.Stats.CharacterName} is grappling: no Cleave attack against another creature (PHB p.156)."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🪢", $"{PartyLog.Who(attacker)} is grappling: no Cleave attack against another creature (PHB p.156)."));
             yield break;
         }
 
@@ -571,7 +571,7 @@ public partial class GameManager
 
         attacker.SetCleaveUsedThisRound(true);
         string feat = great ? "Great Cleave" : "Cleave";
-        CombatUI?.ShowCombatLog(CombatLogHelper.Buff("⚔", $" {feat}! {attacker.Stats.CharacterName} drops {target.Stats.CharacterName} and strikes {(aim != null ? "at " + aim.Where : chosen.Stats.CharacterName)}."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Buff("⚔", $" {feat}! {PartyLog.Who(attacker)} drops {PartyLog.Who(target)} and strikes {(aim != null ? "at " + aim.Where : PartyLog.Who(chosen))}."));
 
         // The cleave attack is a direct attack: a failed ward save loses it (D6).
         if (!atNobody && AttackLegality.CommitWard(attacker, chosen, cleaveKind, cleaveIntent) == WardVerdict.Failed)
@@ -736,7 +736,7 @@ public partial class GameManager
             showWhileActionPanelHidden: true);
 
         if (!resolved)
-            CombatUI.ShowCombatLog(CombatLogHelper.Info("⚔", $"{attacker.Stats.CharacterName} dropped a foe: choose the target of the Cleave attack."));
+            CombatUI.ShowCombatLog(CombatLogHelper.Info("⚔", $"{PartyLog.Who(attacker)} dropped a foe: choose the target of the Cleave attack."));
 
         while (!resolved && CombatUI != null && CombatUI.IsSpecialStyleSelectionMenuOpen())
             yield return null;

@@ -133,7 +133,7 @@ public class GrappleCheckResult
     {
         var sb = new StringBuilder();
         void Term(string line) => sb.AppendLine(PartyLog.Bonus(Creature, line));
-        sb.AppendLine($"{CharacterName}'s grapple check:");
+        sb.AppendLine($"{PartyLog.Who(Creature, CharacterName)}'s grapple check:");
         Term($"  Base roll: 1d20 = {BaseRoll}");
         Term($"  BAB: {FormatSigned(BaseAttackBonus)}");
         Term($"  STR modifier: {FormatSigned(StrengthModifier)}");
@@ -194,7 +194,7 @@ public class BullRushCheckResult
     {
         var sb = new StringBuilder();
         void Term(string line) => sb.AppendLine(PartyLog.Bonus(Creature, line));
-        sb.AppendLine($"{CharacterName}'s bull rush check:");
+        sb.AppendLine($"{PartyLog.Who(Creature, CharacterName)}'s bull rush check:");
         Term($"  Base roll: 1d20 = {BaseRoll}");
         if (BaseAttackBonus != 0)
             Term($"  BAB: {FormatSigned(BaseAttackBonus)}");
@@ -3667,9 +3667,9 @@ public class CharacterController : MonoBehaviour
             string actorName = Stats != null ? Stats.CharacterName : name;
             string reasonLabel = string.IsNullOrWhiteSpace(reason) ? "hostile action" : reason;
             string targetLabel = hostileTarget != null && hostileTarget.Stats != null
-                ? $" against {hostileTarget.Stats.CharacterName}"
+                ? $" against {PartyLog.Who(hostileTarget)}"
                 : string.Empty;
-            GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("👁", $"{actorName}'s {sourceName} ends ({reasonLabel}{targetLabel})."));
+            GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("👁", $"{PartyLog.Who(this, actorName)}'s {sourceName} ends ({reasonLabel}{targetLabel})."));
             broken = true;
         }
         if (broken)
@@ -3697,7 +3697,7 @@ public class CharacterController : MonoBehaviour
         SightRecorder.OnRevealed(this);
         string actorName = Stats != null ? Stats.CharacterName : name;
         string reasonLabel = string.IsNullOrWhiteSpace(reason) ? "effect ended" : reason;
-        GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("👁", $"{actorName}'s invisibility ends ({reasonLabel})."));
+        GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("👁", $"{PartyLog.Who(this, actorName)}'s invisibility ends ({reasonLabel})."));
     }
 
     /// <summary>Ends one source of invisibility on this creature: its tracked spell effect, if it has one, and its record.</summary>
@@ -4991,7 +4991,7 @@ public class CharacterController : MonoBehaviour
         // If footprint constraints prevent that placement, fall back to size-aware mover/stayer resolution.
         Vector2Int initiatorDestination = FindBestGrapplePosition(initiator, target);
         if (initiator.TrySetGrapplePosition(initiatorDestination, target))
-            return $"{(initiator.Stats != null ? initiator.Stats.CharacterName : initiator.name)} moves into {(target.Stats != null ? target.Stats.CharacterName : target.name)}'s space at ({initiatorDestination.x}, {initiatorDestination.y}).";
+            return $"{PartyLog.Who(initiator, initiator.Stats != null ? initiator.Stats.CharacterName : initiator.name)} moves into {PartyLog.Who(target, target.Stats != null ? target.Stats.CharacterName : target.name)}'s space{PartyLog.Place(initiator, $" at ({initiatorDestination.x}, {initiatorDestination.y})")}.";
 
         CharacterController mover;
         CharacterController stayer;
@@ -5022,7 +5022,7 @@ public class CharacterController : MonoBehaviour
 
         string moverName = mover.Stats != null ? mover.Stats.CharacterName : mover.name;
         string stayerName = stayer.Stats != null ? stayer.Stats.CharacterName : stayer.name;
-        return $"{moverName} moves into {stayerName}'s space at ({fallbackDestination.x}, {fallbackDestination.y}).";
+        return $"{PartyLog.Who(mover, moverName)} moves into {PartyLog.Who(stayer, stayerName)}'s space{PartyLog.Place(mover, $" at ({fallbackDestination.x}, {fallbackDestination.y})")}.";
     }
 
     private bool CanOccupyAtCurrentSize(Vector2Int basePosition)
@@ -5517,7 +5517,7 @@ public class CharacterController : MonoBehaviour
 
         if (!Stats.HasAbilityScore(ability))
         {
-            LogAbilityScoreMessage($"🛡 {Stats.CharacterName} has no {GetAbilityName(ability)} score to damage!");
+            LogAbilityScoreMessage($"🛡 {PartyLog.Who(this)} has no {GetAbilityName(ability)} score to damage!");
             return;
         }
 
@@ -5525,7 +5525,7 @@ public class CharacterController : MonoBehaviour
         if (applied <= 0)
             return;
 
-        LogAbilityScoreMessage($"💢 {Stats.CharacterName} takes {applied} {GetAbilityName(ability)} damage{FormatSource(source)}.");
+        LogAbilityScoreMessage($"💢 {PartyLog.Who(this)} takes {applied} {GetAbilityName(ability)} damage{FormatSource(source)}.");
         RecalculateStatsFromAbilityScoreChange();
         CheckAbilityScoreZeroEffects();
     }
@@ -5537,7 +5537,7 @@ public class CharacterController : MonoBehaviour
 
         if (!Stats.HasAbilityScore(ability))
         {
-            LogAbilityScoreMessage($"🛡 {Stats.CharacterName} has no {GetAbilityName(ability)} score to drain!");
+            LogAbilityScoreMessage($"🛡 {PartyLog.Who(this)} has no {GetAbilityName(ability)} score to drain!");
             return;
         }
 
@@ -5545,7 +5545,7 @@ public class CharacterController : MonoBehaviour
         if (applied <= 0)
             return;
 
-        LogAbilityScoreMessage($"🕸 {Stats.CharacterName} suffers {applied} {GetAbilityName(ability)} drain{FormatSource(source)}.");
+        LogAbilityScoreMessage($"🕸 {PartyLog.Who(this)} suffers {applied} {GetAbilityName(ability)} drain{FormatSource(source)}.");
         RecalculateStatsFromAbilityScoreChange();
         CheckAbilityScoreZeroEffects();
     }
@@ -5558,7 +5558,7 @@ public class CharacterController : MonoBehaviour
         int healed = Stats.HealAbilityDamage(ability, amount);
         if (healed > 0)
         {
-            LogAbilityScoreMessage($"💚 {Stats.CharacterName} heals {healed} {GetAbilityName(ability)} damage{FormatSource(source)}.");
+            LogAbilityScoreMessage($"💚 {PartyLog.Who(this)} heals {healed} {GetAbilityName(ability)} damage{FormatSource(source)}.");
             RecalculateStatsFromAbilityScoreChange();
             CheckAbilityScoreZeroEffects();
         }
@@ -5574,7 +5574,7 @@ public class CharacterController : MonoBehaviour
         int removed = Stats.RemoveAbilityDrain(ability, amount);
         if (removed > 0)
         {
-            LogAbilityScoreMessage($"✨ {Stats.CharacterName} recovers {removed} {GetAbilityName(ability)} drain{FormatSource(source)}.");
+            LogAbilityScoreMessage($"✨ {PartyLog.Who(this)} recovers {removed} {GetAbilityName(ability)} drain{FormatSource(source)}.");
             RecalculateStatsFromAbilityScoreChange();
             CheckAbilityScoreZeroEffects();
         }
@@ -5591,7 +5591,7 @@ public class CharacterController : MonoBehaviour
         if (totalHealed <= 0)
             return;
 
-        LogAbilityScoreMessage($"🌅 {Stats.CharacterName} naturally recovers {totalHealed} total ability damage{FormatSource(source)}.");
+        LogAbilityScoreMessage($"🌅 {PartyLog.Who(this)} naturally recovers {totalHealed} total ability damage{FormatSource(source)}.");
         RecalculateStatsFromAbilityScoreChange();
         CheckAbilityScoreZeroEffects();
     }
@@ -5607,7 +5607,7 @@ public class CharacterController : MonoBehaviour
 
         if (Stats.IsImmuneToDisease())
         {
-            LogAbilityScoreMessage($"🦠 {Stats.CharacterName}{PartyLog.Defense(this, " is immune to disease and")} ignores {disease.Name}.");
+            LogAbilityScoreMessage($"🦠 {PartyLog.Who(this)}{PartyLog.Defense(this, " is immune to disease and")} ignores {disease.Name}.");
             return;
         }
 
@@ -5615,7 +5615,7 @@ public class CharacterController : MonoBehaviour
         // The one save roll (SaveRollRules, D13; SPL-018).
         SaveRoll save = SaveRollRules.Roll(Stats, SavingThrowType.Fortitude, dc, SaveContext.Disease(disease.Name), "Disease exposure Fort save");
 
-        LogAbilityScoreMessage($"🦠 {Stats.CharacterName} is exposed to {disease.Name} (Fort DC {dc}).");
+        LogAbilityScoreMessage($"🦠 {PartyLog.Who(this)} is exposed to {disease.Name} (Fort DC {dc}).");
         LogAbilityScoreMessage($"   Fortitude:{PartyLog.Save(this, $"d20({save.Roll}) + {save.Modifier} = ", save.Total, save.NaturalSuffix)} {SaveRollRules.Outcome(save)}");
 
         if (save.Succeeded)
@@ -5623,7 +5623,7 @@ public class CharacterController : MonoBehaviour
 
         _activeDiseases.Add(new ActiveDisease(disease));
         ActiveDisease added = _activeDiseases[_activeDiseases.Count - 1];
-        LogAbilityScoreMessage($"⚠ {Stats.CharacterName} contracts {disease.Name}! Incubation: {added.DaysUntilActive} day(s).");
+        LogAbilityScoreMessage($"⚠ {PartyLog.Who(this)} contracts {disease.Name}! Incubation: {added.DaysUntilActive} day(s).");
     }
 
     /// <summary>Marks the once-per-round acid spray as used (true) or available (false) this round.</summary>
@@ -6092,9 +6092,9 @@ public class CharacterController : MonoBehaviour
 
         if (healedHp > 0 || nonlethalHealed > 0)
         {
-            LogAbilityScoreMessage(PartyLog.Hp(this, $"♻ {Stats.CharacterName} regenerates {healedHp} HP and removes {nonlethalHealed} nonlethal.")); // the line below tells it
+            LogAbilityScoreMessage(PartyLog.Hp(this, $"♻ {PartyLog.Who(this)} regenerates {healedHp} HP and removes {nonlethalHealed} nonlethal.")); // the line below tells it
             if (GameManager.Instance != null && GameManager.Instance.CombatUI != null)
-                GameManager.Instance.CombatUI.ShowCombatLog(CombatLogHelper.Success("♻", $"{Stats.CharacterName} regenerates{PartyLog.Hp(this, $" ({hpBefore}→{Stats.CurrentHP} HP, nonlethal {nonlethalBefore}→{Stats.NonlethalDamage})")}."));
+                GameManager.Instance.CombatUI.ShowCombatLog(CombatLogHelper.Success("♻", $"{PartyLog.Who(this)} regenerates{PartyLog.Hp(this, $" ({hpBefore}→{Stats.CurrentHP} HP, nonlethal {nonlethalBefore}→{Stats.NonlethalDamage})")}."));
         }
     }
 
@@ -6133,7 +6133,7 @@ public class CharacterController : MonoBehaviour
 
         if (IsImmuneToPoison())
         {
-            LogAbilityScoreMessage($"☠ {Stats.CharacterName}{PartyLog.Defense(this, " is immune to poison and")} ignores {poison.Name}.");
+            LogAbilityScoreMessage($"☠ {PartyLog.Who(this)}{PartyLog.Defense(this, " is immune to poison and")} ignores {poison.Name}.");
             return;
         }
 
@@ -6141,7 +6141,7 @@ public class CharacterController : MonoBehaviour
         // The one save roll (SaveRollRules, D13), with the poison context (CHR-018).
         SaveRoll save = SaveRollRules.Roll(Stats, SavingThrowType.Fortitude, dc, SaveContext.Poison(poison.Id ?? poison.Name), "Poison initial Fort save");
 
-        LogAbilityScoreMessage($"☠ {Stats.CharacterName} is exposed to {poison.Name} ({poison.Type}, Fort DC {dc}).");
+        LogAbilityScoreMessage($"☠ {PartyLog.Who(this)} is exposed to {poison.Name} ({poison.Type}, Fort DC {dc}).");
         LogAbilityScoreMessage($"   Initial save:{PartyLog.Save(this, $"d20({save.Roll}) + {save.Modifier} = ", save.Total, save.NaturalSuffix)} {SaveRollRules.Outcome(save)}");
 
         ActivePoison activePoison = new ActivePoison(poison)
@@ -6169,7 +6169,7 @@ public class CharacterController : MonoBehaviour
 
         if (Stats.IsImmuneToPoison())
         {
-            LogAbilityScoreMessage($"☣ {Stats.CharacterName}{PartyLog.Defense(this, " is immune to poison;")} secondary effect from {poison.PoisonData.Name} is negated.");
+            LogAbilityScoreMessage($"☣ {PartyLog.Who(this)}{PartyLog.Defense(this, " is immune to poison;")} secondary effect from {poison.PoisonData.Name} is negated.");
             poison.SecondaryResolved = true;
             return;
         }
@@ -6180,7 +6180,7 @@ public class CharacterController : MonoBehaviour
         SaveRoll save = SaveRollRules.Roll(Stats, SavingThrowType.Fortitude, dc,
             SaveContext.Poison(poison.PoisonData.Id ?? poison.PoisonData.Name), "Poison secondary Fort save");
 
-        LogAbilityScoreMessage($"☣ {Stats.CharacterName} makes secondary save vs {poison.PoisonData.Name} (DC {dc}).");
+        LogAbilityScoreMessage($"☣ {PartyLog.Who(this)} makes secondary save vs {poison.PoisonData.Name} (DC {dc}).");
         LogAbilityScoreMessage($"   Secondary save:{PartyLog.Save(this, $"d20({save.Roll}) + {save.Modifier} = ", save.Total, save.NaturalSuffix)} {SaveRollRules.Outcome(save)}");
 
         poison.SecondarySaveSucceeded = save.Succeeded;
@@ -6217,7 +6217,7 @@ public class CharacterController : MonoBehaviour
                 {
                     active.IsIncubating = false;
                     active.DaysUntilActive = 0;
-                    LogAbilityScoreMessage($"🧫 {Stats.CharacterName}'s {active.DiseaseData.Name} incubation ends.");
+                    LogAbilityScoreMessage($"🧫 {PartyLog.Who(this)}'s {active.DiseaseData.Name} incubation ends.");
                 }
                 else
                 {
@@ -6239,7 +6239,7 @@ public class CharacterController : MonoBehaviour
                 active.ConsecutiveSuccessfulSaves++;
                 if (active.ConsecutiveSuccessfulSaves >= 2)
                 {
-                    LogAbilityScoreMessage($"✅ {Stats.CharacterName} recovers from {active.DiseaseData.Name}.");
+                    LogAbilityScoreMessage($"✅ {PartyLog.Who(this)} recovers from {active.DiseaseData.Name}.");
                     _activeDiseases.RemoveAt(i);
                 }
             }
@@ -6321,7 +6321,7 @@ public class CharacterController : MonoBehaviour
 
         if (effect.EffectType == PoisonEffectType.Death)
         {
-            LogAbilityScoreMessage($"☠ {Stats.CharacterName} dies from {sourceName}.");
+            LogAbilityScoreMessage($"☠ {PartyLog.Who(this)} dies from {sourceName}.");
             Stats.CurrentHP = Mathf.Min(Stats.CurrentHP, -10);
             SyncHPStateFromCurrentHP(emitLog: true);
             return;
@@ -6364,7 +6364,7 @@ public class CharacterController : MonoBehaviour
             }
 
             string durationLabel = rounds < 0 ? "permanent" : $"{rounds} rounds";
-            LogAbilityScoreMessage($"⚠ {Stats.CharacterName} is {ConditionRules.GetDefinition(conditionType).DisplayName.ToLowerInvariant()} from {sourceName} ({durationLabel}).");
+            LogAbilityScoreMessage($"⚠ {PartyLog.Who(this)} is {ConditionRules.GetDefinition(conditionType).DisplayName.ToLowerInvariant()} from {sourceName} ({durationLabel}).");
         }
     }
 
@@ -6410,32 +6410,32 @@ public class CharacterController : MonoBehaviour
         {
             _abilityZeroAppliedHelpless = true;
             ApplyCondition(CombatConditionType.Helpless, -1, "Ability Score 0");
-            LogAbilityScoreMessage($"⚠ {Stats.CharacterName} becomes helpless (reduced ability score reached 0).");
+            LogAbilityScoreMessage($"⚠ {PartyLog.Who(this)} becomes helpless (reduced ability score reached 0).");
         }
         else if (!shouldBeHelpless && _abilityZeroAppliedHelpless)
         {
             _abilityZeroAppliedHelpless = false;
             RemoveCondition(CombatConditionType.Helpless);
-            LogAbilityScoreMessage($"✅ {Stats.CharacterName} is no longer helpless from ability score loss.");
+            LogAbilityScoreMessage($"✅ {PartyLog.Who(this)} is no longer helpless from ability score loss.");
         }
 
         if (shouldBeUnconscious && !_abilityZeroAppliedUnconscious)
         {
             _abilityZeroAppliedUnconscious = true;
             ApplyCondition(CombatConditionType.Unconscious, -1, "Ability Score 0");
-            LogAbilityScoreMessage($"💤 {Stats.CharacterName} becomes comatose (mental ability reduced to 0).");
+            LogAbilityScoreMessage($"💤 {PartyLog.Who(this)} becomes comatose (mental ability reduced to 0).");
         }
         else if (!shouldBeUnconscious && _abilityZeroAppliedUnconscious)
         {
             _abilityZeroAppliedUnconscious = false;
             if (_currentHPState != HPState.Unconscious && _currentHPState != HPState.Dying && _currentHPState != HPState.Stable && _currentHPState != HPState.Dead)
                 RemoveCondition(CombatConditionType.Unconscious);
-            LogAbilityScoreMessage($"✅ {Stats.CharacterName} recovers from comatose ability-score loss.");
+            LogAbilityScoreMessage($"✅ {PartyLog.Who(this)} recovers from comatose ability-score loss.");
         }
 
         if (constitutionZero && _currentHPState != HPState.Dead)
         {
-            LogAbilityScoreMessage($"☠ {Stats.CharacterName} dies (Constitution reduced to 0).");
+            LogAbilityScoreMessage($"☠ {PartyLog.Who(this)} dies (Constitution reduced to 0).");
             Stats.CurrentHP = Mathf.Min(Stats.CurrentHP, -10);
             SyncHPStateFromCurrentHP(emitLog: true);
         }
@@ -6524,7 +6524,7 @@ public class CharacterController : MonoBehaviour
         if (GameManager.Instance != null && GameManager.Instance.CombatUI != null)
             GameManager.Instance.CombatUI.ShowCombatLog(message);
         else
-            Debug.Log(message);
+            Debug.Log(PartyLog.Plain(message));
     }
 
     private static string GetAbilityName(AbilityType ability)
@@ -6603,7 +6603,7 @@ public class CharacterController : MonoBehaviour
         if (newHP < oldHP && GameManager.Instance != null && GameManager.Instance.IsCharacterAsleep(this))
         {
             if (GameManager.Instance.TryWakeSleepingCharacter(this, "takes damage", suppressLog: true))
-                GameManager.Instance.CombatUI?.ShowCombatLog(CombatLogHelper.Damage("💥", $"{Stats.CharacterName} wakes from taking damage."));
+                GameManager.Instance.CombatUI?.ShowCombatLog(CombatLogHelper.Damage("💥", $"{PartyLog.Who(this)} wakes from taking damage."));
         }
     }
 
@@ -6618,7 +6618,7 @@ public class CharacterController : MonoBehaviour
         if (newValue > oldValue && GameManager.Instance != null && GameManager.Instance.IsCharacterAsleep(this))
         {
             if (GameManager.Instance.TryWakeSleepingCharacter(this, "takes nonlethal damage", suppressLog: true))
-                GameManager.Instance.CombatUI?.ShowCombatLog(CombatLogHelper.Damage("💥", $"{Stats.CharacterName} wakes from taking damage."));
+                GameManager.Instance.CombatUI?.ShowCombatLog(CombatLogHelper.Damage("💥", $"{PartyLog.Who(this)} wakes from taking damage."));
         }
     }
 
@@ -6858,7 +6858,7 @@ public class CharacterController : MonoBehaviour
         {
             SetHPState(HPState.Disabled, emitLog: true);
             if (GameManager.Instance != null && GameManager.Instance.CombatUI != null)
-                GameManager.Instance.CombatUI.ShowCombatLog(CombatLogHelper.Success("💪", $"{Stats.CharacterName} stabilizes automatically (Diehard feat) and remains conscious{PartyLog.Hp(this, $" at {Stats.CurrentHP} HP")}."));
+                GameManager.Instance.CombatUI.ShowCombatLog(CombatLogHelper.Success("💪", $"{PartyLog.Who(this)} stabilizes automatically (Diehard feat) and remains conscious{PartyLog.Hp(this, $" at {Stats.CurrentHP} HP")}."));
             return;
         }
 
@@ -6866,7 +6866,7 @@ public class CharacterController : MonoBehaviour
         if (!rollOut && FellDyingOnOwnTurn)
         {
             if (GameManager.Instance != null && GameManager.Instance.CombatUI != null)
-                GameManager.Instance.CombatUI.ShowCombatLog(CombatLogHelper.Info("🎲", $"{Stats.CharacterName} fell this turn: its first stabilization check comes at the end of its next turn (PHB p.145)."));
+                GameManager.Instance.CombatUI.ShowCombatLog(CombatLogHelper.Info("🎲", $"{PartyLog.Who(this)} fell this turn: its first stabilization check comes at the end of its next turn (PHB p.145)."));
             return;
         }
 
@@ -6875,7 +6875,7 @@ public class CharacterController : MonoBehaviour
 
         if (GameManager.Instance != null && GameManager.Instance.CombatUI != null)
         {
-            GameManager.Instance.CombatUI.ShowCombatLog(CombatLogHelper.Info("🎲", $"{Stats.CharacterName} stabilization check: d%({roll}) vs {stableChance} or less (PHB p.145)"));
+            GameManager.Instance.CombatUI.ShowCombatLog(CombatLogHelper.Info("🎲", $"{PartyLog.Who(this)} stabilization check: d%({roll}) vs {stableChance} or less (PHB p.145)"));
         }
 
         if (roll <= stableChance)
@@ -6890,7 +6890,7 @@ public class CharacterController : MonoBehaviour
 
         if (GameManager.Instance != null && GameManager.Instance.CombatUI != null)
         {
-            GameManager.Instance.CombatUI.ShowCombatLog(CombatLogHelper.Failure("💉", $"{Stats.CharacterName} fails to stabilize and loses 1 HP{PartyLog.Hp(this, $" ({before} → {after})")}."));
+            GameManager.Instance.CombatUI.ShowCombatLog(CombatLogHelper.Failure("💉", $"{PartyLog.Who(this)} fails to stabilize and loses 1 HP{PartyLog.Hp(this, $" ({before} → {after})")}."));
         }
     }
 
@@ -6903,7 +6903,7 @@ public class CharacterController : MonoBehaviour
         {
             SetHPState(HPState.Stable, emitLog: true);
             if (GameManager.Instance != null && GameManager.Instance.CombatUI != null)
-                GameManager.Instance.CombatUI.ShowCombatLog(CombatLogHelper.Success("🩹", $"{Stats.CharacterName} is stabilized by {sourceName}."));
+                GameManager.Instance.CombatUI.ShowCombatLog(CombatLogHelper.Success("🩹", $"{PartyLog.Who(this)} is stabilized by {sourceName}."));
         }
     }
 
@@ -7026,8 +7026,8 @@ public class CharacterController : MonoBehaviour
         int after = Stats.CurrentHP;
         if (GameManager.Instance != null && GameManager.Instance.CombatUI != null)
             GameManager.Instance.CombatUI.ShowCombatLog(CombatLogHelper.Warning("⚠", after < before
-                ? $"{Stats.CharacterName} takes 1 damage for acting while disabled{PartyLog.Hp(this, $" ({before} → {after} HP)")}."
-                : $"{Stats.CharacterName} takes 1 damage for acting while disabled{PartyLog.Hp(this, " (absorbed by temporary hit points)")}."));
+                ? $"{PartyLog.Who(this)} takes 1 damage for acting while disabled{PartyLog.Hp(this, $" ({before} → {after} HP)")}."
+                : $"{PartyLog.Who(this)} takes 1 damage for acting while disabled{PartyLog.Hp(this, " (absorbed by temporary hit points)")}."));
         return true;
     }
 
@@ -9273,7 +9273,7 @@ public class CharacterController : MonoBehaviour
                 if (unseenTarget)
                     RollForNothing(totalAtkMod);
                 else if (GameManager.Instance?.CombatUI != null)
-                    GameManager.Instance.CombatUI.ShowCombatLog(CombatLogHelper.Color($"✦ {attackerName}'s Brilliant Energy weapon passes harmlessly through {targetName} ({targetCT})!", CombatLogHelper.ColorSoftYellow));
+                    GameManager.Instance.CombatUI.ShowCombatLog(CombatLogHelper.Color($"✦ {PartyLog.Who(this, attackerName)}'s Brilliant Energy weapon passes harmlessly through {PartyLog.Who(target, targetName)} ({targetCT})!", CombatLogHelper.ColorSoftYellow));
                 return result;
             }
         }
@@ -9578,7 +9578,7 @@ public class CharacterController : MonoBehaviour
             {
                 string attackerName = Stats != null ? Stats.CharacterName : name;
                 string targetName = target.Stats != null ? target.Stats.CharacterName : target.name;
-                GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.IceBlue("👁", $"{attackerName} sees invisible {targetName} clearly (no concealment)."));
+                GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.IceBlue("👁", $"{PartyLog.Who(this, attackerName)} sees invisible {PartyLog.Who(target, targetName)} clearly (no concealment)."));
             }
 
             if (targetMissChance > 0 && CanSeeInvisible(target) && target.HasActiveBlurEffect && !OtherSenses.SeesTruly(this, target))
@@ -11913,10 +11913,10 @@ public class CharacterController : MonoBehaviour
         if (!TryGetImprovedGrabHold(out CharacterController held, out NaturalAttackDefinition bodyPart))
             return string.Empty;
 
-        string heldName = held.Stats != null ? held.Stats.CharacterName : held.name;
+        string heldName = PartyLog.Who(held);
         string partName = bodyPart != null && !string.IsNullOrWhiteSpace(bodyPart.Name) ? bodyPart.Name.Trim().ToLowerInvariant() : "body part";
         ReleaseGrappleState(string.IsNullOrEmpty(reason) ? "Improved Grab hold released" : reason);
-        return $"{Stats.CharacterName} lets go of {heldName} ({partName} hold){(string.IsNullOrEmpty(reason) ? string.Empty : ": " + reason)}. {heldName} is no longer grappled.";
+        return $"{PartyLog.Who(this)} lets go of {heldName} ({partName} hold){(string.IsNullOrEmpty(reason) ? string.Empty : ": " + reason)}. {heldName} is no longer grappled.";
     }
 
     /// <summary>
@@ -12927,8 +12927,8 @@ public class CharacterController : MonoBehaviour
 
         CharacterController pinned = link.PinnedCharacter;
         ClearPinnedState(link);
-        string pinnedName = pinned != null && pinned.Stats != null ? pinned.Stats.CharacterName : "the opponent";
-        return $"{Stats.CharacterName} does not pin {pinnedName} again: the pin ends after its 1 round (PHB p.156). The grapple continues.";
+        string pinnedName = pinned != null && pinned.Stats != null ? PartyLog.Who(pinned) : "the opponent";
+        return $"{PartyLog.Who(this)} does not pin {pinnedName} again: the pin ends after its 1 round (PHB p.156). The grapple continues.";
     }
 
     /// <summary>The damage a successful grapple check dealt (<see cref="RollAndApplyGrappleCheckDamage"/>).</summary>
@@ -13070,7 +13070,7 @@ public class CharacterController : MonoBehaviour
         result.TargetKilled = opponent.Stats.IsDead;
         string mode = nonlethal ? "nonlethal" : "lethal";
         string line = $"Improved Grab: the successful grapple check also deals the {establishingAttack.Name}'s damage (MM p.310): "
-            + $"{roll.DiceCount}d{roll.DiceSides} + [{roll.Bonus.Describe()}] = {roll.Raw} {mode} ({opponent.Stats.CharacterName} takes {roll.Final}) [Rolls: {string.Join(", ", roll.Rolls)}]. "
+            + $"{roll.DiceCount}d{roll.DiceSides} + [{roll.Bonus.Describe()}] = {roll.Raw} {mode} ({PartyLog.Who(opponent)} takes {roll.Final}) [Rolls: {string.Join(", ", roll.Rolls)}]. "
             + PartyLog.Hp(opponent, $"HP: {hpBefore} -> {opponent.Stats.CurrentHP}");
         result.Log = string.IsNullOrEmpty(result.Log) ? line : result.Log + "\n\n" + line;
     }
@@ -13128,7 +13128,7 @@ public class CharacterController : MonoBehaviour
                 {
                     ManeuverName = "Grapple Action",
                     Success = false,
-                    Log = $"{Stats.CharacterName} is not currently in a grapple."
+                    Log = $"{PartyLog.Who(this)} is not currently in a grapple."
                 };
             }
 
@@ -13176,7 +13176,7 @@ public class CharacterController : MonoBehaviour
                 int total = roll + bonus;
                 bool success = true;
                 GrappleCheckResult eaOppCheck = null;
-                var eaLines = new List<string> { BuildCheckFormula($"{Stats.CharacterName} Escape Artist", roll, bonus, total) };
+                var eaLines = new List<string> { BuildCheckFormula($"{PartyLog.Who(this)} Escape Artist", roll, bonus, total) };
                 var eaResults = new List<string>();
                 foreach (CharacterController eaOpponent in eaOpponents)
                 {
@@ -13186,7 +13186,7 @@ public class CharacterController : MonoBehaviour
                     if (eaOppCheck == null || check.Total > eaOppCheck.Total)
                         eaOppCheck = check;
                     eaLines.Add(check.GetBreakdown());
-                    eaResults.Add(BuildOpposedResultLine(Stats.CharacterName, total, eaOpponent.Stats.CharacterName, check.Total, beat));
+                    eaResults.Add(BuildOpposedResultLine(PartyLog.Who(this), total, PartyLog.Who(eaOpponent), check.Total, beat));
                 }
                 int dc = eaOppCheck != null ? eaOppCheck.Total : 0;
                 CharacterController eaFirst = eaOpponents.Count > 0 ? eaOpponents[0] : opponent;
@@ -13208,14 +13208,14 @@ public class CharacterController : MonoBehaviour
                     }
                 }
 
-                string eaNames = string.Join(" and ", eaOpponents.ConvertAll(o => o.Stats.CharacterName));
+                string eaNames = string.Join(" and ", eaOpponents.ConvertAll(o => PartyLog.Who(o)));
                 string outcome = success
                     ? (escapedPinOnly
-                        ? $"{Stats.CharacterName} slips out of the pin by {eaFirst.Stats.CharacterName}. The grapple continues."
-                        : $"{Stats.CharacterName} slips free of {eaNames}'s hold!")
-                    : $"{Stats.CharacterName} fails to slip free.";
+                        ? $"{PartyLog.Who(this)} slips out of the pin by {PartyLog.Who(eaFirst)}. The grapple continues."
+                        : $"{PartyLog.Who(this)} slips free of {eaNames}'s hold!")
+                    : $"{PartyLog.Who(this)} fails to slip free.";
 
-                eaLines.Insert(0, $"{Stats.CharacterName} attempts Escape Artist against {eaNames}");
+                eaLines.Insert(0, $"{PartyLog.Who(this)} attempts Escape Artist against {eaNames}");
                 eaLines.Add(string.Join("\n", eaResults) + "\n" + outcome);
                 string log = string.Join("\n\n", eaLines);
 
@@ -13249,7 +13249,7 @@ public class CharacterController : MonoBehaviour
                     context: isPinned ? GrappleCheckContext.EscapePin : GrappleCheckContext.EscapeGrapple);
                 bool success = true;
                 GrappleCheckResult oppCheck = null;
-                var escapeLines = new List<string> { $"{Stats.CharacterName} attempts to escape from grapple", myCheck.GetBreakdown() };
+                var escapeLines = new List<string> { $"{PartyLog.Who(this)} attempts to escape from grapple", myCheck.GetBreakdown() };
                 var escapeResults = new List<string>();
                 foreach (CharacterController escapeOpponent in escapeOpponents)
                 {
@@ -13259,7 +13259,7 @@ public class CharacterController : MonoBehaviour
                     if (oppCheck == null || check.Total > oppCheck.Total)
                         oppCheck = check;
                     escapeLines.Add(check.GetBreakdown());
-                    escapeResults.Add(BuildOpposedResultLine(Stats.CharacterName, myCheck.Total, escapeOpponent.Stats.CharacterName, check.Total, beat));
+                    escapeResults.Add(BuildOpposedResultLine(PartyLog.Who(this), myCheck.Total, PartyLog.Who(escapeOpponent), check.Total, beat));
                 }
 
                 bool escapedPinOnly = false;
@@ -13281,9 +13281,9 @@ public class CharacterController : MonoBehaviour
 
                 string outcome = success
                     ? (escapedPinOnly
-                        ? $"{Stats.CharacterName} escapes the pin, but the grapple continues!"
-                        : $"{Stats.CharacterName} escapes from grapple!")
-                    : $"{Stats.CharacterName} fails to escape.";
+                        ? $"{PartyLog.Who(this)} escapes the pin, but the grapple continues!"
+                        : $"{PartyLog.Who(this)} escapes from grapple!")
+                    : $"{PartyLog.Who(this)} fails to escape.";
 
                 escapeLines.Add(string.Join("\n", escapeResults) + "\n" + outcome);
                 string log = string.Join("\n\n", escapeLines);
@@ -13307,7 +13307,7 @@ public class CharacterController : MonoBehaviour
                     {
                         ManeuverName = "Grapple Damage",
                         Success = false,
-                        Log = $"{Stats.CharacterName} is pinned and cannot deal grapple damage until they escape the pin."
+                        Log = $"{PartyLog.Who(this)} is pinned and cannot deal grapple damage until they escape the pin."
                     };
                 }
 
@@ -13363,17 +13363,17 @@ public class CharacterController : MonoBehaviour
                         ? $"No penalty ({grappleDamageRuleReason})."
                         : "No penalty (nonlethal default).");
 
-                string resultLine = BuildOpposedResultLine(Stats.CharacterName, myCheck.Total, opponent.Stats.CharacterName, oppCheck.Total, success);
+                string resultLine = BuildOpposedResultLine(PartyLog.Who(this), myCheck.Total, PartyLog.Who(opponent), oppCheck.Total, success);
                 string outcomeLine = success
-                    ? $"Damage: {damageDiceCount}d{damageDiceSides} + [{grappleDamageBonus.Describe()}] = {rawDamage} {damageTypeLabel} ({opponent.Stats.CharacterName} takes {finalDamageDealt})."
-                    : $"{Stats.CharacterName} fails to damage {opponent.Stats.CharacterName}.";
+                    ? $"Damage: {damageDiceCount}d{damageDiceSides} + [{grappleDamageBonus.Describe()}] = {rawDamage} {damageTypeLabel} ({PartyLog.Who(opponent)} takes {finalDamageDealt})."
+                    : $"{PartyLog.Who(this)} fails to damage {PartyLog.Who(opponent)}.";
 
                 if (success && damageRolls.Count > 0)
                     outcomeLine += $" [Rolls: {string.Join(", ", damageRolls)}]";
 
                 string log = string.Join("\n\n", new[]
                 {
-                    $"{Stats.CharacterName} attempts to damage {opponent.Stats.CharacterName}",
+                    $"{PartyLog.Who(this)} attempts to damage {PartyLog.Who(opponent)}",
                     myCheck.GetBreakdown(),
                     oppCheck.GetBreakdown(),
                     resultLine + "\n" + outcomeLine,
@@ -13409,7 +13409,7 @@ public class CharacterController : MonoBehaviour
                     {
                         ManeuverName = "Pin Opponent",
                         Success = false,
-                        Log = $"{Stats.CharacterName} is pinned and cannot pin {opponent.Stats.CharacterName}."
+                        Log = $"{PartyLog.Who(this)} is pinned and cannot pin {PartyLog.Who(opponent)}."
                     };
                 }
 
@@ -13422,7 +13422,7 @@ public class CharacterController : MonoBehaviour
                     {
                         ManeuverName = "Pin Opponent",
                         Success = false,
-                        Log = $"{Stats.CharacterName} already holds {opponent.Stats.CharacterName} pinned this round."
+                        Log = $"{PartyLog.Who(this)} already holds {PartyLog.Who(opponent)} pinned this round."
                     };
                 }
 
@@ -13463,21 +13463,21 @@ public class CharacterController : MonoBehaviour
                 string outcomeLine;
                 if (isRenewal)
                     outcomeLine = success
-                        ? $"{opponent.Stats.CharacterName} stays pinned for another round!"
-                        : $"{Stats.CharacterName} fails to keep {opponent.Stats.CharacterName} pinned. The pin ends; the grapple continues.";
+                        ? $"{PartyLog.Who(opponent)} stays pinned for another round!"
+                        : $"{PartyLog.Who(this)} fails to keep {PartyLog.Who(opponent)} pinned. The pin ends; the grapple continues.";
                 else
                     outcomeLine = success
-                        ? $"{opponent.Stats.CharacterName} is pinned!"
-                        : $"{Stats.CharacterName} fails to pin {opponent.Stats.CharacterName}.";
+                        ? $"{PartyLog.Who(opponent)} is pinned!"
+                        : $"{PartyLog.Who(this)} fails to pin {PartyLog.Who(opponent)}.";
 
                 string log = string.Join("\n\n", new[]
                 {
                     isRenewal
-                        ? $"{Stats.CharacterName} attempts to pin {opponent.Stats.CharacterName} again (the pin's 1 round is up)"
-                        : $"{Stats.CharacterName} attempts to pin {opponent.Stats.CharacterName}",
+                        ? $"{PartyLog.Who(this)} attempts to pin {PartyLog.Who(opponent)} again (the pin's 1 round is up)"
+                        : $"{PartyLog.Who(this)} attempts to pin {PartyLog.Who(opponent)}",
                     myCheck.GetBreakdown(),
                     oppCheck.GetBreakdown(),
-                    BuildOpposedResultLine(Stats.CharacterName, myCheck.Total, opponent.Stats.CharacterName, oppCheck.Total, success) + "\n" + outcomeLine
+                    BuildOpposedResultLine(PartyLog.Who(this), myCheck.Total, PartyLog.Who(opponent), oppCheck.Total, success) + "\n" + outcomeLine
                 });
 
                 return new SpecialAttackResult
@@ -13500,7 +13500,7 @@ public class CharacterController : MonoBehaviour
                     {
                         ManeuverName = "Move While Grappling",
                         Success = false,
-                        Log = $"{Stats.CharacterName} is pinned and cannot move the grapple."
+                        Log = $"{PartyLog.Who(this)} is pinned and cannot move the grapple."
                     };
                 }
 
@@ -13531,12 +13531,12 @@ public class CharacterController : MonoBehaviour
                 var opposedCheckLogLines = new List<string>
                 {
                     pinnedMoveBonus > 0
-                        ? $"{Stats.CharacterName} gains +4 on grapple check for moving a pinned opponent in a 1v1 grapple."
+                        ? $"{PartyLog.Who(this)} gains +4 on grapple check for moving a pinned opponent in a 1v1 grapple."
                         : string.Empty,
                     _improvedGrabCheckModifier != 0
-                        ? $"{Stats.CharacterName} takes {_improvedGrabCheckModifier} on the grapple check: {_improvedGrabCheckModifierLabel}."
+                        ? $"{PartyLog.Who(this)} takes {_improvedGrabCheckModifier} on the grapple check: {_improvedGrabCheckModifierLabel}."
                         : string.Empty,
-                    BuildCheckFormula($"{Stats.CharacterName} grapple check", myRoll, myFormulaModifier, myTotal)
+                    BuildCheckFormula($"{PartyLog.Who(this)} grapple check", myRoll, myFormulaModifier, myTotal)
                 };
 
                 for (int i = 0; i < grappleOpponents.Count; i++)
@@ -13557,7 +13557,7 @@ public class CharacterController : MonoBehaviour
                         highestOpposedRoll = oppRoll;
                     }
 
-                    opposedCheckLogLines.Add(currentOpponent.BuildCheckFormula($"vs {currentOpponent.Stats.CharacterName}", oppRoll, oppMod, oppTotal)
+                    opposedCheckLogLines.Add(currentOpponent.BuildCheckFormula($"vs {PartyLog.Who(currentOpponent)}", oppRoll, oppMod, oppTotal)
                         + $" → {(beatThisOpponent ? "beaten" : "not beaten")}");
                 }
 
@@ -13567,8 +13567,8 @@ public class CharacterController : MonoBehaviour
                 opposedCheckLogLines.RemoveAll(string.IsNullOrEmpty);
 
                 string resultSummary = beatAllOpponents
-                    ? $"{Stats.CharacterName} beats all opposed grapple checks and can move the grapple up to half speed (standard action)."
-                    : $"{Stats.CharacterName} fails to beat all opposed grapple checks. No grapple movement occurs.";
+                    ? $"{PartyLog.Who(this)} beats all opposed grapple checks and can move the grapple up to half speed (standard action)."
+                    : $"{PartyLog.Who(this)} fails to beat all opposed grapple checks. No grapple movement occurs.";
 
                 opposedCheckLogLines.Add(resultSummary);
 
@@ -13606,12 +13606,12 @@ public class CharacterController : MonoBehaviour
                     {
                         ManeuverName = "Release Pinned Opponent",
                         Success = false,
-                        Log = $"{Stats.CharacterName} is not actively pinning {opponent.Stats.CharacterName}."
+                        Log = $"{PartyLog.Who(this)} is not actively pinning {PartyLog.Who(opponent)}."
                     };
                 }
 
                 string opponentName = opponent != null && opponent.Stats != null
-                    ? opponent.Stats.CharacterName
+                    ? PartyLog.Who(opponent)
                     : "opponent";
 
                 // PHB p.157: releasing a pin (a free action) ends the grapple for both creatures (CMB-089): only the link
@@ -13622,7 +13622,7 @@ public class CharacterController : MonoBehaviour
                 {
                     ManeuverName = "Release Pinned Opponent",
                     Success = true,
-                    Log = $"{Stats.CharacterName} releases {opponentName} from the pin, ending the grapple."
+                    Log = $"{PartyLog.Who(this)} releases {opponentName} from the pin, ending the grapple."
                 };
             }
             default:
@@ -13719,7 +13719,7 @@ public class CharacterController : MonoBehaviour
             {
                 ManeuverName = "Use Opponent's Weapon",
                 Success = false,
-                Log = $"{Stats.CharacterName} is pinned and cannot use {opponent?.Stats?.CharacterName ?? "the opponent"}'s weapon."
+                Log = $"{PartyLog.Who(this)} is pinned and cannot use {(opponent != null ? PartyLog.Who(opponent) : "the opponent")}'s weapon."
             };
         }
 
@@ -13735,7 +13735,7 @@ public class CharacterController : MonoBehaviour
             {
                 ManeuverName = "Use Opponent's Weapon",
                 Success = false,
-                Log = $"{Stats.CharacterName} cannot use opponent's weapon because {opponent.Stats.CharacterName} has no equipped light weapon in either hand."
+                Log = $"{PartyLog.Who(this)} cannot use opponent's weapon because {PartyLog.Who(opponent)} has no equipped light weapon in either hand."
             };
         }
 
@@ -13760,12 +13760,12 @@ public class CharacterController : MonoBehaviour
         bool grappleSuccess = DoesAttackerWinOpposedCheck(myTotal, myModifier, oppTotal, oppModifier);
         var logLines = new List<string>
         {
-            $"{Stats.CharacterName} attempts to use opponent's {opponentWeapon.Name}.",
+            $"{PartyLog.Who(this)} attempts to use opponent's {opponentWeapon.Name}.",
             string.IsNullOrEmpty(selectionNote) ? string.Empty : selectionNote,
-            _improvedGrabCheckModifier != 0 ? $"{Stats.CharacterName} takes {_improvedGrabCheckModifier} on the grapple check: {_improvedGrabCheckModifierLabel}." : string.Empty,
-            BuildCheckFormula($"{Stats.CharacterName} grapple check", myRoll, myModifier, myTotal),
-            opponent.BuildCheckFormula($"{opponent.Stats.CharacterName} grapple check", oppRoll, oppModifier, oppTotal),
-            BuildOpposedResultLine(Stats.CharacterName, myTotal, opponent.Stats.CharacterName, oppTotal, grappleSuccess)
+            _improvedGrabCheckModifier != 0 ? $"{PartyLog.Who(this)} takes {_improvedGrabCheckModifier} on the grapple check: {_improvedGrabCheckModifierLabel}." : string.Empty,
+            BuildCheckFormula($"{PartyLog.Who(this)} grapple check", myRoll, myModifier, myTotal),
+            opponent.BuildCheckFormula($"{PartyLog.Who(opponent)} grapple check", oppRoll, oppModifier, oppTotal),
+            BuildOpposedResultLine(PartyLog.Who(this), myTotal, PartyLog.Who(opponent), oppTotal, grappleSuccess)
         };
 
         int finalDamageDealt = 0;
@@ -13826,7 +13826,7 @@ public class CharacterController : MonoBehaviour
             int attackDamageRaw = attackResult.RawTotalDamage > 0 ? attackResult.RawTotalDamage : (attackResult.Damage + attackResult.SneakAttackDamage);
             int attackDamageStaticModifier = attackResult.Damage - attackResult.BaseDamageRoll;
 
-            logLines.Add($"{Stats.CharacterName} uses {opponent.Stats.CharacterName}'s {opponentWeapon.Name} against them ({selectedHandSlot}).");
+            logLines.Add($"{PartyLog.Who(this)} uses {PartyLog.Who(opponent)}'s {opponentWeapon.Name} against them ({selectedHandSlot}).");
             logLines.Add("-4 penalty for using opponent's weapon.");
             if (FlurryAttackRollPenalty != 0)
                 logLines.Add($"Flurry of blows penalty applied: {CharacterStats.FormatMod(FlurryAttackRollPenalty)}.");
@@ -13850,7 +13850,7 @@ public class CharacterController : MonoBehaviour
         }
         else
         {
-            logLines.Add($"{Stats.CharacterName} fails to control {opponent.Stats.CharacterName}'s weapon and cannot make the attack.");
+            logLines.Add($"{PartyLog.Who(this)} fails to control {PartyLog.Who(opponent)}'s weapon and cannot make the attack.");
         }
 
         logLines.RemoveAll(string.IsNullOrEmpty);
@@ -13885,7 +13885,7 @@ public class CharacterController : MonoBehaviour
             {
                 ManeuverName = "Grapple Light Weapon Attack",
                 Success = false,
-                Log = $"{Stats.CharacterName} cannot attack with a light weapon while grappling: {reason}"
+                Log = $"{PartyLog.Who(this)} cannot attack with a light weapon while grappling: {reason}"
             };
         }
 
@@ -13907,7 +13907,7 @@ public class CharacterController : MonoBehaviour
             {
                 ManeuverName = "Grapple Unarmed Attack",
                 Success = false,
-                Log = $"{Stats.CharacterName} cannot make an unarmed grapple attack: {reason}"
+                Log = $"{PartyLog.Who(this)} cannot make an unarmed grapple attack: {reason}"
             };
         }
 
@@ -13940,7 +13940,7 @@ public class CharacterController : MonoBehaviour
             {
                 ManeuverName = maneuverName,
                 Success = false,
-                Log = $"{Stats.CharacterName} is pinned and cannot make this grapple attack."
+                Log = $"{PartyLog.Who(this)} is pinned and cannot make this grapple attack."
             };
         }
 
@@ -13962,7 +13962,7 @@ public class CharacterController : MonoBehaviour
                 {
                     ManeuverName = maneuverName,
                     Success = false,
-                    Log = $"{Stats.CharacterName} cannot attack with a light weapon while grappling: {reason}"
+                    Log = $"{PartyLog.Who(this)} cannot attack with a light weapon while grappling: {reason}"
                 };
             }
 
@@ -13974,7 +13974,7 @@ public class CharacterController : MonoBehaviour
             {
                 ManeuverName = maneuverName,
                 Success = false,
-                Log = $"{Stats.CharacterName} cannot make grapple attack: {cannotAttackReason}"
+                Log = $"{PartyLog.Who(this)} cannot make grapple attack: {cannotAttackReason}"
             };
         }
 
@@ -14010,7 +14010,7 @@ public class CharacterController : MonoBehaviour
                 {
                     ManeuverName = maneuverName,
                     Success = false,
-                    Log = $"{Stats.CharacterName} has no natural attack left to make while grappling this turn."
+                    Log = $"{PartyLog.Who(this)} has no natural attack left to make while grappling this turn."
                 };
             }
 
@@ -14094,7 +14094,7 @@ public class CharacterController : MonoBehaviour
 
         var logLines = new List<string>
         {
-            $"{Stats.CharacterName} attacks {opponent.Stats.CharacterName} with {weaponLabel} while grappling.",
+            $"{PartyLog.Who(this)} attacks {PartyLog.Who(opponent)} with {weaponLabel} while grappling.",
             BuildD20Formula("Attack roll", attackResult.DieRoll, attackMod, attackResult.TotalRoll)
                 + $"{PartyLog.Ac(opponent, $" vs AC {attackResult.TargetAC}")} => {(attackResult.Hit ? "HIT" : "MISS")}",
             "Includes -4 grapple attack penalty.",
@@ -14400,7 +14400,7 @@ public class CharacterController : MonoBehaviour
             {
                 ManeuverName = maneuverName,
                 Success = false,
-                Log = $"{Stats.CharacterName} has no natural attack #{naturalAttackIndex + 1} to make while grappling."
+                Log = $"{PartyLog.Who(this)} has no natural attack #{naturalAttackIndex + 1} to make while grappling."
             };
         }
 
@@ -14434,7 +14434,7 @@ public class CharacterController : MonoBehaviour
             {
                 ManeuverName = maneuverName,
                 Success = false,
-                Log = $"{Stats.CharacterName} cannot attack {opponent.Stats.CharacterName} with its {naturalName} while grappling."
+                Log = $"{PartyLog.Who(this)} cannot attack {PartyLog.Who(opponent)} with its {naturalName} while grappling."
             };
         }
 
@@ -14444,7 +14444,7 @@ public class CharacterController : MonoBehaviour
 
         var logLines = new List<string>
         {
-            $"{Stats.CharacterName} attacks {opponent.Stats.CharacterName} with its {naturalName} while grappling: one natural attack in place of an attack (PHB p.156; MM p.314).",
+            $"{PartyLog.Who(this)} attacks {PartyLog.Who(opponent)} with its {naturalName} while grappling: one natural attack in place of an attack (PHB p.156; MM p.314).",
             attack.GetAttackBreakdown(label),
             PartyLog.Hp(opponent, $"Target HP: {targetHpBefore} -> {opponent.Stats.CurrentHP}")
         };
@@ -14565,7 +14565,7 @@ public class CharacterController : MonoBehaviour
         int rakeCount = rake != null && rake.Attacks != null ? rake.Attacks.Count : 0;
         var logLines = new List<string>
         {
-            $"{Stats.CharacterName} rakes {opponent.Stats.CharacterName}: {rakeCount} extra claw attack(s) against the grappled foe, without the -4 for grappling; this turn is a full attack (MM p.314)."
+            $"{PartyLog.Who(this)} rakes {PartyLog.Who(opponent)}: {rakeCount} extra claw attack(s) against the grappled foe, without the -4 for grappling; this turn is a full attack (MM p.314)."
         };
 
         int totalDamage = 0;
@@ -14616,7 +14616,7 @@ public class CharacterController : MonoBehaviour
             {
                 ManeuverName = "Disarm Small Object",
                 Success = false,
-                Log = $"{Stats.CharacterName} is pinned and cannot disarm a small object."
+                Log = $"{PartyLog.Who(this)} is pinned and cannot disarm a small object."
             };
         }
 
@@ -14635,7 +14635,7 @@ public class CharacterController : MonoBehaviour
         {
             ManeuverName = "Disarm Small Object",
             Success = false,
-            Log = $"{Stats.CharacterName} attempts to disarm a small object from {opponent.Stats.CharacterName}. Disarm Small Object action - Not yet implemented."
+            Log = $"{PartyLog.Who(this)} attempts to disarm a small object from {PartyLog.Who(opponent)}. Disarm Small Object action - Not yet implemented."
         };
     }
 
@@ -14750,7 +14750,7 @@ public class CharacterController : MonoBehaviour
         {
             ManeuverName = maneuverName,
             Success = true,
-            Log = $"{actorName} produces the components of {spell.Name} from its pouch and holds them in hand (a full-round action, no grapple check; PHB p.156)."
+            Log = $"{PartyLog.Who(this, actorName)} produces the components of {spell.Name} from its pouch and holds them in hand (a full-round action, no grapple check; PHB p.156)."
         };
     }
 
@@ -14774,7 +14774,7 @@ public class CharacterController : MonoBehaviour
 
         // A slain druid in a wild shape reverts to her own form and stays dead (PHB p.263, p.37; CHR-020).
         if (WildShapeRules.EndWithoutAction(this, slain: true))
-            GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.Info("🐾", $"{who} reverts to its own form as it dies."));
+            GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.Info("🐾", $"{PartyLog.Who(this, who)} reverts to its own form as it dies."));
 
         if (_sr != null && DeadSprite != null)
             _sr.sprite = DeadSprite;
@@ -14818,7 +14818,7 @@ public class CharacterController : MonoBehaviour
             CharacterController pinnedNoMaintainer = link.PinnedCharacter;
             ClearPinnedState(link);
             if (GameManager.Instance != null && GameManager.Instance.CombatUI != null && pinnedNoMaintainer != null && pinnedNoMaintainer.Stats != null)
-                GameManager.Instance.CombatUI.ShowCombatLog(CombatLogHelper.Expired("⏱", $"Pin on {pinnedNoMaintainer.Stats.CharacterName} ends because the controlling grappler can no longer maintain it."));
+                GameManager.Instance.CombatUI.ShowCombatLog(CombatLogHelper.Expired("⏱", $"Pin on {PartyLog.Who(pinnedNoMaintainer)} ends because the controlling grappler can no longer maintain it."));
             return;
         }
 
@@ -14841,7 +14841,7 @@ public class CharacterController : MonoBehaviour
             string why = couldNotAct
                 ? $"{Stats.CharacterName} cannot act to hold it"
                 : $"{Stats.CharacterName} did not pin again this turn";
-            GameManager.Instance.CombatUI.ShowCombatLog(CombatLogHelper.Expired("⏱", $"Pin on {pinned.Stats.CharacterName} ends after 1 round ({why}). The grapple continues."));
+            GameManager.Instance.CombatUI.ShowCombatLog(CombatLogHelper.Expired("⏱", $"Pin on {PartyLog.Who(pinned)} ends after 1 round ({why}). The grapple continues."));
         }
     }
 
@@ -14984,7 +14984,7 @@ public class CharacterController : MonoBehaviour
             {
                 ManeuverName = type.ToString(),
                 Success = false,
-                Log = $"{Stats.CharacterName} cannot perform {type}: no valid target."
+                Log = $"{PartyLog.Who(this)} cannot perform {type}: no valid target."
             };
         }
 
@@ -14996,7 +14996,7 @@ public class CharacterController : MonoBehaviour
             {
                 ManeuverName = type.ToString(),
                 Success = false,
-                Log = $"{Stats.CharacterName} cannot perform {type}: {target.Stats.CharacterName} is dead."
+                Log = $"{PartyLog.Who(this)} cannot perform {type}: {PartyLog.Who(target)} is dead."
             };
         }
 
@@ -15069,7 +15069,7 @@ public class CharacterController : MonoBehaviour
                 {
                     ManeuverName = type.ToString(),
                     Success = false,
-                    Log = $"{Stats.CharacterName} tries an unknown maneuver."
+                    Log = $"{PartyLog.Who(this)} tries an unknown maneuver."
                 };
         }
     }
@@ -15098,7 +15098,7 @@ public class CharacterController : MonoBehaviour
         {
             ManeuverName = maneuverName,
             Success = false,
-            Log = $"Protection barrier prevents {attackerName} from making bodily contact with {defenderName}. {maneuverName} automatically fails!"
+            Log = $"Protection barrier prevents {PartyLog.Who(this, attackerName)} from making bodily contact with {PartyLog.Who(target, defenderName)}. {maneuverName} automatically fails!"
         };
     }
 
@@ -15441,7 +15441,7 @@ public class CharacterController : MonoBehaviour
 
         if (!CanCounterTrip(tripper, out string reason))
         {
-            result.Log = $"{(Stats != null ? Stats.CharacterName : name)} cannot trip back: {reason}.";
+            result.Log = $"{PartyLog.Who(this, Stats != null ? Stats.CharacterName : name)} cannot trip back: {reason}.";
             return result;
         }
 
@@ -15463,7 +15463,7 @@ public class CharacterController : MonoBehaviour
             tripper.ApplyCondition(CombatConditionType.Prone, -1, Stats.CharacterName);
 
         string checkLine = $"Str check {atkTotal}{PartyLog.Bonus(this, $" (d20 {atkRoll} {CharacterStats.FormatMod(atkModifier)})")} vs "
-            + $"{tripper.Stats.CharacterName}'s Str/Dex check {defTotal}{PartyLog.Bonus(tripper, $" (d20 {defRoll} {CharacterStats.FormatMod(defModifier)})")}"
+            + $"{PartyLog.Who(tripper)}'s Str/Dex check {defTotal}{PartyLog.Bonus(tripper, $" (d20 {defRoll} {CharacterStats.FormatMod(defModifier)})")}"
             + (atkTotal == defTotal ? ", tie broken by modifier or reroll" : string.Empty);
 
         result.Success = success;
@@ -15472,8 +15472,8 @@ public class CharacterController : MonoBehaviour
         result.OpposedRoll = defRoll;
         result.OpposedTotal = defTotal;
         result.Log = success
-            ? $"{Stats.CharacterName} trips {tripper.Stats.CharacterName} back! {checkLine} → PRONE (until standing)."
-            : $"{Stats.CharacterName} tries to trip {tripper.Stats.CharacterName} back and fails. {checkLine}.";
+            ? $"{PartyLog.Who(this)} trips {PartyLog.Who(tripper)} back! {checkLine} → PRONE (until standing)."
+            : $"{PartyLog.Who(this)} tries to trip {PartyLog.Who(tripper)} back and fails. {checkLine}.";
 
         if (success)
             NoticeRules.OnStruck(tripper, this, ranged: false, GameManager.Instance);
@@ -15896,7 +15896,7 @@ public class CharacterController : MonoBehaviour
             {
                 ManeuverName = "Trip",
                 Success = false,
-                Log = $"{(Stats != null ? Stats.CharacterName : name)} cannot trip: {tripReason}."
+                Log = $"{PartyLog.Who(this, Stats != null ? Stats.CharacterName : name)} cannot trip: {tripReason}."
             };
         }
 
@@ -15935,7 +15935,7 @@ public class CharacterController : MonoBehaviour
                     CheckRoll = touchRoll,
                     CheckTotal = touchTotal,
                     OpposedTotal = touchAC,
-                    Log = $"{Stats.CharacterName} fails to trip {target.Stats.CharacterName}. {touchLine}"
+                    Log = $"{PartyLog.Who(this)} fails to trip {PartyLog.Who(target)}. {touchLine}"
                 };
             }
         }
@@ -15952,7 +15952,7 @@ public class CharacterController : MonoBehaviour
             target.ApplyCondition(CombatConditionType.Prone, -1, Stats.CharacterName);
 
         string checkLine = $"Str check {atkTotal}{PartyLog.Bonus(this, $" (d20 {atkRoll} {CharacterStats.FormatMod(atkModifier)})")} vs "
-            + $"{target.Stats.CharacterName}'s Str/Dex check {defTotal}{PartyLog.Bonus(target, $" (d20 {defRoll} {CharacterStats.FormatMod(defModifier)})")}"
+            + $"{PartyLog.Who(target)}'s Str/Dex check {defTotal}{PartyLog.Bonus(target, $" (d20 {defRoll} {CharacterStats.FormatMod(defModifier)})")}"
             + (atkTotal == defTotal ? ", tie broken by modifier or reroll" : string.Empty);
         string prefix = string.IsNullOrEmpty(touchLine) ? string.Empty : touchLine + " ";
 
@@ -15970,8 +15970,8 @@ public class CharacterController : MonoBehaviour
             // defender wants to is its own choice (GameManager.HandleTripAftermath).
             CounterTripAllowed = !success && !freeTripAfterHit && target.CanCounterTrip(this, out _),
             Log = success
-                ? $"{Stats.CharacterName} trips {target.Stats.CharacterName}! {prefix}{checkLine} → PRONE (until standing)."
-                : $"{Stats.CharacterName} fails to trip {target.Stats.CharacterName}. {prefix}{checkLine}."
+                ? $"{PartyLog.Who(this)} trips {PartyLog.Who(target)}! {prefix}{checkLine} → PRONE (until standing)."
+                : $"{PartyLog.Who(this)} fails to trip {PartyLog.Who(target)}. {prefix}{checkLine}."
         };
     }
 
@@ -15986,7 +15986,7 @@ public class CharacterController : MonoBehaviour
             {
                 ManeuverName = "Disarm",
                 Success = false,
-                Log = $"{target.Stats.CharacterName} has no held item to disarm."
+                Log = $"{PartyLog.Who(target)} has no held item to disarm."
             };
         }
 
@@ -16016,7 +16016,7 @@ public class CharacterController : MonoBehaviour
 
         var logLines = new List<string>
         {
-            $"{Stats.CharacterName} attempts to disarm {target.Stats.CharacterName} ({handLabel})",
+            $"{PartyLog.Who(this)} attempts to disarm {PartyLog.Who(target)} ({handLabel})",
             primaryCheck.BreakdownLog,
             $"Result: {primaryCheck.AttackerTotal} vs {primaryCheck.DefenderTotal}{(primaryCheck.Success ? missNote : string.Empty)} - {resultLabel}!"
         };
@@ -16028,24 +16028,24 @@ public class CharacterController : MonoBehaviour
 
             if (disarmedItem == null)
             {
-                logLines.Add($"⚠ {target.Stats.CharacterName}'s held item could not be removed.");
+                logLines.Add($"⚠ {PartyLog.Who(target)}'s held item could not be removed.");
             }
             else if (DisarmerCatchesWeapon(this, attackerHeldWeapon))
             {
                 if (TryEquipDisarmedItem(this, disarmedItem, out EquipSlot equippedSlot))
                 {
-                    logLines.Add($"🤲 {Stats.CharacterName} was unarmed and catches {disarmedItem.Name}, equipping it in {equippedSlot}.");
+                    logLines.Add($"🤲 {PartyLog.Who(this)} was unarmed and catches {disarmedItem.Name}, equipping it in {equippedSlot}.");
                 }
                 else
                 {
                     DropItemToGround(target, disarmedItem);
-                    logLines.Add($"{disarmedItem.Name} drops to the ground in {target.Stats.CharacterName}'s square ({target.GridPosition.x},{target.GridPosition.y}) because {Stats.CharacterName} had no free hand.");
+                    logLines.Add($"{disarmedItem.Name} drops to the ground in {PartyLog.Who(target)}'s square{PartyLog.Place(target, $" ({target.GridPosition.x},{target.GridPosition.y})")} because {PartyLog.Who(this)} had no free hand.");
                 }
             }
             else
             {
                 DropItemToGround(target, disarmedItem);
-                logLines.Add($"{disarmedItem.Name} drops to the ground in {target.Stats.CharacterName}'s square ({target.GridPosition.x},{target.GridPosition.y}).");
+                logLines.Add($"{disarmedItem.Name} drops to the ground in {PartyLog.Who(target)}'s square{PartyLog.Place(target, $" ({target.GridPosition.x},{target.GridPosition.y})")}.");
             }
         }
         else
@@ -16054,7 +16054,7 @@ public class CharacterController : MonoBehaviour
             // unless the attacker has Improved Disarm (PHB p.95: no chance to disarm you).
             if (Stats.HasFeat("Improved Disarm"))
             {
-                logLines.Add($"Improved Disarm: {target.Stats.CharacterName} gets no counter-disarm attempt.");
+                logLines.Add($"Improved Disarm: {PartyLog.Who(target)} gets no counter-disarm attempt.");
             }
             else if (TryGetDisarmTargetHeldItem(this, null, out ItemData counterTargetHeldItem, out EquipSlot counterTargetSlot))
             {
@@ -16074,7 +16074,7 @@ public class CharacterController : MonoBehaviour
 
                 string counterMissNote = string.Empty;
                 bool counterSuccess = counterCheck.Success && !TouchAttackRules.NonspellTouchMissesAfterHit(target, this, false, out counterMissNote);
-                logLines.Add($"↩ Immediate counter-disarm by {target.Stats.CharacterName} (does not provoke AoO). {(counterSuccess ? "Success" : "Failed")} ({counterCheck.AttackerTotal} vs {counterCheck.DefenderTotal}{counterMissNote}).");
+                logLines.Add($"↩ Immediate counter-disarm by {PartyLog.Who(target)} (does not provoke AoO). {(counterSuccess ? "Success" : "Failed")} ({counterCheck.AttackerTotal} vs {counterCheck.DefenderTotal}{counterMissNote}).");
                 logLines.Add(counterCheck.BreakdownLog);
 
                 if (counterSuccess)
@@ -16084,24 +16084,24 @@ public class CharacterController : MonoBehaviour
 
                     if (counterDisarmedItem == null)
                     {
-                        logLines.Add($"⚠ {Stats.CharacterName}'s held item could not be removed by the counter-disarm.");
+                        logLines.Add($"⚠ {PartyLog.Who(this)}'s held item could not be removed by the counter-disarm.");
                     }
                     else if (DisarmerCatchesWeapon(target, counterAttackerHeldWeapon))
                     {
                         if (TryEquipDisarmedItem(target, counterDisarmedItem, out EquipSlot counterEquipSlot))
                         {
-                            logLines.Add($"🤲 {target.Stats.CharacterName} was unarmed and catches {counterDisarmedItem.Name}, equipping it in {counterEquipSlot}.");
+                            logLines.Add($"🤲 {PartyLog.Who(target)} was unarmed and catches {counterDisarmedItem.Name}, equipping it in {counterEquipSlot}.");
                         }
                         else
                         {
                             DropItemToGround(this, counterDisarmedItem);
-                            logLines.Add($"{counterDisarmedItem.Name} drops to the ground in {Stats.CharacterName}'s square ({GridPosition.x},{GridPosition.y}) because {target.Stats.CharacterName} had no free hand.");
+                            logLines.Add($"{counterDisarmedItem.Name} drops to the ground in {PartyLog.Who(this)}'s square{PartyLog.Place(this, $" ({GridPosition.x},{GridPosition.y})")} because {PartyLog.Who(target)} had no free hand.");
                         }
                     }
                     else
                     {
                         DropItemToGround(this, counterDisarmedItem);
-                        logLines.Add($"{counterDisarmedItem.Name} drops to the ground in {Stats.CharacterName}'s square ({GridPosition.x},{GridPosition.y}).");
+                        logLines.Add($"{counterDisarmedItem.Name} drops to the ground in {PartyLog.Who(this)}'s square{PartyLog.Place(this, $" ({GridPosition.x},{GridPosition.y})")}.");
                     }
                 }
                 else
@@ -16111,7 +16111,7 @@ public class CharacterController : MonoBehaviour
             }
             else
             {
-                logLines.Add($"{target.Stats.CharacterName} has no held item to use for a counter-disarm.");
+                logLines.Add($"{PartyLog.Who(target)} has no held item to use for a counter-disarm.");
             }
         }
 
@@ -16201,7 +16201,7 @@ public class CharacterController : MonoBehaviour
         // ThreatSystem.GetManeuverAoOProvokers); the opposed check remains.
         if (GrappleEntryRules.IsJoin(target))
             return Touched(ResolveGrappleHold(target, iterativeAttackBonusOverride, attackBab: iterativeAttackBonusOverride ?? Stats.BaseAttackBonus,
-                joining: true, touchLog: $"Grab: {target.Stats.CharacterName} is already grappling {NameOfGrappleOpponents(target)}, so the grab succeeds automatically and provokes no attack of opportunity from it (PHB p.157, Joining a Grapple)."));
+                joining: true, touchLog: $"Grab: {PartyLog.Who(target)} is already grappling {NameOfGrappleOpponents(target)}, so the grab succeeds automatically and provokes no attack of opportunity from it (PHB p.157, Joining a Grapple)."));
 
         int touchRoll = DiceService.D20("Touch attack");
         GameManager.Instance?.RecordMeleeAttackRoll(this, target); // "actually being attacked" (PHB p.140; ShootingIntoMeleeRules)
@@ -16258,7 +16258,7 @@ public class CharacterController : MonoBehaviour
         {
             string missLog = string.Join("\n\n", new[]
             {
-                $"{Stats.CharacterName} attempts to grapple {target.Stats.CharacterName}",
+                $"{PartyLog.Who(this)} attempts to grapple {PartyLog.Who(target)}",
                 touchBuilder.ToString().TrimEnd(),
                 "Result: Miss!\nGrapple attempt failed"
             });
@@ -16317,8 +16317,8 @@ public class CharacterController : MonoBehaviour
         bool success = !targetTooLarge && DoesAttackerWinGrappleCheck(attackerCheck, defenderCheck);
 
         string resultLine = targetTooLarge
-            ? $"Result: {target.Stats.CharacterName} is two or more size categories larger; the hold automatically fails."
-            : BuildOpposedResultLine(Stats.CharacterName, attackerCheck.Total, target.Stats.CharacterName, defenderCheck.Total, success);
+            ? $"Result: {PartyLog.Who(target)} is two or more size categories larger; the hold automatically fails."
+            : BuildOpposedResultLine(PartyLog.Who(this), attackerCheck.Total, PartyLog.Who(target), defenderCheck.Total, success);
 
         var result = new SpecialAttackResult
         {
@@ -16333,8 +16333,8 @@ public class CharacterController : MonoBehaviour
         var sections = new List<string>
         {
             joining
-                ? $"{Stats.CharacterName} attempts to join the grapple on {target.Stats.CharacterName}"
-                : $"{Stats.CharacterName} attempts to grapple {target.Stats.CharacterName}",
+                ? $"{PartyLog.Who(this)} attempts to join the grapple on {PartyLog.Who(target)}"
+                : $"{PartyLog.Who(this)} attempts to grapple {PartyLog.Who(target)}",
             touchLog,
             attackerCheck.GetBreakdown(),
             defenderCheck.GetBreakdown()
@@ -16349,8 +16349,8 @@ public class CharacterController : MonoBehaviour
 
         RegisterWonGrappleHold(target, joining);
         string outcomeLine = joining
-            ? $"{Stats.CharacterName} joins the grapple on {target.Stats.CharacterName}! Both are GRAPPLED."
-            : $"{Stats.CharacterName} successfully grapples {target.Stats.CharacterName}! Both are GRAPPLED.";
+            ? $"{PartyLog.Who(this)} joins the grapple on {PartyLog.Who(target)}! Both are GRAPPLED."
+            : $"{PartyLog.Who(this)} successfully grapples {PartyLog.Who(target)}! Both are GRAPPLED.";
         outcomeLine += " While grappled: no threatened squares, no attacks of opportunity, no normal movement (only Move grapple action at half speed after winning opposed check).";
         int outcomeIndex = sections.Count;
         sections.Add(resultLine + "\n" + outcomeLine);
@@ -16369,7 +16369,7 @@ public class CharacterController : MonoBehaviour
         result.DamageDealt = hold.Final;
         result.TargetKilled = target.Stats.IsDead;
         sections.Add($"Hold damage (unarmed strike, PHB p.156): {hold.DiceCount}d{hold.DiceSides} + [{hold.Bonus.Describe()}] = {hold.Raw} {(nonlethal ? "nonlethal" : "lethal")} "
-            + $"({target.Stats.CharacterName} takes {hold.Final}) [Rolls: {string.Join(", ", hold.Rolls)}].{PartyLog.Hp(target, $" HP: {hpBefore} -> {target.Stats.CurrentHP}")}");
+            + $"({PartyLog.Who(target)} takes {hold.Final}) [Rolls: {string.Join(", ", hold.Rolls)}].{PartyLog.Hp(target, $" HP: {hpBefore} -> {target.Stats.CurrentHP}")}");
 
         // Step 4: into the target's space (PHB p.156; CMB-294).
         if (!target.Stats.IsDead)
@@ -16383,7 +16383,7 @@ public class CharacterController : MonoBehaviour
             if (!TryGetGrappleLinkBetween(this, target, out _))
             {
                 result.Success = false;
-                sections[outcomeIndex] = resultLine + "\n" + $"{Stats.CharacterName} wins the hold on {target.Stats.CharacterName} but lets go; the grapple ends.";
+                sections[outcomeIndex] = resultLine + "\n" + $"{PartyLog.Who(this)} wins the hold on {PartyLog.Who(target)} but lets go; the grapple ends.";
             }
         }
 
@@ -16403,13 +16403,13 @@ public class CharacterController : MonoBehaviour
         if (!TryPlanGrappleEntry(target, out Vector2Int plannedDestination, out bool alreadyThere, out string noSpaceReason))
         {
             EndGrappleLinkWith(target, "cannot move into the target's space");
-            return $"{Stats.CharacterName} cannot move into {target.Stats.CharacterName}'s space ({noSpaceReason}) and lets go at once; the grapple ends (PHB p.156).";
+            return $"{PartyLog.Who(this)} cannot move into {PartyLog.Who(target)}'s space ({noSpaceReason}) and lets go at once; the grapple ends (PHB p.156).";
         }
 
         if (alreadyThere)
         {
             StartGrappleEntryDisplay(target);
-            return $"{Stats.CharacterName} is already in {target.Stats.CharacterName}'s space.";
+            return $"{PartyLog.Who(this)} is already in {PartyLog.Who(target)}'s space.";
         }
 
         string aooLog = GameManager.Instance != null
@@ -16420,7 +16420,7 @@ public class CharacterController : MonoBehaviour
         if (Stats == null || Stats.IsDead || IsDead || IsUnconscious || !TryGetGrappleLinkBetween(this, target, out _))
         {
             EndGrappleLinkWith(target, "grappler stopped while moving in");
-            return prefix + $"{(Stats != null ? Stats.CharacterName : name)} does not reach {target.Stats.CharacterName}'s space; the grapple ends.";
+            return prefix + $"{PartyLog.Who(this, Stats != null ? Stats.CharacterName : name)} does not reach {PartyLog.Who(target)}'s space; the grapple ends.";
         }
 
         // A space may have filled during the attacks of opportunity: the first one still open. The placement is tested at the
@@ -16431,12 +16431,12 @@ public class CharacterController : MonoBehaviour
             if (TrySetGrapplePosition(destination, sharers, bottomFeet: target.ElevationFeet))
             {
                 StartGrappleEntryDisplay(target);
-                return prefix + $"{Stats.CharacterName} moves into {target.Stats.CharacterName}'s space at ({destination.x}, {destination.y}).";
+                return prefix + $"{PartyLog.Who(this)} moves into {PartyLog.Who(target)}'s space{PartyLog.Place(this, $" at ({destination.x}, {destination.y})")}.";
             }
         }
 
         EndGrappleLinkWith(target, "cannot move into the target's space");
-        return prefix + $"{Stats.CharacterName} cannot move into {target.Stats.CharacterName}'s space and lets go at once; the grapple ends (PHB p.156).";
+        return prefix + $"{PartyLog.Who(this)} cannot move into {PartyLog.Who(target)}'s space and lets go at once; the grapple ends (PHB p.156).";
     }
 
     /// <summary>
@@ -16642,7 +16642,7 @@ public class CharacterController : MonoBehaviour
             {
                 ManeuverName = "Improved Grab",
                 Success = false,
-                Log = $"{Stats.CharacterName} does not have Improved Grab."
+                Log = $"{PartyLog.Who(this)} does not have Improved Grab."
             };
         }
 
@@ -16663,7 +16663,7 @@ public class CharacterController : MonoBehaviour
             {
                 ManeuverName = "Improved Grab",
                 Success = false,
-                Log = $"{Stats.CharacterName} is already in a grapple with {currentOpponent.Stats.CharacterName}."
+                Log = $"{PartyLog.Who(this)} is already in a grapple with {PartyLog.Who(currentOpponent)}."
             };
         }
 
@@ -16673,7 +16673,7 @@ public class CharacterController : MonoBehaviour
             {
                 ManeuverName = "Improved Grab",
                 Success = false,
-                Log = $"{target.Stats.CharacterName} is already in a grapple with {targetOpponent.Stats.CharacterName}."
+                Log = $"{PartyLog.Who(target)} is already in a grapple with {PartyLog.Who(targetOpponent)}."
             };
         }
 
@@ -16694,16 +16694,16 @@ public class CharacterController : MonoBehaviour
         if (success)
             grapplePositioningLog = EstablishGrappleLink(target, establishingAttack, hold);
 
-        string resultLine = BuildOpposedResultLine(Stats.CharacterName, attackerCheck.Total, target.Stats.CharacterName, defenderCheck.Total, success);
+        string resultLine = BuildOpposedResultLine(PartyLog.Who(this), attackerCheck.Total, PartyLog.Who(target), defenderCheck.Total, success);
         string outcomeLine = success
             ? (hold
-                ? $"{Stats.CharacterName} holds {target.Stats.CharacterName} with its {partName}!"
-                : $"{Stats.CharacterName} seizes {target.Stats.CharacterName} with Improved Grab!")
-            : $"{Stats.CharacterName} fails to secure the grapple.";
+                ? $"{PartyLog.Who(this)} holds {PartyLog.Who(target)} with its {partName}!"
+                : $"{PartyLog.Who(this)} seizes {PartyLog.Who(target)} with Improved Grab!")
+            : $"{PartyLog.Who(this)} fails to secure the grapple.";
 
         if (success)
             outcomeLine += hold
-                ? $" {target.Stats.CharacterName} is grappled; {Stats.CharacterName} is not (it takes -20 on grapple checks, keeps its Dex bonus, threatens and may attack other opponents; MM p.310)."
+                ? $" {PartyLog.Who(target)} is grappled; {PartyLog.Who(this)} is not (it takes -20 on grapple checks, keeps its Dex bonus, threatens and may attack other opponents; MM p.310)."
                 : " Both combatants gain the grappled condition.";
 
         if (success && !string.IsNullOrEmpty(grapplePositioningLog))
@@ -16712,8 +16712,8 @@ public class CharacterController : MonoBehaviour
         string log = string.Join("\n\n", new[]
         {
             hold
-                ? $"{Stats.CharacterName} attempts Improved Grab on {target.Stats.CharacterName} (free action), holding with its {partName} only (-20)."
-                : $"{Stats.CharacterName} attempts Improved Grab on {target.Stats.CharacterName} (free action).",
+                ? $"{PartyLog.Who(this)} attempts Improved Grab on {PartyLog.Who(target)} (free action), holding with its {partName} only (-20)."
+                : $"{PartyLog.Who(this)} attempts Improved Grab on {PartyLog.Who(target)} (free action).",
             attackerCheck.GetBreakdown(),
             defenderCheck.GetBreakdown(),
             resultLine + "\n" + outcomeLine
@@ -16749,7 +16749,7 @@ public class CharacterController : MonoBehaviour
             {
                 ManeuverName = "Sunder",
                 Success = false,
-                Log = $"{target.Stats.CharacterName} has no sunderable weapon, shield, or armor equipped."
+                Log = $"{PartyLog.Who(target)} has no sunderable weapon, shield, or armor equipped."
             };
         }
 
@@ -16796,10 +16796,10 @@ public class CharacterController : MonoBehaviour
         string targetLabel = GetSunderTargetDisplayLabel(targetKind, targetItem);
 
         logLines.Add(sunderNatural != null
-            ? $"{Stats.CharacterName} attempts to sunder {target.Stats.CharacterName}'s {targetLabel} ({sunderNatural.Name})"
+            ? $"{PartyLog.Who(this)} attempts to sunder {PartyLog.Who(target)}'s {targetLabel} ({sunderNatural.Name})"
             : unarmedSunder
-                ? $"{Stats.CharacterName} attempts to sunder {target.Stats.CharacterName}'s {targetLabel} (Unarmed strike, {(sunderDamageMode.DealNonlethalDamage ? "nonlethal" : "lethal")})"
-                : $"{Stats.CharacterName} attempts to sunder {target.Stats.CharacterName}'s {targetLabel} ({handLabel})");
+                ? $"{PartyLog.Who(this)} attempts to sunder {PartyLog.Who(target)}'s {targetLabel} (Unarmed strike, {(sunderDamageMode.DealNonlethalDamage ? "nonlethal" : "lethal")})"
+                : $"{PartyLog.Who(this)} attempts to sunder {PartyLog.Who(target)}'s {targetLabel} ({handLabel})");
         logLines.Add("Attacker check: " + PartyLog.Bonus(this,
             $"d20 {attackRoll} + BAB {CharacterStats.FormatMod(attackBab)} + STR {CharacterStats.FormatMod(Stats.STRMod)} + size {CharacterStats.FormatMod(Stats.SizeModifier)}"
             + (Stats.ConditionAttackPenalty != 0 ? $" + condition {CharacterStats.FormatMod(Stats.ConditionAttackPenalty)}" : string.Empty)
@@ -16851,7 +16851,7 @@ public class CharacterController : MonoBehaviour
         {
             // Objects are immune to nonlethal damage (PHB p.165).
             string nonlethalSource = unarmedSunder ? "unarmed strike" : attackerWeapon.Name;
-            logLines.Add($"Damage: none. {Stats.CharacterName}'s {nonlethalSource} deals nonlethal damage, and objects are immune to nonlethal damage (PHB p.165).");
+            logLines.Add($"Damage: none. {PartyLog.Who(this)}'s {nonlethalSource} deals nonlethal damage, and objects are immune to nonlethal damage (PHB p.165).");
             return new SpecialAttackResult
             {
                 ManeuverName = "Sunder",
@@ -16907,7 +16907,7 @@ public class CharacterController : MonoBehaviour
             if (targetKind == SunderTargetKind.MainHand || targetKind == SunderTargetKind.OffHand || targetKind == SunderTargetKind.Shield)
                 target.ApplyCondition(CombatConditionType.Disarmed, 2, Stats.CharacterName);
 
-            logLines.Add($"💥 {target.Stats.CharacterName}'s {targetItem.Name} is destroyed!");
+            logLines.Add($"💥 {PartyLog.Who(target)}'s {targetItem.Name} is destroyed!");
             logLines.Add($"{targetItem.Name} is removed from inventory.");
             return new SpecialAttackResult
             {
@@ -16923,7 +16923,7 @@ public class CharacterController : MonoBehaviour
         }
 
         if (targetItem.IsBroken)
-            logLines.Add($"⚠ {target.Stats.CharacterName}'s {targetItem.Name} is now BROKEN.");
+            logLines.Add($"⚠ {PartyLog.Who(target)}'s {targetItem.Name} is now BROKEN.");
         else
             logLines.Add($"Result: Hit item but it remains intact.");
 
@@ -17308,7 +17308,7 @@ public class CharacterController : MonoBehaviour
             {
                 ManeuverName = "Bull Rush",
                 Success = false,
-                Log = $"{(Stats != null ? Stats.CharacterName : name)} cannot bull rush: {bullRushReason}."
+                Log = $"{PartyLog.Who(this, Stats != null ? Stats.CharacterName : name)} cannot bull rush: {bullRushReason}."
             };
         }
 
@@ -17321,16 +17321,16 @@ public class CharacterController : MonoBehaviour
             attackerCheck.Total, attackerCheck.Total - attackerCheck.BaseRoll,
             defenderCheck.Total, defenderCheck.Total - defenderCheck.BaseRoll);
 
-        string resultLine = BuildOpposedResultLine(Stats.CharacterName, attackerCheck.Total, target.Stats.CharacterName, defenderCheck.Total, success);
+        string resultLine = BuildOpposedResultLine(PartyLog.Who(this), attackerCheck.Total, PartyLog.Who(target), defenderCheck.Total, success);
         int margin = attackerCheck.Total - defenderCheck.Total;
 
         string header = chargeBonus > 0
-            ? $"{Stats.CharacterName} charges and attempts to bull rush {target.Stats.CharacterName}"
-            : $"{Stats.CharacterName} attempts to bull rush {target.Stats.CharacterName}";
+            ? $"{PartyLog.Who(this)} charges and attempts to bull rush {PartyLog.Who(target)}"
+            : $"{PartyLog.Who(this)} attempts to bull rush {PartyLog.Who(target)}";
 
         string outcome = success
-            ? $"{Stats.CharacterName} successfully bull rushes {target.Stats.CharacterName} (wins by {margin}): push 5 ft, farther only by moving with the target (PHB p.154)."
-            : $"{Stats.CharacterName} fails to bull rush {target.Stats.CharacterName}";
+            ? $"{PartyLog.Who(this)} successfully bull rushes {PartyLog.Who(target)} (wins by {margin}): push 5 ft, farther only by moving with the target (PHB p.154)."
+            : $"{PartyLog.Who(this)} fails to bull rush {PartyLog.Who(target)}";
 
         string log = string.Join("\n\n", new[]
         {
@@ -17392,8 +17392,8 @@ public class CharacterController : MonoBehaviour
             OpposedRoll = defRoll,
             OpposedTotal = defTotal,
             Log = success
-                ? $"{Stats.CharacterName} overruns {target.Stats.CharacterName}! ({atkTotal} vs {defTotal}) Target knocked PRONE."
-                : $"{Stats.CharacterName} fails to overrun {target.Stats.CharacterName}. ({atkTotal} vs {defTotal})"
+                ? $"{PartyLog.Who(this)} overruns {PartyLog.Who(target)}! ({atkTotal} vs {defTotal}) Target knocked PRONE."
+                : $"{PartyLog.Who(this)} fails to overrun {PartyLog.Who(target)}. ({atkTotal} vs {defTotal})"
         };
     }
 
@@ -17445,8 +17445,8 @@ public class CharacterController : MonoBehaviour
             OpposedRoll = opposedRoll,
             OpposedTotal = opposedTotal,
             Log = success
-                ? $"{Stats.CharacterName} feints {target.Stats.CharacterName}! Bluff ({PartyLog.Bonus(this, $"{bluffRoll}+{bluffBonus}=")}{bluffTotal}) vs {opposedLabel} ({PartyLog.Bonus(target, $"{opposedRoll}+{opposedBonus}=")}{opposedTotal}). Next melee attack by {Stats.CharacterName} before end of their next turn denies DEX-to-AC (unless target is already flat-footed)."
-                : $"{Stats.CharacterName}'s feint fails: Bluff ({PartyLog.Bonus(this, $"{bluffRoll}+{bluffBonus}=")}{bluffTotal}) vs {target.Stats.CharacterName}'s {opposedLabel} ({PartyLog.Bonus(target, $"{opposedRoll}+{opposedBonus}=")}{opposedTotal})."
+                ? $"{PartyLog.Who(this)} feints {PartyLog.Who(target)}! Bluff ({PartyLog.Bonus(this, $"{bluffRoll}+{bluffBonus}=")}{bluffTotal}) vs {opposedLabel} ({PartyLog.Bonus(target, $"{opposedRoll}+{opposedBonus}=")}{opposedTotal}). Next melee attack by {PartyLog.Who(this)} before end of their next turn denies DEX-to-AC (unless target is already flat-footed)."
+                : $"{PartyLog.Who(this)}'s feint fails: Bluff ({PartyLog.Bonus(this, $"{bluffRoll}+{bluffBonus}=")}{bluffTotal}) vs {PartyLog.Who(target)}'s {opposedLabel} ({PartyLog.Bonus(target, $"{opposedRoll}+{opposedBonus}=")}{opposedTotal})."
         };
     }
 
@@ -17471,7 +17471,7 @@ public class CharacterController : MonoBehaviour
             {
                 ManeuverName = "Coup de Grace",
                 Success = false,
-                Log = $"Coup de Grace failed: {target.Stats.CharacterName} is not adjacent."
+                Log = $"Coup de Grace failed: {PartyLog.Who(target)} is not adjacent."
             };
         }
 
@@ -17481,7 +17481,7 @@ public class CharacterController : MonoBehaviour
             {
                 ManeuverName = "Coup de Grace",
                 Success = false,
-                Log = $"Coup de Grace failed: {target.Stats.CharacterName} is not helpless."
+                Log = $"Coup de Grace failed: {PartyLog.Who(target)} is not helpless."
             };
         }
 
@@ -17491,7 +17491,7 @@ public class CharacterController : MonoBehaviour
             {
                 ManeuverName = "Coup de Grace",
                 Success = false,
-                Log = $"Coup de Grace failed: {target.Stats.CharacterName} is immune to critical hits ({target.Stats.CreatureType})."
+                Log = $"Coup de Grace failed: {PartyLog.Who(target)} is immune to critical hits ({target.Stats.CreatureType})."
             };
         }
 
@@ -17634,14 +17634,14 @@ public class CharacterController : MonoBehaviour
         string notesSegment = cdgNotes.Count > 0 ? string.Join(" ", cdgNotes) + " " : string.Empty;
 
         string saveLine = diedFromDamage
-            ? $"{target.Stats.CharacterName} is slain by damage before the Fortitude save can matter."
+            ? $"{PartyLog.Who(target)} is slain by damage before the Fortitude save can matter."
             : $"Fortitude save:{PartyLog.Save(target, $"d20({fortRoll}) + {fortMod} = ", fortTotal, fortNatural)} vs DC {saveDC} {(fortSucceeded ? "SUCCESS" : "FAILURE")}{fortNatural}.";
 
         string deathLine = diedFromDamage
-            ? $"{target.Stats.CharacterName} is dead."
+            ? $"{PartyLog.Who(target)} is dead."
             : (!fortSucceeded
-                ? $"{target.Stats.CharacterName} dies from the failed save."
-                : (targetKilled ? $"{target.Stats.CharacterName} is dead." : $"{target.Stats.CharacterName} survives."));
+                ? $"{PartyLog.Who(target)} dies from the failed save."
+                : (targetKilled ? $"{PartyLog.Who(target)} is dead." : $"{PartyLog.Who(target)} survives."));
 
         return new SpecialAttackResult
         {
@@ -17654,7 +17654,7 @@ public class CharacterController : MonoBehaviour
             ExtraDamage = riderDamage + specificDelta,
             CritNegated = critNegated,
             RawDamage = rawCriticalDamage,
-            Log = $"{Stats.CharacterName} performs Coup de Grace on helpless {target.Stats.CharacterName} with {damageSource}: "
+            Log = $"{PartyLog.Who(this)} performs Coup de Grace on helpless {PartyLog.Who(target)} with {damageSource}: "
                 + $"{rollSegment} (modifier per roll: {cdgDamage.Describe()}){specificSegment}{sneakSegment}{riderSegment} = {rawCriticalDamage}; "
                 + notesSegment
                 + $"mitigated to {finalDamage}{PartyLog.Hp(target, $" ({hpBefore} → {target.Stats.CurrentHP})")}. "
@@ -18096,7 +18096,7 @@ public class CharacterController : MonoBehaviour
         {
             DropItemToGround(this, rightHand);
             droppedCount++;
-            GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.Info("💨", $"{ownerName} drops {rightHand.Name} ({reason})."));
+            GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.Info("💨", $"{PartyLog.Who(this, ownerName)} drops {rightHand.Name} ({reason})."));
         }
 
         ItemData leftHand = inventory.RemoveEquippedHeldItem(EquipSlot.LeftHand);
@@ -18104,7 +18104,7 @@ public class CharacterController : MonoBehaviour
         {
             DropItemToGround(this, leftHand);
             droppedCount++;
-            GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.Info("💨", $"{ownerName} drops {leftHand.Name} ({reason})."));
+            GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.Info("💨", $"{PartyLog.Who(this, ownerName)} drops {leftHand.Name} ({reason})."));
         }
 
         return droppedCount;
@@ -18570,10 +18570,10 @@ public class CharacterController : MonoBehaviour
     {
         if (ReadiedAction == null)
             return;
-        string what = ReadiedAction.Describe();
+        string what = PartyLog.Naming(ReadiedAction.Watched, ReadiedAction.Describe());
         ReadiedAction = null;
         ReadiedActionLapsedRound = GameManager.Instance != null ? GameManager.Instance.CurrentRoundNumber : 0;
-        GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏰", $"{Stats?.CharacterName ?? name}'s readied action ({what}) lapses."));
+        GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏰", $"{PartyLog.Who(this, Stats?.CharacterName ?? name)}'s readied action ({what}) lapses."));
     }
 
     /// <summary>
