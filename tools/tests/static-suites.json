@@ -2040,6 +2040,17 @@
       "notes": "ENC-001: EncounterSpawnPlacement puts every encounter creature's whole footprint on free grid squares (large and mixed-size groups, preferred squares, edges, no room); pure, no scene"
     },
     {
+      "type": "Tests.Encounters.BetweenFightsTests",
+      "needs": "play",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 181,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Gameplay loop step 2 (2026-12-27): what the rest after a fight (GameManager.RestorePartyAfterCombat, through Harness_RestorePartyAfterCombat) does to each value it touches, one control and one assertion for each: the daily uses of classes, domains, races and items, slots, single-spell records and flags, conditions, poison, item spells in every equipment slot, rings, hit points; what it keeps (prepared spells, XP, gear, ability damage and disease CORE-035, Haste SPL-058); who rests (a dead member stands up, CORE-015; a hidden one does not rest, and an empty party counts no rest). Assertions named after an issue pin today's behaviour, no ruling. The party list holds the suite's own characters while it runs. Needs a scene GameManager and grid."
+    },
+    {
       "type": "Tests.Encounters.PostCombatTreasureTests",
       "needs": "play",
       "skip": "",

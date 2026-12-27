@@ -2,7 +2,7 @@
 
 ## 1. Status
 
-> Status (2026-12-27): **being built. Launched by the owner on 2026-12-27; re-anchored on 15a8ba42 the same day; step 1 is built (2026-12-27), the others are not.** The code was read on master 92865c31, and since then only documents changed (this plan and the lines that point to it), so the line numbers still hold: every file, line, member and issue named here was looked up again at 15a8ba42 (that it is there, not every statement about it). Corrected in the re-anchoring: the reflection list and the input pin (8.0), the counter list of step 29, the callers in step 36, the death sites of step 45, and the launch baseline (section 10). The compile check gives 0 errors and 464 warnings. Nothing here is verified in Play mode until its step is built. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
+> Status (2026-12-27): **being built. Launched by the owner on 2026-12-27; re-anchored on 15a8ba42 the same day; steps 1 and 2 are built (2026-12-27), the others are not.** The code was read on master 92865c31, and since then only documents changed (this plan and the lines that point to it), so the line numbers still hold: every file, line, member and issue named here was looked up again at 15a8ba42 (that it is there, not every statement about it). Corrected in the re-anchoring: the reflection list and the input pin (8.0), the counter list of step 29, the callers in step 36, the death sites of step 45, and the launch baseline (section 10). The compile check gives 0 errors and 464 warnings. Nothing here is verified in Play mode until its step is built. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
 
 58 steps in six blocks. When they are built, the loop can be played as the owner defined it: a 1st-level party of four, days of three or four hidden fights with two hours between them, and a day off in town where everything costs what the books say.
 
@@ -566,6 +566,8 @@ The 1st-level record copies name, race, scores, alignment, deity and domains of 
 
 ### 2. Behaviour tests for rest, reset and fight end (`gl-net`)
 
+> **Built 2026-12-27.** The five scenarios as in the table; the static suite checks the rest value by value, outside a fight. What to know: `gl-reset-party` first ends the fight through `EvaluateCombatEnd`, as play does. A reset in a fight still running ends that fight itself (`EndAttackSequence` calls the combat-end check), and the hero in the air falls. The five `ExpectKnown` rows of `gl-rest-restores` name CORE-015 (the dead stand up) and CORE-036 (negative levels end) beside CORE-035 and SPL-058; the step that changes one of them rewrites its row and the assertion of the same name in `BetweenFightsTests`. The `curse` row pins today's behaviour too (step 26). Proof that the nets hold: with the lines taken out, every row that ends or renews something turned red but one, the fatigue row, which the suite covers. **What step 8 cannot lean on**, because neither the suite nor the scenarios see it: the stash's first filling, the summons' side lists and AI profiles, one of the two condition clears without the other, the visual size, the recalculation of the gear's bonuses, the ring of regeneration's healing (everybody has all his hit points by then), the log lines and the panels. Runs: `docs/TESTING.md` 3.2.
+
 **Goal.** Say in tests what the pinned lines are for, so that the methods can be cut up later. No game code changes.
 
 **Rule.** None.
@@ -928,7 +930,7 @@ The lines are interleaved today: slots (951) sit inside the block that ends effe
 
 **Tests.** The five scenarios of step 2, `rules/combat-end-domination-cleared-by-rest`, `FatigueExhaustionTests`, the rests in scenarios. `campaign/dmg-dungeon` seeds 1-3 hash-equal to step 7. The full set, because the runner rests after every job. The ActionLimitRules pin and the SummonDespawnTiming rest pin are deleted in this commit.
 
-**Docs.** `PARTY_MANAGEMENT.md` 2.7 (its table is wrong on Stunning Fist and on SPL-058's leftovers), `docs/ARCHITECTURE.md`.
+**Docs.** `PARTY_MANAGEMENT.md` 2.7 (its table was corrected in step 2), `docs/ARCHITECTURE.md`.
 
 **Issues.** File at the next free IDs: loose items stay into later fights (closed at step 28); Remove Curse cannot find a curse after the rest (closed at step 26); the false log line (closed at step 57). TST-006 narrowed.
 

@@ -416,6 +416,16 @@ public partial class GameManager
         RestorePartyAfterCombat();
     }
 
+    /// <summary>
+    /// The reset between two encounters (ResetCombatStateForNextEncounter), as the return to encounter selection runs it. It
+    /// stops every coroutine of GameManager and TurnService (CORE-013), so a scenario's turn order ends with it: call it in the
+    /// job's last step, with the checks in the same step.
+    /// </summary>
+    internal void Harness_ResetForNextEncounter()
+    {
+        ResetCombatStateForNextEncounter("ScenarioHarness.NextEncounter");
+    }
+
     /// <summary>One line per piece of turn and prompt state, for soft-lock diagnosis.</summary>
     internal string Harness_DumpState()
     {
