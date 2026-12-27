@@ -1435,16 +1435,14 @@ namespace Tests.Scenarios
 
         private static CharacterCreationData[] BuildCreationParty(ScenarioDef def, bool defaultWhenNone)
         {
-            var classes = new List<string>();
+            var data = new List<CharacterCreationData>();
             foreach (ActorSpec a in def.Actors)
                 if (a.Source.Kind == ActorSourceKind.QuickStart)
-                    classes.Add(a.Source.ClassName);
-            if (classes.Count == 0 && defaultWhenNone)
-                classes.AddRange(DefaultParty);
-            var data = new CharacterCreationData[classes.Count];
-            for (int i = 0; i < classes.Count; i++)
-                data[i] = ActorSource.CreateQuickStart(classes[i]);
-            return data;
+                    data.Add(ActorSource.CreateQuickStart(a.Source.ClassName, a.Source.Level));
+            if (data.Count == 0 && defaultWhenNone)
+                foreach (string className in DefaultParty)
+                    data.Add(ActorSource.CreateQuickStart(className));
+            return data.ToArray();
         }
 
         /// <summary>Null when the world is clean, else the problems.</summary>

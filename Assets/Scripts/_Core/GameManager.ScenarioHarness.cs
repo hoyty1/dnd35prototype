@@ -86,6 +86,33 @@ public partial class GameManager
     }
 
     /// <summary>
+    /// Builds <paramref name="data"/> into <paramref name="slot"/>, a test's own controller, through the real
+    /// <see cref="SetupCreatedCharacters"/>, and leaves the party slots as they were: PC1 is the test's controller for the
+    /// call only, and the first party panel gets its class icon back. The caller destroys the controller (TestHelpers.Cleanup).
+    /// </summary>
+    internal void Harness_BuildCreatedCharacter(CharacterController slot, CharacterCreationData data)
+    {
+        CharacterController first = PC1;
+        UnityEngine.UI.Image panelIcon = CombatUI != null ? CombatUI.PC1Icon : null;
+        Sprite iconSprite = panelIcon != null ? panelIcon.sprite : null;
+        bool iconShown = panelIcon != null && panelIcon.enabled;
+        PC1 = slot;
+        try
+        {
+            SetupCreatedCharacters(new[] { data });
+        }
+        finally
+        {
+            PC1 = first;
+            if (panelIcon != null)
+            {
+                panelIcon.sprite = iconSprite;
+                panelIcon.enabled = iconShown;
+            }
+        }
+    }
+
+    /// <summary>
     /// Puts an exactly built character into PC slot 0-3 at <paramref name="pos"/>, the way the
     /// <c>Configure*TestParty</c> presets do (GameManager.TestConfigs.cs): Init, inventory with the
     /// class starting kit, RecalculateStats, status/concentration/spellcasting components, then the

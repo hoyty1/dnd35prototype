@@ -56,6 +56,8 @@ namespace Tests.Scenarios
     {
         public ActorSourceKind Kind { get; private set; }
         public string ClassName { get; private set; }
+        /// <summary>QuickStart sources: the ready-made character's level, 3 unless the scenario asks for 1 (<see cref="ReadyMadeCharacters"/>).</summary>
+        public int Level { get; private set; } = 3;
         public Func<CharacterStats> Build { get; private set; }
         public string NpcId { get; private set; }
         /// <summary>Optional stable name for the trace (an Npc source whose id is generated per job, e.g. a DMG spawn id).</summary>
@@ -73,6 +75,10 @@ namespace Tests.Scenarios
 
         public static ActorSource QuickStart(string className)
             => new ActorSource { Kind = ActorSourceKind.QuickStart, ClassName = className };
+
+        /// <summary>The ready-made character of <paramref name="className"/> at <paramref name="level"/> 1 or 3 (<see cref="ReadyMadeCharacters.Get"/>).</summary>
+        public static ActorSource QuickStart(string className, int level)
+            => new ActorSource { Kind = ActorSourceKind.QuickStart, ClassName = className, Level = level };
 
         /// <summary>
         /// An exactly built character for a PC slot. Set BAB through BaseAttackBonusOverride; writes to
@@ -95,36 +101,21 @@ namespace Tests.Scenarios
         {
             switch (Kind)
             {
-                case ActorSourceKind.QuickStart: return "quickstart:" + ClassName;
+                case ActorSourceKind.QuickStart: return "quickstart:" + ClassName + (Level == 3 ? "" : ":" + Level);
                 case ActorSourceKind.Stats: return "stats";
                 case ActorSourceKind.Adopted: return "adopted";
                 default: return "npc:" + (Label ?? NpcId);
             }
         }
 
-        /// <summary>The classes that have a Quick Start character (the class files' GetQuickStartCharacter).</summary>
-        public static readonly string[] QuickStartClasses =
-            { "Fighter", "Rogue", "Cleric", "Wizard", "Monk", "Barbarian", "Sorcerer", "Ranger", "Paladin", "Bard", "Druid" };
+        /// <summary>The classes that have a Quick Start character.</summary>
+        public static readonly string[] QuickStartClasses = ReadyMadeCharacters.Classes;
 
-        /// <summary>A new Quick Start creation record for <paramref name="className"/>, or null for an unknown class.</summary>
-        public static CharacterCreationData CreateQuickStart(string className)
-        {
-            switch (className)
-            {
-                case "Fighter": return FighterClass.GetQuickStartCharacter();
-                case "Rogue": return RogueClass.GetQuickStartCharacter();
-                case "Cleric": return ClericClass.GetQuickStartCharacter();
-                case "Wizard": return WizardClass.GetQuickStartCharacter();
-                case "Monk": return MonkClass.GetQuickStartCharacter();
-                case "Barbarian": return BarbarianClass.GetQuickStartCharacter();
-                case "Sorcerer": return SorcererClass.GetQuickStartCharacter();
-                case "Ranger": return RangerClass.GetQuickStartCharacter();
-                case "Paladin": return PaladinClass.GetQuickStartCharacter();
-                case "Bard": return BardClass.GetQuickStartCharacter();
-                case "Druid": return DruidClass.GetQuickStartCharacter();
-                default: return null;
-            }
-        }
+        /// <summary>A new 3rd-level Quick Start creation record for <paramref name="className"/>, or null for an unknown class.</summary>
+        public static CharacterCreationData CreateQuickStart(string className) => CreateQuickStart(className, 3);
+
+        /// <summary>A new ready-made creation record for <paramref name="className"/> at <paramref name="level"/> 1 or 3, or null for an unknown class.</summary>
+        public static CharacterCreationData CreateQuickStart(string className, int level) => ReadyMadeCharacters.Get(className, level);
     }
 
     /// <summary>One combatant of a scenario.</summary>
@@ -437,6 +428,8 @@ namespace Tests.Scenarios
                     pcSlots++;
                     if (a.Source.Kind == ActorSourceKind.QuickStart && Array.IndexOf(ActorSource.QuickStartClasses, a.Source.ClassName) < 0)
                         problems.Add(a.Key + ": no Quick Start character for class '" + a.Source.ClassName + "'");
+                    if (a.Source.Kind == ActorSourceKind.QuickStart && a.Source.Level != 1 && a.Source.Level != 3)
+                        problems.Add(a.Key + ": no Quick Start character of level " + a.Source.Level + " (1 or 3)");
                     if (a.Source.Kind == ActorSourceKind.Stats && a.Source.Build == null)
                         problems.Add(a.Key + ": Stats source without a build function");
                 }

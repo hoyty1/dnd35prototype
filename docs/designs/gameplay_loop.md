@@ -2,7 +2,7 @@
 
 ## 1. Status
 
-> Status (2026-12-27): **being built. Launched by the owner on 2026-12-27; re-anchored on 15a8ba42 the same day; no step is built yet.** The code was read on master 92865c31, and since then only documents changed (this plan and the lines that point to it), so the line numbers still hold: every file, line, member and issue named here was looked up again at 15a8ba42 (that it is there, not every statement about it). Corrected in the re-anchoring: the reflection list and the input pin (8.0), the counter list of step 29, the callers in step 36, the death sites of step 45, and the launch baseline (section 10). The compile check gives 0 errors and 464 warnings. Nothing here is verified in Play mode until its step is built. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
+> Status (2026-12-27): **being built. Launched by the owner on 2026-12-27; re-anchored on 15a8ba42 the same day; step 1 is built (2026-12-27), the others are not.** The code was read on master 92865c31, and since then only documents changed (this plan and the lines that point to it), so the line numbers still hold: every file, line, member and issue named here was looked up again at 15a8ba42 (that it is there, not every statement about it). Corrected in the re-anchoring: the reflection list and the input pin (8.0), the counter list of step 29, the callers in step 36, the death sites of step 45, and the launch baseline (section 10). The compile check gives 0 errors and 464 warnings. Nothing here is verified in Play mode until its step is built. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
 
 58 steps in six blocks. When they are built, the loop can be played as the owner defined it: a 1st-level party of four, days of three or four hidden fights with two hours between them, and a day off in town where everything costs what the books say.
 
@@ -511,6 +511,8 @@ LodgingRules                                                 step 55
 **Block 1: groundwork (steps 1 to 15)**
 
 ### 1. Ready-made characters of 1st level (`frame-ready-1st`)
+
+> **Built 2026-12-27** as written. Every package was read again (PHB p.26-58) and every name of the table checked in the game. What to know: the wizard's book holds every cantrip, so also the placeholders among them (Detect Magic, Read Magic); none is prepared. The scenario is in `Tests/Scenarios/Catalog/ReadyMadeScenarios.cs`. A static suite builds a created character with `GameManager.Harness_BuildCreatedCharacter` (editor only), which leaves the party slots alone. Runs: `docs/TESTING.md` 3.2.
 
 **Goal.** Eleven 1st-level ready-made characters exist as data, beside the 3rd-level ones. Play and tests can ask for either.
 
@@ -2965,7 +2967,7 @@ They are the builder's, not the owner's, except that the first would change a re
 - That the list of suites that read source files is complete: it comes from a search for `ReadAllText`; a pin written in another way could be missing.
 - That the spawn has no dice but the wand charges: a text search, not a trace. `SpawnSeed` covers a miss.
 - That nothing needs a prepared creature's database entry after the fight (step 24), and whether any panel shows an enemy's name between the reset and the next fight.
-- That Toughness, Scribe Scroll and the weapon choices work for a ready-made record as written in step 1's table. Scores and hit points of the ready-made heroes are the game's own, not the book's.
+- Scores and hit points of the ready-made heroes are the game's own, not the book's.
 - Weights of the plain goods against a weak hero's load (step 19).
 - That a dozen activities fit in one cell of the day-off screen (step 42).
 - That no enemy gear is chosen by a scroll or wand price (step 44), and that the list of death sites is complete (step 45: a search for writes of -10 and lower, and for damage built from `CurrentHP +`).
