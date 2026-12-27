@@ -2,7 +2,7 @@
 
 ## 1. Status
 
-> Status (2026-12-27): **being built. Launched by the owner on 2026-12-27; re-anchored on 15a8ba42 the same day; steps 1 to 6 are built (2026-12-27), the others are not.** The code was read on master 92865c31, and since then only documents changed (this plan and the lines that point to it), so the line numbers still hold: every file, line, member and issue named here was looked up again at 15a8ba42 (that it is there, not every statement about it). Corrected in the re-anchoring: the reflection list and the input pin (8.0), the counter list of step 29, the callers in step 36, the death sites of step 45, and the launch baseline (section 10). The compile check gives 0 errors and 464 warnings. Nothing here is verified in Play mode until its step is built. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
+> Status (2026-12-27): **being built. Launched by the owner on 2026-12-27; re-anchored on 15a8ba42 the same day; steps 1 to 7 are built (2026-12-27), the others are not.** The code was read on master 92865c31, and since then only documents changed (this plan and the lines that point to it), so the line numbers still hold: every file, line, member and issue named here was looked up again at 15a8ba42 (that it is there, not every statement about it). Corrected in the re-anchoring: the reflection list and the input pin (8.0), the counter list of step 29, the callers in step 36, the death sites of step 45, and the launch baseline (section 10). The compile check gives 0 errors and 464 warnings. Nothing here is verified in Play mode until its step is built. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
 
 58 steps in six blocks. When they are built, the loop can be played as the owner defined it: a 1st-level party of four, days of three or four hidden fights with two hours between them, and a day off in town where everything costs what the books say.
 
@@ -753,9 +753,9 @@ internal sealed class CampaignRun {
 > - *The fighters* are taken in `StartCombat` (`_fightersThisCombat`, from `GetPartyForXP`). Appraisal still looks at every party member (ITM-559).
 > - *`PostFightContext.AftermathRan`* is an addition: without it nobody could see an empty stage run.
 > - *`FullRest` is there and nothing reads it* until step 8.
-> - *The option `postfight=policy`* plays a campaign without windows; the windows stay the default. The policy stops at a level-up as the window run does (step 7).
+> - *The option `postfight=policy`* plays a campaign without windows; the windows stay the default. Until step 7 both stopped at a level-up.
 > - *Open: CLAUDE.md* was not edited by the step's agents. It still needs the code map row for `Campaign/` (`PostFight/`; the stages are in `_Core/GameManager.PostFight.cs`), 85 instead of 84 GameManager files and 22 instead of 21 partials in `_Core/`.
-> - *Character creation* shows its level-ups through `UiPostFightDecider.ShowLevelUps`; step 7 replaces both.
+> - *Character creation* shows its level-ups through `UiPostFightDecider.ShowLevelUps`; step 7 replaced both (`LevelUpFlow`).
 > - *Two differences, both only when a window cannot be built:* without a loot window the game goes on with nothing looted (named below); without an XP window it now asks for the level-ups before the rest, where it left them out. Neither happens while there is a canvas.
 
 **Goal.** Make the way from the last blow to the rest a list of plain steps with a decider: windows answer in play, a policy answers in the test. The player sees no difference.
@@ -864,6 +864,17 @@ public static class LevelUpRules {
 **Risks.** `FeatSelectionUI` tests prerequisites by swapping the character's feat list for a moment (:1028-1047). Move that trick as it is. If the step is too long, split it after skills: spells and domains become 5b.
 
 ### 7. The level-up decider and the test's policy (`gl-levelup-policy`)
+
+> **Built 2026-12-27,** whole. The runs are in `docs/TESTING.md` 3.2: the golden record is equal to the letter, no hash moved. The policy's table is in `docs/TESTING.md` 3.4. What to know:
+>
+> - *The order of a level-up is in one place now,* `Character/Progression/LevelUpFlow.cs`: `Run(characters, done)` (after a fight and after character creation), `Run(character, decider, done)`, `RunChoices` (what comes after class and ability score). It asks an `ILevelUpDecider` and applies each answer through `LevelUpRules`. A second answer is ignored; a missing one of a synchronous decider is an error in the log, and so is a level that still waits at its end: the flow then stops and leaves the rest pending, instead of asking for ever (step 11 changes how levels are queued). `LevelUpUI` keeps the class and the ability score, `CharacterCreationManager` one method for each panel; `LevelUpUI.ShowForCharacter`, `CharacterCreationManager.StartLevelUpFlow` and `UiPostFightDecider.ShowLevelUps` are gone.
+> - *One question more than step 6 has choices:* `PrepareSpells`, asked at the end of a level of a caster who prepares. The windows answer with nothing, as before. **Step 36 takes the policy's answer out there** (`CampaignPolicy.PrepareSpells`).
+> - *The hook* is `ScenarioHooks.LevelUpDecider`, set for campaign jobs only, with the windows and with `postfight=policy` alike: the level-up windows are not pressed in a campaign.
+> - *The end "level reached" is gone.* A campaign that ended with it goes on; the hash of its last leg is the same, its record is longer. `leg.txt` has a line `level-up | ...` for each choice, only in legs with a new level.
+> - *`multiclass=<class>`* is built and played for a new wizard and a new cleric: each hero without the class takes his next level in it, then goes on in the class he began with, so from 4th level on the two are two levels apart, which step 12 needs. It takes one of the eleven classes.
+> - *The policy is stricter than the table below in one thing:* a list names a feat once, so nobody takes a second Weapon Focus for a weapon he does not use; Toughness may repeat. A wizard's new spells, which the game itself puts into open slots, stay there. A slot spent today stays spent (it matters from step 29).
+> - *Step 10 moves these legs* (feats at the printed level): the policy's lists hold enough feats for both.
+> - *A 1st-level party that reaches 2nd level* does so at its 12th to 14th fight; of the four that were played on, none lived longer than eight fights more.
 
 **Goal.** A level-up can be answered without a window. The many-fights test plays on past the first new level.
 

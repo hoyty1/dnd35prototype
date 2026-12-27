@@ -3,22 +3,18 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// Reuses character creation selection panels during post-combat level-up: after the class and the ability score
-/// (<see cref="LevelUpUI"/>) it asks the ranger's choices, the feats, the skills, a new wizard's school and familiar and the
-/// spells, one panel after the other. It holds the order and the texts; every rule is in <see cref="LevelUpRules"/>.
+/// The selection panels of character creation, one method for each choice of a level-up they serve
+/// (<see cref="UiLevelUpDecider"/>). It holds the texts and builds a panel when it is first needed; the order of the choices is
+/// in <see cref="LevelUpFlow"/>, every rule in <see cref="LevelUpRules"/>. A panel that cannot be built answers with nothing.
 /// </summary>
 public class CharacterCreationManager : MonoBehaviour
 {
-    private LevelUpSession _session;
-    private Action _levelUpCompleteCallback;
-
     private FeatSelectionUI _featSelectionUI;
     private SkillsUIPanel _skillsUI;
     private SpellSelectionUI _spellSelectionUI;
     private DomainSelectionUI _domainSelectionUI;
     private WizardSpecializationUI _wizardSpecializationUI;
     private FamiliarSelectionUI _familiarSelectionUI;
-    private bool _domainSelectionAttemptedThisFlow;
 
     /// <summary>
     /// Existing/new-character creation entry point (placeholder for compatibility).
@@ -28,56 +24,14 @@ public class CharacterCreationManager : MonoBehaviour
         onComplete?.Invoke();
     }
 
-    /// <summary>
-    /// Starts level-up flow using existing character creation components.
-    /// </summary>
-    public void StartLevelUpFlow(LevelUpSession session, Action onComplete)
+    /// <summary>The picker for one feat list of the level.</summary>
+    public void ShowFeatSelection(LevelUpSession session, LevelUpFeatSource source, int count, int monkLevel, Action<IList<string>> answer)
     {
-        if (session?.Stats == null)
-        {
-            Debug.LogWarning("[CharacterCreationManager] StartLevelUpFlow called with null character/stats.");
-            onComplete?.Invoke();
-            return;
-        }
-
-        _session = session;
-        _session.Data ??= new LevelUpData { Character = session.Character };
-        _levelUpCompleteCallback = onComplete;
-        _domainSelectionAttemptedThisFlow = false;
-
-        Debug.Log($"[CharacterCreationManager] Starting level-up flow for {_session.Stats.CharacterName} (level {_session.Stats.Level})");
-
-        // The ranger's choices come first: his combat style feats count as prerequisites while the style applies, and PHB
-        // p.87 lets a character take a feat at the level he gains its prerequisite (CHR-020).
-        ShowRangerChoices(() => ShowFeatSelection(LevelUpRules.FeatOffers(_session), 0));
-    }
-
-    /// <summary>Asks the feat lists from <paramref name="index"/> on, one after the other, then the skills.</summary>
-    private void ShowFeatSelection(List<(LevelUpFeatSource source, int count)> offers, int index)
-    {
-        if (index >= offers.Count)
-        {
-            ShowSkillSelection();
-            return;
-        }
-
-        LevelUpFeatSource source = offers[index].source;
-        int count = offers[index].count;
-        int monkLevel = source == LevelUpFeatSource.MonkBonus ? _session.Data.MonkBonusFeatLevelToSelect : 0;
-        CharacterStats stats = _session.Stats;
-
         FeatSelectionUI featUI = FindOrCreateFeatSelectionUI();
         if (featUI == null)
         {
             Debug.LogWarning("[CharacterCreationManager] FeatSelectionUI unavailable. Skipping feat step.");
-            ShowFeatSelection(offers, index + 1);
-            return;
-        }
-
-        if (LevelUpRules.HasNothingToPick(stats, source, monkLevel))
-        {
-            Debug.Log($"[CharacterCreationManager] {stats.CharacterName} already has every monk bonus feat of level {monkLevel}; no pick.");
-            ShowFeatSelection(offers, index + 1);
+            answer(null);
             return;
         }
 
@@ -102,13 +56,9 @@ public class CharacterCreationManager : MonoBehaviour
                 break;
         }
 
-        featUI.OnFeatsConfirmed = selected =>
-        {
-            LevelUpRules.ApplyFeats(stats, selected);
-            ShowFeatSelection(offers, index + 1);
-        };
+        featUI.OnFeatsConfirmed = selected => answer(selected);
         featUI.OpenForSelection(
-            stats,
+            session.Stats,
             count,
             fighterBonusOnly: source == LevelUpFeatSource.FighterBonus,
             title: title,
@@ -118,58 +68,36 @@ public class CharacterCreationManager : MonoBehaviour
             allowCancel: false);
     }
 
-    private void ShowSkillSelection()
+    /// <summary>The skill rows; the points are spent on the character while the panel is open.</summary>
+    public void ShowSkillSelection(LevelUpSession session, Action done)
     {
-        if (LevelUpRules.SkillPoints(_session) <= 0)
-        {
-            ShowWizardLevelOneChoices();
-            return;
-        }
-
         SkillsUIPanel skillsUI = FindOrCreateSkillSelectionUI();
         if (skillsUI == null)
         {
             Debug.LogWarning("[CharacterCreationManager] SkillsUIPanel unavailable. Skipping skill step.");
-            ShowWizardLevelOneChoices();
+            done();
             return;
         }
 
-        skillsUI.ShowForLevelUp(_session, ShowWizardLevelOneChoices);
-    }
-
-    private void ShowWizardLevelOneChoices()
-    {
-        if (LevelUpRules.NeedsWizardChoices(_session))
-            ShowWizardSpecializationSelection();
-        else
-            ShowSpellSelection();
+        skillsUI.ShowForLevelUp(session, done);
     }
 
     /// <summary>
     /// A ranger's choices due at his new ranger level (PHB p.47-48; CHR-020): the combat style at 2nd and a favored enemy
-    /// at 1st, 5th, 10th... with its +2 increase. Any choice still pending from creation is asked here too. Asked
-    /// before feat selection, then continues with <paramref name="next"/>.
+    /// at 1st, 5th, 10th... with its +2 increase.
     /// </summary>
-    private void ShowRangerChoices(Action next)
+    public void ShowRangerChoices(LevelUpSession session, Action done)
     {
-        CharacterStats stats = _session.Stats;
-        if (!RangerRules.HasPendingChoices(stats))
-        {
-            next?.Invoke();
-            return;
-        }
-
         RangerFeatureSelectionUI rangerUI = FindOrCreateRangerFeatureSelectionUI();
         if (rangerUI == null)
         {
             Debug.LogWarning("[CharacterCreationManager] RangerFeatureSelectionUI unavailable. The ranger choices stay pending.");
-            next?.Invoke();
+            done();
             return;
         }
 
-        stats.RangerFavoredEnemies ??= new FavoredEnemyData();
-        stats.RangerCombatStyle ??= new CombatStyleData();
-        rangerUI.Show(stats.CharacterName, stats.RangerLevel, stats.RangerFavoredEnemies, stats.RangerCombatStyle, next);
+        CharacterStats stats = session.Stats;
+        rangerUI.Show(stats.CharacterName, stats.RangerLevel, stats.RangerFavoredEnemies, stats.RangerCombatStyle, done);
     }
 
     private RangerFeatureSelectionUI FindOrCreateRangerFeatureSelectionUI()
@@ -189,106 +117,60 @@ public class CharacterCreationManager : MonoBehaviour
         return ui;
     }
 
-    private void ShowWizardSpecializationSelection()
+    /// <summary>The school of a new wizard.</summary>
+    public void ShowWizardSpecializationSelection(LevelUpSession session, Action<WizardSpecialization> answer)
     {
         WizardSpecializationUI specializationUI = FindOrCreateWizardSpecializationUI();
         if (specializationUI == null)
         {
             Debug.LogWarning("[CharacterCreationManager] WizardSpecializationUI unavailable. Defaulting to generalist.");
-            LevelUpRules.ApplySpecialization(_session, null);
-            ShowWizardFamiliarSelection();
+            answer(null);
             return;
         }
 
-        WizardSpecialization initial = _session.Stats.WizardSpecialization ?? WizardSpecialization.CreateGeneralist();
-        specializationUI.Show(initial, selected =>
-        {
-            LevelUpRules.ApplySpecialization(_session, selected);
-            ShowWizardFamiliarSelection();
-        });
+        specializationUI.Show(session.Stats.WizardSpecialization ?? WizardSpecialization.CreateGeneralist(), selected => answer(selected));
     }
 
-    private void ShowWizardFamiliarSelection()
+    /// <summary>The familiar of a new wizard.</summary>
+    public void ShowWizardFamiliarSelection(LevelUpSession session, Action<WizardFamiliar> answer)
     {
         FamiliarSelectionUI familiarUI = FindOrCreateFamiliarSelectionUI();
         if (familiarUI == null)
         {
             Debug.LogWarning("[CharacterCreationManager] FamiliarSelectionUI unavailable. Defaulting to no familiar.");
-            LevelUpRules.ApplyFamiliar(_session, null);
-            ShowSpellSelection();
+            answer(null);
             return;
         }
 
-        WizardFamiliar initial = _session.Stats.WizardFamiliar ?? WizardFamiliar.CreateNone();
-        familiarUI.Show(initial, selected =>
-        {
-            LevelUpRules.ApplyFamiliar(_session, selected);
-            ShowSpellSelection();
-        });
+        familiarUI.Show(session.Stats.WizardFamiliar ?? WizardFamiliar.CreateNone(), selected => answer(selected));
     }
 
-    private void ShowDomainSelection()
+    /// <summary>The domains of a new cleric.</summary>
+    public void ShowDomainSelection(LevelUpSession session, int count, Action<IList<string>> answer)
     {
         DomainSelectionUI domainUI = FindOrCreateDomainSelectionUI();
         if (domainUI == null)
         {
             Debug.LogWarning("[CharacterCreationManager] DomainSelectionUI unavailable. Continuing without changes.");
-            ShowSpellSelection();
+            answer(null);
             return;
         }
 
-        domainUI.Show(_session.Character, LevelUpRules.DomainsToChoose, selectedDomains =>
-        {
-            LevelUpRules.ApplyDomains(_session, selectedDomains);
-            Debug.Log($"[CharacterCreation] Domains selected: {string.Join(", ", _session.Stats.ChosenDomains)}");
-            ShowSpellSelection();
-        });
+        domainUI.Show(session.Character, count, selected => answer(selected));
     }
 
-    private void ShowSpellSelection()
+    /// <summary>The spells a wizard, sorcerer or bard adds.</summary>
+    public void ShowSpellSelection(LevelUpSession session, LevelUpSpellOffer offer, Action<IList<string>> answer)
     {
-        if (!LevelUpRules.NeedsSpellStep(_session))
-        {
-            CompleteLevelUp();
-            return;
-        }
-
-        // Before the domains: their slots are made anew when they are chosen.
-        LevelUpRules.EnsureSpellcasting(_session);
-
-        if (LevelUpRules.NeedsDomains(_session) && !_domainSelectionAttemptedThisFlow)
-        {
-            _domainSelectionAttemptedThisFlow = true;
-            ShowDomainSelection();
-            return;
-        }
-
         SpellSelectionUI spellUI = FindOrCreateSpellSelectionUI();
         if (spellUI == null)
         {
             Debug.LogWarning("[CharacterCreationManager] SpellSelectionUI unavailable. Skipping spell step.");
-            CompleteLevelUp();
+            answer(null);
             return;
         }
 
-        spellUI.ShowForLevelUp(_session.Character, _session.AdvancingClass, selectedSpellIds =>
-        {
-            LevelUpRules.ApplySpells(_session, selectedSpellIds);
-            CompleteLevelUp();
-        });
-    }
-
-    private void CompleteLevelUp()
-    {
-        Debug.Log($"[CharacterCreationManager] Level-up flow complete for {_session.Stats.CharacterName}");
-        LevelUpRules.Finish(_session); // the caller asks whether another level is waiting (LevelUpUI)
-
-        Action callback = _levelUpCompleteCallback;
-        _session = null;
-        _levelUpCompleteCallback = null;
-        _domainSelectionAttemptedThisFlow = false;
-
-        callback?.Invoke();
+        spellUI.ShowForLevelUp(session.Character, offer, selected => answer(selected));
     }
 
     private FeatSelectionUI FindOrCreateFeatSelectionUI()

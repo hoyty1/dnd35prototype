@@ -439,6 +439,12 @@ public partial class GameManager
     }
 
     /// <summary>
+    /// What follows character creation (gameplay loop step 7): the level-ups waiting in <see cref="PCs"/>, then the encounter
+    /// list. Call it inside <see cref="Harness_KeepSession"/>.
+    /// </summary>
+    internal void Harness_RunCreationLevelUps() => ProcessCreationLevelUpsThenPromptEncounterSelection();
+
+    /// <summary>
     /// Runs <paramref name="test"/>, then puts back what the after-fight stages change of the session: the phase, whether the
     /// encounter list waits, the defeated enemies and the treasure; gold, stash and counters are a new game's.
     /// </summary>

@@ -109,6 +109,10 @@ namespace Tests.Scenarios
             Assert(o != null && error == null && o.PostFight == PostFightMode.Policy && o.ToString().EndsWith(";postfight=policy")
                    && RunOptions.Parse("", out _).PostFight == PostFightMode.Windows && RunOptions.Parse("postfight=none", out _) == null,
                 "postfight=policy is read and written, the windows answer without it, and anything else is refused", error);
+            o = RunOptions.Parse("multiclass=wizard", out error);
+            Assert(o != null && error == null && o.Multiclass == "Wizard" && o.ToString().EndsWith(";multiclass=Wizard")
+                   && RunOptions.Parse("", out _).Multiclass == null && RunOptions.Parse("multiclass=adept", out _) == null,
+                "multiclass= takes a class a hero may have, by its own name, and nobody multiclasses without it", error);
             string hint = ScenarioCatalog.NoMatch("campaign/test/leg-07");
             Assert(hint.Contains("'campaign/test' ") && hint.Contains("legs=7,") && !ScenarioCatalog.NoMatch("rules/x").Contains("legs="), "A leg's id as a filter names the campaign and legs= to run in its place", hint);
         }

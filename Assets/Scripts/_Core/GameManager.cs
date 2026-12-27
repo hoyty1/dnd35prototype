@@ -776,7 +776,7 @@ public partial class GameManager : MonoBehaviour
         }
 
         Debug.Log($"[GameManager] Processing creation level-up sequence for {charactersNeedingLevelUp.Count} character(s).");
-        UiPostFightDecider.ShowLevelUps(charactersNeedingLevelUp, () =>
+        LevelUpFlow.Run(charactersNeedingLevelUp, () =>
         {
             UpdateAllStatsUI();
             PromptEncounterSelection();

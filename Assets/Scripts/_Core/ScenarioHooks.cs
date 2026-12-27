@@ -118,6 +118,12 @@ public static class ScenarioHooks
     /// </summary>
     public static IPostFightDecider PostFightDecider;
 
+    /// <summary>
+    /// Who makes the choices of a level-up in place of the player's windows (gameplay loop step 7): LevelUpFlow reads it for
+    /// each character. The harness sets one for the jobs of a campaign only. Null everywhere else: UiLevelUpDecider answers.
+    /// </summary>
+    public static ILevelUpDecider LevelUpDecider;
+
     /// <summary>When true, GameManager.Update ignores mouse and keyboard world input.</summary>
     public static bool SuppressPlayerInput;
 
@@ -265,6 +271,7 @@ public static class ScenarioHooks
         if (ForcedFirstInitiative != null) set.Add(nameof(ForcedFirstInitiative));
         if (AwarenessOverride != null) set.Add(nameof(AwarenessOverride));
         if (PostFightDecider != null) set.Add(nameof(PostFightDecider));
+        if (LevelUpDecider != null) set.Add(nameof(LevelUpDecider));
         if (SuppressPlayerInput) set.Add(nameof(SuppressPlayerInput));
         if (HookErrors.Count > 0) set.Add(nameof(HookErrors) + "(" + HookErrors.Count + ")");
         return set.Count == 0 ? null : string.Join(", ", set);
@@ -290,6 +297,7 @@ public static class ScenarioHooks
         ForcedFirstInitiative = null;
         AwarenessOverride = null;
         PostFightDecider = null;
+        LevelUpDecider = null;
         SuppressPlayerInput = false;
         HookErrors.Clear();
     }

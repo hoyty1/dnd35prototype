@@ -477,7 +477,7 @@ public static class RangerRules
 
     /// <summary>
     /// Gives a PC ranger the choices made at creation (copies, so the record is not shared). A choice not yet made stays
-    /// pending for the level-up flow (CharacterCreationManager).
+    /// pending for the level-up flow (LevelUpFlow).
     /// </summary>
     public static void ApplyCreationChoices(CharacterStats stats, FavoredEnemyData favored, RangerCombatStyle style)
     {

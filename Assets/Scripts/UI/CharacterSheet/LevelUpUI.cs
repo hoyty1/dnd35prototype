@@ -5,135 +5,55 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// The level-up window: the summary with the class choice and the ability score, then the panels of
-/// <see cref="CharacterCreationManager"/>. Every rule is in <see cref="LevelUpRules"/>.
+/// The level-up window: the summary with the class choice, and the ability score. The other choices have panels of their own
+/// (<see cref="CharacterCreationManager"/>). <see cref="UiLevelUpDecider"/> opens it for each question, and it closes with the
+/// answer; the order of the choices is in <see cref="LevelUpFlow"/>, every rule in <see cref="LevelUpRules"/>.
 /// </summary>
 public class LevelUpUI : MonoBehaviour
 {
     private GameObject _panel;
-    private readonly List<LevelUpSession> _levelUpQueue = new List<LevelUpSession>();
-    private int _currentIndex;
     private LevelUpSession _session;
     private LevelUpData _currentLevelUp => _session?.Data;
+    private List<string> _classes;
+    private Action<string> _classAnswer;
+    private Action<AbilityType> _abilityAnswer;
 
-    private Action _onComplete;
     private Transform _contentContainer;
     private CharacterCreationManager _characterCreationManager;
 
-    private enum LevelUpStep
+    /// <summary>What the level gives, and which of <paramref name="classes"/> it is taken in.</summary>
+    public void ShowClassChoice(LevelUpSession session, List<string> classes, Action<string> answer)
     {
-        Summary,
-        AbilityIncrease,
-        ReuseCharacterCreationFlow
+        Debug.Log($"[LevelUpUI] Showing level-up for {GetCharacterName(session.Character)}");
+        _session = session;
+        _classes = classes;
+        _classAnswer = answer;
+        Open();
+        ShowSummary();
     }
 
-    private LevelUpStep _currentStep;
-    private bool _waitingForExternalFlow;
-
-    public void ShowForCharacter(CharacterController character, Action onComplete)
+    /// <summary>Which score is raised by 1.</summary>
+    public void ShowAbilityChoice(LevelUpSession session, Action<AbilityType> answer)
     {
-        string characterName = character != null && character.Stats != null && !string.IsNullOrWhiteSpace(character.Stats.CharacterName)
-            ? character.Stats.CharacterName
-            : "Unknown";
-        Debug.Log($"[LevelUpUI] ShowForCharacter called for {characterName}");
-
-        if (character == null || character.Stats == null)
-        {
-            Debug.LogWarning("[LevelUpUI] Cannot show level-up UI because character/stats is null.");
-            onComplete?.Invoke();
-            return;
-        }
-
-        ShowLevelUps(new List<LevelUpSession> { LevelUpRules.Open(character) }, onComplete);
+        _session = session;
+        _abilityAnswer = answer;
+        Open();
+        ShowAbilityIncrease();
     }
 
-    private void ShowLevelUps(List<LevelUpSession> levelUps, Action onCompleteCallback)
+    private void Open()
     {
-        Debug.Log($"[LevelUpUI] Showing level-ups for {levelUps.Count} characters");
-
-        _levelUpQueue.Clear();
-        _levelUpQueue.AddRange(levelUps);
-
-        _currentIndex = 0;
-        _onComplete = onCompleteCallback;
-
         if (_panel == null)
             BuildUI();
-
         _panel.SetActive(true);
-        ShowNextCharacter();
     }
 
-    private void ShowNextCharacter()
+    private void Close() => _panel.SetActive(false);
+
+    private void AnswerClass(string className)
     {
-        if (_currentIndex >= _levelUpQueue.Count)
-        {
-            Debug.Log("[LevelUpUI] All level-ups complete");
-            if (_panel != null)
-                _panel.SetActive(false);
-            _onComplete?.Invoke();
-            return;
-        }
-
-        _session = _levelUpQueue[_currentIndex];
-        string name = GetCharacterName(_currentLevelUp.Character);
-        Debug.Log($"[LevelUpUI] Showing level-up for {name}");
-
-        _waitingForExternalFlow = false;
-        _currentStep = LevelUpStep.Summary;
-        ShowCurrentStep();
-    }
-
-    private void ShowCurrentStep()
-    {
-        switch (_currentStep)
-        {
-            case LevelUpStep.Summary:
-                ShowSummary();
-                break;
-
-            case LevelUpStep.AbilityIncrease:
-                if (_currentLevelUp.NeedsAbilityIncrease)
-                    ShowAbilityIncrease();
-                else
-                    NextStep();
-                break;
-
-            case LevelUpStep.ReuseCharacterCreationFlow:
-                BeginReusableSelectionFlow();
-                break;
-        }
-    }
-
-    private void NextStep()
-    {
-        _currentStep++;
-
-        if (_currentStep > LevelUpStep.ReuseCharacterCreationFlow)
-        {
-            CompleteCurrentCharacter();
-            return;
-        }
-
-        ShowCurrentStep();
-    }
-
-    private void CompleteCurrentCharacter()
-    {
-        string name = GetCharacterName(_currentLevelUp.Character);
-
-        if (LevelUpRules.LevelPending(_session))
-        {
-            _session = LevelUpRules.Open(_session.Character);
-            Debug.Log($"[LevelUpUI] {name} still has pending level-ups ({_session.Stats.PendingLevelUps}). Continuing level-up flow.");
-            _currentStep = LevelUpStep.Summary;
-            ShowCurrentStep();
-            return;
-        }
-
-        Debug.Log($"[LevelUpUI] Level-up complete for {name}");
-        _currentIndex++;
-        ShowNextCharacter();
+        Close();
+        _classAnswer(className);
     }
 
     private void ShowSummary()
@@ -143,7 +63,6 @@ public class LevelUpUI : MonoBehaviour
         CharacterStats stats = _currentLevelUp.Character != null ? _currentLevelUp.Character.Stats : null;
         string characterName = GetCharacterName(_currentLevelUp.Character);
 
-        List<string> classes = LevelUpRules.ClassChoices(_session);
         LevelUpRules.ChooseClass(_session, _session.ClassName);
 
         CreateTitle($"{characterName} - LEVEL {_currentLevelUp.NewLevel}!");
@@ -164,7 +83,7 @@ public class LevelUpUI : MonoBehaviour
 
         CreateSeparator();
         CreateInfoText("Choose class to advance:", true, Color.cyan);
-        CreateClassSelectionDropdown(classes, _session.ClassName);
+        CreateClassSelectionDropdown(_classes, _session.ClassName);
         CreateSeparator();
 
         CreateInfoText("GAINS:", true);
@@ -210,11 +129,7 @@ public class LevelUpUI : MonoBehaviour
         if (_currentLevelUp.NeedsSpellSelection)
             CreateInfoText($"• Spells: {GetSpellSummaryText(_session.ClassName)}", true, Color.green);
 
-        CreateButton("Continue", () =>
-        {
-            LevelUpRules.ApplyClass(_session, _session.ClassName);
-            NextStep();
-        });
+        CreateButton("Continue", () => AnswerClass(_session.ClassName));
     }
 
     private void CreateClassSelectionDropdown(List<string> availableClasses, string selectedClassName)
@@ -516,14 +431,7 @@ public class LevelUpUI : MonoBehaviour
 
         CreateSeparator();
 
-        CharacterStats stats = _currentLevelUp.Character != null ? _currentLevelUp.Character.Stats : null;
-        if (stats == null)
-        {
-            CreateInfoText("Character stats unavailable; skipping.", true, Color.yellow);
-            CreateButton("Continue", NextStep);
-            return;
-        }
-
+        CharacterStats stats = _session.Stats;
         CreateAbilityButton("Strength", AbilityType.STR, stats.STR);
         CreateAbilityButton("Dexterity", AbilityType.DEX, stats.DEX);
         CreateAbilityButton("Constitution", AbilityType.CON, stats.CON);
@@ -543,8 +451,8 @@ public class LevelUpUI : MonoBehaviour
 
         CreateButton(label, () =>
         {
-            LevelUpRules.ApplyAbility(_session, ability);
-            NextStep();
+            Close();
+            _abilityAnswer(ability);
         });
     }
 
@@ -553,48 +461,8 @@ public class LevelUpUI : MonoBehaviour
         return Mathf.FloorToInt((score - 10) / 2f);
     }
 
-    private void BeginReusableSelectionFlow()
-    {
-        if (_waitingForExternalFlow)
-            return;
-
-        _waitingForExternalFlow = true;
-
-        ClearContent();
-        CreateTitle("Level-Up Choices");
-        CreateInfoText("Opening existing character creation selection panels...", true, Color.cyan);
-
-        CharacterController character = _currentLevelUp != null ? _currentLevelUp.Character : null;
-        if (character == null || character.Stats == null)
-        {
-            Debug.LogWarning("[LevelUpUI] Missing character data for reusable level-up flow.");
-            _waitingForExternalFlow = false;
-            NextStep();
-            return;
-        }
-
-        CharacterCreationManager manager = GetOrCreateCharacterCreationManager();
-        if (manager == null)
-        {
-            Debug.LogWarning("[LevelUpUI] CharacterCreationManager unavailable. Finishing level-up without reusable panels.");
-            _waitingForExternalFlow = false;
-            NextStep();
-            return;
-        }
-
-        _panel.SetActive(false);
-
-        manager.StartLevelUpFlow(_session, () =>
-        {
-            if (_panel != null)
-                _panel.SetActive(true);
-
-            _waitingForExternalFlow = false;
-            NextStep();
-        });
-    }
-
-    private CharacterCreationManager GetOrCreateCharacterCreationManager()
+    /// <summary>The panels of the other choices: the scene's, or a set built for this window; null without a canvas.</summary>
+    internal CharacterCreationManager GetOrCreateCharacterCreationManager()
     {
         if (_characterCreationManager != null)
             return _characterCreationManager;
@@ -854,11 +722,14 @@ public class LevelUpUI : MonoBehaviour
     /// <summary>Tests only (PostFightFlowTests): whose level-up is on the screen, or null.</summary>
     internal CharacterController Harness_Shown => _panel != null && _panel.activeSelf && _currentLevelUp != null ? _currentLevelUp.Character : null;
 
-    /// <summary>Tests only: goes on as after the last window of this character, with no level applied and nothing chosen.</summary>
+    /// <summary>
+    /// Tests only (PostFightFlowTests): answers the class choice of a character without a pending level, for whom it changes
+    /// nothing, as if the level gave nothing else to choose.
+    /// </summary>
     internal void Harness_SkipCharacter()
     {
-        _currentIndex++;
-        ShowNextCharacter();
+        _session.Data = new LevelUpData { Character = _session.Character };
+        AnswerClass(null);
     }
 #endif
 }

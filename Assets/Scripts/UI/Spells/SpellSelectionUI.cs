@@ -452,8 +452,13 @@ public class SpellSelectionUI : MonoBehaviour
             return;
         }
 
-        LevelUpSpellOffer offer = LevelUpRules.SpellOffer(character,
-            string.IsNullOrWhiteSpace(progressionClass) ? character.Stats.CharacterClass ?? string.Empty : progressionClass);
+        ShowForLevelUp(character, LevelUpRules.SpellOffer(character,
+            string.IsNullOrWhiteSpace(progressionClass) ? character.Stats.CharacterClass ?? string.Empty : progressionClass), onComplete);
+    }
+
+    /// <summary>As above, for an offer already made.</summary>
+    public void ShowForLevelUp(CharacterController character, LevelUpSpellOffer offer, Action<List<string>> onComplete)
+    {
         if (offer.Count <= 0)
         {
             Debug.Log($"[SpellSelection] No new spell to choose for {character.Stats.CharacterName} as a {offer.ClassName}.");

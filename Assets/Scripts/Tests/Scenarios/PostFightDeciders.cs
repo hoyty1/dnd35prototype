@@ -39,21 +39,22 @@ namespace Tests.Scenarios
 
         public virtual void ShowExperience(GameManager gm, PostFightContext ctx, Action done) => UiPostFightDecider.Instance.ShowExperience(gm, ctx, done);
 
-        public virtual void RunLevelUps(GameManager gm, PostFightContext ctx, Action done) => UiPostFightDecider.Instance.RunLevelUps(gm, ctx, done);
+        /// <summary>The job's CampaignPolicy answers it (ScenarioHooks.LevelUpDecider), whoever answers the rest.</summary>
+        public void RunLevelUps(GameManager gm, PostFightContext ctx, Action done) => UiPostFightDecider.Instance.RunLevelUps(gm, ctx, done);
 
         public void OnFinished(GameManager gm, PostFightContext ctx) => UiPostFightDecider.Instance.OnFinished(gm, ctx);
     }
 
     /// <summary>
     /// A campaign's answers without a window (postfight=policy; gameplay loop step 5): takes all the loot and goes on after
-    /// the XP. It has no answer to a level-up yet (step 7), so there the campaign stops.
+    /// the XP.
     /// </summary>
     internal sealed class PolicyPostFightDecider : HarnessPostFightDecider
     {
-        private readonly Func<bool> _goOnAfterExperience;
+        private readonly Action _afterExperience;
 
-        /// <param name="goOnAfterExperience">Runs once the loot is taken and the XP credited, before the rest; false stops the flow there.</param>
-        public PolicyPostFightDecider(Func<bool> goOnAfterExperience) : base(campaign: true) => _goOnAfterExperience = goOnAfterExperience;
+        /// <param name="afterExperience">Runs once the loot is taken and the XP credited, before the level-ups and the rest.</param>
+        public PolicyPostFightDecider(Action afterExperience) : base(campaign: true) => _afterExperience = afterExperience;
 
         public override void ChooseLoot(GameManager gm, PostFightContext ctx, Action done)
         {
@@ -65,11 +66,9 @@ namespace Tests.Scenarios
 
         public override void ShowExperience(GameManager gm, PostFightContext ctx, Action done)
         {
-            if (_goOnAfterExperience())
-                done();
+            _afterExperience();
+            done();
         }
-
-        public override void RunLevelUps(GameManager gm, PostFightContext ctx, Action done) { }
     }
 }
 #endif

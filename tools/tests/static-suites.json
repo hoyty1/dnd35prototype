@@ -733,6 +733,17 @@
       "notes": "CHR-018: the shared save modifier (CharacterStats.GetSaveTotal, SaveRules) and its bonus sources, Aura of Courage and fear immunity; bare stats, an Inventory without a GameObject, a StatusEffectManager and CharacterControllers on plain GameObjects. 104/104 in edit and Play mode on 2026-10-09."
     },
     {
+      "type": "Tests.Campaign.CampaignPolicyTests",
+      "needs": "play",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 95,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Gameplay loop step 7 (2026-12-27): the level-up without a window: LevelUpFlow (the order of the questions for a new wizard, a ranger, a new cleric and two levels at once; answers that come late, twice or not at all; a level that is not applied, an error instead of an endless loop; characters in turn with the harness's hook) and the harness's CampaignPolicy: its fixed lists name feats and spells the game has; the eleven ready-made classes from 1st to 8th level, twice with the same result, every answer on offer (tested by a Judge between flow and policy), no choice, skill point, spell known or slot left open; the ranger's style by the weapon in hand and his kept favored enemy; the weapon a feat names; prepared and spent slots kept; the multiclass= option for a new wizard and a new cleric. The windows go through the same flow in Tests.UI.LevelUpGoldenTests. Average hit points, no dice."
+    },
+    {
       "type": "Tests.Campaign.LevelUpRulesTests",
       "needs": "play",
       "skip": "",
@@ -2066,11 +2077,11 @@
       "needs": "play",
       "skip": "",
       "expectThrow": "",
-      "passed": 29,
+      "passed": 30,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "Gameplay loop step 5 (2026-12-27): the stages after a won fight (GameManager.RunPostFight) with a decider that opens no window: spoils, gate, aftermath, loot, XP, level-ups, rest, reset, what comes next, each once and in this order, and what each has done when the next question is asked; answers that come later, and a second answer, which does nothing; a gate answered no leaves out the aftermath only; without a defeated enemy no treasure and no XP but the rest; the XP goes to PostFightContext.Fighters, and an enemy that dies between the victory and the XP counts; the dice go to the treasure, then to the appraisal, and every item of the treasure is in the loot; a loot window that cannot be built is skipped (two logged errors are expected); the level-up windows one hero after the other; who says yes, no and wait at the gate (UiPostFightDecider, the harness's deciders). The player's other windows are played by the campaign/* scenarios. Needs a scene GameManager and grid; the session is put back afterwards (Harness_KeepSession)."
+      "notes": "Gameplay loop step 5 (2026-12-27): the stages after a won fight (GameManager.RunPostFight) with a decider that opens no window: spoils, gate, aftermath, loot, XP, level-ups, rest, reset, what comes next, each once and in this order, and what each has done when the next question is asked; answers that come later, and a second answer, which does nothing; a gate answered no leaves out the aftermath only; without a defeated enemy no treasure and no XP but the rest; the XP goes to PostFightContext.Fighters, and an enemy that dies between the victory and the XP counts; the dice go to the treasure, then to the appraisal, and every item of the treasure is in the loot; a loot window that cannot be built is skipped (two logged errors are expected); the level-up windows one hero after the other; who says yes, no and wait at the gate (UiPostFightDecider, the harness's deciders). The player's other windows are played by the campaign/* scenarios. Needs a scene GameManager and grid; the session is put back afterwards (Harness_KeepSession). Since step 7: after character creation the waiting levels are taken (with the campaign policy), then the encounter list opens; 30 assertions."
     },
     {
       "type": "Tests.Encounters.PostCombatTreasureTests",
@@ -2634,11 +2645,11 @@
       "needs": "either",
       "skip": "",
       "expectThrow": "",
-      "passed": 22,
+      "passed": 23,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "Gameplay loop step 4 (2026-12-27): the bookkeeping of the harness's campaigns (CampaignRun, CampaignSpec) without a fight: days and fights of the day, the legs' seeds and ids, a job of no campaign keeping its own seed, the validation, the legs= and postfight= options (the second since step 5), the skipped checks, the won fights and which ends leave a campaign to be played again. The legs themselves are played by campaign/smoke."
+      "notes": "Gameplay loop step 4 (2026-12-27): the bookkeeping of the harness's campaigns (CampaignRun, CampaignSpec) without a fight: days and fights of the day, the legs' seeds and ids, a job of no campaign keeping its own seed, the validation, the legs= and postfight= options (the second since step 5), the skipped checks, the won fights and which ends leave a campaign to be played again. The legs themselves are played by campaign/smoke. Since step 7: the multiclass= option; 23 assertions."
     },
     {
       "type": "Tests.Scenarios.SoakStatsColumnsTests",

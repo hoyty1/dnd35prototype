@@ -51,6 +51,7 @@ public static class PostFightFlowTests
                 TestOrderOfDice(gm);
                 TestNoLootWindow(gm);
                 TestLevelUpWindows(gm);
+                TestLevelUpsAfterCreation(gm);
             });
             Random.state = dice;
             TestDecidersAtTheGate();
@@ -363,6 +364,31 @@ public static class PostFightFlowTests
             {
                 if (window != null && window != before)
                     Object.DestroyImmediate(window.gameObject);
+            }
+        });
+    }
+
+    /// <summary>After character creation the levels still waiting are taken first, then the encounter list opens.</summary>
+    private static void TestLevelUpsAfterCreation(GameManager gm)
+    {
+        WithFight(gm, (party, enemies) =>
+        {
+            ILevelUpDecider before = ScenarioHooks.LevelUpDecider;
+            try
+            {
+                ScenarioHooks.LevelUpDecider = new CampaignPolicy();
+                party[1].Stats.Level = 2;
+                party[1].Stats.PendingLevelUps = 1;
+                bool waited = gm.WaitingForEncounterSelection;
+                gm.Harness_RunCreationLevelUps();
+                Assert(party[1].Stats.PendingLevelUps == 0 && party[1].Stats.GetClassLevel("Fighter") == 2 && party[0].Stats.GetClassLevel("Fighter") == 1
+                       && !waited && gm.WaitingForEncounterSelection, "After character creation the waiting levels are taken, then the encounter list opens",
+                    $"({party[1].Stats.PendingLevelUps} pending, fighter {party[1].Stats.GetClassLevel("Fighter")}, list {waited} -> {gm.WaitingForEncounterSelection})");
+            }
+            finally
+            {
+                ScenarioHooks.LevelUpDecider = before;
+                gm.EncounterSelectionUI?.Close();
             }
         });
     }

@@ -5,8 +5,8 @@ using UnityEngine;
 
 /// <summary>
 /// The rules of a level-up without any window (gameplay loop step 6): what may be chosen, and what a choice does to the
-/// character. The windows (<c>LevelUpUI</c>, <c>CharacterCreationManager</c> and its panels) ask here what to show and hand
-/// back what was picked. A level is made in this order: class (<see cref="ApplyClass"/> takes the hit die), ability score,
+/// character. <see cref="LevelUpFlow"/> asks an <see cref="ILevelUpDecider"/> and applies the answers through this class; the
+/// windows ask here what to show. A level is made in this order: class (<see cref="ApplyClass"/> takes the hit die), ability score,
 /// the ranger's choices (<see cref="RangerRules"/>; his style feats count as prerequisites), feats
 /// (<see cref="FeatOffers"/>), skills, a new wizard's school and familiar, spells (a new cleric's domains first),
 /// <see cref="Finish"/>.

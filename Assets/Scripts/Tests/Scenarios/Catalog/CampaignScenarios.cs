@@ -18,6 +18,7 @@ namespace Tests.Scenarios
         public static IEnumerable<ScenarioDef> All()
         {
             yield return ScenarioCatalog.Safe("CampaignScenarios campaign/smoke", Smoke);
+            yield return ScenarioCatalog.Safe("CampaignScenarios campaign/smoke-levelup", SmokeLevelUp);
             yield return ScenarioCatalog.Safe("CampaignScenarios campaign/dmg-dungeon", DmgDungeon);
         }
 
@@ -102,6 +103,58 @@ namespace Tests.Scenarios
                 .Build();
         }
 
+        // ── campaign/smoke-levelup ──────────────────────────────────────
+
+        /// <summary>
+        /// Two fights against one goblin of 1 hit point. Everybody is 1 XP short of 2nd level, so the first victory gives the
+        /// whole party a level; the campaign's policy makes the choices, and the party fights on at 2nd level.
+        /// </summary>
+        private static ScenarioDef SmokeLevelUp()
+        {
+            const int xp = 999, forTheGoblin = 25; // a CR 1/3 goblin for four of 1st level (DMG p.38)
+            var spec = new CampaignSpec { MaxLegs = 2 }
+            .Check("Two won fights, the second with a party of 2nd level", run => First(run, l =>
+                run.Legs.Count == 2 && run.StopReason == CampaignRun.AllPlayed && l.Outcome == Outcome.Victory && l.Leg.PartyLevel == l.Leg.Number,
+                l => run.Legs.Count + " legs, " + run.StopReason + "; party level " + l.Leg.PartyLevel + ", " + l.Outcome))
+            .Check("Everybody gains the level with the XP and has it, whole, after the rest", run => First(run, l =>
+                l.AfterRest.Count == 4 && l.AfterRest.All(h => h.Level == 2 && h.PendingLevelUps == 0 && h.Hp == h.MaxHp)
+                && l.AfterLoot.All(h => h.Level == 2 && h.PendingLevelUps == (l.Leg.Number == 1 ? 1 : 0))
+                && (l.Leg.Number == 2 || l.AfterRest.All(h => h.Xp == xp + forTheGoblin && h.MaxHp > l.Hero(l.Start, h.Key).MaxHp)),
+                l => string.Join(" / ", l.AfterRest.Select(h => h.Line()))))
+            .Check("The policy leaves no skill point and no open slot", run => First(run, l =>
+                l.AfterRest.All(h => h.Line().Contains(" pool 0") && !h.Line().Contains(": open")),
+                l => string.Join(" / ", l.AfterRest.Select(h => h.Line()))))
+            .Check("The level is there when the next fight starts, and its choices are written down once", run =>
+            {
+                LegRecord first = run.Legs[0], second = run.Legs[1];
+                bool Chose(HeroRecord hero, string what) => first.LevelUps.Any(l => l.StartsWith(hero.Name + " to 2: " + what + " ", StringComparison.Ordinal));
+                foreach (HeroRecord hero in second.Start)
+                    if (hero.Line() != first.Hero(first.HandedOver, hero.Key).Line() || !Chose(hero, "class") || !Chose(hero, "skills"))
+                        return hero.Line();
+                return second.LevelUps.Count == 0 ? null : string.Join("; ", second.LevelUps);
+            });
+
+            ScenarioBuilder scenario = Scenario.Define("campaign/smoke-levelup", "A party 1 XP short of 2nd level wins, takes the level by the policy and fights on")
+                .Tags("campaign")
+                .Covers("ITM-042")
+                .MaxRounds(3)
+                .Campaign(spec)
+                .Pc("fighter", ActorSource.QuickStart("Fighter", 1), 6, 9, Control.Idle)
+                .Pc("rogue", ActorSource.QuickStart("Rogue", 1), 6, 11, Control.Scripted)
+                .Pc("cleric", ActorSource.QuickStart("Cleric", 1), 5, 10, Control.Idle)
+                .Pc("wizard", ActorSource.QuickStart("Wizard", 1), 4, 11, Control.Idle)
+                .Npc("goblin", "goblin", 9, 9, Control.Idle)
+                .Hp("goblin", 1)
+                .Initiative("rogue", "fighter", "cleric", "wizard", "goblin")
+                .Force(20, 19, null, -1)
+                .Turn("rogue", 1, Step.Move(8, 10), Step.Attack("goblin"));
+            foreach (string hero in new[] { "fighter", "rogue", "cleric", "wizard" })
+                scenario.Tweak(hero, c => c.Stats.ExperiencePoints = xp);
+            return scenario
+                .Expect("The game detects the victory", Expect.All(Expect.GameDetectedEnd(), Expect.Outcome(Outcome.Victory)))
+                .Build();
+        }
+
         /// <summary>Null when every leg holds, else the first one that does not.</summary>
         private static string First(CampaignRun run, Func<LegRecord, bool> holds, Func<LegRecord, string> describe)
         {
@@ -115,7 +168,8 @@ namespace Tests.Scenarios
 
         /// <summary>
         /// The Quick Start fighter, rogue, cleric and wizard of 1st level, AI-run, against one roll of the DMG dungeon table of
-        /// their average level for each fight, until they lose, draw, reach the next level or have played every leg. Its
+        /// their average level for each fight, until they lose, draw or have played every leg; a new level is
+        /// taken by the campaign's policy. Its
         /// encounters stay "one leg, one roll": later steps of the loop are compared with its first runs.
         /// </summary>
         private static ScenarioDef DmgDungeon()

@@ -148,71 +148,11 @@ public sealed class UiPostFightDecider : IPostFightDecider
 
     // ── Level-ups ───────────────────────────────────────────────────────
 
-    public void RunLevelUps(GameManager gm, PostFightContext ctx, Action done) => ShowLevelUps(ctx.LevelledUp, done);
-
-    /// <summary>
-    /// The level-up windows for each of <paramref name="characters"/> in turn, then <paramref name="done"/>. Character
-    /// creation uses it too (GameManager.ProcessCreationLevelUpsThenPromptEncounterSelection).
-    /// </summary>
-    public static void ShowLevelUps(List<CharacterController> characters, Action done) => ShowLevelUp(characters, 0, done);
-
-    private static void ShowLevelUp(List<CharacterController> characters, int index, Action done)
-    {
-        if (index >= characters.Count)
-        {
-            Debug.Log("[LevelUp] All level-ups processed");
-            done?.Invoke();
-            return;
-        }
-
-        CharacterController character = characters[index];
-        string charName = character != null && character.Stats != null && !string.IsNullOrWhiteSpace(character.Stats.CharacterName)
-            ? character.Stats.CharacterName
-            : "Unknown";
-
-        Debug.Log($"[LevelUp] Showing level-up UI for {charName} ({index + 1}/{characters.Count})");
-
-        LevelUpUI window = FindOrCreateLevelUpWindow();
-        if (window == null)
-        {
-            Debug.LogError("[LevelUp] Failed to find/create LevelUpUI!");
-            done?.Invoke();
-            return;
-        }
-
-        window.ShowForCharacter(character, () =>
-        {
-            Debug.Log($"[LevelUp] Level-up complete for {charName}");
-            ShowLevelUp(characters, index + 1, done);
-        });
-    }
-
-    private static LevelUpUI FindOrCreateLevelUpWindow()
-    {
-        Debug.Log("[LevelUp] Finding or creating LevelUpUI");
-
-        LevelUpUI levelUpUI = Object.FindObjectOfType<LevelUpUI>();
-        if (levelUpUI != null)
-        {
-            Debug.Log("[LevelUp] Using existing LevelUpUI");
-            return levelUpUI;
-        }
-
-        Debug.Log("[LevelUp] LevelUpUI not found, creating new one");
-        Canvas canvas = Object.FindObjectOfType<Canvas>();
-        if (canvas == null)
-        {
-            Debug.LogError("[LevelUp] No Canvas found!");
-            return null;
-        }
-
-        levelUpUI = CreateFullScreen<LevelUpUI>("LevelUpUI", canvas);
-        Debug.Log("[LevelUp] LevelUpUI created");
-        return levelUpUI;
-    }
+    /// <summary>The level-up windows for one hero after the other (<see cref="UiLevelUpDecider"/>).</summary>
+    public void RunLevelUps(GameManager gm, PostFightContext ctx, Action done) => LevelUpFlow.Run(ctx.LevelledUp, done);
 
     /// <summary>A new object over the whole of <paramref name="canvas"/>, in front of everything on it, with one window component.</summary>
-    private static T CreateFullScreen<T>(string name, Canvas canvas) where T : Component
+    internal static T CreateFullScreen<T>(string name, Canvas canvas) where T : Component
     {
         var go = new GameObject(name, typeof(RectTransform));
         go.transform.SetParent(canvas.transform, false);

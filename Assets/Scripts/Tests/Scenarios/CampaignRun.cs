@@ -122,6 +122,8 @@ namespace Tests.Scenarios
         public List<HeroRecord> HandedOver = new List<HeroRecord>();
         public int GoldStart, GoldEnd, Coins, StashStart, StashEnd;
         public readonly List<string> Looted = new List<string>();
+        /// <summary>The choices of the level-ups after the fight, one line each (<see cref="CampaignPolicy"/>).</summary>
+        public readonly List<string> LevelUps = new List<string>();
         /// <summary>The fight was won and nobody's death afterwards turned it into a defeat.</summary>
         public bool Won => Outcome == Outcome.Victory && StopReason != CampaignRun.LostAfterVictory;
         /// <summary>What <c>LegCheck</c> found that a clean world would not hold: a report, no failure.</summary>
@@ -156,6 +158,7 @@ namespace Tests.Scenarios
             Add(lines, "start", Start);
             Add(lines, "fight end", FightEnd);
             Add(lines, "after loot", AfterLoot);
+            lines.AddRange(LevelUps.Select(l => "level-up | " + l));
             Add(lines, "after rest", AfterRest);
             Add(lines, "handed over", HandedOver);
             lines.AddRange(CheckNotes.Select(n => "leg check: " + n));
@@ -174,7 +177,7 @@ namespace Tests.Scenarios
                 .Set("goldStart", GoldStart).Set("coins", Coins).Set("goldEnd", GoldEnd)
                 .Set("stashStart", StashStart).Set("stashEnd", StashEnd).Set("looted", Looted)
                 .Set("xpEach", FightEnd.Select(h => h.Key + " +" + XpOf(h.Key)).ToList())
-                .Set("heroesDead", FightEnd.Count(h => h.Dead)).Set("legCheck", CheckNotes).Set("betweenErrors", Errors).Set("stop", StopReason)
+                .Set("levelsGained", AfterLoot.Sum(h => h.PendingLevelUps)).Set("heroesDead", FightEnd.Count(h => h.Dead)).Set("legCheck", CheckNotes).Set("betweenErrors", Errors).Set("stop", StopReason)
                 .Set("recordHash", ScenarioTrace.Hash(Lines())); // two runs with the same options are compared by it, as by the trace hash
     }
 
@@ -201,11 +204,11 @@ namespace Tests.Scenarios
         public IEnumerable<string> Errors => Legs.SelectMany(l => l.Errors);
 
         public const string Lost = "lost", LostAfterVictory = "lost after the victory (poison)", Stalemate = "stalemate",
-            LevelReached = "level reached", AllPlayed = "all legs played", Fault = "a fault between fights",
+            AllPlayed = "all legs played", Fault = "a fault between fights",
             Aborted = "aborted", Interrupted = "interrupted";
 
         /// <summary>True for an end that is a result of the campaign, false for a fault, an abort or a leg that ended as an error.</summary>
-        public static bool IsResult(string stop) => stop == Lost || stop == LostAfterVictory || stop == Stalemate || stop == LevelReached || stop == AllPlayed;
+        public static bool IsResult(string stop) => stop == Lost || stop == LostAfterVictory || stop == Stalemate || stop == AllPlayed;
 
         public CampaignRun(ScenarioDef def, int seed, int rep, int? maxLegs)
         {

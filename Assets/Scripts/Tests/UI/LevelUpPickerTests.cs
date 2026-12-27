@@ -160,7 +160,7 @@ public static class LevelUpPickerTests
         typeof(CharacterCreationManager).GetField("_featSelectionUI", Private).SetValue(manager, picker);
         data.Character = character;
         data.NeedsFeat = true;
-        manager.StartLevelUpFlow(new LevelUpSession { Character = character, Data = data }, onComplete);
+        LevelUpFlow.RunChoices(new LevelUpSession { Character = character, Data = data }, new UiLevelUpDecider(manager), onComplete);
         return picker;
     }
 

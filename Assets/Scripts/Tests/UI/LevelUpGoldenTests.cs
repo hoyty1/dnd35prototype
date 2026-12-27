@@ -301,7 +301,7 @@ public static class LevelUpGoldenTests
                 Stats.PendingLevelUps += _plan.AtOnce;
                 Stats.EnsureMulticlassDataInitialized();
                 _done = false;
-                _levelUp.ShowForCharacter(_character, () => _done = true);
+                LevelUpFlow.Run(_character, new UiLevelUpDecider(_levelUp), () => _done = true);
                 for (int window = 0; !_done; window++)
                 {
                     string stuck = window < 20 * _plan.AtOnce ? AnswerOpenWindow() : "no end";
@@ -349,7 +349,11 @@ public static class LevelUpGoldenTests
         /// <summary>Answers the window that is open; null when it could, else what is wrong.</summary>
         private string AnswerOpenWindow()
         {
+            Transform panel = _levelUp.transform.Find("LevelUpPanel");
             if (IsOpen(_weapons)) return "the weapon list is open by itself";
+            if (panel != null && IsOpen(panel))
+                return new[] { _feats, _skills, _spells, _school, _familiar, _domains, _ranger }.Any(IsOpen)
+                    ? "the level-up window is open behind another one" : AnswerLevelUp(panel.Find("Viewport/Content"));
             if (IsOpen(_feats)) return AnswerFeats();
             if (IsOpen(_skills)) return AnswerSkills();
             if (IsOpen(_spells)) return AnswerSpells();
@@ -357,8 +361,6 @@ public static class LevelUpGoldenTests
             if (IsOpen(_familiar)) return AnswerFamiliar();
             if (IsOpen(_domains)) return AnswerDomains();
             if (IsOpen(_ranger)) return AnswerRanger();
-            Transform panel = _levelUp.transform.Find("LevelUpPanel");
-            if (panel != null && IsOpen(panel)) return AnswerLevelUp(panel.Find("Viewport/Content"));
             return "no window is open";
         }
 

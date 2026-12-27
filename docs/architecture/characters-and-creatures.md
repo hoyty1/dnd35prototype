@@ -182,12 +182,11 @@ combat ends
   GameManager.AwardExperience  ExperienceCalculator.CalculateXPForCombat(ctx.Fighters, defeated)
      -> PreviewXPForCombat              per PC: Table 2-6 at its own level, summed, / party size
      -> per PC: Stats.AddExperience(xp)        multiclass penalty; sets Level, PendingLevelUps += n
-  IPostFightDecider.RunLevelUps -> UiPostFightDecider.ShowLevelUps -> LevelUpUI.ShowForCharacter
-     LevelUpUI (window)                        asks and applies through LevelUpRules (no window in it):
+  IPostFightDecider.RunLevelUps -> LevelUpFlow.Run(characters)      (after character creation too)
+     LevelUpFlow (the order)                   asks an ILevelUpDecider, applies through LevelUpRules:
        Open, ClassChoices, ChooseClass         LevelUpSession; preview by LevelUpCalculator: HP, BAB, saves, skill points, feat slots
        ApplyClass                              Stats.ApplyPendingLevelUp: ClassLevels++, HP roll per GameSettings.hpCalculationMode
        ApplyAbility                            every 4th level: BaseX++ and X++
-     CharacterCreationManager.StartLevelUpFlow(session)   the panels, in this order:
        RangerRules                             the ranger's choices (his style feats are prerequisites)
        FeatOffers, FeatStateOf, ApplyFeats     general, fighter, monk, wizard list
        OpenSkills, CloseSkills                 the level's points lent to the character's counters; the rest goes to the class pool
@@ -195,10 +194,13 @@ combat ends
        EnsureSpellcasting, DomainChoices, ApplyDomains          slots, a new wizard's empty book; a new cleric's domains
        SpellOffer, ApplySpells                 what may be learned, how many of which level
        Finish                                  spell slots of the new level
+       ILevelUpDecider.PrepareSpells           what goes into them: nothing from the player's windows
   repeat while LevelUpRules.LevelPending (PendingLevelUps > 0)
 ```
 
-- **Level-up rules without a window** (gameplay loop step 6, 2026-12-27): `Character/Progression/LevelUpRules.cs` says what may be chosen and does what was chosen; `LevelUpSession.cs` holds the state of one level (`LevelUpSession`, `LevelUpFeatState`, `LevelUpSkillPoints`, `LevelUpSpellOffer`). The windows keep the order, the texts and the rows. `FeatStateOf`, `FindUnmetPick`, `FormatPicks`, `IsProhibited` and `DomainChoices` serve panels that character creation opens too or that only a level-up opens; the counts of creation are its own. The faults of the old windows moved along unchanged (listed in the class summary). Tests: `Tests.Campaign.LevelUpRulesTests` (each offer without a window), `Tests.UI.LevelUpGoldenTests` (every class through the windows).
+- **Level-up rules without a window** (gameplay loop step 6, 2026-12-27): `Character/Progression/LevelUpRules.cs` says what may be chosen and does what was chosen; `LevelUpSession.cs` holds the state of one level (`LevelUpSession`, `LevelUpFeatState`, `LevelUpSkillPoints`, `LevelUpSpellOffer`). The windows keep the texts and the rows. `FeatStateOf`, `FindUnmetPick`, `FormatPicks`, `IsProhibited` and `DomainChoices` serve panels that character creation opens too or that only a level-up opens; the counts of creation are its own. The faults of the old windows moved along unchanged (listed in the class summary). Tests: `Tests.Campaign.LevelUpRulesTests` (each offer without a window), `Tests.UI.LevelUpGoldenTests` (every class through the windows).
+
+- **One order, two deciders** (gameplay loop step 7, 2026-12-27): `Character/Progression/LevelUpFlow.cs` holds the order of the choices and applies each answer; `ILevelUpDecider` has one question for each choice, answered by callback. `UiLevelUpDecider` (`UI/CharacterSheet/`) answers with `LevelUpUI` (class, ability score) and the panels of `CharacterCreationManager`; in the scenario harness `Tests.Scenarios.CampaignPolicy` answers through `ScenarioHooks.LevelUpDecider`. A second answer is ignored; a synchronous decider that does not answer is logged as an error. Tests: `Tests.Campaign.CampaignPolicyTests`, and `LevelUpGoldenTests` for the same flow through the windows.
 
 - Award (DMG p.36-38, CHR-004 fixed 2026-10-14): `ExperienceCalculator.PreviewXPForCombat` looks up each defeated creature on DMG Table 2-6 (`GetBaseXPAward`) at each character's own level (`GetAwardLevel`), leaving out creatures an enemy summoned (`CharacterController.WasSummoned`, DMG p.37), sums and divides by the party size, rounding down once; `CalculateXPForCombat` awards the shares through `AddExperience`. The table's blank cells follow the delegated RAW reading of 2026-10-14 (DMG p.38-40: "*" gives 0, "**" the award for a CR 7 above the row's level, no clamp on the encounter; docs/systems/RULES_COVERAGE.md 4.1); one award can raise several levels (CHR-080) **[KI]**. `ExperienceCalculator.GetXPForLevel(n) = 1000 * n(n-1)/2`.
 - XP raises `Level` immediately, but class levels, HP and features arrive only when the UI applies each pending level.

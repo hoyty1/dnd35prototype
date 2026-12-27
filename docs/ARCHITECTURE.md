@@ -27,7 +27,7 @@ A single-scene Unity 6000.4.0f1 prototype of D&D 3.5e tactical combat. A party o
 
 ```
 Play -> SceneBootstrap.Awake builds everything
-     -> CharacterCreationUI (first screen) -> creation level-ups (LevelUpUI)
+     -> CharacterCreationUI (first screen) -> creation level-ups (LevelUpFlow, LevelUpUI)
      -> PromptEncounterSelection --------------------------------------------+
      -> OpenPreCombatHubPhase (store / stash / spell prep / crafting)        |
      -> StartCombat -> TurnService rounds -> PC turns / NPC turns            |
@@ -47,7 +47,7 @@ Play -> SceneBootstrap.Awake builds everything
 | Pre-combat hub | `PreCombatHubUI` offers Store, Inventory/Stash, Spell Prep, Crafting, Start Encounter and Back. `StartEncounterFromPreCombat` warns if a prepared caster has not prepared spells, then `ForceStartEncounterFromPreCombat` locks the stash and calls `StartCombat`. | `GameManager.cs:1406-1616` |
 | Combat | `StartCombat` calls `TurnService.StartCombat` (`GameManager.cs:3659`), which rolls initiative and raises `OnNewRound(1)`, `OnInitiativeCountReached` (each initiative count, where turn-relative durations tick, CMB-006) and `OnTurnStarted`. `GameManager.OnTurnStarted` routes a controllable character to `StartPCTurn` and anything else to the coroutine `SingleNPCTurnFromInitiative` (AI). `NextInitiativeTurn` advances. | `GameManager.cs:3550, 3700, 3750, 3788, 3932, 3984`; `_Core/GameManager.NPCTurns.cs:35` |
 | Combat end | One check for both sides, `GameManager.EvaluateCombatEnd` (`_Core/GameManager.CombatEnd.cs`), with the predicate `CombatEndRules.IsOutOfFight` (`Combat/Core/CombatEndRules.cs`): dead, dying or unconscious is out (unconscious includes stable, nonlethal knockout, asleep and petrified), a disabled creature is in, regeneration makes no exception; a side (team) is out when every active member is out and it has or had a member in this combat (owner definition 2026-10-07). Owner interpretations 2026-10-11 (CORE-038): when both sides are out at once, the dying PCs roll their stabilization checks first (PHB p.145, `ResolvePartyDyingAfterBothSidesOut`) and the party wins if any PC survives; a hostile creature charmed by or under the control of the party side counts as out of the hostile side (`CombatEndRules.IsControlledByTeam`) and, at a victory, for the encounter's XP. Delegated RAW readings 2026-10-14 (CORE-038): the same predicate applies to the party side (a PC, ally or summon charmed by or under the control of the hostile side is out of the party side, `IsOutOfPartySideByHostileControl`), a creature under Mass Suggestion (Charmed in the game, SPL-139) is control on neither side, and "survives" after a tie is stable or better when the PHB p.145 rolls end (the PHB p.146 recovery belongs to the post-combat recovery, CORE-015). `GameManager.OnCombatEnded`, the turn service's fallback end, applies the same tie rule. It runs after each attack, spell, maneuver and AoO resolution that checked before (PC and NPC attack sites whenever the target is out, of either team), after every cast, PC or NPC (the cast core's `RunCastCombatEndCheck` in `Spell/Resolution/GameManager.CastCore.cs`; `CheckCombatVictory` wraps the check with the XP registration for the callers that name the creature they dropped: the attack flow in `CombatFlowService`, charge and bull rush), in the PC menu after every PC action (`ShowActionChoices`), at turn start after the turn-start effects, after every NPC turn and at every turn boundary (`NextInitiativeTurn`, which then starts no further turn). Victory calls `HandleCombatVictoryDetected` -> `BeginPostCombatLootCollection`. | `_Core/GameManager.CombatEnd.cs`; `_Core/GameManager.LootCollection.cs:25` |
-| Loot / XP / level-up | `BeginPostCombatLootCollection` runs `RunPostFight` (gameplay loop step 5): a list of stages, spoils (treasure, coins, appraisal, the loot list), gate, aftermath (empty until step 31), loot, XP, level-ups, rest, reset, what comes next. The rules are GameManager's; the questions go to an `IPostFightDecider` (`Campaign/PostFight/`): the player's windows (`UiPostFightDecider`: `LootCollectionUI`, `CombatEndXPUI`, `LevelUpUI`, the encounter list) or, in the scenario harness, `ScenarioHooks.PostFightDecider`. | `_Core/GameManager.PostFight.cs` |
+| Loot / XP / level-up | `BeginPostCombatLootCollection` runs `RunPostFight` (gameplay loop step 5): a list of stages, spoils (treasure, coins, appraisal, the loot list), gate, aftermath (empty until step 31), loot, XP, level-ups, rest, reset, what comes next. The rules are GameManager's; the questions go to an `IPostFightDecider` (`Campaign/PostFight/`): the player's windows (`UiPostFightDecider`: `LootCollectionUI`, `CombatEndXPUI`, `LevelUpUI`, the encounter list) or, in the scenario harness, `ScenarioHooks.PostFightDecider`. The choices of a level-up have a flow and a decider of their own (`LevelUpFlow`, `ILevelUpDecider`; step 7): `UiLevelUpDecider`, or `ScenarioHooks.LevelUpDecider` in a campaign job. | `_Core/GameManager.PostFight.cs` |
 | Auto full rest | `RestorePartyAfterCombat` restores HP (no `IsDead` skip, so dead but active PCs appear to be revived; not verified in Play mode), spell slots and daily uses, clears effects and summons, and moves PCs to (3,6)/(3,9)/(3,12)/(3,15). Then `EndPostFight` -> `ResetCombatStateForNextEncounter`, and the decider's `OnFinished` -> `PromptEncounterSelection`. | `GameManager.cs:844, 1256, 1069` |
 | Exit | The loot window's exit button calls `ExitCombatLoopToMenu`. Despite its name it stops Play mode (editor) or calls `Application.Quit()`. | `GameManager.cs:1274` |
 | Defeat | `HandleCombatDefeatDetected` sets `CombatOver` and opens the code-built defeat screen (`CombatUI.ShowDefeatPanel`; `WaitingForDefeatChoice` blocks world input). New Party (`StartNewPartyAfterDefeat`) clears the fight, summons and grapples, resets gold and stash (`EconomyService.ResetForNewParty`), reactivates the four party slots and reopens character creation (`CharacterCreationUI.ReopenForNewParty`); Quit calls `ExitCombatLoopToMenu`. | `_Core/GameManager.CombatEnd.cs` |
@@ -88,7 +88,7 @@ Other GameObjects created at runtime:
 
 - In `GameManager.Start`: `PathPreview`, `HoverMarker`, `CharacterHoverTooltipUI` (via `EnsureInstance`, parented to the Canvas), `PlanarTravelSystem`, `CreatureTrapSystem`.
 - On first use, added to the GameManager's GameObject when no existing instance is found (`FindObjectOfType`, or `StoreInventory.Instance` via `EconomyService.EnsureStoreInventoryInitialized`): `EncounterSelectionUI`, `PreCombatHubUI`, `StoreInventory`, `PreCombatInventoryUI`, `StoreUI`, `CraftingWorkshopUI`.
-- On first use, on new GameObjects under the Canvas: `CombatEndXPUI` and `LevelUpUI` (`Campaign/PostFight/UiPostFightDecider.cs`).
+- On first use, on new GameObjects under the Canvas: `CombatEndXPUI` (`Campaign/PostFight/UiPostFightDecider.cs`) and `LevelUpUI` (`UI/CharacterSheet/UiLevelUpDecider.cs`).
 - Self-creating singletons: `AreaEffectManager`, `WindEffectManager`, `ExperienceCalculator`, `GameSettings`.
 - `DebugCommands`, created by `[RuntimeInitializeOnLoadMethod]` with `DontDestroyOnLoad`.
 
@@ -296,7 +296,7 @@ Assets/Scripts/
                          Skeletons, Zombies) and a few creature-data helpers; SpellLike/ (3): SpellLikeAbility,
                          SpellLikeAbilityRules (batch 16 step 15), MonsterSpellLikeData (the MM lists, step 17)
     Templates/ (14)      creature templates (skeleton, zombie, lycanthrope, NPC templates)
-    CreatureClass/ (5), Familiar/ (1), Feats/ (3), Progression/ (5), Races/ (3),
+    CreatureClass/ (5), Familiar/ (1), Feats/ (3), Progression/ (7), Races/ (3),
     Religion/ (4), Skills/ (4; SkillSettingRules: the bonuses that hold in this setting, batch 17 step 10), Specialization/ (1)
   Combat/
     Core/ (54)           AttackCalculator, AttackSequence, AttackLegality, CleaveRules, TurnDurations, WardSaveLedger, ThreatSystem, RangeCalculator, SizeCategory, TeamUtility, CombatEndRules,
@@ -318,7 +318,7 @@ Assets/Scripts/
                          Rods/ (5), Staves/ (3), Wondrous/ (4), SpecificItems/ (4), Enchantments/ (7),
                          Materials/ (1), SpellStorage/ (3), Effects/ (1), Store/ (3: StoreInventory, StoreUI, StoreSelling)
                          (no .md files remain under Assets/Scripts)
-  UI/                    Common/ (8), Combat/ (12), CharacterCreation/ (7), CharacterSheet/ (5),
+  UI/                    Common/ (8), Combat/ (12), CharacterCreation/ (7), CharacterSheet/ (6),
                          Inventory/ (3), Spells/ (6), Encounter/ (6), Crafting/ (1), Wish/ (1)
   Services/ (15)         see Service layer
   Campaign/              what happens outside a fight (gameplay loop, docs/designs/gameplay_loop.md)

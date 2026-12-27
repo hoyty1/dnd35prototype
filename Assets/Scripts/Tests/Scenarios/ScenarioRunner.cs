@@ -81,6 +81,11 @@ namespace Tests.Scenarios
         /// buttons the runner presses, or PolicyPostFightDecider, which opens none. Both must give the same record. Other jobs ignore it.
         /// </summary>
         public PostFightMode PostFight = PostFightMode.Windows;
+        /// <summary>
+        /// multiclass=&lt;class&gt;: each hero of a campaign who does not have this class takes his next level in it and goes on in
+        /// his own (CampaignPolicy; gameplay loop step 7). Null: nobody multiclasses. Other jobs ignore it.
+        /// </summary>
+        public string Multiclass;
 
         public const float DefaultWallCapSeconds = 120f;
 
@@ -126,6 +131,10 @@ namespace Tests.Scenarios
                     case "postfight":
                         if (val != "windows" && val != "policy") { error = "postfight must be windows or policy"; return null; }
                         o.PostFight = val == "policy" ? PostFightMode.Policy : PostFightMode.Windows;
+                        break;
+                    case "multiclass":
+                        o.Multiclass = ReadyMadeCharacters.Classes.FirstOrDefault(c => string.Equals(c, val, StringComparison.OrdinalIgnoreCase));
+                        if (o.Multiclass == null) { error = "multiclass must be one of " + string.Join(", ", ReadyMadeCharacters.Classes); return null; }
                         break;
                     case "sweep":
                         if (!int.TryParse(val, out int sw) || sw < 1 || sw > 200) { error = "sweep must be 1-200"; return null; }
@@ -234,7 +243,8 @@ namespace Tests.Scenarios
                + (Info != InfoMode.Open ? ";info=" + Info.ToString().ToLowerInvariant() : "")
                + (Probe ? ";probe=on" : "")
                + (Legs.HasValue ? ";legs=" + Legs : "")
-               + (PostFight != PostFightMode.Windows ? ";postfight=policy" : "");
+               + (PostFight != PostFightMode.Windows ? ";postfight=policy" : "")
+               + (Multiclass != null ? ";multiclass=" + Multiclass : "");
 
         /// <summary>The playback a job runs with: the playback= option, else timed in watch mode and instant otherwise.</summary>
         public PlaybackMode PlaybackFor(string mode) => Playback ?? (mode == "watch" ? PlaybackMode.Timed : PlaybackMode.Instant);
@@ -1597,21 +1607,20 @@ namespace Tests.Scenarios
             _watched = null;
         }
 
-        /// <summary>The leg's record with the loot taken and the XP credited, before the rest; false when somebody gained a level, where the campaign stops.</summary>
-        private static bool RecordAfterLoot(ScenarioJob job, GameManager gm)
+        /// <summary>The leg's record with the loot taken and the XP credited, before the level-ups and the rest.</summary>
+        private static void RecordAfterLoot(ScenarioJob job, GameManager gm)
         {
             LegRecord record = job.LegRecord;
             record.Looted.AddRange(gm.PartyStash.GetItems().Skip(record.StashStart).Select(i => i.Name));
             record.AfterLoot = PartyNow(job);
-            return !record.AfterLoot.Any(h => h.PendingLevelUps > 0); // no level-up is driven yet
         }
 
         /// <summary>
         /// Between two legs: records the party, and after a victory opens the gate (HarnessPostFightDecider) and presses what
-        /// the player presses (Loot All, Continue), or lets the policy answer (postfight=policy),
-        /// waits for the game to rest the party and open the encounter list, runs the scenario's break or day off and puts
-        /// the next leg into the list. A lost fight, a stalemate, a gained level and the last leg end the campaign: results,
-        /// no failures. An error on the way fails the leg and ends it too.
+        /// the player presses (Loot All, Continue), or lets the policy answer (postfight=policy). The choices of a new level are
+        /// always the CampaignPolicy's. Then it waits for the game to rest the party and open the encounter list, runs the
+        /// scenario's break or day off and puts the next leg into the list. A lost fight, a stalemate and the last leg end the
+        /// campaign: results, no failures. An error on the way fails the leg and ends it too.
         /// </summary>
         private IEnumerator RunBetweenLegs(ScenarioJob job, GameManager gm, JobResult result)
         {
@@ -1663,13 +1672,10 @@ namespace Tests.Scenarios
                     stop = CampaignRun.Fault;
                 else if (job.Options.PostFight == PostFightMode.Policy)
                 {
-                    // Its answers came at once: the game is at the encounter list already, or stands where somebody gained a level.
+                    // Its answers came at once: the game is at the encounter list already.
                     if (record.AfterLoot.Count == 0)
                         record.Errors.Add("no XP was awarded after the victory; " + gm.Harness_DumpState());
-                    if (record.AfterLoot.Any(h => h.PendingLevelUps > 0))
-                        stop = CampaignRun.LevelReached;
-                    else
-                        goesOn = true;
+                    goesOn = true;
                 }
                 else if (loot == null || !loot.IsOpen)
                     record.Errors.Add("the loot window is not open after the victory; " + gm.Harness_DumpState());
@@ -1680,24 +1686,17 @@ namespace Tests.Scenarios
                                  loot.Close(); // nothing was moved
                          }))
                 {
-                    bool noNewLevel = RecordAfterLoot(job, gm);
+                    RecordAfterLoot(job, gm);
                     CombatEndXPUI xp = gm.Harness_XPWindow();
                     bool xpOpen = xp != null && xp.Harness_IsOpen;
                     if (!xpOpen)
                         record.Errors.Add("the XP window is not open after the loot window closed; " + gm.Harness_DumpState());
-                    if (!noNewLevel)
-                    {
-                        stop = CampaignRun.LevelReached; // the level-up windows are not driven yet
-                        if (xp != null)
-                            xp.Harness_Close();
-                    }
-                    else
-                        goesOn = !xpOpen // the game went on without it
-                                 || Press("Continue", () =>
-                                 {
-                                     if (!xp.Harness_PressContinue())
-                                         throw new InvalidOperationException("the button cannot be pressed");
-                                 });
+                    goesOn = !xpOpen // the game went on without it
+                             || Press("Continue", () =>
+                             {
+                                 if (!xp.Harness_PressContinue())
+                                     throw new InvalidOperationException("the button cannot be pressed");
+                             });
                 }
                 if (goesOn)
                 {
@@ -1705,6 +1704,9 @@ namespace Tests.Scenarios
                     while (wait.MoveNext())
                         yield return wait.Current;
                     record.AfterRest = PartyNow(job);
+                    foreach (HeroRecord hero in record.AfterRest)
+                        if (hero.PendingLevelUps > 0)
+                            record.Errors.Add(hero.Key + " still has " + hero.PendingLevelUps + " level-ups waiting after the rest");
                     bool dayOver = job.Leg.FightOfDay >= job.Leg.FightsToday;
                     if (record.Errors.Count == 0 && dayOver)
                         Press("DayOff", () => campaign.Spec.DayOff?.Invoke(job.Leg));
@@ -2207,6 +2209,8 @@ namespace Tests.Scenarios
                 : job.Options.PostFight == PostFightMode.Policy ? new PolicyPostFightDecider(() => RecordAfterLoot(job, gm))
                 : new HarnessPostFightDecider(campaign: true);
             ScenarioHooks.PostFightDecider = job.PostFight;
+            if (job.Campaign != null)
+                ScenarioHooks.LevelUpDecider = new CampaignPolicy(job.Options.Multiclass, line => job.LegRecord.LevelUps.Add(line));
 
             // g. Trace, checks, dice, input, log, fast mode
             job.Trace = new ScenarioTrace(job, gm);
