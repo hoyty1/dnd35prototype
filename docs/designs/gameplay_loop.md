@@ -2,7 +2,7 @@
 
 ## 1. Status
 
-> Status (2026-12-27): **being built. Launched by the owner on 2026-12-27; re-anchored on 15a8ba42 the same day; steps 1 and 2 are built (2026-12-27), the others are not.** The code was read on master 92865c31, and since then only documents changed (this plan and the lines that point to it), so the line numbers still hold: every file, line, member and issue named here was looked up again at 15a8ba42 (that it is there, not every statement about it). Corrected in the re-anchoring: the reflection list and the input pin (8.0), the counter list of step 29, the callers in step 36, the death sites of step 45, and the launch baseline (section 10). The compile check gives 0 errors and 464 warnings. Nothing here is verified in Play mode until its step is built. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
+> Status (2026-12-27): **being built. Launched by the owner on 2026-12-27; re-anchored on 15a8ba42 the same day; steps 1 to 3 are built (2026-12-27), the others are not.** The code was read on master 92865c31, and since then only documents changed (this plan and the lines that point to it), so the line numbers still hold: every file, line, member and issue named here was looked up again at 15a8ba42 (that it is there, not every statement about it). Corrected in the re-anchoring: the reflection list and the input pin (8.0), the counter list of step 29, the callers in step 36, the death sites of step 45, and the launch baseline (section 10). The compile check gives 0 errors and 464 warnings. Nothing here is verified in Play mode until its step is built. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
 
 58 steps in six blocks. When they are built, the loop can be played as the owner defined it: a 1st-level party of four, days of three or four hidden fights with two hours between them, and a day off in town where everything costs what the books say.
 
@@ -599,6 +599,19 @@ The 1st-level record copies name, race, scores, alignment, deity and domains of 
 
 ### 3. Level-up golden record (`gl-levelup-golden`)
 
+> **Built 2026-12-27.** The suite is `Tests.UI.LevelUpGoldenTests`, the dump `Tests.Utilities.CharacterDump` (`Of(character)`, `Line()`, `Changes(before, after)`). What to know:
+>
+> - *Four lines for each level* in place of one: what the summary shows, what each list offered, what the windows asked in their order with the answer, and what changed on the character. A step that mends one level so moves that level's lines and, where a later choice depends on it, those after it. The first line of a character is its whole dump.
+> - *The "offered" line* has for each list (classes, abilities, feats and their weapons, skills with their cost, spells by level, the classes' own choices) its rows, how many can be picked, and a checksum of both, read before the first pick. **A step that adds a feat, a skill or a spell moves these lines** (and the picks of the wizard who takes the last spells); renew them then, and compare `level-up-offers.txt` of a run before and after to see that only the new rows came.
+> - *One level at a time*, as a fight awards it. With all seven queued at once the skill cap reads the queued levels (CHR-216), which no party of this game meets after 1st level. One row, a ranger with two levels at once, keeps the queue as character creation makes it.
+> - *Five rows more than planned*, for windows and picks the 13 others never have: fighter 1 / cleric (the domains), rogue 1 / monk (a new monk's bonus feat), sorcerer 1 / bard (two classes with spells known; his points of 2nd level are saved, so the class pool is in the record), that ranger, and a wizard who takes the last spells offered instead of the first, so spells of 2nd to 4th level go into the book and the slots. The cleric / wizard is a specialist with a toad.
+> - *Two editor-only accessors* give the windows panels of the test's own: `LevelUpUI.Harness_UseManager` and `CharacterCreationManager.Harness_BuildPanels`. Step 6 keeps both. The test's canvas is switched off as a whole, because every button that opens or closes starts a color fade and the whole record runs in one frame (seven minutes with the fades, 11 seconds without); the record on an active canvas was the same to the letter.
+> - *The net turns red*, shown in two runs with lines of the flow broken (`docs/TESTING.md` 3.2 names the lines and what failed): the ranger's choices, the cleared slots, the domains and the pool; and the upper spell levels missing from the wizard's list, which only the "offered" lines and the wizard of the last spells catch. `LevelUpPickerTests` stayed green in both.
+> - *An exception in a window* fails that character with the level and the answers so far; the others still run.
+> - *It does not see*: the weapon feats beyond Exotic Weapon Proficiency and the feats that name a skill or a school, Toughness at a level-up (`LevelUpPickerTests` has it), rolled hit points, and the texts of any window but the summary.
+> - *To renew named lines*: run the suite; on a difference it writes the whole record to `Logs/TestRunner/level-up-golden.txt`, and the lists offered to `level-up-offers.txt` beside it. Both are deleted when a run starts.
+> - *Filed*: SPL-578 (**the ready-made 1st-level bard cannot cast his cantrips; mend it before step 18 at the latest**), SPL-579, SPL-580.
+
 **Goal.** Record what today's level-up windows produce for every class, before anything moves. The record includes today's faults; later steps change named lines of it.
 
 **Rule.** None.
@@ -1009,7 +1022,7 @@ The start-of-leg party line also goes into the leg's trace as one "party" event,
 
 1. Two entry points instead of one: `LevelUpCalculator.Preview(data, className)` (class level = present + 1, for the summary) and `ForReachedLevel(data, className)` (the class level just reached), over one shared body that takes the class level. `LevelUpRules.ApplyClass` calls the second.
 2. The fourfold grant goes: a level-up never reaches character level 1.
-3. Skill points are computed after the ability step, from the lasting Intelligence. *Not confirmed which field that is:* `INTMod` reads `EffectiveINTScore` (CS:4063); `BaseINT` is set from the constructor's argument (CS:4883) and raised by the ability step (LUI:640). Check whether it holds the racial adjustment, and take drain off.
+3. Skill points are computed after the ability step, from the lasting Intelligence. *Not confirmed which field that is:* `INTMod` reads `EffectiveINTScore` (CS:4063); `BaseINT` is set from the constructor's argument (CS:4883) and raised by the ability step (LUI:640). **It does not hold the racial adjustment** (seen in step 3's record: a half-orc with Int 6 has `BaseINT` 8), so the race's part must be added, and drain taken off.
 
 **Must not change.** Creation's own 1st-level feats. General feats at 3, 6, ... go by character level.
 

@@ -717,4 +717,27 @@ public class CharacterCreationManager : MonoBehaviour
         _familiarSelectionUI.BuildUI(canvas);
         return _familiarSelectionUI;
     }
+
+#if UNITY_EDITOR
+    /// <summary>
+    /// Tests only (LevelUpGoldenTests): builds a set of selection panels of the test's own on <paramref name="canvas"/> and uses
+    /// them, so the scene's panels and their callbacks stay as they were. The ranger's panel has no field here: the flow
+    /// takes any one it finds.
+    /// </summary>
+    internal void Harness_BuildPanels(Canvas canvas)
+    {
+        _featSelectionUI = canvas.gameObject.AddComponent<FeatSelectionUI>();
+        _featSelectionUI.BuildUI(canvas);
+        _skillsUI = canvas.gameObject.AddComponent<SkillsUIPanel>();
+        _skillsUI.BuildUI(canvas);
+        _spellSelectionUI = canvas.gameObject.AddComponent<SpellSelectionUI>();
+        _spellSelectionUI.BuildUI(canvas);
+        _domainSelectionUI = canvas.gameObject.AddComponent<DomainSelectionUI>();
+        _domainSelectionUI.BuildUI(canvas);
+        _wizardSpecializationUI = canvas.gameObject.AddComponent<WizardSpecializationUI>();
+        _wizardSpecializationUI.BuildUI(canvas);
+        _familiarSelectionUI = canvas.gameObject.AddComponent<FamiliarSelectionUI>();
+        _familiarSelectionUI.BuildUI(canvas);
+    }
+#endif
 }

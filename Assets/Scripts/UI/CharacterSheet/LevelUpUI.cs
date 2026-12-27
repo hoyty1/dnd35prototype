@@ -1001,4 +1001,9 @@ public class LevelUpUI : MonoBehaviour
 
         return _cachedTMPFontAsset;
     }
+
+#if UNITY_EDITOR
+    /// <summary>Tests only (LevelUpGoldenTests): opens the panels of <paramref name="manager"/> instead of those of the manager found in the scene.</summary>
+    internal void Harness_UseManager(CharacterCreationManager manager) => _characterCreationManager = manager;
+#endif
 }
