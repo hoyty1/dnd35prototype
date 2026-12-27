@@ -2,7 +2,7 @@
 
 ## 1. Status
 
-> Status (2026-12-27): **planned and not launched. Nothing is built.** The owner approved committing this plan and preparing its build queue on 2026-12-27; a launch needs the owner's go-ahead. The code was read on master 92865c31; nothing was compiled, run or played, so nothing here is verified in Play mode. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
+> Status (2026-12-27): **being built. Launched by the owner on 2026-12-27; re-anchored on 15a8ba42 the same day; no step is built yet.** The code was read on master 92865c31, and since then only documents changed (this plan and the lines that point to it), so the line numbers still hold: every file, line, member and issue named here was looked up again at 15a8ba42 (that it is there, not every statement about it). Corrected in the re-anchoring: the reflection list and the input pin (8.0), the counter list of step 29, the callers in step 36, the death sites of step 45, and the launch baseline (section 10). The compile check gives 0 errors and 464 warnings. Nothing here is verified in Play mode until its step is built. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
 
 58 steps in six blocks. When they are built, the loop can be played as the owner defined it: a 1st-level party of four, days of three or four hidden fights with two hours between them, and a day off in town where everything costs what the books say.
 
@@ -414,6 +414,9 @@ In each split step, break one line on purpose and see a net turn red.
 - `_activeSummons` (`ControlWardTests.cs:397`, `MagicCircleRulesTests.cs:704`, `ProtectionFromAlignmentTests.cs:375`), `_summonedAllies`, `_summonedEnemies`, `TickSummonDurations` (`SummonDespawnTimingTests.cs:437`, `:438`, `:560`).
 - `_currentPhase`, `_turnService` (`GrappleDamageRulesTests.cs:2365`, `CombatPresentationTests.cs:927`, `PartyViewTests.cs:645`, `:849`).
 - `CharacterCreationManager._featSelectionUI`, `SpellSelectionUI._confirmButton` (`Tests/UI/LevelUpPickerTests.cs:148`, `:158`).
+- Found in the re-anchoring: `CharacterCreationUI.StartFeatSelection` (`LevelUpPickerTests.cs:417`; steps 18, 48), `SetPCActiveState` (`Tests/Encounters/EncounterPoolTests.cs:140`; steps 33, 46), `TryApplySpellConsumableEffect` (`Tests/Combat/MirrorImageRulesTests.cs:563`; step 30), `InitializeNPCFromDefinition` (`GrappleDamageRulesTests.cs:5816`), `CanProcessWorldInput` (`Tests/UI/PresentationHoldTests.cs:102`), `_conditionService` (five spell suites in `Tests/Combat`), `GameManager.ProcessEndOfTurnHPState` with its two parameters (character, `rollOut`; `PostCombatTreasureTests.cs:193`; step 31) and `FeatSelectionUI._stats` (`LevelUpPickerTests.cs:419`; steps 18, 48).
+
+**One more pin on source text:** `CanProcessWorldInput` must begin with its `CombatPresentation.BlocksInput` test (`PresentationHoldTests.cs:60`). The flags of steps 23 and 31 go into the test in `Update` (GM:2285); if one is also needed here, it goes after that first line.
 
 **Lints over whole files:** `DistanceLintTests` counts sites per file (GM has 3, `DistanceLintTests.cs:81`), `OmniscienceLintTests` lists GM (`:198`), `CombatPacingTests` scans every file outside `UI/` and `Tests/` for clock reads.
 
@@ -1700,18 +1703,19 @@ public interface IDayDecider {                                 // the pattern of
 | Resist Energy, Protection from Energy | `EffectService.cs:700`, `:734` | Round boundary |
 | Enfeeblement, Touch of Idiocy | `EffectService` | Round boundary |
 | Spells on items | `Equipment/Items/ItemSpellEffect.cs:58` | `TickCharacterItemSpellDurations`; carried items only, **stash items never** |
-| Cleric counters: Prayer, Death Ward, Divine Power, Freedom of Movement, Spell Immunity, Repel Vermin, Neutralize Poison, Death Knell, Silence, Align Weapon | `EffectService.cs:544-662`; `TickClericSpell2/3/4Durations` | Round boundary (after step 27: with their effect) |
+| Cleric counters: Prayer, Death Ward, Divine Power, Freedom of Movement, Spell Immunity, Repel Vermin, Neutralize Poison, Death Knell, Silence, Align Weapon | `EffectService.cs:544-662`, and for Death Knell, Silence and Align Weapon the shared helper `TickUntrackedFlag` (`:340-353`, called at `:314`, `:321`, `:328`); `TickClericSpell2/3/4Durations` | Round boundary (after step 27: with their effect) |
 | Spiritual Weapon | `GameManager_Spells_S.cs:786` | Its own code |
 | Emanations | `EmanationEffectData.cs:144`; `EffectService.TickEmanations` | Round boundary |
 | Control links | `CommandUndeadEffectData.cs:147` (`TickRound`, called from `Combat/Core/ControlWardRules.cs:140`) | `TickControlLinkDurations` |
-| Scare, Ghoul Touch | `ScareEffectData.cs:101`, `GhoulTouchEffectData.cs:82` | Their own code |
+| Scare, Ghoul Touch | `ScareEffectData.cs:101`, `GhoulTouchEffectData.cs:82` | **Nothing:** only tests call `TickRound`. The condition set beside the record carries the duration, and only tests read the record. It needs no counter, but it stays on the creature; end it with its condition |
 | Domain power rounds | `TickDomainPowerDurations` (GM:3900) | The creature's turn start |
 | Rage | `GameManager.TurnStart.cs:352` | The creature's count |
 | Bardic music | `BardicMusicData.cs:341` | The creature's count |
 | Alignment detection | `TickAllAlignmentDetectionDurations` | Round boundary |
-| Hastening boots | `WondrousItemActivation.cs:466` | The creature's turn |
-| Ring haste, Winged Boots, armor of speed | Their own code | **Not traced** |
-| Animated and winged shields | Their behavior classes | The creature's turn |
+| Boots of Speed | `WondrousItemActivation.cs:466` (`TickHasteRound`) | **Nothing:** no caller. Their activation cannot be reached either (ITM-019, ITM-021) |
+| Winged Boots | `ItemData.WondrousFlightRoundsRemaining` | **Nothing:** it is only ever set to 0 (ITM-021). No ring grants haste |
+| Armor of speed, animated and winged shields | `OnRoundStart` in `MithralFullPlateOfSpeedBehavior.cs:70`, `AnimatedShieldBehavior.cs:115`, `WingedShieldBehavior.cs:74` | **Nothing:** no caller; these items do not enter play (ITM-025) |
+| Recharge of a breath or a ranged special attack, a terrain power | CC:6053, CC:6022, CC:6040 | The creature's turn. No party member has one; list them for parity |
 | Suppressed regeneration | CC:6085 | The creature's turn |
 | Vampiric Touch's record (SPL-484) | | **Nothing** |
 | Wild shape's hours | `WildShapeData.TickRound` (`WildShapeData.cs:154`) has no caller, and the live `WildShapeState.DurationRounds` (`WildShapeRules.cs:15`) is written at `:428` and read by nothing | **Nothing:** the shape ends by the change back, death or the rest |
@@ -1745,7 +1749,7 @@ public interface IRoundCounter { int RoundsLeft { get; } void Skip(int rounds); 
 
 **Must not change.** In-fight ticking: `OnInitiativeCountReached` and `OnNewRound` stay as they are and do not call `TimePassage`. The old rest adds no time (decision c9).
 
-**Tests.** `TimePassageTests`. For each kind above, 10 rounds one by one equals `PassRounds(10)`, final state and expiry log lines, for the values 1, 9, 10, 11, 1,200 and 4,800; a counter with n left ends by `PassRounds(n)` and still runs after `PassRounds(n - 1)`; two effects with different ends finish in order. Mage Armor from a 3rd-level caster (3 hours) survives 2 h 59 min and not 3 h: cast at 8:00 it is up in the second fight (about 10:00) and gone before the third (about 12:00). At caster level 5 it lasts through three fights. A spell of 10 minutes per level at level 5 never reaches the next fight. A member on an inactive object loses the same rounds. Permanent and concentration values never move. A 5th-level fighter loses 5 nonlethal damage an hour. Two nets against a forgotten counter: a lint that every `RoundsRemaining--` and `RemainingRounds--` in game code belongs to a listed counter, and a reflection test over `CharacterStats` for fields named `*RoundsRemaining`, `*Rounds` and `*DurationRounds` (17 public `*Rounds*` fields by a quick count), each sorted by hand once. Harness: the campaign test in Day mode records the same counters between the legs.
+**Tests.** `TimePassageTests`. For each kind above, 10 rounds one by one equals `PassRounds(10)`, final state and expiry log lines, for the values 1, 9, 10, 11, 1,200 and 4,800; a counter with n left ends by `PassRounds(n)` and still runs after `PassRounds(n - 1)`; two effects with different ends finish in order. Mage Armor from a 3rd-level caster (3 hours) survives 2 h 59 min and not 3 h: cast at 8:00 it is up in the second fight (about 10:00) and gone before the third (about 12:00). At caster level 5 it lasts through three fights. A spell of 10 minutes per level at level 5 never reaches the next fight. A member on an inactive object loses the same rounds. Permanent and concentration values never move. A 5th-level fighter loses 5 nonlethal damage an hour. Two nets against a forgotten counter: a lint that every decrement in game code of a name that contains `rounds` in upper or lower case (`RoundsRemaining--` and `RemainingRounds--`, but also `StrengthDomainBonusRounds--`, `TravelDomainFreedomRounds--`, `RoundsUntilSecondary--`, `_roundsRemaining--` at `MithralFullPlateOfSpeedBehavior.cs:70` and the parameter `roundsRemaining--` at `EffectService.cs:351`) or ends in `CooldownRemaining` or `DurationRemaining` (`_breathWeaponCooldownRemaining--` CC:6053, `_terrainManipulationDurationRemaining--` CC:6040) belongs to a listed counter, and a reflection test over `CharacterStats` for fields named `*RoundsRemaining`, `*Rounds` and `*DurationRounds` (16 public `*Rounds*` fields; a 17th in the same file belongs to `NaturalAttackDefinition`), each sorted by hand once. Harness: the campaign test in Day mode records the same counters between the legs.
 
 **Hashes.** None. The full set and Fresh campaign legs must be equal.
 
@@ -1753,7 +1757,7 @@ public interface IRoundCounter { int RoundsLeft { get; } void Skip(int rounds); 
 
 **Issues.** Closes SPL-484. Narrows CORE-002 (what is left: `CombatEndedEvent` is not published at an ordinary end, and nobody listens), CORE-035, SPL-234, CHR-243 (its minute roll can use the same clock).
 
-**Risks.** A counter nobody listed. The list comes from a text search for `--` and `-=` on names with "Rounds" and from reading; the two nets are there for the rest.
+**Risks.** A counter nobody listed. The list comes from a text search for `--` and `-=` on names with "rounds" (upper or lower case) or ending in `CooldownRemaining` or `DurationRemaining`, and from reading; the two nets are there for the rest.
 
 ### 30. One action, outside a fight (`day-actions-core`)
 
@@ -2018,7 +2022,7 @@ Only the first session of a day may drop yesterday's spells for others. Later se
 **Change.**
 
 1. `PreparationSession` (new, `Spell/Components/Preparation/`): `Open(component, class, clock)` decides main or later; `CanFill(slot)`, `Fill(slot, spell, metamagic)`, `Drop(slot)`, `AutoFill()`, `Minutes`, `Commit()`. The slot rule stays `SlotRefusal` (SC:1552); the session only adds whether this slot may be touched now.
-2. `SpellSlot`: `Prepare`, `PrepareWithMetamagic` and `Clear` no longer touch `IsUsed`; a new `Renew()` does. Dropping a spell outside the main session marks the slot used and empty. Creation, creation's level-ups and the harness call `Renew` and `Prepare`. **Grep every caller first.** Direct ones: `PreparationPlan.cs:117`, SC (1471, 1476, 1644, 1662, 1686, 1853, 1905, 1929), `SpellPreparationUI.cs` (688, 835, 1673-1699, 1784), the F12 panel, `GameManager.TestConfigs.cs:1801`, and several test and scenario files.
+2. `SpellSlot`: `Prepare`, `PrepareWithMetamagic` and `Clear` no longer touch `IsUsed`; a new `Renew()` does. Dropping a spell outside the main session marks the slot used and empty. Creation, creation's level-ups and the harness call `Renew` and `Prepare`. **Grep every caller first.** Direct ones: `PreparationPlan.cs:117`, SC (1471, 1476, 1644, 1662, 1686, 1853, 1905, 1916 in the public `ClearPreparedSpells`, 1929), `SpellPreparationUI.cs` (688, 835, 1673-1699, 1784), the F12 panel, `GameManager.TestConfigs.cs:1801`, and several test and scenario files.
 3. A main session renews that class's slots. Unused prepared spells stay. **The 8-hour rule is not built:** spells cast in the last eight hours before the session count against the new day (PHB p.178-180), but the sessions begin at 6:00, the night begins at 22:00 and nobody acts in it, so such a cast cannot arise. RULES_COVERAGE records it. The first thing that would need it is a scouting trip at night (later work); see section 11.3.
 4. `RestoreAllSlots` stays for `MakePartyFresh` and tests only.
 5. Slot maximums are rebuilt at the session, not only at level-up: a new headband, or a drained score, counts from then on (CHR-214). `RefreshSpellSlots` drops metamagic and imbue locks when it rebuilds (SPL-013), so **SPL-013 must be fixed first**, here.
@@ -2313,7 +2317,7 @@ public static class DayOffRunner { public static DayPartReport RunPart(DayOffCon
 
 **Rule.** Time limits and bars: PHB p.235, 268, 270, 272. Held XP: DMG p.41. R39, R43.
 
-**Code today.** Step 33 fills `Fallen { DiedAt, Cause, HeldXp, Level }` through `Campaign.EnterFallen` and takes the place away. The cause is a text, and exact only where it was easy (CRE-467). Death effects kill in their own code: `SlayByDeathEffect` (`GameManager.MonsterTriggers.cs:388`), the Death domain's touch (`Spell/Domain/GameManager_DomainPowers.cs:375`), Death Knell (`GameManager_Spells_D.cs:361`), Circle of Death (`GameManager_Spells_Phase1.cs:292`), the slaying arrow (`SlayingArrowBehavior.cs:49`), the nine lives stealer (`NineLivesStealerBehavior.cs:87`). Disintegrate (Ph2:114) leaves dust. Plane Shift is modelled as death (Ph2:814, SPL-131).
+**Code today.** Step 33 fills `Fallen { DiedAt, Cause, HeldXp, Level }` through `Campaign.EnterFallen` and takes the place away. The cause is a text, and exact only where it was easy (CRE-467). Death effects kill in their own code: `SlayByDeathEffect` (`GameManager.MonsterTriggers.cs:388`), the Death domain's touch (`Spell/Domain/GameManager_DomainPowers.cs:375`), Death Knell (`GameManager_Spells_D.cs:361`), Circle of Death (`GameManager_Spells_Phase1.cs:292`), the slaying arrow (`SlayingArrowBehavior.cs:49`), the nine lives stealer (`NineLivesStealerBehavior.cs:87`). Disintegrate (Ph2:114) leaves dust. Plane Shift is modelled as death (Ph2:814, SPL-131). Five more sites were found in the re-anchoring: a poison's or disease's Death effect (CC:6325), a vorpal beheading (CC:9971), a failed save against a coup de grace (CC:17615), the mace of smiting on a construct (`MaceOfSmitingBehavior.cs:66`) and an elemental destroyed by turning (`GameManager_DomainPowers.cs:999`). Two more kill through `TakeDamage`, with damage sized to the hit points left, and would be recorded as `HitPoints` if nobody named them: Dismissal (`GameManager_Spells_D.cs:167`), which stands for being sent to the home plane and so is `LeftThePlane` like Plane Shift, and undead destroyed by turning (`Combat/Actions/Executors/GameManager.ClassAbilityActions.cs:117`), which gets the same kind as the elemental. Both keep their `TakeDamage` call; only the kind is set before it. The step decides each one's kind from its page.
 
 **Change.**
 
@@ -2334,7 +2338,7 @@ public static class DeadRules {                 // pure
 }
 ```
 
-- `CharacterStats.DeathKind`, set **before** the hit points drop (fact D1) by a helper all the sites above call: `DeathEffects.Slay(target, kind, text)`. Constitution 0 (CC:6439) and negative levels (`EnforceNegativeLevelDeathThreshold`, CS:2152) set theirs. Cleared on return and in `ResetForNewCreature`. It is recorded for every creature, not only for the party.
+- `CharacterStats.DeathKind`, set **before** the hit points drop (fact D1) by a helper all the sites above call: `DeathEffects.Slay(target, kind, text)` (the two `TakeDamage` sites only set the kind). Constitution 0 (CC:6439) and negative levels (`EnforceNegativeLevelDeathThreshold`, CS:2152) set theirs. Cleared on return and in `ResetForNewCreature`. It is recorded for every creature, not only for the party.
 - Overlapping castings of Gentle Repose count once: spans are merged. A casting after the limit has passed is allowed and does not help. A span may end in the future.
 - `Campaign.EnterFallen(member)` stays the one writer. It is called at the end of the minute after a fight and, from here on, for a death at any other time (disease, a failed save on the day off). It ends all tracked spells (R43) through each effect's own end (step 27), reads the level, counts the estate, and only then allows "Take gear".
 - The estate: backpack and worn items through step 43's sell value.
@@ -2351,7 +2355,7 @@ public static class DeadRules {                 // pure
 
 **Issues.** Closes CRE-467. File: Plane Shift on a party member counts as death (part of SPL-131): the entry says the character left the plane and no raise spell applies.
 
-**Risks.** A death site nobody listed. Lint: every write of -10 or less to `CurrentHP` in game code is on a list (14 found by text search; `Mathf.Max(-10, ...)` damage paths need none).
+**Risks.** A death site nobody listed. Lint: every write of -10 or less to `CurrentHP` in game code is on a list (15 found by text search, all named above; two more, CS:1973 and `ArmorOfRageBehavior.cs:151`, only stop the total at -10, and `Mathf.Max(-10, ...)` damage paths need none). The lint also lists every `TakeDamage(` whose argument is built from `CurrentHP +`, directly or through a local (`lethalDamage` at the turning site): the two named above at HEAD.
 
 ### 46. Members off the field (`roster-bench`)
 
@@ -2837,7 +2841,7 @@ Block 6   56 -> 57 -> 58
 
 Between these points two runs are findings for the owner, not proofs: `campaign/owner-day` in Day mode after steps 29 and 31 (how a fight day plays before and after the party can help itself). The owner should have the second one before playing step 33.
 
-**Launch.** Before step 1, take the launch baseline on the commit of that day: static passes, `rules/*`, `smoke/*`, the three soaks. If other rules fixes land first, check every reference of this plan against that commit.
+**Launch.** The launch baseline is the row "Launch baseline of the gameplay loop" in `docs/TESTING.md` 3.2: the closing run of 2026-12-26 on ba54d0bc, still valid at 15a8ba42 because nothing under `Assets/` or `tools/` changed in between. "Old hashes" and "launch baseline" in this plan mean its runs, and the decision times are compared with its table.
 
 ## 11. Decisions of the merge
 
@@ -2953,7 +2957,7 @@ They are the builder's, not the owner's, except that the first would change a re
 - For the merge every `path:line` of the sources was looked up: the files exist and the line numbers lie inside them, and most of the lines were compared with what the text says about them. Hash statements are from reading.
 - The rules pages: each step looks up the pages it names before it builds. They were not looked up again for the merge.
 - That every offered spell works outside a fight (step 30's sweep), and that every handler accepts a caster who is destroyed afterwards (step 53).
-- The counters of haste rings, Winged Boots and the armor of speed; that the list of round counters is complete (step 29).
+- That the list of round counters is complete (step 29). The boots, the armor of speed and the two shields were traced in the re-anchoring: nothing in play ticks them.
 - Whether a grapple link really survives into the next fight in play (CMB-038); `LegCheck` will show it.
 - Whether the encounter list can be opened and closed 12 times in one session without piling up objects.
 - That specific magic weapons and armor never enter play (ITM-025, from the docs).
@@ -2964,7 +2968,7 @@ They are the builder's, not the owner's, except that the first would change a re
 - That Toughness, Scribe Scroll and the weapon choices work for a ready-made record as written in step 1's table. Scores and hit points of the ready-made heroes are the game's own, not the book's.
 - Weights of the plain goods against a weak hero's load (step 19).
 - That a dozen activities fit in one cell of the day-off screen (step 42).
-- That no enemy gear is chosen by a scroll or wand price (step 44), and that the list of death sites is complete (step 45: a search for writes of -10 and lower).
+- That no enemy gear is chosen by a scroll or wand price (step 44), and that the list of death sites is complete (step 45: a search for writes of -10 and lower, and for damage built from `CurrentHP +`).
 - That no other code keeps a reference to one of the four party objects from the start (step 46). The search covered `PC1` to `PC4` and `PCs`, not copies in fields of other names.
 - The MM values of the seven new forms (step 52): only bugbear, gnoll and lizardfolk were looked up in part.
 - DMG p.238, 283 and 285-288 were not checked for this plan; the steps that use them (steps 44 and 51) do so.

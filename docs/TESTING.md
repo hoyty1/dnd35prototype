@@ -1536,6 +1536,26 @@ Run of 2026-12-26, batch 17 step 19 (`fs-numbers-targets`: every target score, a
 
 **The hash baseline of step 20:** the runs of this table; the first table's hashes are equal. Not verified by hand in Play mode; nothing on the screen changed.
 
+Launch baseline of the gameplay loop (2026-12-27, on 15a8ba42, a clean tree equal to origin/master; `docs/designs/gameplay_loop.md`). **Nothing was played again.** The runs of the closing run of 2026-12-26 on ba54d0bc (the next entry) stay valid: `git diff --stat ba54d0bc..15a8ba42 -- Assets tools Packages ProjectSettings` is empty, so the game, the harness and the tests are the ones they ran on. Compile check on 15a8ba42: 0 errors, 464 warnings. Read again from the reports in `Logs/Scenarios/` and `Logs/TestRunner/`:
+
+- Static passes 20261227T011852Z-edit (417 passed, 3 known failures) and 20261227T011904Z-play (24,325 passed, 70 known or tolerated failures), both OK.
+
+| Run | Batch or run | Jobs | Surprise rounds (party acts, enemy acts) | p50 | p95 | Maximum |
+|---|---|---|---|---|---|---|
+| `rules/*` 1-5 | run 20261226-202025 | 6,850: 6,833 Pass, 5 Known, 5 XFail, 7 Inconclusive, 0 Fail | | 0.98 | 4.38 | 97.8 |
+| `smoke/*` 1-5 | run 20261226-203727 | 15 Pass | | 2.26 | 9.71 | 20.8 |
+| `smoke/*` 1-5, `group=pair` | run 20261226-203749 | 30 Pass | | 2.18 | 6.71 | 21.2 |
+| random soak 1-50 | 20261226-203806 | 50 Pass: 49 Victory, 1 Defeat | 20 of 50 (7, 13) | 1.75 | 4.81 | 35.6 |
+| caster soak 1-49 | 20261226-203952 | 49 Pass: 31 Victory, 18 Defeat | 17 of 49 (2, 15) | 2.16 | 14.62 | 109.2 |
+| specials soak 1-48 | 20261226-204247 | 48 Pass: 22 Victory, 25 Defeat, 1 Stalemate | 16 of 48 (3, 13) | 1.58 | 5.35 | 49.8 |
+| random soak 1-50, fair | 20261226-204528 | 50 Pass: 49 Victory, 1 Defeat | 20 of 50 (7, 13) | 1.81 | 5.30 | 27.3 |
+| caster soak 1-49, fair | 20261226-204714 | 49 Pass: 31 Victory, 17 Defeat, 1 Stalemate | 17 of 49 (2, 15) | 2.07 | 15.02 | 85.0 |
+| specials soak 1-48, fair | 20261226-205008 | 48 Pass: 28 Victory, 20 Defeat | 16 of 48 (3, 13) | 1.59 | 5.34 | 54.2 |
+| `smoke/*` 1-5, fair | run 20261226-205255 | 15 Pass | | 2.31 | 5.72 | 25.3 |
+| `rules/*` seed 1, fair, `probe=on` | run 20261226-205319 | 1,370: 1,367 Pass, 1 Known, 1 XFail, 1 Inconclusive | | not comparable: the probe is on | | |
+
+The times are the AI's decision times in ms. Every step of the plan compares its hashes and its times with this table until a later entry replaces it.
+
 Closing run of 2026-12-26, batch 17 paused after step 22d (commit ba54d0bc on a clean tree; Unity 6000.4.0f1 through the MCP, every state-changing call guarded on `Application.dataPath`, every logged one F:/DNDPrototype/Assets, left in edit mode with MainScene unchanged). **Everything passes and no hash moved.** The owner paused the batch here on 2026-12-26: steps 23, 24 and 25 are parked, open information stays the default, and this run is not the plan's final regression. No game code, scenario or baseline entry changed. The editor was not restarted (a reload took about 6 s) and never had the focus. Compile check: 0 errors, 464 warnings. Static passes, whole: 20261227T011852Z-edit OK (13 suites, 417 passed, 3 known failures) and 20261227T011904Z-play OK (230 suites, 24,325 passed, 70 known or tolerated failures, 0 regressions, 0 stale), the counts of step 22d.
 
 **Open information.** Moved counts are against step 22d's second table.
