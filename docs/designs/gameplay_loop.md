@@ -2,7 +2,7 @@
 
 ## 1. Status
 
-> Status (2026-12-27): **being built. Launched by the owner on 2026-12-27; re-anchored on 15a8ba42 the same day; steps 1 to 5 are built (2026-12-27), the others are not.** The code was read on master 92865c31, and since then only documents changed (this plan and the lines that point to it), so the line numbers still hold: every file, line, member and issue named here was looked up again at 15a8ba42 (that it is there, not every statement about it). Corrected in the re-anchoring: the reflection list and the input pin (8.0), the counter list of step 29, the callers in step 36, the death sites of step 45, and the launch baseline (section 10). The compile check gives 0 errors and 464 warnings. Nothing here is verified in Play mode until its step is built. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
+> Status (2026-12-27): **being built. Launched by the owner on 2026-12-27; re-anchored on 15a8ba42 the same day; steps 1 to 6 are built (2026-12-27), the others are not.** The code was read on master 92865c31, and since then only documents changed (this plan and the lines that point to it), so the line numbers still hold: every file, line, member and issue named here was looked up again at 15a8ba42 (that it is there, not every statement about it). Corrected in the re-anchoring: the reflection list and the input pin (8.0), the counter list of step 29, the callers in step 36, the death sites of step 45, and the launch baseline (section 10). The compile check gives 0 errors and 464 warnings. Nothing here is verified in Play mode until its step is built. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
 
 58 steps in six blocks. When they are built, the loop can be played as the owner defined it: a 1st-level party of four, days of three or four hidden fights with two hours between them, and a day off in town where everything costs what the books say.
 
@@ -458,7 +458,7 @@ In each split step, break one line on purpose and see a net turn red.
 | `HandleCombatVictoryDetected` End:284 | Phase, XP list, poison | Turn indicator, buttons. Not touched (trap 1) |
 | `GeneratePostCombatTreasure` Treas:29 | **Clean already**, public | None. `ShowTreasureUI`, `GenerateAndShowTreasure` (Treas:68, :95) have no caller in the flow |
 | `RestorePartyAfterCombat` GM:869-1078 | All of the rest, the end of spells, the party's squares | Log lines, turn indicator (:1072-1077) |
-| `LevelUpUI` | Which class levels are applied (:43-60, :152-170), the class list (:713-), `ApplySelectedClassLevelUp` (:278), `ApplyAbilityIncrease` (:627) | The rest |
+| `LevelUpUI` (this row and the four below: the rules are in `LevelUpRules` since step 6) | Which class levels are applied (:43-60, :152-170), the class list (:713-), `ApplySelectedClassLevelUp` (:278), `ApplyAbilityIncrease` (:627) | The rest |
 | `CharacterCreationManager` | The order of the choices (:67-185, :256-302, :421-479), `ApplySelectedFeats` with the Toughness rule (:233), wizard and familiar defaults (:348-385), domains (:387), `EnsureSpellcastingComponentForLevelUp` (:514), `ApplyLevelUpSpellSelection` (:481), the slot refresh (:572) | Finding and opening six panels |
 | `SkillsUIPanel` | Session counters swapped into the character's totals (:286-295), pool written on Confirm (:681-693) | The rows |
 | `SpellSelectionUI` | How many spells, of which levels, from which list (:522-590, :627-, :739-800) | The rows |
@@ -811,6 +811,16 @@ public interface IPostFightDecider {
 
 ### 6. Level-up rules out of the windows (`gl-levelup-core`)
 
+> **Built 2026-12-27,** whole, spells and domains included. The runs are in `docs/TESTING.md` 3.2: the golden record is equal to the letter, no hash moved. What to know:
+>
+> - *Where things are now.* `Character/Progression/LevelUpRules.cs` (every offer and every choice) and `LevelUpSession.cs` (`LevelUpSession`, `LevelUpFeatSource`, `LevelUpFeatState`, `LevelUpSkillPoints`, `LevelUpSpellOffer`). `CharacterCreationManager.StartLevelUpFlow` takes a `LevelUpSession`; `LevelUpUI.ShowLevelUps` is private. References "LUI:nnn", "CCM:nnn", and lines of `SkillsUIPanel`, `SpellSelectionUI` and `FeatSelectionUI` in this plan are older than this step.
+> - *Beside the methods listed below:* `LevelPending`, `ChooseClass` (looks at a class before it is applied), `HasNothingToPick` (the monk's list, asked when its turn comes: a general feat of the same level may empty it), `FeatList`, `FeatOptions` (the weapons, skills or schools a feat may name), `FeatStateOf`, `FindUnmetPick`, `FormatPicks`, `OpenSkills` and `CloseSkills`, `NeedsWizardChoices`, `NeedsDomains`, `DomainChoices`, `NeedsSpellStep`. The ranger's choices stay in `RangerRules`.
+> - *Skills.* The window buys and gives back ranks on the character while it is open, so it uses `OpenSkills` (lends the points to the character's counters) and `CloseSkills` (pool, counters). `ApplySkills` is the same pair around a list of ranks, for a decider without a window. **Step 40 records skills in `CloseSkills`**, or the window's ranks are missed.
+> - *`FeatChoices`* takes the picks as `ApplyFeats` does ("Weapon Focus (Longsword)") and does not know how many are left: ask it once for each pick that `FeatOffers` counts.
+> - *The rows of the feat list at character creation* come from the same `FeatStateOf`; the counts and lists of creation's own steps were not touched.
+> - *Four lines that did nothing were left out:* a second sync of the prepared spells after each learned spell (`LearnSpellForClass` does it), the fallback to another class's spells known (`EnsureSpellcasting` has made the class's own), the removal of a wizard's top spell level without any spell in the game (each has one), and the end of the window for an empty queue.
+> - *The nets turn red.* 45 lines were broken one at a time with a temporary switch (taken out again, files equal by checksum). Six were not seen at first: three are among the lines above, and three got a test: the slots at the end of a level (a wizard who takes a fighter level and raises Intelligence), a list with fewer new spells than open places, and Confirm after a prerequisite was put back (`LevelUpPickerTests`). `docs/TESTING.md` 3.2 has the list, and the run ids of the four that were repeated with their output kept. The behaviour tests of step 2 and the legs do not reach this code (a leg stops at a new level until step 7).
+
 **Goal.** Put every rule of a level-up into one class that knows no window. The windows ask it what to show and hand it what was picked. Faults included, nothing changes.
 
 **Rule.** None.
@@ -1040,7 +1050,7 @@ The start-of-leg party line also goes into the leg's trace as one "party" event,
 
 **Rule.** PHB p.38, p.41, p.57 (bonus feats); p.58-59 (skill points).
 
-**Code today.** `ApplySelectedClassLevelUp` applies the level (LUI:290) and then recalculates (LUI:292). `RecalculateForSelectedClass` adds 1 to the class level again (Calc:69). So the test at Calc:109-111 runs one level too high. `FeatDefinitions.GetsFighterBonusFeatAtLevel` and `GetsWizardBonusFeatAtLevel` themselves are right (`Character/Feats/FeatDefinitions.cs:1252`, `:1277`).
+**Code today.** `LevelUpRules.ApplyClass` (step 6) applies the level and then recalculates. `RecalculateForSelectedClass` adds 1 to the class level again (Calc:69). So the test at Calc:109-111 runs one level too high. `FeatDefinitions.GetsFighterBonusFeatAtLevel` and `GetsWizardBonusFeatAtLevel` themselves are right (`Character/Feats/FeatDefinitions.cs:1252`, `:1277`).
 
 **The trap.** Skill points are fourfold when the projected class level is 1 (Calc:81). After the level is applied, the wrong "+1" makes that 2, so the grant comes out right by accident (the display does not). **Fix the "+1" alone and every new class grants four times its points.**
 

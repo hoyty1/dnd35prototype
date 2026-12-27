@@ -37,12 +37,8 @@ public class SkillsUIPanel : MonoBehaviour
     private string _allocationClassName;
     private readonly Dictionary<string, int> _sessionAddedRanksBySkill = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
-    private bool _isLevelUpAllocationSession;
-    private int _levelUpNewSkillPoints;
-    private int _levelUpPoolSkillPoints;
-    private int _levelUpSessionTotalPoints;
-    private int _preLevelUpAvailableSkillPoints;
-    private int _preLevelUpTotalSkillPoints;
+    /// <summary>The points of a level-up while they are spent here (LevelUpRules.OpenSkills), or null outside one.</summary>
+    private LevelUpSkillPoints _levelUpPoints;
 
     // Per-skill UI rows
     private List<SkillRowUI> _skillRows = new List<SkillRowUI>();
@@ -198,9 +194,6 @@ public class SkillsUIPanel : MonoBehaviour
     /// </summary>
     public void OpenForAllocation(CharacterStats stats, string allocationClassName = null)
     {
-        if (!_isLevelUpAllocationSession)
-            ResetLevelUpAllocationContext(false);
-
         _stats = stats;
         _allocationMode = true;
         _allocationClassName = string.IsNullOrWhiteSpace(allocationClassName)
@@ -223,7 +216,7 @@ public class SkillsUIPanel : MonoBehaviour
     /// </summary>
     public void OpenForDisplay(CharacterStats stats)
     {
-        ResetLevelUpAllocationContext(false);
+        _levelUpPoints = null;
 
         _stats = stats;
         _allocationMode = false;
@@ -248,59 +241,21 @@ public class SkillsUIPanel : MonoBehaviour
     }
 
     /// <summary>
-    /// Reuses the allocation UI for level-up skill point spending.
-    /// Grants the requested points before opening the panel.
-    /// Cost checks follow the current advancing class in CharacterStats.
+    /// Reuses the allocation UI for level-up skill point spending: the level's points are lent to the character's counters
+    /// (LevelUpRules.OpenSkills) until Confirm. Costs follow the class that advances.
     /// </summary>
-    public void ShowForLevelUp(CharacterController character, int newSkillPoints, int classPoolSkillPoints, string advancingClassName, System.Action onComplete)
+    public void ShowForLevelUp(LevelUpSession session, System.Action onComplete)
     {
-        if (character == null || character.Stats == null)
+        _levelUpPoints = LevelUpRules.OpenSkills(session);
+        if (_levelUpPoints == null)
         {
-            Debug.LogWarning("[SkillsUI] ShowForLevelUp called with null character/stats.");
+            Debug.Log("[SkillsUI] No level-up skill points to allocate.");
             onComplete?.Invoke();
             return;
         }
-
-        CharacterStats stats = character.Stats;
-        _allocationClassName = string.IsNullOrWhiteSpace(advancingClassName) ? stats.CharacterClass : advancingClassName;
-        if (string.IsNullOrWhiteSpace(_allocationClassName))
-            _allocationClassName = "Fighter";
-
-        stats.EnsureClassSkillPointPoolsInitialized();
-
-        int normalizedNewPoints = Mathf.Max(0, newSkillPoints);
-        int normalizedPoolPoints = stats.GetClassSkillPointPool(_allocationClassName);
-        if (Mathf.Max(0, classPoolSkillPoints) != normalizedPoolPoints)
-        {
-            Debug.Log($"[SkillsUI] Level-up pool mismatch for {_allocationClassName}: caller={Mathf.Max(0, classPoolSkillPoints)}, stats={normalizedPoolPoints}. Using stats value.");
-        }
-
-        int sessionPoints = Mathf.Max(0, normalizedNewPoints + normalizedPoolPoints);
-        if (sessionPoints <= 0)
-        {
-            Debug.Log($"[SkillsUI] No level-up skill points to allocate for {stats.CharacterName} ({_allocationClassName}).");
-            onComplete?.Invoke();
-            return;
-        }
-
-        _isLevelUpAllocationSession = true;
-        _levelUpNewSkillPoints = normalizedNewPoints;
-        _levelUpPoolSkillPoints = normalizedPoolPoints;
-        _levelUpSessionTotalPoints = sessionPoints;
-        _preLevelUpTotalSkillPoints = stats.TotalSkillPoints;
-        _preLevelUpAvailableSkillPoints = stats.AvailableSkillPoints;
-
-        // Use the existing allocation pipeline with session-local counters.
-        stats.TotalSkillPoints = sessionPoints;
-        stats.AvailableSkillPoints = sessionPoints;
-
-        ResetAllocationSessionTracking();
-
-        Debug.Log($"[SkillsUI] Level-up allocation for {stats.CharacterName}: {_levelUpNewSkillPoints} new + {_levelUpPoolSkillPoints} {_allocationClassName} pool = {_levelUpSessionTotalPoints} available.");
 
         OnAllocationConfirmed = onComplete;
-        OpenForAllocation(stats, _allocationClassName);
-        UpdateLegendText();
+        OpenForAllocation(_levelUpPoints.Stats, _levelUpPoints.ClassName);
     }
 
     /// <summary>
@@ -322,22 +277,6 @@ public class SkillsUIPanel : MonoBehaviour
     private void ResetAllocationSessionTracking()
     {
         _sessionAddedRanksBySkill.Clear();
-    }
-
-    private void ResetLevelUpAllocationContext(bool restorePreSessionCounters)
-    {
-        if (restorePreSessionCounters && _isLevelUpAllocationSession && _stats != null)
-        {
-            _stats.TotalSkillPoints = _preLevelUpTotalSkillPoints;
-            _stats.AvailableSkillPoints = _preLevelUpAvailableSkillPoints;
-        }
-
-        _isLevelUpAllocationSession = false;
-        _levelUpNewSkillPoints = 0;
-        _levelUpPoolSkillPoints = 0;
-        _levelUpSessionTotalPoints = 0;
-        _preLevelUpAvailableSkillPoints = 0;
-        _preLevelUpTotalSkillPoints = 0;
     }
 
     private int GetCurrentSkillCost(Skill skill)
@@ -494,9 +433,9 @@ public class SkillsUIPanel : MonoBehaviour
 
         // Update skill points display
         int spent = _stats.TotalSkillPoints - _stats.AvailableSkillPoints;
-        if (_isLevelUpAllocationSession)
+        if (_levelUpPoints != null)
         {
-            _skillPointsText.text = $"Skill Points: {_levelUpNewSkillPoints} (new) + {_levelUpPoolSkillPoints} ({_allocationClassName} pool) = {_stats.AvailableSkillPoints} available";
+            _skillPointsText.text = $"Skill Points: {_levelUpPoints.NewPoints} (new) + {_levelUpPoints.PoolPoints} ({_allocationClassName} pool) = {_stats.AvailableSkillPoints} available";
         }
         else
         {
@@ -678,18 +617,10 @@ public class SkillsUIPanel : MonoBehaviour
             Debug.Log($"[Skills] {_stats.CharacterName} confirmed skill allocation (all points spent).");
         }
 
-        if (_stats != null && _isLevelUpAllocationSession)
+        if (_levelUpPoints != null)
         {
-            int unspentForClass = Mathf.Max(0, _stats.AvailableSkillPoints);
-            string poolClass = string.IsNullOrWhiteSpace(_allocationClassName) ? _stats.CharacterClass : _allocationClassName;
-            _stats.SetClassSkillPointPool(poolClass, unspentForClass);
-
-            // Persist only newly granted points into total, while restoring baseline counters for normal runtime use.
-            _stats.TotalSkillPoints = _preLevelUpTotalSkillPoints + Mathf.Max(0, _levelUpNewSkillPoints);
-            _stats.AvailableSkillPoints = _preLevelUpAvailableSkillPoints;
-
-            Debug.Log($"[SkillsUI] Saved {unspentForClass} unspent points to {poolClass} pool. Pools now tracked per class.");
-            ResetLevelUpAllocationContext(false);
+            LevelUpRules.CloseSkills(_levelUpPoints);
+            _levelUpPoints = null;
         }
 
         // Log final skill summary

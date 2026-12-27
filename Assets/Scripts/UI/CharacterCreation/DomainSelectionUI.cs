@@ -97,24 +97,7 @@ public class DomainSelectionUI : MonoBehaviour
         _availableDomains.Clear();
         _selectedDomains.Clear();
 
-        DomainDatabase.Init();
-        DeityDatabase.Init();
-
-        string deityId = _character.Stats.DeityId;
-        DeityData deity = string.IsNullOrWhiteSpace(deityId) ? null : DeityDatabase.GetDeity(deityId);
-
-        if (deity != null && deity.Domains != null && deity.Domains.Count > 0)
-        {
-            _availableDomains.AddRange(deity.Domains.Where(d => !string.IsNullOrWhiteSpace(d)).Distinct());
-        }
-        else
-        {
-            _availableDomains.AddRange(DomainDatabase.GetAllDomains()
-                .Where(d => d != null && !string.IsNullOrWhiteSpace(d.Name))
-                .Select(d => d.Name)
-                .Distinct()
-                .OrderBy(n => n));
-        }
+        _availableDomains.AddRange(LevelUpRules.DomainChoices(_character.Stats));
 
         if (_character.Stats.ChosenDomains != null)
         {

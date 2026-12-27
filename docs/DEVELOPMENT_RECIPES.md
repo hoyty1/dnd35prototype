@@ -204,7 +204,7 @@ Pitfalls:
 ## Add a feat with a combat effect
 
 1. Define it in the matching `FeatDefinitions.Define<Category>Feats` in `Character/Feats/FeatDefinitions.cs` (Combat `:146`, Ranged `:426`, Defensive `:557`, TWF `:650`, Mounted `:710`, Unarmed `:781`, Skill `:846`, General `:934`, Metamagic `:1229`, ItemCreation `:1359`): `var f = new FeatDefinition("Exact Name", description, FeatType.Combat) { IsFighterBonus = true }; f.Prerequisites.Add(new FeatPrerequisite(PrerequisiteType.BAB, "", 1)); f.Benefit.Description = "..."; Add(f);`. Other flags: `IsMonkBonus` + `MonkBonusLevel`, `IsWizardBonus`, `CanTakeMultiple`, `RequiresChoice`, `IsPlaceholder` (only a warning in `FeatSelectionUI`). Weapon-choice feats set `Benefit.RequiresWeaponChoice = true` and `CanTakeMultiple = true`.
-2. Character creation, level-up and `FeatSelectionUI` pick it up through `FeatDefinitions.GetAvailableFeats`.
+2. `FeatSelectionUI` lists it at character creation and at level-up (`LevelUpRules.FeatList`; whether it can be picked, `FeatStateOf`), and the new row moves the "offered" lines of `LevelUpGoldenTests` (renew them, `docs/TESTING.md` 2.2).
 3. Add a query in `Character/Feats/FeatManager.cs`: `public static bool HasX(CharacterStats s) => s != null && s.HasFeat("Exact Name");` (`HasFeat` is an exact, case-sensitive `Contains`).
 4. Hook the mechanic where it is read:
    - Saves, initiative, AC: `FeatManager.GetFortitudeSaveBonus/GetReflexSaveBonus/GetWillSaveBonus/GetInitiativeBonus/GetACBonus` (`:80-125`).

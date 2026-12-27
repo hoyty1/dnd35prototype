@@ -1,0 +1,479 @@
+using System.Collections.Generic;
+using System.Linq;
+using Tests.Utilities;
+using UnityEngine;
+
+namespace Tests.Campaign
+{
+/// <summary>
+/// The rules of a level-up without a window (<see cref="LevelUpRules"/>, gameplay loop step 6): what each step offers and what
+/// each choice does. LevelUpGoldenTests has the same rules through the windows, class by class; this suite checks what no
+/// window of that record shows: an empty offer, a refused pick, a choice made without a panel. Average hit points, no dice.
+/// Needs Play mode, as the other suites that add a CharacterController.
+/// </summary>
+public static class LevelUpRulesTests
+{
+    private static int _passed;
+    private static int _failed;
+    private static readonly List<GameObject> _built = new List<GameObject>();
+
+    public static void RunAll()
+    {
+        _passed = 0;
+        _failed = 0;
+        Debug.Log("========== LEVEL-UP RULES WITHOUT A WINDOW (gameplay loop step 6) ==========");
+
+        if (!Application.isPlaying)
+        {
+            Assert(false, "The suite needs Play mode");
+            return;
+        }
+
+        TestHelpers.EnsureCoreDatabasesInitialized();
+        HPCalculationMode hitPoints = GameSettings.Instance.hpCalculationMode;
+        GameSettings.Instance.hpCalculationMode = HPCalculationMode.Average;
+        try
+        {
+            Run(TestOpenAndFinish);
+            Run(TestClasses);
+            Run(TestAbility);
+            Run(TestFeatOffers);
+            Run(TestFeatChoices);
+            Run(TestFeatsThatNameSomething);
+            Run(TestUnmetPicks);
+            Run(TestSkills);
+            Run(TestWizardChoices);
+            Run(TestDomains);
+            Run(TestSpellcasting);
+            Run(TestWizardSpellOffer);
+            Run(TestSpellsKnownOffer);
+            Run(TestFinishAfterAbility);
+        }
+        finally
+        {
+            GameSettings.Instance.hpCalculationMode = hitPoints;
+        }
+
+        Debug.Log($"====== Level-up rules results: {_passed} passed, {_failed} failed ======");
+    }
+
+    private static void Run(System.Action test)
+    {
+        try { test(); }
+        catch (System.Exception ex) { Assert(false, test.Method.Name + " runs to its end", ex.ToString()); }
+        finally
+        {
+            TestHelpers.Cleanup(_built.ToArray<Object>());
+            _built.Clear();
+        }
+    }
+
+    private static void Assert(bool condition, string testName, string detail = "")
+    {
+        if (condition)
+        {
+            _passed++;
+            Debug.Log($"  PASS: {testName}");
+        }
+        else
+        {
+            _failed++;
+            Debug.LogError($"  FAIL: {testName} {detail}");
+        }
+    }
+
+    private static void AssertEq<T>(T got, T want, string testName) => Assert(Equals(got, want), testName, $"got {got}, expected {want}");
+
+    private static void AssertList(IEnumerable<string> got, string want, string testName) => AssertEq(string.Join(", ", got), want, testName);
+
+    // ========== HELPERS ==========
+
+    /// <summary>A character of one class with <paramref name="pending"/> levels waiting; no feats but what the class gives.</summary>
+    private static CharacterController NewCharacter(string cls, int level, int pending = 0, int str = 15, int dex = 14,
+        int intelligence = 10, int wis = 10, int cha = 10, string race = "Dwarf")
+    {
+        var go = new GameObject("LevelUpRulesTest_" + cls);
+        _built.Add(go);
+        CharacterController controller = go.AddComponent<CharacterController>();
+        var stats = new CharacterStats(
+            name: "Rules " + cls, level: level, characterClass: cls,
+            str: str, dex: dex, con: 12, wis: wis, intelligence: intelligence, cha: cha,
+            bab: 0, armorBonus: 0, shieldBonus: 0,
+            damageDice: 4, damageCount: 1, bonusDamage: 0,
+            baseSpeed: 6, atkRange: 1, baseHitDieHP: 6 * level, raceName: race);
+        controller.Stats = stats;
+        stats.InitializeSkills(cls, level);
+        stats.AvailableSkillPoints = 0;
+        stats.PendingLevelUps = pending;
+        stats.EnsureMulticlassDataInitialized();
+        return controller;
+    }
+
+    private static SpellcastingComponent GiveSpells(CharacterController controller, IEnumerable<string> known)
+    {
+        SpellcastingComponent sc = controller.gameObject.AddComponent<SpellcastingComponent>();
+        sc.SelectedSpellIds = known.ToList();
+        sc.Init(controller.Stats);
+        return sc;
+    }
+
+    /// <summary>A session whose level in <paramref name="cls"/> is applied.</summary>
+    private static LevelUpSession Applied(CharacterController character, string cls)
+    {
+        LevelUpSession session = LevelUpRules.Open(character);
+        LevelUpRules.ApplyClass(session, cls);
+        return session;
+    }
+
+    private static LevelUpSession SessionWith(CharacterController character, LevelUpData data)
+        => new LevelUpSession { Character = character, Data = data, ClassName = data.SelectedClassName };
+
+    private static List<string> SpellIds(string cls, int level) => SpellDatabase.GetSpellsForClassAtLevel(cls, level).Select(s => s.SpellId).ToList();
+
+    private static bool Offers(CharacterStats stats, LevelUpFeatSource source, string feat, params string[] picked)
+        => LevelUpRules.FeatChoices(stats, source, 0, picked).Any(f => f.FeatName == feat);
+
+    // ========== OPEN, CLASS, ABILITY ==========
+
+    private static void TestOpenAndFinish()
+    {
+        Assert(LevelUpRules.Open(null) == null, "No character: no session");
+
+        CharacterController fighter = NewCharacter("Fighter", 1, pending: 2);
+        LevelUpSession first = LevelUpRules.Open(fighter);
+        AssertEq((first.Data.OldLevel, first.Data.NewLevel, first.ClassName), (1, 2, "Fighter"), "Two levels wait: the first is the 2nd, in the present class");
+        Assert(LevelUpRules.LevelPending(first), "A level is pending until its class is applied");
+        LevelUpRules.ApplyClass(first, "Fighter");
+        Assert(LevelUpRules.Finish(first), "Finish says that another level is waiting");
+        LevelUpSession second = LevelUpRules.Open(fighter);
+        AssertEq((second.Data.OldLevel, second.Data.NewLevel), (2, 3), "The next session is the 3rd level");
+        LevelUpRules.ApplyClass(second, "Fighter");
+        Assert(!LevelUpRules.Finish(second), "Finish says that none is left");
+        AssertEq(fighter.Stats.Level, 3, "The fighter is of 3rd level");
+    }
+
+    private static void TestClasses()
+    {
+        CharacterController fighter = NewCharacter("Fighter", 1, pending: 1);
+        LevelUpSession session = LevelUpRules.Open(fighter);
+        List<string> classes = LevelUpRules.ClassChoices(session);
+        AssertEq(classes.Count, 11, "Eleven classes to choose from (PHB ch.3)");
+        Assert(!classes.Intersect(new[] { "Warrior", "Adept", "Commoner", "Expert", "Aristocrat" }).Any(), "No NPC class is offered");
+        AssertEq(LevelUpRules.ClassChoices(session).Count, 11, "Asked twice, the list is the same");
+
+        CharacterController warrior = NewCharacter("Warrior", 1, pending: 1);
+        Assert(!LevelUpRules.ClassChoices(LevelUpRules.Open(warrior)).Contains("Warrior"), "Nor to a character who has it");
+
+        session.ClassName = null;
+        LevelUpRules.ClassChoices(session);
+        AssertEq(session.ClassName, "Fighter", "With no class chosen it is the present one");
+
+        LevelUpRules.ChooseClass(session, "Wizard");
+        Assert(session.Data.NeedsSpellSelection, "Looking at the wizard: the level goes to the spells");
+        AssertEq((fighter.Stats.GetClassLevel("Wizard"), fighter.Stats.PendingLevelUps), (0, 1), "Looking applies nothing");
+
+        int before = fighter.Stats.MaxHP;
+        LevelUpRules.ApplyClass(session, "Wizard");
+        AssertEq((fighter.Stats.GetClassLevel("Fighter"), fighter.Stats.GetClassLevel("Wizard"), fighter.Stats.PendingLevelUps), (1, 1, 0), "The level is applied in the class chosen");
+        AssertEq(session.AdvancingClass, "Wizard", "The advancing class is the wizard");
+        Assert(fighter.Stats.MaxHP > before, "The hit die is taken with the class");
+        before = fighter.Stats.MaxHP;
+        LevelUpRules.ApplyClass(session, "Wizard");
+        AssertEq((fighter.Stats.GetClassLevel("Wizard"), fighter.Stats.MaxHP), (1, before), "With no level pending nothing is applied again");
+    }
+
+    private static void TestAbility()
+    {
+        LevelUpSession to4 = LevelUpRules.Open(NewCharacter("Fighter", 3, pending: 1));
+        LevelUpSession to5 = LevelUpRules.Open(NewCharacter("Fighter", 4, pending: 1));
+        AssertEq((to4.Data.NeedsAbilityIncrease, to5.Data.NeedsAbilityIncrease), (true, false), "An ability score rises at 4th level, not at 5th (PHB p.58)");
+
+        CharacterStats s = to4.Stats;
+        int[] Scores() => new[] { s.STR, s.DEX, s.CON, s.INT, s.WIS, s.CHA, s.BaseSTR, s.BaseDEX, s.BaseCON, s.BaseINT, s.BaseWIS, s.BaseCHA };
+        var order = new[] { AbilityType.STR, AbilityType.DEX, AbilityType.CON, AbilityType.INT, AbilityType.WIS, AbilityType.CHA };
+        for (int i = 0; i < order.Length; i++)
+        {
+            int[] want = Scores();
+            want[i]++;
+            want[i + 6]++;
+            LevelUpRules.ApplyAbility(to4, order[i]);
+            AssertList(Scores().Select(v => v.ToString()), string.Join(", ", want), $"{order[i]} rises by 1, the score and its base, and no other");
+        }
+        AssertEq(to4.Data.SelectedAbility, "CHA", "The data names the score chosen last");
+        int[] same = Scores();
+        LevelUpRules.ApplyAbility(to4, AbilityType.None);
+        Assert(Scores().SequenceEqual(same) && to4.Data.SelectedAbility == "CHA", "No ability: nothing rises");
+    }
+
+    // ========== FEATS ==========
+
+    private static void TestFeatOffers()
+    {
+        CharacterController monk = NewCharacter("Monk", 2);
+        var all = new LevelUpData { NeedsFeat = true, GeneralFeatsToSelect = 1, FighterBonusFeatsToSelect = 1, MonkBonusFeatLevelToSelect = 2, WizardBonusFeatsToSelect = 2 };
+        AssertList(LevelUpRules.FeatOffers(SessionWith(monk, all)).Select(o => $"{o.source} {o.count}"),
+            "General 1, FighterBonus 1, MonkBonus 1, WizardBonus 2", "The feat lists are asked in this order");
+        all.NeedsFeat = false;
+        AssertEq(LevelUpRules.FeatOffers(SessionWith(monk, all)).Count, 0, "A level without a feat asks for none");
+        AssertEq(LevelUpRules.FeatOffers(Applied(NewCharacter("Rogue", 1, pending: 1), "Rogue")).Count, 0, "A rogue gets no feat at 2nd level");
+        AssertList(LevelUpRules.FeatOffers(Applied(NewCharacter("Rogue", 2, pending: 1), "Rogue")).Select(o => $"{o.source} {o.count}"), "General 1", "One at 3rd");
+
+        // The monk's second list: Combat Reflexes and Deflect Arrows (PHB p.41).
+        AssertList(LevelUpRules.FeatChoices(monk.Stats, LevelUpFeatSource.MonkBonus, 2, null).Select(f => f.FeatName).OrderBy(n => n),
+            "Combat Reflexes, Deflect Arrows", "The monk's 2nd-level list, without prerequisites");
+        monk.Stats.AddFeat("Combat Reflexes");
+        AssertList(LevelUpRules.FeatChoices(monk.Stats, LevelUpFeatSource.MonkBonus, 2, null).Select(f => f.FeatName), "Deflect Arrows", "Without the feat he has");
+        Assert(!LevelUpRules.HasNothingToPick(monk.Stats, LevelUpFeatSource.MonkBonus, 2), "One is left to pick");
+        monk.Stats.AddFeat("Deflect Arrows"); // picked as the general feat of the same level
+        Assert(LevelUpRules.HasNothingToPick(monk.Stats, LevelUpFeatSource.MonkBonus, 2), "A monk with both has nothing to pick (PHB p.41, delegated RAW reading)");
+        Assert(!LevelUpRules.HasNothingToPick(monk.Stats, LevelUpFeatSource.General, 0), "That is the monk's list only");
+    }
+
+    private static void TestFeatChoices()
+    {
+        CharacterStats fighter = NewCharacter("Fighter", 3).Stats;
+        Assert(Offers(fighter, LevelUpFeatSource.General, "Power Attack") && !Offers(fighter, LevelUpFeatSource.General, "Cleave"),
+            "Power Attack is offered (Str 13), Cleave is not yet (PHB p.92, p.98)");
+        HashSet<string> own = fighter.Feats;
+        string names = string.Join(",", own);
+        Assert(Offers(fighter, LevelUpFeatSource.General, "Cleave", "Power Attack") && !Offers(fighter, LevelUpFeatSource.General, "Power Attack", "Power Attack"),
+            "With Power Attack picked in the same step Cleave is, and Power Attack is not again");
+        Assert(ReferenceEquals(fighter.Feats, own) && string.Join(",", own) == names, "Looking at prerequisites leaves the character's feats as they were");
+        fighter.AddFeat("Power Attack");
+        Assert(!Offers(fighter, LevelUpFeatSource.General, "Power Attack") && Offers(fighter, LevelUpFeatSource.General, "Cleave"), "A feat he has is not offered, what it opens is");
+        Assert(!Offers(fighter, LevelUpFeatSource.General, FeatDefinitions.ArmorProficiencyHeavy), "Nor a proficiency his class gives (PHB p.89)");
+
+        Assert(Offers(fighter, LevelUpFeatSource.General, "Iron Will") && !Offers(fighter, LevelUpFeatSource.FighterBonus, "Iron Will"), "Iron Will is no fighter bonus feat (PHB p.38)");
+        Assert(LevelUpRules.FeatChoices(fighter, LevelUpFeatSource.FighterBonus, 0, null).All(f => f.IsFighterBonus), "The fighter's list holds fighter bonus feats only");
+        List<FeatDefinition> wizard = LevelUpRules.FeatList(fighter, LevelUpFeatSource.WizardBonus);
+        Assert(wizard.Count > 0 && wizard.All(f => f.IsWizardBonus), "The wizard's list holds metamagic, item creation and Spell Mastery only (PHB p.57)");
+        Assert(LevelUpRules.FeatChoices(fighter, LevelUpFeatSource.WizardBonus, 0, null).Count < wizard.Count, "It shows feats the character does not qualify for, and does not offer them");
+        AssertEq(LevelUpRules.FeatChoices(null, LevelUpFeatSource.General, 0, null).Count, 0, "No character: no feats");
+    }
+
+    private static void TestFeatsThatNameSomething()
+    {
+        CharacterStats fighter = NewCharacter("Fighter", 4).Stats;
+        FeatDefinition focus = FeatDefinitions.GetFeat("Weapon Focus"), toughness = FeatDefinitions.GetFeat("Toughness");
+        var names = new List<string> { "Weapon Focus" };
+        var weapons = new Dictionary<string, List<string>> { ["Weapon Focus"] = new List<string> { "Longsword" } };
+        LevelUpFeatState one = LevelUpRules.FeatStateOf(fighter, focus, LevelUpFeatSource.General, names, weapons, 1);
+        LevelUpFeatState two = LevelUpRules.FeatStateOf(fighter, focus, LevelUpFeatSource.General, names, weapons, 2);
+        Assert(one.Picked && !one.CanPickAgain && !one.CanPick, "Weapon Focus picked with the only feat of the step cannot be picked again");
+        Assert(two.Picked && two.CanPickAgain && two.CanPick, "With a second feat it can, for another weapon");
+        Assert(LevelUpRules.FeatOptions(fighter, "Weapon Focus", null).Contains("Longsword")
+               && !LevelUpRules.FeatOptions(fighter, "Weapon Focus", new[] { "Weapon Focus (Longsword)" }).Contains("Longsword"), "The longsword is named once");
+        AssertList(LevelUpRules.FeatOptions(fighter, "Weapon Specialization", new[] { "Weapon Focus (Longsword)" }), "Longsword",
+            "Weapon Specialization takes the weapon of the Weapon Focus picked with it (PHB p.102)");
+        Assert(Offers(fighter, LevelUpFeatSource.FighterBonus, "Weapon Specialization", "Weapon Focus (Longsword)") && !Offers(fighter, LevelUpFeatSource.FighterBonus, "Weapon Specialization"),
+            "It is offered with that Weapon Focus only");
+        Assert(LevelUpRules.FeatStateOf(fighter, toughness, LevelUpFeatSource.General, new List<string> { "Toughness" }, null, 2).CanPickAgain, "Toughness may be taken twice (PHB p.101)");
+
+        int max = fighter.TotalMaxHP;
+        fighter.CurrentHP = max - 4;
+        LevelUpRules.ApplyFeats(fighter, new[] { "Weapon Focus (Longsword)", "", "Toughness", "Toughness" });
+        Assert(fighter.HasOwnFeat("Weapon Focus") && fighter.GetFeatParameters("Weapon Focus").SequenceEqual(new[] { "Longsword" }), "The feat is given with its weapon");
+        AssertEq((fighter.TotalMaxHP, fighter.CurrentHP), (max + 6, max + 2), "Two takings of Toughness give 6 hit points at once, wounds stay (PHB p.101)");
+    }
+
+    private static void TestUnmetPicks()
+    {
+        CharacterStats fighter = NewCharacter("Fighter", 4).Stats;
+        var none = new Dictionary<string, List<string>>();
+        AssertEq(LevelUpRules.FindUnmetPick(fighter, LevelUpFeatSource.General, new[] { "Cleave", "Power Attack" }, none, out _), null, "Cleave with Power Attack is confirmed, in any order");
+        AssertEq(LevelUpRules.FindUnmetPick(fighter, LevelUpFeatSource.General, new[] { "Cleave" }, none, out List<string> missing), "Cleave", "Cleave alone is not");
+        Assert(missing != null && missing.Any(m => m.Contains("Power Attack")), "It says what is missing", missing == null ? "nothing" : string.Join(", ", missing));
+        AssertEq(LevelUpRules.FindUnmetPick(fighter, LevelUpFeatSource.MonkBonus, new[] { "Cleave" }, none, out _), null, "A monk's bonus feat needs no prerequisite (PHB p.41)");
+
+        var axes = new Dictionary<string, List<string>> { ["Weapon Focus"] = new List<string> { "Longsword" }, ["Weapon Specialization"] = new List<string> { "Greataxe" } };
+        AssertEq(LevelUpRules.FindUnmetPick(fighter, LevelUpFeatSource.General, new[] { "Weapon Focus", "Weapon Specialization" }, axes, out missing), "Weapon Specialization (Greataxe)",
+            "A specialization in a weapon without its own Weapon Focus is found");
+        Assert(missing == null, "And names no missing feat");
+    }
+
+    // ========== SKILLS ==========
+
+    private static void TestSkills()
+    {
+        CharacterController fighter = NewCharacter("Fighter", 1, pending: 1);
+        CharacterStats s = fighter.Stats;
+        s.SetClassSkillPointPool("Fighter", 3);
+        s.TotalSkillPoints = 8;
+        s.AvailableSkillPoints = 5; // of character creation: the level-up leaves them alone
+        LevelUpSession session = Applied(fighter, "Fighter");
+        AssertEq(LevelUpRules.SkillPoints(session), 5, "A fighter's 2 points (Int 10) and the 3 of his pool");
+
+        LevelUpSkillPoints open = LevelUpRules.OpenSkills(session);
+        AssertEq((s.TotalSkillPoints, s.AvailableSkillPoints, open.NewPoints, open.PoolPoints), (5, 5, 2, 3), "While they are spent the counters hold the level's points");
+        LevelUpRules.CloseSkills(open);
+        AssertEq((s.TotalSkillPoints, s.AvailableSkillPoints, s.GetClassSkillPointPool("Fighter")), (10, 5, 5), "Nothing spent: all go to the pool, the total grows by the new ones");
+
+        // Climb is a class skill (1 point), Hide is not (2 points), 5 + 2 of the next level.
+        s.PendingLevelUps = 1;
+        s.EnsureMulticlassDataInitialized();
+        session = Applied(fighter, "Fighter");
+        int climb = s.Skills["Climb"].Ranks, hide = s.Skills["Hide"].Ranks;
+        LevelUpRules.ApplySkills(session, new Dictionary<string, int> { ["Climb"] = 2, ["Hide"] = 1, ["Jump"] = 1 });
+        AssertEq((s.Skills["Climb"].Ranks - climb, s.Skills["Hide"].Ranks - hide, s.GetClassSkillPointPool("Fighter")), (2, 1, 2), "Ranks cost 1 in a class skill, 2 in another (PHB p.61)");
+        AssertEq((s.TotalSkillPoints, s.AvailableSkillPoints), (12, 5), "The counters are back");
+
+        s.PendingLevelUps = 1;
+        s.EnsureMulticlassDataInitialized();
+        session = Applied(fighter, "Fighter");
+        LevelUpRules.ApplySkills(session, new Dictionary<string, int> { ["Climb"] = 99, ["Hide"] = 99 });
+        AssertEq(s.GetClassSkillPointPool("Fighter") + (s.Skills["Climb"].Ranks - climb - 2) + 2 * (s.Skills["Hide"].Ranks - hide - 1), 4, "No more ranks than the points buy");
+        Assert(s.Skills["Climb"].Ranks <= s.GetSkillMaxRanks("Climb"), "Nor than the cap");
+
+        AssertEq(LevelUpRules.OpenSkills(SessionWith(fighter, new LevelUpData { SelectedClassName = "Fighter" })), null, "No points: nothing is opened");
+        AssertEq(LevelUpRules.SkillPoints(Applied(NewCharacter("Fighter", 1, pending: 1, race: "Human"), "Fighter")), 3, "A human's extra point (PHB p.13)");
+    }
+
+    // ========== A NEW WIZARD, A NEW CLERIC ==========
+
+    private static void TestWizardChoices()
+    {
+        LevelUpSession fresh = Applied(NewCharacter("Fighter", 1, pending: 1, intelligence: 14), "Wizard");
+        Assert(LevelUpRules.NeedsWizardChoices(fresh), "The first wizard level asks for a school and a familiar");
+        Assert(!LevelUpRules.NeedsWizardChoices(Applied(NewCharacter("Wizard", 1, pending: 1), "Wizard")), "The second does not");
+        Assert(!LevelUpRules.NeedsWizardChoices(Applied(NewCharacter("Wizard", 1, pending: 1), "Fighter")), "Nor another class's level of a 1st-level wizard");
+
+        LevelUpRules.ApplySpecialization(fresh, null);
+        Assert(fresh.Stats.WizardSpecialization.IsGeneralist, "No school: a generalist");
+        LevelUpRules.ApplySpecialization(fresh, new WizardSpecialization { isSpecialist = true, specializationSchool = "evocation", prohibitedSchools = new List<string> { "Enchantment", "enchantment", "Necromancy" } });
+        AssertEq((fresh.Stats.WizardSpecialization.specializationSchool, fresh.Stats.WizardSpecialization.prohibitedSchools.Count), ("Evocation", 2), "A specialist's schools are written in one way");
+        LevelUpRules.ApplyFamiliar(fresh, null);
+        Assert(fresh.Stats.WizardFamiliar != null && fresh.Stats.WizardFamiliar.HitPointBonus == 0, "No familiar is no bonus");
+    }
+
+    private static void TestDomains()
+    {
+        CharacterController fighter = NewCharacter("Fighter", 1, pending: 1, wis: 14);
+        fighter.Stats.DeityId = "pelor";
+        LevelUpSession session = Applied(fighter, "Cleric");
+        AssertList(LevelUpRules.DomainChoices(fighter.Stats).OrderBy(d => d), "Good, Healing, Strength, Sun", "The domains of Pelor (PHB p.32)");
+        Assert(LevelUpRules.NeedsDomains(session), "A new cleric chooses domains");
+        SpellcastingComponent sc = LevelUpRules.EnsureSpellcasting(session);
+        int slots = sc.GetSpellSlotsPerDay(1);
+        LevelUpRules.ApplyDomains(session, new[] { "Healing", "Sun" });
+        AssertList(fighter.Stats.ChosenDomains, "Healing, Sun", "They are his");
+        Assert(sc.GetSpellSlotsPerDay(1) > slots, "And his domain slot is there at once", $"{slots} before, {sc.GetSpellSlotsPerDay(1)} now");
+        Assert(!LevelUpRules.NeedsDomains(session), "He is not asked again");
+        Assert(LevelUpRules.SpellOffer(session).Count == 0, "A cleric chooses no spells: he knows his list");
+
+        CharacterStats godless = NewCharacter("Cleric", 1).Stats;
+        godless.DeityId = null;
+        List<string> all = LevelUpRules.DomainChoices(godless);
+        Assert(all.Count > 4 && all.SequenceEqual(all.OrderBy(d => d)) && all.Distinct().Count() == all.Count, "Without a deity every domain, by name");
+        Assert(!LevelUpRules.NeedsDomains(Applied(NewCharacter("Cleric", 1, pending: 1), "Fighter")), "A fighter's level asks for no domains");
+    }
+
+    // ========== SPELLS ==========
+
+    private static void TestSpellcasting()
+    {
+        CharacterController fighter = NewCharacter("Fighter", 1, pending: 2, intelligence: 14);
+        LevelUpSession session = Applied(fighter, "Fighter");
+        Assert(!LevelUpRules.NeedsSpellStep(session) && LevelUpRules.EnsureSpellcasting(session) == null && fighter.Spellcasting == null, "A fighter's level makes no spellcaster");
+
+        session = Applied(fighter, "Wizard");
+        Assert(LevelUpRules.NeedsSpellStep(session), "A wizard's level goes to the spells");
+        SpellcastingComponent sc = LevelUpRules.EnsureSpellcasting(session);
+        Assert(sc != null && sc.GetSpellSlotsPerDay(1) > 0, "The first caster level brings the slots");
+        AssertEq(sc.GetKnownSpellsForClass("Wizard").Count, SpellIds("Wizard", 0).Count, "And a book with every cantrip, no more (PHB p.57)");
+
+        List<string> learned = SpellIds("Wizard", 1).Take(3).ToList();
+        LevelUpRules.ApplySpells(session, learned);
+        Assert(learned.All(id => sc.GetKnownSpellsForClass("Wizard").Any(s => s.SpellId == id)), "The spells picked are in the book");
+        int book = sc.GetKnownSpellsForClass("Wizard").Count;
+
+        fighter.Stats.PendingLevelUps = 1;
+        fighter.Stats.EnsureMulticlassDataInitialized();
+        session = Applied(fighter, "Wizard");
+        AssertEq(LevelUpRules.EnsureSpellcasting(session), sc, "The next level keeps the component");
+        AssertEq(sc.GetKnownSpellsForClass("Wizard").Count, book, "And the book");
+        LevelUpRules.ApplySpells(session, null);
+        LevelUpRules.ApplySpells(session, new List<string>());
+        AssertEq(sc.GetKnownSpellsForClass("Wizard").Count, book, "Nothing picked, nothing learned");
+
+        Assert(!LevelUpRules.NeedsSpellStep(Applied(NewCharacter("Paladin", 3, pending: 1), "Paladin")), "A paladin chooses no spells");
+    }
+
+    private static void TestWizardSpellOffer()
+    {
+        AssertEq((LevelUpRules.FirstSpellbookCount(3), LevelUpRules.FirstSpellbookCount(-3)), (6, 1), "Three spells and the Intelligence modifier, at least one (PHB p.57)");
+
+        LevelUpSession fresh = Applied(NewCharacter("Fighter", 1, pending: 1, intelligence: 14), "Wizard");
+        AssertEq(LevelUpRules.SpellOffer(fresh).Count, 0, "Without spellcasting there is no offer");
+        LevelUpRules.EnsureSpellcasting(fresh);
+        LevelUpSpellOffer offer = LevelUpRules.SpellOffer(fresh);
+        Assert(offer.FirstSpellbook && offer.Count == 5 && offer.Spells.Count > 5 && offer.Spells.All(s => offer.LevelOf(s) == 1), "A new wizard with Int 14 picks five 1st-level spells",
+            $"first {offer.FirstSpellbook}, {offer.Count} of {offer.Spells.Count}");
+
+        LevelUpRules.ApplySpecialization(fresh, new WizardSpecialization { isSpecialist = true, specializationSchool = "Evocation", prohibitedSchools = new List<string> { "Enchantment", "Conjuration" } });
+        LevelUpSpellOffer special = LevelUpRules.SpellOffer(fresh);
+        Assert(special.Spells.Count < offer.Spells.Count && special.Spells.All(s => !LevelUpRules.IsProhibited(fresh.Stats.WizardSpecialization, s)), "A specialist is offered nothing of the schools he gave up (PHB p.57)");
+        Assert(!LevelUpRules.IsProhibited(null, offer.Spells[0]) && !LevelUpRules.IsProhibited(fresh.Stats.WizardSpecialization, null), "No specialization, no spell: nothing is prohibited");
+
+        List<string> first = SpellIds("Wizard", 1);
+        CharacterController wizard = NewCharacter("Wizard", 2, pending: 1, intelligence: 16);
+        GiveSpells(wizard, SpellIds("Wizard", 0).Concat(first.Take(6)));
+        LevelUpSession third = Applied(wizard, "Wizard");
+        LevelUpRules.EnsureSpellcasting(third);
+        offer = LevelUpRules.SpellOffer(third);
+        AssertEq((offer.Count, string.Join(",", offer.SpellLevels), offer.PicksByLevel.Count, offer.FirstSpellbook), (2, "0,1,2", 0, false), "Wizard 3: two spells of any level he can cast (PHB p.57)");
+        SpellData known = offer.Spells.First(s => s.SpellId == first[0]), open = offer.Spells.First(s => s.SpellId == first[6]);
+        List<string> second = SpellIds("Wizard", 2);
+        Assert(offer.IsKnown(known) && !offer.CanPick(known, new string[0]), "A spell of the book is listed and cannot be picked");
+        Assert(offer.CanPick(open, new string[0]) && offer.CanPick(open, new[] { second[0] }) && !offer.CanPick(open, new[] { open.SpellId }) && !offer.CanPick(open, new[] { second[0], second[1] }),
+            "Another can, once, while a pick is left");
+
+        CharacterController dull = NewCharacter("Wizard", 2, intelligence: 10);
+        GiveSpells(dull, SpellIds("Wizard", 0));
+        AssertEq(LevelUpRules.SpellOffer(dull, "Wizard").Count, 0, "Int 10: every cantrip is known, so nothing is asked");
+    }
+
+    private static void TestSpellsKnownOffer()
+    {
+        // Sorcerer 3 to 4 (PHB p.54, Table 3-17: 5/3 to 6/3/1).
+        List<string> cantrips = SpellIds("Sorcerer", 0), first = SpellIds("Sorcerer", 1).Except(cantrips).ToList(), second = SpellIds("Sorcerer", 2);
+        CharacterController sorcerer = NewCharacter("Sorcerer", 3, pending: 1, cha: 16);
+        SpellcastingComponent sc = GiveSpells(sorcerer, cantrips.Take(5).Concat(first.Take(3)));
+        LevelUpSession session = Applied(sorcerer, "Sorcerer");
+        LevelUpRules.EnsureSpellcasting(session);
+        LevelUpSpellOffer offer = LevelUpRules.SpellOffer(session);
+        AssertList(offer.PicksByLevel.Select(p => $"{p.Value} of {p.Key}"), "1 of 0, 1 of 2", "Sorcerer 4 learns one 0-level and one 2nd-level spell");
+        AssertEq((offer.Count, offer.Known.Count, string.Join(",", offer.SpellLevels)), (2, 8, "0,2"), "Two picks, eight spells known, no 1st-level spell in the list");
+        SpellData two = SpellDatabase.GetSpell(second[1]), zero = SpellDatabase.GetSpell(cantrips[5]);
+        Assert(offer.CanPick(two, new string[0]) && !offer.CanPick(two, new[] { second[0] }) && offer.CanPick(zero, new[] { second[0] }), "Each place takes a spell of its own level (SPL-531)");
+
+        LevelUpRules.ApplySpells(session, new[] { zero.SpellId, two.SpellId });
+        Assert(sc.SpontaneousData.IsSpellKnown(two.SpellId, 2) && sc.SpontaneousData.IsSpellKnown(zero.SpellId, 0), "Both are known");
+        AssertEq(LevelUpRules.SpellOffer(session).Count, 0, "And nothing is left to learn");
+        LevelUpRules.ApplySpells(session, new[] { second[0] });
+        Assert(!sc.SpontaneousData.IsSpellKnown(second[0], 2), "One more than the table gives is not learned (PHB p.54)");
+
+        // A 20th-level sorcerer has more places than the game has spells of the highest levels: he is asked for those that are
+        // left when what he knows is taken out, so the window can be confirmed.
+        CharacterController old = NewCharacter("Sorcerer", 20, cha: 30);
+        List<string> eighth = SpellIds("Sorcerer", 8);
+        sc = GiveSpells(old, eighth.Take(1));
+        offer = LevelUpRules.SpellOffer(old, "Sorcerer");
+        offer.PicksByLevel.TryGetValue(8, out int picks);
+        Assert(sc.SpontaneousData.GetAvailableSlots(8) >= eighth.Count && picks == eighth.Count - 1, "No more picks than the list has new spells",
+            $"{sc.SpontaneousData.GetAvailableSlots(8)} open places, {eighth.Count} spells, {picks} picks");
+        AssertEq(offer.Count, offer.PicksByLevel.Values.Sum(), "The picks in all are those of the levels");
+    }
+
+    /// <summary>The last step is seen where the class that advances casts nothing: his Intelligence rises after its level came.</summary>
+    private static void TestFinishAfterAbility()
+    {
+        CharacterController wizard = NewCharacter("Wizard", 3, pending: 1, intelligence: 11);
+        SpellcastingComponent sc = GiveSpells(wizard, SpellIds("Wizard", 0));
+        LevelUpSession session = Applied(wizard, "Fighter");
+        int before = sc.GetSpellSlotsPerDay(1);
+        LevelUpRules.ApplyAbility(session, AbilityType.INT);
+        LevelUpRules.Finish(session);
+        AssertEq(sc.GetSpellSlotsPerDay(1), before + 1, "Int 12 at 4th level brings the bonus spell when the level is finished (PHB p.8)");
+    }
+}
+}

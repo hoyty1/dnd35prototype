@@ -296,7 +296,7 @@ Assets/Scripts/
                          Skeletons, Zombies) and a few creature-data helpers; SpellLike/ (3): SpellLikeAbility,
                          SpellLikeAbilityRules (batch 16 step 15), MonsterSpellLikeData (the MM lists, step 17)
     Templates/ (14)      creature templates (skeleton, zombie, lycanthrope, NPC templates)
-    CreatureClass/ (5), Familiar/ (1), Feats/ (3), Progression/ (3), Races/ (3),
+    CreatureClass/ (5), Familiar/ (1), Feats/ (3), Progression/ (5), Races/ (3),
     Religion/ (4), Skills/ (4; SkillSettingRules: the bonuses that hold in this setting, batch 17 step 10), Specialization/ (1)
   Combat/
     Core/ (54)           AttackCalculator, AttackSequence, AttackLegality, CleaveRules, TurnDurations, WardSaveLedger, ThreatSystem, RangeCalculator, SizeCategory, TeamUtility, CombatEndRules,

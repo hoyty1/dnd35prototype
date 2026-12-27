@@ -12,6 +12,7 @@ namespace Tests.UI
 /// suite's own. Checks:
 /// UI-069 (PHB p.59, p.41): the level-up feat picker shows no Cancel button (creation keeps it) and Confirm goes on with
 /// the level-up; a monk who has both feats of a bonus list goes on with no pick, one who has one picks the other;
+/// PHB p.87: Confirm tests the prerequisites of the picks again, so Cleave without its Power Attack is refused;
 /// CHR-203 (PHB p.101): Toughness picked at a level-up raises current hit points with the maximum, twice for two takings;
 /// SPL-531 (PHB p.28, Table 3-5; p.54, Table 3-17): each new spell known of a sorcerer or bard belongs to one spell level,
 /// a pick over a level's number is refused in the picker, and a spell refused by SpontaneousCastingData joins no list;
@@ -49,6 +50,7 @@ public static class LevelUpPickerTests
         SpellDatabase.Init();
 
         Run(TestLevelUpFeatPickerHasNoCancel);
+        Run(TestConfirmTestsPrerequisitesAgain);
         Run(TestMonkBonusListEmptyOrShort);
         Run(TestToughnessRaisesCurrentHitPoints);
         Run(TestSorcererPicksPerSpellLevel);
@@ -158,7 +160,7 @@ public static class LevelUpPickerTests
         typeof(CharacterCreationManager).GetField("_featSelectionUI", Private).SetValue(manager, picker);
         data.Character = character;
         data.NeedsFeat = true;
-        manager.StartLevelUpFlow(character, data, onComplete);
+        manager.StartLevelUpFlow(new LevelUpSession { Character = character, Data = data }, onComplete);
         return picker;
     }
 
@@ -182,6 +184,22 @@ public static class LevelUpPickerTests
         picker.OpenForSelection(fighter.Stats, 1);
         Assert(cancel != null && cancel.gameObject.activeInHierarchy && Click(cancel) && !picker.IsOpen,
             "UI-069: outside a level-up (creation, with its Back button) Cancel is there again");
+    }
+
+    /// <summary>Cleave picked on a Power Attack of the same step, which is then put back: Confirm refuses (PHB p.87, p.92).</summary>
+    private static void TestConfirmTestsPrerequisitesAgain()
+    {
+        Canvas canvas = NewCanvas();
+        CharacterController fighter = NewCharacter("Fighter", 3, str: 15);
+        bool done = false;
+        FeatSelectionUI picker = StartFeatLevelUp(canvas, fighter, new LevelUpData { GeneralFeatsToSelect = 2 }, () => done = true);
+        Assert(!FeatButton(canvas, "Cleave").interactable && Click(FeatButton(canvas, "Power Attack")) && Click(FeatButton(canvas, "Cleave")),
+            "Cleave opens with the Power Attack picked beside it");
+        Assert(Click(FeatButton(canvas, "Power Attack")) && Click(FeatButton(canvas, "Iron Will")), "Power Attack is put back for Iron Will");
+        Assert(Click(FindButton(canvas, "FeatPanel", "ConfirmBtn")) && picker.IsOpen && !done && !fighter.Stats.HasOwnFeat("Cleave"),
+            "Confirm refuses Cleave without Power Attack, and nothing is learned");
+        Assert(Click(FeatButton(canvas, "Iron Will")) && Click(FeatButton(canvas, "Power Attack")) && Click(FindButton(canvas, "FeatPanel", "ConfirmBtn"))
+               && done && fighter.Stats.HasOwnFeat("Cleave") && fighter.Stats.HasOwnFeat("Power Attack"), "With Power Attack again both are learned");
     }
 
     private static void TestMonkBonusListEmptyOrShort()

@@ -48,7 +48,6 @@ public class SpellSelectionUI : MonoBehaviour
 
     // State
     private string _className;
-    private int _intMod;
     private int _maxCantrips;    // Max cantrips/orisons to select (4 at level 3)
     private int _maxSpells1st;
     private int _maxSpells2nd;
@@ -67,20 +66,9 @@ public class SpellSelectionUI : MonoBehaviour
     private HashSet<string> _selectedSpellIds = new HashSet<string>();
     private Dictionary<string, SpellRowUI> _spellRows = new Dictionary<string, SpellRowUI>();
 
-    // Level-up mode state
-    private bool _isLevelUpMode;
+    /// <summary>What the level-up offers (LevelUpRules.SpellOffer), or null at character creation.</summary>
+    private LevelUpSpellOffer _offer;
     private CharacterController _levelUpCharacter;
-    private SpellcastingComponent _levelUpSpellcasting;
-    private HashSet<string> _alreadyKnownSpellIds = new HashSet<string>();
-    private int _levelUpSpellsToSelect;
-    /// <summary>
-    /// The picks of a sorcerer's or bard's level-up by spell level: the open places of each level's own number of spells
-    /// known (PHB p.28, p.54; SPL-531). Empty for a wizard, whose new spells are free among the levels she can cast (PHB p.57).
-    /// </summary>
-    private readonly Dictionary<int, int> _levelUpPicksByLevel = new Dictionary<int, int>();
-    private int _levelUpMaxSpellLevel;
-    private bool _isWizardInitialSpellbookSelection;
-    private readonly HashSet<int> _levelUpAvailableSpellLevels = new HashSet<int>();
 
     // Layout constants
     private const float PANEL_W = 1020f;
@@ -259,11 +247,10 @@ public class SpellSelectionUI : MonoBehaviour
 
     public void OpenForWizard(int intModifier, int characterLevel, WizardSpecialization specialization)
     {
-        _isLevelUpMode = false;
+        _offer = null;
         _className = "Wizard";
         _wizardSpecializationFilter = specialization ?? WizardSpecialization.CreateGeneralist();
         _wizardSpecializationFilter.Normalize();
-        _intMod = intModifier;
 
         int safeCharacterLevel = Mathf.Max(1, characterLevel);
 
@@ -282,16 +269,16 @@ public class SpellSelectionUI : MonoBehaviour
 
         // Auto-add wizard cantrips excluding prohibited schools.
         var allCantrips = SpellDatabase.GetSpellsForClassAtLevel("Wizard", 0)
-            .Where(s => s != null && !IsBlockedByWizardSpecialization(s))
+            .Where(s => s != null && !LevelUpRules.IsProhibited(_wizardSpecializationFilter, s))
             .ToList();
         foreach (var cantrip in allCantrips)
             _selectedSpellIds.Add(cantrip.SpellId);
         _autoAddedCantripCount = allCantrips.Count;
 
         // Only show spells currently available at this creation level, excluding prohibited schools.
-        _availableSpells.AddRange(SpellDatabase.GetSpellsForClassAtLevel("Wizard", 1).Where(s => s != null && !IsBlockedByWizardSpecialization(s)));
+        _availableSpells.AddRange(SpellDatabase.GetSpellsForClassAtLevel("Wizard", 1).Where(s => s != null && !LevelUpRules.IsProhibited(_wizardSpecializationFilter, s)));
         if (_maxSpells2nd > 0)
-            _availableSpells.AddRange(SpellDatabase.GetSpellsForClassAtLevel("Wizard", 2).Where(s => s != null && !IsBlockedByWizardSpecialization(s)));
+            _availableSpells.AddRange(SpellDatabase.GetSpellsForClassAtLevel("Wizard", 2).Where(s => s != null && !LevelUpRules.IsProhibited(_wizardSpecializationFilter, s)));
 
         // Sort: by level, then by name
         _availableSpells = _availableSpells
@@ -330,7 +317,7 @@ public class SpellSelectionUI : MonoBehaviour
     /// </summary>
     public void OpenForCleric()
     {
-        _isLevelUpMode = false;
+        _offer = null;
         _className = "Cleric";
         _wizardSpecializationFilter = WizardSpecialization.CreateGeneralist();
         _maxCantrips = 4;
@@ -376,7 +363,7 @@ public class SpellSelectionUI : MonoBehaviour
     /// </summary>
     public void OpenForSorcerer(int characterLevel, int charisma, string className = "Sorcerer")
     {
-        _isLevelUpMode = false;
+        _offer = null;
         _className = className;
         _wizardSpecializationFilter = WizardSpecialization.CreateGeneralist();
 
@@ -440,21 +427,14 @@ public class SpellSelectionUI : MonoBehaviour
             _overlayPanel.SetActive(false);
         IsOpen = false;
 
-        _isLevelUpMode = false;
+        _offer = null;
         _levelUpCharacter = null;
-        _levelUpSpellcasting = null;
-        _alreadyKnownSpellIds.Clear();
-        _levelUpSpellsToSelect = 0;
-        _levelUpPicksByLevel.Clear();
-        _levelUpMaxSpellLevel = 0;
-        _isWizardInitialSpellbookSelection = false;
-        _levelUpAvailableSpellLevels.Clear();
         _wizardSpecializationFilter = WizardSpecialization.CreateGeneralist();
     }
 
     /// <summary>
-    /// Reuses the creation spell selection panel during level-up.
-    /// Wizards select 2 new spells from any spell level they can currently cast.
+    /// Reuses the creation spell selection panel during level-up, for the spells the level offers
+    /// (<see cref="LevelUpRules.SpellOffer(CharacterController, string)"/>); goes on at once when there is nothing to choose.
     /// </summary>
     public void ShowForLevelUp(CharacterController character, string progressionClass, Action<List<string>> onComplete)
     {
@@ -465,356 +445,61 @@ public class SpellSelectionUI : MonoBehaviour
             return;
         }
 
-        OnSpellsConfirmed = selected => onComplete?.Invoke(selected ?? new List<string>());
-
-        _isLevelUpMode = true;
-        _levelUpCharacter = character;
-        _levelUpSpellcasting = character.Spellcasting;
-
-        string className = string.IsNullOrWhiteSpace(progressionClass)
-            ? (character.Stats.CharacterClass ?? string.Empty)
-            : progressionClass;
-        string characterName = !string.IsNullOrWhiteSpace(character.Stats.CharacterName) ? character.Stats.CharacterName : character.name;
-        Debug.Log($"[SpellSelection] ShowForLevelUp called for {characterName} ({className})");
-
-        if (_levelUpSpellcasting == null)
+        if (character.Spellcasting == null)
         {
-            Debug.LogError($"[SpellSelection] {characterName} has no SpellcastingComponent!");
-            _isLevelUpMode = false;
+            Debug.LogError($"[SpellSelection] {character.Stats.CharacterName} has no SpellcastingComponent!");
             onComplete?.Invoke(new List<string>());
             return;
         }
 
-        if (string.Equals(className, "Wizard", StringComparison.OrdinalIgnoreCase))
+        LevelUpSpellOffer offer = LevelUpRules.SpellOffer(character,
+            string.IsNullOrWhiteSpace(progressionClass) ? character.Stats.CharacterClass ?? string.Empty : progressionClass);
+        if (offer.Count <= 0)
         {
-            _wizardSpecializationFilter = character.Stats != null
-                ? (character.Stats.WizardSpecialization ?? WizardSpecialization.CreateGeneralist())
-                : WizardSpecialization.CreateGeneralist();
-            _wizardSpecializationFilter.Normalize();
-            OpenForLevelUpWizard();
+            Debug.Log($"[SpellSelection] No new spell to choose for {character.Stats.CharacterName} as a {offer.ClassName}.");
+            onComplete?.Invoke(new List<string>());
             return;
         }
 
-        _wizardSpecializationFilter = WizardSpecialization.CreateGeneralist();
-
-        if (string.Equals(className, "Sorcerer", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(className, "Bard", StringComparison.OrdinalIgnoreCase))
-        {
-            OpenForLevelUpSpontaneous(className);
-            return;
-        }
-
-        Debug.Log($"[SpellSelection] Level-up spell selection not required for class '{className}'.");
-        _isLevelUpMode = false;
-        onComplete?.Invoke(new List<string>());
-    }
-
-    public static bool IsInitialWizardSpellbookSelectionLevel(CharacterStats stats)
-    {
-        return stats != null && stats.GetClassLevel("Wizard") == 1;
-    }
-
-    public static int GetInitialWizardSpellbookSpellCount(int intModifier)
-    {
-        return Mathf.Max(1, 3 + intModifier);
-    }
-
-    public static int GetWizardLevelUpSpellSelectionCount(CharacterStats stats)
-    {
-        if (stats == null)
-            return 0;
-
-        return IsInitialWizardSpellbookSelectionLevel(stats)
-            ? GetInitialWizardSpellbookSpellCount(stats.INTMod)
-            : 2;
-    }
-
-    private void OpenForLevelUpWizard()
-    {
-        if (_levelUpCharacter == null || _levelUpCharacter.Stats == null || _levelUpSpellcasting == null)
-        {
-            Debug.LogWarning("[SpellSelection] OpenForLevelUpWizard missing character/spellcasting state.");
-            OnSpellsConfirmed?.Invoke(new List<string>());
-            return;
-        }
-
-        _className = "Wizard";
-        _intMod = _levelUpCharacter.Stats.INTMod;
+        OnSpellsConfirmed = selected => onComplete?.Invoke(selected ?? new List<string>());
+        _offer = offer;
+        _levelUpCharacter = character;
+        _className = offer.ClassName;
         _maxCantrips = 0;
         _maxSpells1st = 0;
         _maxSpells2nd = 0;
         _cantripSelectionRequired = false;
         _autoAddedCantripCount = 0;
         _selectedSpellIds.Clear();
+        _availableSpells = new List<SpellData>(offer.Spells);
 
-        _isWizardInitialSpellbookSelection = IsInitialWizardSpellbookSelectionLevel(_levelUpCharacter.Stats);
-        _levelUpSpellsToSelect = GetWizardLevelUpSpellSelectionCount(_levelUpCharacter.Stats);
-        _levelUpPicksByLevel.Clear();
-
-        LoadExistingLevelUpSpells();
-
-        if (_isWizardInitialSpellbookSelection)
+        if (offer.PicksByLevel.Count > 0)
         {
-            _levelUpAvailableSpellLevels.Clear();
-            _levelUpAvailableSpellLevels.Add(1);
-            _levelUpMaxSpellLevel = 1;
+            _titleText.text = $"NEW SPELLS KNOWN - {_className.ToUpper()}";
+            _subtitleText.text = "Select new spells known: "
+                + string.Join(", ", offer.PicksByLevel.Select(p => $"{p.Value} of level {p.Key}")) + ".";
         }
         else
         {
-            DetermineLevelUpSpellRange();
+            _titleText.text = offer.FirstSpellbook ? "INITIAL WIZARD SPELLBOOK" : "SPELL SELECTION - LEVEL UP";
+            _subtitleText.text = offer.FirstSpellbook
+                ? $"Select {offer.Count} 1st-level spells for your wizard spellbook."
+                : $"Select {offer.Count} new spells for your spellbook.";
         }
-
-        SpellDatabase.Init();
-        _availableSpells.Clear();
-        foreach (int level in _levelUpAvailableSpellLevels.OrderBy(l => l))
-        {
-            _availableSpells.AddRange(SpellDatabase.GetSpellsForClassAtLevel("Wizard", level));
-        }
-
-        _availableSpells = _availableSpells
-            .Where(s => s != null && !IsBlockedByWizardSpecialization(s))
-            .GroupBy(s => s.SpellId)
-            .Select(g => g.First())
-            .OrderBy(s => LevelOf(s))
-            .ThenBy(s => s.Name)
-            .ToList();
-
-        // Never ask for more spells than the list still holds: the screen has no way back, so Confirm must be reachable.
-        _levelUpSpellsToSelect = Mathf.Min(_levelUpSpellsToSelect, _availableSpells.Count(s => !IsKnownInLevelUpMode(s)));
-        if (_levelUpSpellsToSelect <= 0)
-        {
-            Debug.Log("[SpellSelection] Wizard has no new spell to choose at this level.");
-            _isLevelUpMode = false;
-            OnSpellsConfirmed?.Invoke(new List<string>());
-            return;
-        }
-
-        string characterName = !string.IsNullOrWhiteSpace(_levelUpCharacter.Stats.CharacterName) ? _levelUpCharacter.Stats.CharacterName : _levelUpCharacter.name;
-        Debug.Log($"[SpellSelection] Wizard {characterName} leveling up:");
-        Debug.Log($"[SpellSelection] - Current spellbook: {_alreadyKnownSpellIds.Count} spells");
-        Debug.Log($"[SpellSelection] - Can select: {_levelUpSpellsToSelect} new spells");
-        Debug.Log($"[SpellSelection] - Can choose from levels: {string.Join(",", _levelUpAvailableSpellLevels.OrderBy(l => l))}");
-
-        foreach (string knownSpellId in _alreadyKnownSpellIds.OrderBy(id => id))
-        {
-            SpellData knownSpell = SpellDatabase.GetSpell(knownSpellId);
-            string knownLabel = knownSpell != null ? knownSpell.Name : knownSpellId;
-            Debug.Log($"[SpellSelection] - Already knows: {knownLabel}");
-        }
-
-        _titleText.text = _isWizardInitialSpellbookSelection ? "INITIAL WIZARD SPELLBOOK" : "SPELL SELECTION - LEVEL UP";
-        _subtitleText.text = _isWizardInitialSpellbookSelection
-            ? $"Select {_levelUpSpellsToSelect} 1st-level spells for your wizard spellbook."
-            : $"Select {_levelUpSpellsToSelect} new spells for your spellbook.";
 
         _overlayPanel.SetActive(true);
         IsOpen = true;
 
         _currentFilterLevel = -1;
-        if (_filter0Button != null) _filter0Button.gameObject.SetActive(_levelUpAvailableSpellLevels.Contains(0));
-        if (_filter1Button != null) _filter1Button.gameObject.SetActive(_levelUpAvailableSpellLevels.Contains(1));
-        if (_filter2Button != null) _filter2Button.gameObject.SetActive(_levelUpAvailableSpellLevels.Contains(2));
+        if (_filter0Button != null) _filter0Button.gameObject.SetActive(offer.SpellLevels.Contains(0));
+        if (_filter1Button != null) _filter1Button.gameObject.SetActive(offer.SpellLevels.Contains(1));
+        if (_filter2Button != null) _filter2Button.gameObject.SetActive(offer.SpellLevels.Contains(2));
 
         PopulateSpellList();
         RefreshUI();
     }
 
-    /// <summary>
-    /// Opens spell selection for spontaneous casters (Sorcerer/Bard) during level-up.
-    /// Determines how many new spells the character can learn based on their
-    /// SpontaneousCastingData progression table, then presents available spells.
-    /// </summary>
-    private void OpenForLevelUpSpontaneous(string className)
-    {
-        if (_levelUpCharacter == null || _levelUpCharacter.Stats == null || _levelUpSpellcasting == null)
-        {
-            Debug.LogWarning($"[SpellSelection] OpenForLevelUpSpontaneous missing character/spellcasting state.");
-            OnSpellsConfirmed?.Invoke(new List<string>());
-            return;
-        }
-
-        _className = className;
-        _intMod = 0;
-        _maxCantrips = 0;
-        _maxSpells1st = 0;
-        _maxSpells2nd = 0;
-        _cantripSelectionRequired = false;
-        _autoAddedCantripCount = 0;
-        _selectedSpellIds.Clear();
-        _isWizardInitialSpellbookSelection = false;
-
-        // Load already-known spells
-        LoadExistingLevelUpSpells();
-
-        // Determine how many new spells can be learned by comparing
-        // current known counts vs the new level's max known counts.
-        // The class that levelled up (a Bard/Sorcerer learns each class's spells; batch 15 step 7, SPL-011).
-        SpontaneousCastingData spontData = _levelUpSpellcasting.GetSpontaneousData(_className) ?? _levelUpSpellcasting.SpontaneousData;
-        // Each level has its own number of spells known, so each open place takes a spell of that level only (SPL-531);
-        // a level whose list holds fewer new spells than open places asks for those only, so Confirm stays reachable.
-        SpellDatabase.Init();
-        int totalNewSpells = 0;
-        _levelUpAvailableSpellLevels.Clear();
-        _levelUpPicksByLevel.Clear();
-        _levelUpMaxSpellLevel = 0;
-
-        if (spontData != null && spontData.IsInitialized)
-        {
-            for (int spellLevel = 0; spellLevel <= 9; spellLevel++)
-            {
-                int openSlots = spontData.GetAvailableSlots(spellLevel);
-                if (openSlots > 0)
-                {
-                    openSlots = Mathf.Min(openSlots, SpellDatabase.GetSpellsForClassAtLevel(className, spellLevel)
-                        .Where(s => s != null && !IsKnownInLevelUpMode(s)).Select(s => s.SpellId).Distinct().Count());
-                }
-
-                if (openSlots > 0)
-                {
-                    totalNewSpells += openSlots;
-                    _levelUpPicksByLevel[spellLevel] = openSlots;
-                    _levelUpAvailableSpellLevels.Add(spellLevel);
-                    if (spellLevel > _levelUpMaxSpellLevel)
-                        _levelUpMaxSpellLevel = spellLevel;
-                }
-            }
-        }
-
-        if (totalNewSpells <= 0)
-        {
-            Debug.Log($"[SpellSelection] {className} has no new spell slots to fill at this level.");
-            _isLevelUpMode = false;
-            OnSpellsConfirmed?.Invoke(new List<string>());
-            return;
-        }
-
-        _levelUpSpellsToSelect = totalNewSpells;
-
-        // Build available spell list from the class spell list
-        _availableSpells.Clear();
-        foreach (int level in _levelUpAvailableSpellLevels.OrderBy(l => l))
-        {
-            var spellsAtLevel = SpellDatabase.GetSpellsForClassAtLevel(className, level);
-            if (spellsAtLevel != null)
-                _availableSpells.AddRange(spellsAtLevel);
-        }
-
-        // Remove already-known spells and duplicates
-        _availableSpells = _availableSpells
-            .Where(s => s != null)
-            .GroupBy(s => s.SpellId)
-            .Select(g => g.First())
-            .OrderBy(s => LevelOf(s))
-            .ThenBy(s => s.Name)
-            .ToList();
-
-        string characterName = !string.IsNullOrWhiteSpace(_levelUpCharacter.Stats.CharacterName)
-            ? _levelUpCharacter.Stats.CharacterName : _levelUpCharacter.name;
-        Debug.Log($"[SpellSelection] {className} {characterName} leveling up:");
-        Debug.Log($"[SpellSelection] - Already knows {_alreadyKnownSpellIds.Count} spells");
-        Debug.Log($"[SpellSelection] - Can select: {_levelUpSpellsToSelect} new spells");
-        Debug.Log($"[SpellSelection] - Can choose from levels: {string.Join(",", _levelUpAvailableSpellLevels.OrderBy(l => l))}");
-
-        _titleText.text = $"NEW SPELLS KNOWN - {className.ToUpper()}";
-        _subtitleText.text = "Select new spells known: "
-            + string.Join(", ", _levelUpPicksByLevel.OrderBy(p => p.Key).Select(p => $"{p.Value} of level {p.Key}")) + ".";
-
-        _overlayPanel.SetActive(true);
-        IsOpen = true;
-
-        _currentFilterLevel = -1;
-        if (_filter0Button != null) _filter0Button.gameObject.SetActive(_levelUpAvailableSpellLevels.Contains(0));
-        if (_filter1Button != null) _filter1Button.gameObject.SetActive(_levelUpAvailableSpellLevels.Contains(1));
-        if (_filter2Button != null) _filter2Button.gameObject.SetActive(_levelUpAvailableSpellLevels.Contains(2));
-
-        PopulateSpellList();
-        RefreshUI();
-    }
-
-    /// <summary>
-    /// The spells the advancing class (<see cref="_className"/>) already knows. Only that class's own list counts: each
-    /// class of a multiclass character has its own spells (PHB p.59), so a cleric's spell can still go into her wizard's
-    /// spellbook, and a wizard's cantrip can still be a sorcerer's spell known (SPL-529).
-    /// </summary>
-    private void LoadExistingLevelUpSpells()
-    {
-        _alreadyKnownSpellIds.Clear();
-
-        if (_levelUpSpellcasting == null)
-            return;
-
-        Debug.Log($"[SpellSelection] Loading the spells known as a {_className}");
-
-        SpontaneousCastingData spontaneous = _levelUpSpellcasting.GetSpontaneousData(_className);
-        List<string> knownSpellIds = spontaneous != null
-            ? spontaneous.GetAllKnownSpellIds()
-            : _levelUpSpellcasting.GetKnownSpellsForClass(_className).Select(s => s.SpellId).ToList();
-        for (int i = 0; i < knownSpellIds.Count; i++)
-        {
-            if (!string.IsNullOrWhiteSpace(knownSpellIds[i]))
-                _alreadyKnownSpellIds.Add(knownSpellIds[i]);
-        }
-
-        Debug.Log($"[SpellSelection] Character already knows {_alreadyKnownSpellIds.Count} {_className} spells");
-    }
-
-    private void DetermineLevelUpSpellRange()
-    {
-        _levelUpMaxSpellLevel = 0;
-        _levelUpAvailableSpellLevels.Clear();
-
-        if (_levelUpSpellcasting == null)
-            return;
-
-        int highestSlotLevel = _levelUpSpellcasting.GetHighestSlotLevel();
-        for (int level = 0; level <= Mathf.Max(0, highestSlotLevel); level++)
-        {
-            if (_levelUpSpellcasting.GetSpellSlotsPerDay(level) > 0)
-                _levelUpAvailableSpellLevels.Add(level);
-        }
-
-        if (_levelUpAvailableSpellLevels.Count == 0)
-            _levelUpAvailableSpellLevels.Add(0);
-
-        _levelUpMaxSpellLevel = _levelUpAvailableSpellLevels.Max();
-
-        while (_levelUpMaxSpellLevel > 0)
-        {
-            var spellsAtLevel = SpellDatabase.GetSpellsForClassAtLevel("Wizard", _levelUpMaxSpellLevel);
-            if (spellsAtLevel != null && spellsAtLevel.Count > 0)
-                break;
-
-            _levelUpAvailableSpellLevels.Remove(_levelUpMaxSpellLevel);
-            _levelUpMaxSpellLevel--;
-        }
-
-        if (_levelUpAvailableSpellLevels.Count == 0)
-            _levelUpAvailableSpellLevels.Add(0);
-
-        _levelUpMaxSpellLevel = _levelUpAvailableSpellLevels.Max();
-
-        Debug.Log($"[SpellSelection] Wizard level-up: Select {_levelUpSpellsToSelect} new spells (levels: {string.Join(",", _levelUpAvailableSpellLevels.OrderBy(l => l))})");
-    }
-
-    private bool IsKnownInLevelUpMode(SpellData spell)
-    {
-        if (!_isLevelUpMode || spell == null)
-            return false;
-
-        return _alreadyKnownSpellIds.Contains(spell.SpellId);
-    }
-
-    private bool IsBlockedByWizardSpecialization(SpellData spell)
-    {
-        if (spell == null)
-            return false;
-
-        if (_wizardSpecializationFilter == null || _wizardSpecializationFilter.IsGeneralist)
-            return false;
-
-        string school = WizardSpecialization.NormalizeSchoolName(spell.School);
-        return _wizardSpecializationFilter.IsProhibitedSchool(school);
-    }
+    private bool IsKnownInLevelUpMode(SpellData spell) => _offer != null && _offer.IsKnown(spell);
 
     // ========== POPULATE LIST ==========
 
@@ -849,12 +534,12 @@ public class SpellSelectionUI : MonoBehaviour
                 lastLevel = LevelOf(spell);
                 string cantripLabel = _className == "Cleric" ? "ORISONS" : "CANTRIPS";
                 string headerLabel;
-                if (_isLevelUpMode)
+                if (_offer != null)
                 {
                     int knownAtLevel = _availableSpells.Count(s => LevelOf(s) == LevelOf(spell) && IsKnownInLevelUpMode(s));
                     int totalAtLevel = _availableSpells.Count(s => LevelOf(s) == LevelOf(spell));
                     headerLabel = $"═══ LEVEL {LevelOf(spell)} SPELLS — Known {knownAtLevel}/{totalAtLevel}"
-                        + (_levelUpPicksByLevel.TryGetValue(LevelOf(spell), out int picks) ? $", Select {picks} ═══" : " ═══");
+                        + (_offer.PicksByLevel.TryGetValue(LevelOf(spell), out int picks) ? $", Select {picks} ═══" : " ═══");
                 }
                 else if (LevelOf(spell) == 0)
                 {
@@ -925,7 +610,7 @@ public class SpellSelectionUI : MonoBehaviour
         rowButton.onClick.AddListener(() => ShowSpellDetail(sid));
 
         bool isAlreadyKnown = IsKnownInLevelUpMode(spell);
-        if (_isLevelUpMode)
+        if (_offer != null)
         {
             if (isAlreadyKnown)
                 Debug.Log($"[SpellSelection] {spell.Name} - Already Known (grayed out)");
@@ -936,7 +621,7 @@ public class SpellSelectionUI : MonoBehaviour
         // Select button — shown for level-up and existing creation modes.
         // Must cover all class/level combinations where spells need to be selected.
         bool showSelect = false;
-        if (_isLevelUpMode)
+        if (_offer != null)
             showSelect = true;
         else if (LevelOf(spell) == 0 && _cantripSelectionRequired)
             showSelect = true;
@@ -1075,7 +760,7 @@ public class SpellSelectionUI : MonoBehaviour
         SpellData spell = SpellDatabase.GetSpell(spellId);
         if (spell == null) return;
 
-        if (_isLevelUpMode)
+        if (_offer != null)
         {
             if (IsKnownInLevelUpMode(spell))
             {
@@ -1086,24 +771,24 @@ public class SpellSelectionUI : MonoBehaviour
             if (_selectedSpellIds.Contains(spellId))
             {
                 _selectedSpellIds.Remove(spellId);
-                Debug.Log($"[SpellSelection] Deselected {spell.Name}, {_selectedSpellIds.Count}/{_levelUpSpellsToSelect} selected");
+                Debug.Log($"[SpellSelection] Deselected {spell.Name}, {_selectedSpellIds.Count}/{_offer.Count} selected");
             }
             else
             {
-                if (_selectedSpellIds.Count >= _levelUpSpellsToSelect)
+                if (_selectedSpellIds.Count >= _offer.Count)
                 {
-                    Debug.Log($"[SpellSelection] Already selected {_levelUpSpellsToSelect} spells, cannot select more");
+                    Debug.Log($"[SpellSelection] Already selected {_offer.Count} spells, cannot select more");
                     return;
                 }
 
-                if (!HasOpenLevelUpPick(LevelOf(spell)))
+                if (!_offer.HasOpenPick(LevelOf(spell), _selectedSpellIds))
                 {
                     Debug.Log($"[SpellSelection] Every new level {LevelOf(spell)} spell is already selected; {spell.Name} cannot be added");
                     return;
                 }
 
                 _selectedSpellIds.Add(spellId);
-                Debug.Log($"[SpellSelection] Selected {spell.Name}, {_selectedSpellIds.Count}/{_levelUpSpellsToSelect} selected");
+                Debug.Log($"[SpellSelection] Selected {spell.Name}, {_selectedSpellIds.Count}/{_offer.Count} selected");
             }
 
             RefreshUI();
@@ -1141,17 +826,6 @@ public class SpellSelectionUI : MonoBehaviour
         RefreshUI();
     }
 
-    /// <summary>
-    /// Whether the level-up still takes a spell of <paramref name="level"/>: a pick is left, and for a sorcerer or bard
-    /// one of that level's own places (SPL-531).
-    /// </summary>
-    private bool HasOpenLevelUpPick(int level)
-    {
-        if (_selectedSpellIds.Count >= _levelUpSpellsToSelect) return false;
-        if (_levelUpPicksByLevel.Count == 0) return true; // a wizard's picks are not tied to a level
-        return _levelUpPicksByLevel.TryGetValue(level, out int picks) && CountSelectedAtLevel(level) < picks;
-    }
-
     private int CountSelectedAtLevel(int level)
     {
         int count = 0;
@@ -1171,18 +845,18 @@ public class SpellSelectionUI : MonoBehaviour
         int sel1 = CountSelectedAtLevel(1);
         int sel2 = CountSelectedAtLevel(2);
 
-        if (_isLevelUpMode)
+        if (_offer != null)
         {
             int selectedCount = _selectedSpellIds.Count;
-            int knownInCurrentSelectionPool = _availableSpells.Count(spell => spell != null && _alreadyKnownSpellIds.Contains(spell.SpellId));
-            string selectedColor = selectedCount >= _levelUpSpellsToSelect ? "#44FF44" : "#FFDD44";
+            int knownInCurrentSelectionPool = _availableSpells.Count(spell => spell != null && _offer.IsKnown(spell));
+            string selectedColor = selectedCount >= _offer.Count ? "#44FF44" : "#FFDD44";
             // One line only: the counts per spell level take the place of the known count, which the level headers show too.
-            string rest = _levelUpPicksByLevel.Count > 0
-                ? string.Join("   |   ", _levelUpPicksByLevel.OrderBy(p => p.Key)
+            string rest = _offer.PicksByLevel.Count > 0
+                ? string.Join("   |   ", _offer.PicksByLevel
                     .Select(p => $"Level {p.Key}: {CountSelectedAtLevel(p.Key)}/{p.Value}"))
                 : $"<color=#AAAAAA>Already Known (in list): {knownInCurrentSelectionPool}</color>";
-            _selectionCountText.text = $"<color={selectedColor}>Selected: {selectedCount}/{_levelUpSpellsToSelect}</color>   |   {rest}";
-            _confirmButton.interactable = selectedCount == _levelUpSpellsToSelect;
+            _selectionCountText.text = $"<color={selectedColor}>Selected: {selectedCount}/{_offer.Count}</color>   |   {rest}";
+            _confirmButton.interactable = selectedCount == _offer.Count;
         }
         else if (_className == "Wizard")
         {
@@ -1251,7 +925,7 @@ public class SpellSelectionUI : MonoBehaviour
 
             if (row.SelectButton != null)
             {
-                if (_isLevelUpMode)
+                if (_offer != null)
                 {
                     if (isKnown)
                     {
@@ -1261,7 +935,7 @@ public class SpellSelectionUI : MonoBehaviour
                     else
                     {
                         row.ButtonText.text = isSelected ? "✓" : "○";
-                        row.SelectButton.interactable = isSelected || HasOpenLevelUpPick(LevelOf(row.Spell));
+                        row.SelectButton.interactable = isSelected || _offer.HasOpenPick(LevelOf(row.Spell), _selectedSpellIds);
                     }
                 }
                 else
@@ -1421,17 +1095,17 @@ public class SpellSelectionUI : MonoBehaviour
     {
         List<string> result = new List<string>(_selectedSpellIds);
 
-        if (_isLevelUpMode)
+        if (_offer != null)
         {
-            if (result.Count < _levelUpSpellsToSelect)
+            if (result.Count < _offer.Count)
             {
-                Debug.Log($"[SpellSelection] Not enough spells selected: {result.Count}/{_levelUpSpellsToSelect}");
+                Debug.Log($"[SpellSelection] Not enough spells selected: {result.Count}/{_offer.Count}");
                 return;
             }
 
-            if (result.Count > _levelUpSpellsToSelect)
+            if (result.Count > _offer.Count)
             {
-                result = result.Take(_levelUpSpellsToSelect).ToList();
+                result = result.Take(_offer.Count).ToList();
             }
 
             string characterName = _levelUpCharacter != null && _levelUpCharacter.Stats != null && !string.IsNullOrWhiteSpace(_levelUpCharacter.Stats.CharacterName)

@@ -331,14 +331,14 @@ namespace Tests.Magic
 
         private static void TestWizardInitialSpellbookSelectionCountUsesIntModifier()
         {
-            int intModThree = SpellSelectionUI.GetInitialWizardSpellbookSpellCount(3);
-            int intModZero = SpellSelectionUI.GetInitialWizardSpellbookSpellCount(0);
-            int intModNegative = SpellSelectionUI.GetInitialWizardSpellbookSpellCount(-2);
+            int intModThree = LevelUpRules.FirstSpellbookCount(3);
+            int intModZero = LevelUpRules.FirstSpellbookCount(0);
+            int intModNegative = LevelUpRules.FirstSpellbookCount(-2);
 
             CharacterStats wizardOne = CreateWizardStats("WizardOneCount", wizardLevel: 1, intelligence: 16);
             CharacterStats wizardTwo = CreateWizardStats("WizardTwoCount", wizardLevel: 2, intelligence: 16);
-            int wizardOneSelectionCount = SpellSelectionUI.GetWizardLevelUpSpellSelectionCount(wizardOne);
-            int wizardTwoSelectionCount = SpellSelectionUI.GetWizardLevelUpSpellSelectionCount(wizardTwo);
+            int wizardOneSelectionCount = LevelUpRules.WizardSpellCount(wizardOne);
+            int wizardTwoSelectionCount = LevelUpRules.WizardSpellCount(wizardTwo);
 
             Assert(intModThree == 6, "Wizard initial spellbook count is 3 + INT mod (INT mod +3 => 6)", $"expected 6, got {intModThree}");
             Assert(intModZero == 3, "Wizard initial spellbook count supports non-bonus INT (INT mod +0 => 3)", $"expected 3, got {intModZero}");
@@ -381,8 +381,8 @@ namespace Tests.Magic
 
                 higherWizardLevel = CreateWizardStats("WizardLv2Detect", wizardLevel: 2, intelligence: 16);
 
-                bool firstLevelDetected = SpellSelectionUI.IsInitialWizardSpellbookSelectionLevel(firstWizardLevel);
-                bool higherLevelDetected = SpellSelectionUI.IsInitialWizardSpellbookSelectionLevel(higherWizardLevel);
+                bool firstLevelDetected = LevelUpRules.IsFirstWizardLevel(firstWizardLevel);
+                bool higherLevelDetected = LevelUpRules.IsFirstWizardLevel(higherWizardLevel);
 
                 Assert(firstLevelDetected, "Wizard initial spellbook detection is true at Wizard class level 1");
                 Assert(!higherLevelDetected, "Wizard initial spellbook detection is false above Wizard class level 1");

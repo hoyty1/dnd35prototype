@@ -18,15 +18,12 @@ public class FeatSelectionUI : MonoBehaviour
     // ========== STATE ==========
     private CharacterStats _stats;
     private bool _isBuilt = false;
-    private bool _isFighterBonus = false;
     private bool _isMonkBonus = false;
-    private int _monkBonusLevel = 0; // The specific monk level for bonus feat filtering (1, 2, or 6)
-    private bool _isWizardBonus = false; // Wizard bonus feat mode (metamagic + item creation + Spell Mastery)
+    /// <summary>The list that is shown; the rules of its rows are in LevelUpRules, at creation too.</summary>
+    private LevelUpFeatSource _source;
     private int _featsToSelect = 1;
     private List<string> _selectedFeats = new List<string>();
     private List<FeatDefinition> _allFeats;
-    private List<FeatDefinition> _monkBonusFeatList; // Filtered list for monk bonus feats
-    private List<FeatDefinition> _wizardBonusFeatList; // Filtered list for wizard bonus feats
     private string _filterType = "All";
     private string _searchText = "";
 
@@ -379,35 +376,19 @@ public class FeatSelectionUI : MonoBehaviour
 
         _stats = stats;
         _featsToSelect = featsToSelect;
-        _isFighterBonus = fighterBonusOnly;
         _isMonkBonus = monkBonusLevel > 0;
-        _monkBonusLevel = monkBonusLevel;
-        _isWizardBonus = wizardBonus;
         _cancelButton.gameObject.SetActive(allowCancel);
-        _monkBonusFeatList = null;
-        _wizardBonusFeatList = null;
+        _source = _isMonkBonus ? LevelUpFeatSource.MonkBonus
+            : wizardBonus ? LevelUpFeatSource.WizardBonus
+            : fighterBonusOnly ? LevelUpFeatSource.FighterBonus : LevelUpFeatSource.General;
         _selectedFeats.Clear();
         SelectedWeaponChoices.Clear();
         _pendingWeaponFeatName = "";
         _filterType = "All";
         _searchText = "";
 
-        // Pre-fetch monk bonus feats if in monk bonus mode
-        if (_isMonkBonus)
-        {
-            _monkBonusFeatList = FeatDefinitions.GetMonkBonusFeatsForLevel(monkBonusLevel, stats);
-            Debug.Log($"[FeatSelectionUI] Monk bonus mode: level {monkBonusLevel}, " +
-                      $"{_monkBonusFeatList.Count} feats available: " +
-                      string.Join(", ", _monkBonusFeatList.ConvertAll(f => f.FeatName)));
-        }
-
-        // Pre-fetch Wizard bonus feats if in Wizard bonus mode
-        // Shows ALL wizard bonus feats (qualified and unqualified) for display, filtering happens in CreateFeatRow
-        if (_isWizardBonus)
-        {
-            _wizardBonusFeatList = FeatDefinitions.GetAllWizardBonusFeats();
-            Debug.Log($"[FeatSelectionUI] Wizard bonus mode: {_wizardBonusFeatList.Count} total wizard bonus feats available");
-        }
+        // A wizard's list shows the feats he does not qualify for too, locked; a monk's leaves out what he has.
+        _allFeats = LevelUpRules.FeatList(stats, _source, monkBonusLevel);
 
         // Set title - use custom title if provided, otherwise generate a default
         if (!string.IsNullOrEmpty(title))
@@ -419,7 +400,7 @@ public class FeatSelectionUI : MonoBehaviour
             string defaultTitle;
             if (_isMonkBonus)
                 defaultTitle = $"Select Monk Bonus Feat (Level {monkBonusLevel})";
-            else if (_isWizardBonus)
+            else if (wizardBonus)
                 defaultTitle = featsToSelect > 1 ? $"Select {featsToSelect} Wizard Bonus Feats" : "Select Wizard Bonus Feat";
             else if (fighterBonusOnly)
                 defaultTitle = featsToSelect > 1 ? $"Select {featsToSelect} Fighter Bonus Feats" : "Select Fighter Bonus Feat";
@@ -441,7 +422,7 @@ public class FeatSelectionUI : MonoBehaviour
         FeatDefinitions.Init();
 
         string modeStr = _isMonkBonus ? $" (monk bonus level {monkBonusLevel})" :
-                         _isWizardBonus ? " (wizard bonus)" :
+                         wizardBonus ? " (wizard bonus)" :
                          fighterBonusOnly ? " (fighter bonus only)" : "";
         Debug.Log($"[FeatSelectionUI] Opening for {stats.CharacterName} ({stats.CharacterClass}): " +
                   $"{featsToSelect} feats to select{modeStr}" +
@@ -514,33 +495,12 @@ public class FeatSelectionUI : MonoBehaviour
         }
         _featRows.Clear();
 
-        // In monk bonus mode, use the pre-filtered monk bonus feat list
-        if (_isMonkBonus && _monkBonusFeatList != null)
-        {
-            _allFeats = _monkBonusFeatList;
-            Debug.Log($"[FeatSelectionUI] PopulateFeatList (Monk bonus level {_monkBonusLevel}): " +
-                      $"{_allFeats.Count} feats available");
-        }
-        // In wizard bonus mode, use the pre-filtered wizard bonus feat list
-        else if (_isWizardBonus && _wizardBonusFeatList != null)
-        {
-            _allFeats = _wizardBonusFeatList;
-            Debug.Log($"[FeatSelectionUI] PopulateFeatList (Wizard bonus): " +
-                      $"{_allFeats.Count} wizard bonus feats available");
-        }
-        else
-        {
-            // Get all feats sorted
-            _allFeats = FeatDefinitions.GetAllFeatsSorted();
-        }
-
         Debug.Log($"[FeatSelectionUI] PopulateFeatList: total feats={_allFeats.Count}, " +
-                  $"isFighterBonus={_isFighterBonus}, isMonkBonus={_isMonkBonus}, " +
+                  $"source={_source}, " +
                   $"filter={_filterType}, search='{_searchText}'");
 
         float rowHeight = 30f;
         int visibleIndex = 0;
-        int filteredOutByBonus = 0;
         int filteredOutByType = 0;
         int filteredOutBySearch = 0;
 
@@ -555,10 +515,7 @@ public class FeatSelectionUI : MonoBehaviour
                 // Apply filters
                 if (!PassesFilter(feat))
                 {
-                    if (_isFighterBonus && !feat.IsFighterBonus)
-                        filteredOutByBonus++;
-                    else
-                        filteredOutByType++;
+                    filteredOutByType++;
                     continue;
                 }
 
@@ -580,18 +537,12 @@ public class FeatSelectionUI : MonoBehaviour
         contentRT.sizeDelta = new Vector2(0, visibleIndex * rowHeight + 10);
 
         Debug.Log($"[FeatSelectionUI] PopulateFeatList results: {visibleIndex} rows visible, " +
-                  $"filtered out: {filteredOutByBonus} (not fighter bonus), {filteredOutByType} (type filter), " +
+                  $"filtered out: {filteredOutByType} (type filter), " +
                   $"{filteredOutBySearch} (search). Content height: {contentRT.sizeDelta.y}");
     }
 
     private bool PassesFilter(FeatDefinition feat)
     {
-        // Fighter bonus mode: always filter to fighter bonus feats regardless of type filter
-        if (_isFighterBonus && !feat.IsFighterBonus) return false;
-
-        // Wizard bonus mode: already pre-filtered, but respect type filter within wizard feats
-        if (_isWizardBonus && !feat.IsWizardBonus) return false;
-
         if (_filterType == "All") return true;
 
         switch (_filterType)
@@ -613,44 +564,12 @@ public class FeatSelectionUI : MonoBehaviour
         var row = new FeatRowUI();
         row.Feat = feat;
 
-        // Monk bonus feats bypass ALL prerequisites per D&D 3.5e rules.
-        // Other modes evaluate against current character feats + currently selected feats
-        // so chained picks (e.g., Power Attack -> Improved Overrun) unlock correctly.
-        bool meetsPrereqs = _isMonkBonus ? true : MeetsPrerequisitesWithSelectedFeats(feat);
-        bool isSelected = _selectedFeats.Contains(feat.FeatName);
-        // A proficiency feat whose proficiency the creature already has (a fighter's Armor Proficiency (heavy)) reads
-        // "Has": its class "need not select it" (PHB p.89-101; combat basics step 5, CHR-022).
-        bool alreadyHas = (!feat.CanTakeMultiple && _stats.HasOwnFeat(feat.FeatName))
-            || (!isSelected && FeatManager.AlreadyHasProficiencyOf(_stats, feat.FeatName));
-
-        // For CanTakeMultiple weapon-choice feats (Weapon Focus, etc.):
-        // "isSelected" is true if at least one instance is selected, but the feat can still be
-        // selected again for a DIFFERENT weapon (if there are proficient weapons left to pick).
-        // A weapon, a skill (Skill Focus) or a school (Spell Focus, Greater Spell Focus) is named per taking.
-        bool isWeaponChoice = FeatManager.RequiresFeatChoice(feat);
-        bool canSelectAgain = false;
-        if (feat.CanTakeMultiple && isWeaponChoice && isSelected)
-        {
-            // Can select again if there are weapons left to name and feat slots remaining
-            canSelectAgain = _selectedFeats.Count < _featsToSelect && HasUnusedProficientWeapons(feat.FeatName);
-        }
-        else if (IsStackingFeat(feat) && isSelected)
-        {
-            // Toughness, Extra Turning: each taking stacks (PHB p.94, p.101; combat basics step 4, CHR-008)
-            canSelectAgain = _selectedFeats.Count < _featsToSelect;
-        }
-
-        bool canSelect = meetsPrereqs && !alreadyHas && (!isSelected || canSelectAgain);
-        // A weapon feat needs a weapon to name: Weapon Specialization with no Weapon Focus weapon left, say, cannot be taken.
-        if (canSelect && !isSelected && isWeaponChoice && !HasUnusedProficientWeapons(feat.FeatName))
-            canSelect = false;
-
-        // If fighter bonus only, also check that
-        if (_isFighterBonus && !feat.IsFighterBonus)
-        {
-            canSelect = false;
-            meetsPrereqs = false;
-        }
+        LevelUpFeatState state = LevelUpRules.FeatStateOf(_stats, feat, _source, _selectedFeats, SelectedWeaponChoices, _featsToSelect);
+        bool meetsPrereqs = state.MeetsPrerequisites;
+        bool isSelected = state.Picked;
+        bool alreadyHas = state.AlreadyHas;
+        bool canSelectAgain = state.CanPickAgain;
+        bool canSelect = state.CanPick;
 
         // Row background
         Color bgColor;
@@ -783,7 +702,7 @@ public class FeatSelectionUI : MonoBehaviour
                 Debug.Log($"[FeatSelectionUI] Deselected last instance: {featName}");
             }
         }
-        else if (isAlreadySelected && IsStackingFeat(feat) && _selectedFeats.Count < _featsToSelect)
+        else if (isAlreadySelected && LevelUpRules.IsStackingFeat(feat) && _selectedFeats.Count < _featsToSelect)
         {
             // Another taking of a stacking feat (Toughness, Extra Turning)
             _selectedFeats.Add(featName);
@@ -847,36 +766,6 @@ public class FeatSelectionUI : MonoBehaviour
         RefreshFeatList();
     }
 
-    /// <summary>
-    /// The first choice taking whose choice is no longer open, or null: each weapon, skill or school picked this session
-    /// must still be offered by <see cref="FeatManager.GetFeatChoiceOptions"/> once that taking is set aside, so a Weapon
-    /// Specialization (Greataxe) whose Weapon Focus (Greataxe) was removed again is caught (PHB p.94-95, p.102). The name
-    /// check (<see cref="MeetsPrerequisitesWithSelectedFeats"/>) cannot see it, because Weapon Focus is still there by name.
-    /// </summary>
-    public static string FindChoiceWithUnmetPrerequisite(CharacterStats stats, IDictionary<string, List<string>> choices)
-    {
-        if (stats == null || choices == null)
-            return null;
-        foreach (var kvp in choices)
-        {
-            if (kvp.Value == null)
-                continue;
-            for (int i = 0; i < kvp.Value.Count; i++)
-            {
-                var others = new Dictionary<string, List<string>>();
-                foreach (var other in choices)
-                    others[other.Key] = other.Value == null ? new List<string>() : new List<string>(other.Value);
-                others[kvp.Key].RemoveAt(i);
-                List<string> open = FeatManager.GetFeatChoiceOptions(stats, kvp.Key, others);
-                string choice = kvp.Value[i];
-                if (!open.Exists(o => string.Equals(o, choice, StringComparison.OrdinalIgnoreCase)
-                                      || FeatManager.WeaponNamesMatch(o, choice)))
-                    return FeatNameParser.Format(kvp.Key, choice);
-            }
-        }
-        return null;
-    }
-
     /// <summary>Remove the most recent weapon choice for a feat and remove one instance from _selectedFeats.</summary>
     private void RemoveLastWeaponChoice(string featName)
     {
@@ -921,35 +810,17 @@ public class FeatSelectionUI : MonoBehaviour
             return;
         }
 
-        if (!_isMonkBonus)
+        string blocked = LevelUpRules.FindUnmetPick(_stats, _source, _selectedFeats, SelectedWeaponChoices, out List<string> missing);
+        if (blocked != null)
         {
-            for (int i = 0; i < _selectedFeats.Count; i++)
-            {
-                string featName = _selectedFeats[i];
-                var feat = FeatDefinitions.GetFeat(featName);
-                if (feat == null) continue;
-
-                if (!MeetsPrerequisitesWithSelectedFeats(feat))
-                {
-                    List<string> unmet = GetUnmetPrerequisitesWithSelectedFeats(feat);
-                    Debug.LogWarning($"[FeatSelectionUI] Confirmation blocked: {featName} no longer meets prerequisites ({string.Join(", ", unmet)}).");
-                    if (_featDetailText != null)
-                        _featDetailText.text = $"<color=#FF6666>Cannot confirm: {featName} missing prerequisites ({string.Join(", ", unmet)})</color>";
-                    RefreshFeatList();
-                    return;
-                }
-            }
-
-            // Each weapon, skill or school taking must still have its own prerequisite (the same weapon's Weapon Focus).
-            string orphan = FindChoiceWithUnmetPrerequisite(_stats, SelectedWeaponChoices);
-            if (orphan != null)
-            {
-                Debug.LogWarning($"[FeatSelectionUI] Confirmation blocked: {orphan} no longer meets its prerequisite.");
-                if (_featDetailText != null)
-                    _featDetailText.text = $"<color=#FF6666>Cannot confirm: {orphan} needs its prerequisite with the same choice (remove it or pick the prerequisite again)</color>";
-                RefreshFeatList();
-                return;
-            }
+            string why = missing != null
+                ? $"{blocked} missing prerequisites ({string.Join(", ", missing)})"
+                : $"{blocked} needs its prerequisite with the same choice (remove it or pick the prerequisite again)";
+            Debug.LogWarning($"[FeatSelectionUI] Confirmation blocked: {why}.");
+            if (_featDetailText != null)
+                _featDetailText.text = $"<color=#FF6666>Cannot confirm: {why}</color>";
+            RefreshFeatList();
+            return;
         }
 
         Debug.Log($"[FeatSelectionUI] Confirmed feats: {string.Join(", ", _selectedFeats)}");
@@ -960,7 +831,7 @@ public class FeatSelectionUI : MonoBehaviour
         // callback, we'd hide the panel that was just re-opened, leaving a blank screen.
         // A weapon feat goes out in the stat-block form "Weapon Focus (Longsword)", so each taking names its own weapon
         // (CharacterStats.AddFeat; combat basics step 4, CHR-008).
-        var confirmedFeats = FormatSelectedFeats(_selectedFeats, SelectedWeaponChoices);
+        var confirmedFeats = LevelUpRules.FormatPicks(_selectedFeats, SelectedWeaponChoices);
         var callback = OnFeatsConfirmed;
         Close();
         callback?.Invoke(confirmedFeats);
@@ -1013,38 +884,9 @@ public class FeatSelectionUI : MonoBehaviour
         btnImg.color = _confirmButton.interactable ? COLOR_BUTTON : COLOR_BUTTON_DISABLED;
     }
 
-    private bool MeetsPrerequisitesWithSelectedFeats(FeatDefinition feat)
-    {
-        if (feat == null || _stats == null) return false;
-        return EvaluateWithProjectedFeats(() => feat.MeetsPrerequisites(_stats));
-    }
+    private bool MeetsPrerequisitesWithSelectedFeats(FeatDefinition feat) => LevelUpRules.MeetsPrerequisites(_stats, feat, _selectedFeats);
 
-    private List<string> GetUnmetPrerequisitesWithSelectedFeats(FeatDefinition feat)
-    {
-        if (feat == null || _stats == null) return new List<string>();
-        return EvaluateWithProjectedFeats(() => feat.GetUnmetPrerequisites(_stats));
-    }
-
-    private T EvaluateWithProjectedFeats<T>(Func<T> evaluator)
-    {
-        if (_stats == null || evaluator == null)
-            return default(T);
-
-        HashSet<string> originalFeats = _stats.Feats;
-        var projectedFeats = new HashSet<string>(originalFeats ?? new HashSet<string>());
-        for (int i = 0; i < _selectedFeats.Count; i++)
-            projectedFeats.Add(_selectedFeats[i]);
-
-        _stats.Feats = projectedFeats;
-        try
-        {
-            return evaluator();
-        }
-        finally
-        {
-            _stats.Feats = originalFeats;
-        }
-    }
+    private List<string> GetUnmetPrerequisitesWithSelectedFeats(FeatDefinition feat) => LevelUpRules.UnmetPrerequisites(_stats, feat, _selectedFeats);
 
     private void RefreshFeatList()
     {
@@ -1152,47 +994,8 @@ public class FeatSelectionUI : MonoBehaviour
         _pendingWeaponFeatName = "";
     }
 
-    /// <summary>Whether the feat may still name a weapon, skill or school (<see cref="FeatManager.GetFeatChoiceOptions"/>).</summary>
-    private bool HasUnusedProficientWeapons(string featName)
-        => FeatManager.GetFeatChoiceOptions(_stats, featName, SelectedWeaponChoices).Count > 0;
-
-    /// <summary>
-    /// A feat with no choice whose takings stack, so the picker lets it be selected again: Toughness and Extra Turning
-    /// (PHB p.94, p.101; combat basics step 4, CHR-008). A feat that names a weapon or a skill is taken again with a new
-    /// choice instead.
-    /// </summary>
-    public static bool IsStackingFeat(FeatDefinition feat)
-        => feat != null && feat.CanTakeMultiple && feat.Benefit != null
-           && !feat.Benefit.RequiresWeaponChoice && !feat.Benefit.RequiresSkillChoice
-           && (feat.FeatName == "Toughness" || feat.FeatName == "Extra Turning");
-
-    /// <summary>
-    /// The confirmed feats as the stat-block strings <see cref="CharacterStats.AddFeat"/> reads: a weapon feat with the
-    /// weapon picked for that taking ("Weapon Focus (Longsword)"), in pick order; every other feat bare.
-    /// </summary>
-    public static List<string> FormatSelectedFeats(List<string> selectedFeats, IDictionary<string, List<string>> weaponChoices)
-    {
-        var result = new List<string>();
-        if (selectedFeats == null)
-            return result;
-        var used = new Dictionary<string, int>();
-        foreach (string featName in selectedFeats)
-        {
-            List<string> weapons = null;
-            if (weaponChoices != null && weaponChoices.TryGetValue(featName, out weapons) && weapons != null)
-            {
-                used.TryGetValue(featName, out int index);
-                if (index < weapons.Count)
-                {
-                    used[featName] = index + 1;
-                    result.Add(FeatNameParser.Format(featName, weapons[index]));
-                    continue;
-                }
-            }
-            result.Add(featName);
-        }
-        return result;
-    }
+    /// <summary>Whether the feat may still name a weapon, skill or school.</summary>
+    private bool HasUnusedProficientWeapons(string featName) => LevelUpRules.HasOptionLeft(_stats, featName, SelectedWeaponChoices);
 
     // ========================================================================
     // HELPERS

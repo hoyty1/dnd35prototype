@@ -615,27 +615,27 @@ public static class Phase1CombatFeatTests
         Assert(FeatManager.GetWeaponChoiceOptions(monster, "Weapon Focus").Contains("Claw"), "A natural attack may be named");
 
         var picked = new Dictionary<string, List<string>> { { "Weapon Focus", new List<string> { "Longsword", "Shortbow" } } };
-        List<string> confirmed = FeatSelectionUI.FormatSelectedFeats(
+        List<string> confirmed = LevelUpRules.FormatPicks(
             new List<string> { "Weapon Focus", "Toughness", "Weapon Focus", "Toughness" }, picked);
         Assert(string.Join("|", confirmed) == "Weapon Focus (Longsword)|Toughness|Weapon Focus (Shortbow)|Toughness",
             "The picker confirms 'Name (weapon)' per taking, other feats bare", string.Join("|", confirmed));
         FeatDefinitions.Init();
-        Assert(FeatSelectionUI.IsStackingFeat(FeatDefinitions.GetFeat("Toughness"))
-               && FeatSelectionUI.IsStackingFeat(FeatDefinitions.GetFeat("Extra Turning"))
-               && !FeatSelectionUI.IsStackingFeat(FeatDefinitions.GetFeat("Weapon Focus"))
-               && !FeatSelectionUI.IsStackingFeat(FeatDefinitions.GetFeat("Power Attack")),
+        Assert(LevelUpRules.IsStackingFeat(FeatDefinitions.GetFeat("Toughness"))
+               && LevelUpRules.IsStackingFeat(FeatDefinitions.GetFeat("Extra Turning"))
+               && !LevelUpRules.IsStackingFeat(FeatDefinitions.GetFeat("Weapon Focus"))
+               && !LevelUpRules.IsStackingFeat(FeatDefinitions.GetFeat("Power Attack")),
             "The picker lets Toughness and Extra Turning be taken again");
 
         // A Weapon Specialization (Greataxe) picked on a session Weapon Focus (Greataxe) that was removed again is caught
         // on confirm (PHB p.102), though Weapon Focus is still there by name (Longsword).
         var orphanSession = new Dictionary<string, List<string>> { { "Weapon Specialization", new List<string> { "Greataxe" } } };
-        Assert(FeatSelectionUI.FindChoiceWithUnmetPrerequisite(s, orphanSession) == "Weapon Specialization (Greataxe)",
+        Assert(LevelUpRules.FindOptionWithUnmetPrerequisite(s, orphanSession) == "Weapon Specialization (Greataxe)",
             "Confirm blocks a Weapon Specialization whose Weapon Focus weapon is gone");
         var soundSession = new Dictionary<string, List<string>>
         {
             { "Weapon Focus", new List<string> { "Greataxe" } }, { "Weapon Specialization", new List<string> { "Greataxe" } }
         };
-        Assert(FeatSelectionUI.FindChoiceWithUnmetPrerequisite(s, soundSession) == null,
+        Assert(LevelUpRules.FindOptionWithUnmetPrerequisite(s, soundSession) == null,
             "Weapon Focus and Weapon Specialization (Greataxe) picked together confirm");
     }
 
@@ -671,7 +671,7 @@ public static class Phase1CombatFeatTests
         List<string> skills = FeatManager.GetFeatChoiceOptions(picked, "Skill Focus");
         Assert(skills.Contains("Hide") && !skills.Contains("Spellcraft"),
             "Skill Focus offers every skill but one it already names");
-        List<string> confirmed = FeatSelectionUI.FormatSelectedFeats(new List<string> { "Spell Focus", "Skill Focus" },
+        List<string> confirmed = LevelUpRules.FormatPicks(new List<string> { "Spell Focus", "Skill Focus" },
             new Dictionary<string, List<string>>
             {
                 { "Spell Focus", new List<string> { "Evocation" } }, { "Skill Focus", new List<string> { "Hide" } }

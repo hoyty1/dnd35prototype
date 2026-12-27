@@ -4,12 +4,17 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
+/// <summary>
+/// The level-up window: the summary with the class choice and the ability score, then the panels of
+/// <see cref="CharacterCreationManager"/>. Every rule is in <see cref="LevelUpRules"/>.
+/// </summary>
 public class LevelUpUI : MonoBehaviour
 {
     private GameObject _panel;
-    private readonly List<LevelUpData> _levelUpQueue = new List<LevelUpData>();
+    private readonly List<LevelUpSession> _levelUpQueue = new List<LevelUpSession>();
     private int _currentIndex;
-    private LevelUpData _currentLevelUp;
+    private LevelUpSession _session;
+    private LevelUpData _currentLevelUp => _session?.Data;
 
     private Action _onComplete;
     private Transform _contentContainer;
@@ -24,7 +29,6 @@ public class LevelUpUI : MonoBehaviour
 
     private LevelUpStep _currentStep;
     private bool _waitingForExternalFlow;
-    private string _selectedClassForLevelUp;
 
     public void ShowForCharacter(CharacterController character, Action onComplete)
     {
@@ -40,46 +44,18 @@ public class LevelUpUI : MonoBehaviour
             return;
         }
 
-        int pending = Mathf.Max(0, character.Stats.PendingLevelUps);
-        int appliedLevel = 0;
-        if (character.Stats.ClassLevels != null)
-        {
-            for (int i = 0; i < character.Stats.ClassLevels.Count; i++)
-            {
-                ClassLevelEntry entry = character.Stats.ClassLevels[i];
-                if (entry != null)
-                    appliedLevel += Mathf.Max(0, entry.Level);
-            }
-        }
-
-        if (appliedLevel <= 0)
-            appliedLevel = Mathf.Max(1, character.Stats.Level - pending);
-
-        int oldLevel = Mathf.Max(1, appliedLevel);
-        int newLevel = pending > 0 ? oldLevel + 1 : Mathf.Max(2, character.Stats.Level);
-        LevelUpData levelUpData = LevelUpCalculator.CalculateLevelUp(character, oldLevel, newLevel);
-
-        ShowLevelUps(new List<LevelUpData> { levelUpData }, onComplete);
+        ShowLevelUps(new List<LevelUpSession> { LevelUpRules.Open(character) }, onComplete);
     }
 
-    public void ShowLevelUps(List<LevelUpData> levelUps, Action onCompleteCallback)
+    private void ShowLevelUps(List<LevelUpSession> levelUps, Action onCompleteCallback)
     {
-        int count = levelUps != null ? levelUps.Count : 0;
-        Debug.Log($"[LevelUpUI] Showing level-ups for {count} characters");
+        Debug.Log($"[LevelUpUI] Showing level-ups for {levelUps.Count} characters");
 
         _levelUpQueue.Clear();
-        if (levelUps != null)
-            _levelUpQueue.AddRange(levelUps);
+        _levelUpQueue.AddRange(levelUps);
 
         _currentIndex = 0;
         _onComplete = onCompleteCallback;
-
-        if (_levelUpQueue.Count == 0)
-        {
-            Debug.Log("[LevelUpUI] No level-ups to show");
-            _onComplete?.Invoke();
-            return;
-        }
 
         if (_panel == null)
             BuildUI();
@@ -99,13 +75,11 @@ public class LevelUpUI : MonoBehaviour
             return;
         }
 
-        _currentLevelUp = _levelUpQueue[_currentIndex];
+        _session = _levelUpQueue[_currentIndex];
         string name = GetCharacterName(_currentLevelUp.Character);
         Debug.Log($"[LevelUpUI] Showing level-up for {name}");
 
         _waitingForExternalFlow = false;
-        _selectedClassForLevelUp = _currentLevelUp != null ? _currentLevelUp.SelectedClassName : null;
-        EnsureAvailableClassesForCurrentLevelUp();
         _currentStep = LevelUpStep.Summary;
         ShowCurrentStep();
     }
@@ -147,30 +121,11 @@ public class LevelUpUI : MonoBehaviour
     private void CompleteCurrentCharacter()
     {
         string name = GetCharacterName(_currentLevelUp.Character);
-        CharacterStats stats = _currentLevelUp != null && _currentLevelUp.Character != null ? _currentLevelUp.Character.Stats : null;
 
-        if (stats != null && stats.PendingLevelUps > 0)
+        if (LevelUpRules.LevelPending(_session))
         {
-            int appliedLevel = 0;
-            if (stats.ClassLevels != null)
-            {
-                for (int i = 0; i < stats.ClassLevels.Count; i++)
-                {
-                    ClassLevelEntry entry = stats.ClassLevels[i];
-                    if (entry != null)
-                        appliedLevel += Mathf.Max(0, entry.Level);
-                }
-            }
-
-            if (appliedLevel <= 0)
-                appliedLevel = Mathf.Max(1, stats.Level - stats.PendingLevelUps);
-
-            int oldLevel = Mathf.Max(1, appliedLevel);
-            int newLevel = oldLevel + 1;
-            _currentLevelUp = LevelUpCalculator.CalculateLevelUp(_currentLevelUp.Character, oldLevel, newLevel);
-            _selectedClassForLevelUp = _currentLevelUp.SelectedClassName;
-            EnsureAvailableClassesForCurrentLevelUp();
-            Debug.Log($"[LevelUpUI] {name} still has pending level-ups ({stats.PendingLevelUps}). Continuing level-up flow.");
+            _session = LevelUpRules.Open(_session.Character);
+            Debug.Log($"[LevelUpUI] {name} still has pending level-ups ({_session.Stats.PendingLevelUps}). Continuing level-up flow.");
             _currentStep = LevelUpStep.Summary;
             ShowCurrentStep();
             return;
@@ -188,20 +143,8 @@ public class LevelUpUI : MonoBehaviour
         CharacterStats stats = _currentLevelUp.Character != null ? _currentLevelUp.Character.Stats : null;
         string characterName = GetCharacterName(_currentLevelUp.Character);
 
-        EnsureAvailableClassesForCurrentLevelUp();
-
-        if (string.IsNullOrWhiteSpace(_selectedClassForLevelUp))
-            _selectedClassForLevelUp = _currentLevelUp.SelectedClassName;
-
-        if (string.IsNullOrWhiteSpace(_selectedClassForLevelUp)
-            && _currentLevelUp.AvailableClasses != null
-            && _currentLevelUp.AvailableClasses.Count > 0)
-        {
-            _selectedClassForLevelUp = _currentLevelUp.AvailableClasses[0];
-        }
-
-        if (!string.IsNullOrWhiteSpace(_selectedClassForLevelUp))
-            LevelUpCalculator.RecalculateForSelectedClass(_currentLevelUp, _selectedClassForLevelUp);
+        List<string> classes = LevelUpRules.ClassChoices(_session);
+        LevelUpRules.ChooseClass(_session, _session.ClassName);
 
         CreateTitle($"{characterName} - LEVEL {_currentLevelUp.NewLevel}!");
         CreateInfoText("You gained a level! Choose which class to advance.", true, new Color(0.85f, 0.95f, 1f));
@@ -221,7 +164,7 @@ public class LevelUpUI : MonoBehaviour
 
         CreateSeparator();
         CreateInfoText("Choose class to advance:", true, Color.cyan);
-        CreateClassSelectionDropdown(_currentLevelUp.AvailableClasses, _selectedClassForLevelUp);
+        CreateClassSelectionDropdown(classes, _session.ClassName);
         CreateSeparator();
 
         CreateInfoText("GAINS:", true);
@@ -254,7 +197,7 @@ public class LevelUpUI : MonoBehaviour
             if (_currentLevelUp.SkillPointsFromClassPool > 0)
             {
                 CreateInfoText(
-                    $"• Skill Points: {_currentLevelUp.SkillPointsNew} (new) + {_currentLevelUp.SkillPointsFromClassPool} ({_selectedClassForLevelUp} pool) = {_currentLevelUp.SkillPointsToAllocate} available",
+                    $"• Skill Points: {_currentLevelUp.SkillPointsNew} (new) + {_currentLevelUp.SkillPointsFromClassPool} ({_session.ClassName} pool) = {_currentLevelUp.SkillPointsToAllocate} available",
                     true,
                     Color.green);
             }
@@ -265,32 +208,13 @@ public class LevelUpUI : MonoBehaviour
         }
 
         if (_currentLevelUp.NeedsSpellSelection)
-            CreateInfoText($"• Spells: {GetSpellSummaryText(_selectedClassForLevelUp)}", true, Color.green);
+            CreateInfoText($"• Spells: {GetSpellSummaryText(_session.ClassName)}", true, Color.green);
 
         CreateButton("Continue", () =>
         {
-            ApplySelectedClassLevelUp();
+            LevelUpRules.ApplyClass(_session, _session.ClassName);
             NextStep();
         });
-    }
-
-
-    private void ApplySelectedClassLevelUp()
-    {
-        CharacterStats stats = _currentLevelUp != null && _currentLevelUp.Character != null
-            ? _currentLevelUp.Character.Stats
-            : null;
-
-        if (stats == null)
-            return;
-
-        if (stats.PendingLevelUps > 0)
-        {
-            string chosenClass = string.IsNullOrWhiteSpace(_selectedClassForLevelUp) ? stats.CharacterClass : _selectedClassForLevelUp;
-            stats.ApplyPendingLevelUp(chosenClass);
-            _currentLevelUp.SelectedClassName = chosenClass;
-            LevelUpCalculator.RecalculateForSelectedClass(_currentLevelUp, chosenClass);
-        }
     }
 
     private void CreateClassSelectionDropdown(List<string> availableClasses, string selectedClassName)
@@ -530,7 +454,7 @@ public class LevelUpUI : MonoBehaviour
         {
             if (index >= 0 && index < availableClasses.Count)
             {
-                _selectedClassForLevelUp = availableClasses[index];
+                _session.ClassName = availableClasses[index];
                 ShowSummary();
             }
         });
@@ -600,15 +524,15 @@ public class LevelUpUI : MonoBehaviour
             return;
         }
 
-        CreateAbilityButton("Strength", "STR", stats.STR);
-        CreateAbilityButton("Dexterity", "DEX", stats.DEX);
-        CreateAbilityButton("Constitution", "CON", stats.CON);
-        CreateAbilityButton("Intelligence", "INT", stats.INT);
-        CreateAbilityButton("Wisdom", "WIS", stats.WIS);
-        CreateAbilityButton("Charisma", "CHA", stats.CHA);
+        CreateAbilityButton("Strength", AbilityType.STR, stats.STR);
+        CreateAbilityButton("Dexterity", AbilityType.DEX, stats.DEX);
+        CreateAbilityButton("Constitution", AbilityType.CON, stats.CON);
+        CreateAbilityButton("Intelligence", AbilityType.INT, stats.INT);
+        CreateAbilityButton("Wisdom", AbilityType.WIS, stats.WIS);
+        CreateAbilityButton("Charisma", AbilityType.CHA, stats.CHA);
     }
 
-    private void CreateAbilityButton(string abilityName, string code, int currentValue)
+    private void CreateAbilityButton(string abilityName, AbilityType ability, int currentValue)
     {
         int oldModifier = GetModifier(currentValue);
         int newModifier = GetModifier(currentValue + 1);
@@ -619,30 +543,9 @@ public class LevelUpUI : MonoBehaviour
 
         CreateButton(label, () =>
         {
-            ApplyAbilityIncrease(code);
+            LevelUpRules.ApplyAbility(_session, ability);
             NextStep();
         });
-    }
-
-    private void ApplyAbilityIncrease(string abilityCode)
-    {
-        CharacterStats stats = _currentLevelUp.Character != null ? _currentLevelUp.Character.Stats : null;
-        if (stats == null)
-            return;
-
-        _currentLevelUp.SelectedAbility = abilityCode;
-
-        switch (abilityCode)
-        {
-            case "STR": stats.BaseSTR++; stats.STR++; break;
-            case "DEX": stats.BaseDEX++; stats.DEX++; break;
-            case "CON": stats.BaseCON++; stats.CON++; break;
-            case "INT": stats.BaseINT++; stats.INT++; break;
-            case "WIS": stats.BaseWIS++; stats.WIS++; break;
-            case "CHA": stats.BaseCHA++; stats.CHA++; break;
-        }
-
-        Debug.Log($"[LevelUpUI] Applied +1 to {abilityCode}");
     }
 
     private static int GetModifier(int score)
@@ -681,7 +584,7 @@ public class LevelUpUI : MonoBehaviour
 
         _panel.SetActive(false);
 
-        manager.StartLevelUpFlow(character, _currentLevelUp, () =>
+        manager.StartLevelUpFlow(_session, () =>
         {
             if (_panel != null)
                 _panel.SetActive(true);
@@ -708,64 +611,6 @@ public class LevelUpUI : MonoBehaviour
         managerObj.transform.SetParent(canvas.transform, false);
         _characterCreationManager = managerObj.AddComponent<CharacterCreationManager>();
         return _characterCreationManager;
-    }
-
-    private void EnsureAvailableClassesForCurrentLevelUp()
-    {
-        if (_currentLevelUp == null || _currentLevelUp.Character == null || _currentLevelUp.Character.Stats == null)
-            return;
-
-        CharacterStats stats = _currentLevelUp.Character.Stats;
-        ClassRegistry.Init();
-
-        if (_currentLevelUp.AvailableClasses == null)
-            _currentLevelUp.AvailableClasses = new List<string>();
-
-        HashSet<string> existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        for (int i = 0; i < _currentLevelUp.AvailableClasses.Count; i++)
-        {
-            string className = _currentLevelUp.AvailableClasses[i];
-            if (!string.IsNullOrWhiteSpace(className))
-                existing.Add(className);
-        }
-
-        HashSet<string> npcClasses = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-            { "Warrior", "Adept", "Commoner", "Expert", "Aristocrat" };
-
-        // Remove any NPC classes that were already in the list
-        for (int i = _currentLevelUp.AvailableClasses.Count - 1; i >= 0; i--)
-        {
-            if (npcClasses.Contains(_currentLevelUp.AvailableClasses[i]))
-            {
-                existing.Remove(_currentLevelUp.AvailableClasses[i]);
-                _currentLevelUp.AvailableClasses.RemoveAt(i);
-            }
-        }
-
-        string[] classNames = ClassRegistry.ClassNames;
-        if (classNames != null)
-        {
-            for (int i = 0; i < classNames.Length; i++)
-            {
-                string className = classNames[i];
-                if (string.IsNullOrWhiteSpace(className) || existing.Contains(className) || npcClasses.Contains(className))
-                    continue;
-
-                _currentLevelUp.AvailableClasses.Add(className);
-                existing.Add(className);
-            }
-        }
-
-        string fallbackClass = !string.IsNullOrWhiteSpace(stats.CharacterClass)
-            ? stats.CharacterClass
-            : (stats.ClassLevels != null && stats.ClassLevels.Count > 0 ? stats.ClassLevels[0].ClassName : null);
-
-        // Only add fallback if it's not an NPC class
-        if (!string.IsNullOrWhiteSpace(fallbackClass) && !existing.Contains(fallbackClass) && !npcClasses.Contains(fallbackClass))
-            _currentLevelUp.AvailableClasses.Add(fallbackClass);
-
-        if (string.IsNullOrWhiteSpace(_currentLevelUp.SelectedClassName))
-            _currentLevelUp.SelectedClassName = fallbackClass;
     }
 
     private static string GetSpellSummaryText(string className)
