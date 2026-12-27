@@ -776,14 +776,14 @@ public partial class GameManager : MonoBehaviour
         }
 
         Debug.Log($"[GameManager] Processing creation level-up sequence for {charactersNeedingLevelUp.Count} character(s).");
-        ShowLevelUpUISequence(charactersNeedingLevelUp, 0, () =>
+        UiPostFightDecider.ShowLevelUps(charactersNeedingLevelUp, () =>
         {
             UpdateAllStatsUI();
             PromptEncounterSelection();
         });
     }
 
-    private void PromptEncounterSelection()
+    internal void PromptEncounterSelection()
     {
         Debug.Log("[PlayNow] PromptEncounterSelection invoked.");
         NPCDatabase.Init();
@@ -1330,14 +1330,15 @@ public partial class GameManager : MonoBehaviour
         TotalEncounterXPDefeated += Mathf.Max(0, encounterXp);
     }
 
-    public void ReturnToEncounterSelection()
+    /// <summary>The last stage after a won fight (RunPostFight): resets the combat state and shows the session's numbers. The decider says what comes next.</summary>
+    private void EndPostFight()
     {
         EnsurePartyStashInitialized();
         PartyStash?.Unlock();
 
-        Debug.Log($"[CombatReset] ReturnToEncounterSelection PRE reset | waitingLoot={WaitingForLootCollection} | lootTriggered={_postCombatLootCollectionTriggered} | lootUiAssigned={LootCollectionUI != null} | lootUiOpen={(LootCollectionUI != null && LootCollectionUI.IsOpen)}");
-        ResetCombatStateForNextEncounter("ReturnToEncounterSelection");
-        Debug.Log($"[CombatReset] ReturnToEncounterSelection POST reset | waitingLoot={WaitingForLootCollection} | lootTriggered={_postCombatLootCollectionTriggered} | phase={CurrentPhase} | subPhase={CurrentSubPhase}");
+        Debug.Log($"[CombatReset] EndPostFight PRE reset | waitingLoot={WaitingForLootCollection} | lootTriggered={_postCombatLootCollectionTriggered} | lootUiAssigned={LootCollectionUI != null} | lootUiOpen={(LootCollectionUI != null && LootCollectionUI.IsOpen)}");
+        ResetCombatStateForNextEncounter("EndPostFight");
+        Debug.Log($"[CombatReset] EndPostFight POST reset | waitingLoot={WaitingForLootCollection} | lootTriggered={_postCombatLootCollectionTriggered} | phase={CurrentPhase} | subPhase={CurrentSubPhase}");
 
         WaitingForLootCollection = false;
         WaitingForPreCombatInventory = false;
@@ -1345,7 +1346,6 @@ public partial class GameManager : MonoBehaviour
         CurrentPhase = TurnPhase.CombatOver;
 
         CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"📊 Combat Loop Stats — Fights: {CompletedCombatCount} | Loot Items: {TotalLootItemsCollected} | XP Defeated: {TotalEncounterXPDefeated}"));
-        PromptEncounterSelection();
     }
 
     public void ExitCombatLoopToMenu()
@@ -3645,6 +3645,8 @@ public partial class GameManager : MonoBehaviour
         ResetPostCombatLootCollectionState("StartCombat");
         ClearDefeatedEnemies();
         Debug.Log("[XP] Cleared defeated enemy tracker for new combat.");
+        _fightersThisCombat.Clear();
+        _fightersThisCombat.AddRange(GetPartyForXP()); // who shares this fight's XP (PostFightContext.Fighters)
 
         PreCombatHubUI?.Close();
         if (StoreUI != null && StoreUI.IsOpen)

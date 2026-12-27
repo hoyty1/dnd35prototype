@@ -426,6 +426,43 @@ public partial class GameManager
         ResetCombatStateForNextEncounter("ScenarioHarness.NextEncounter");
     }
 
+    /// <summary>
+    /// The stages after a won fight (RunPostFight, gameplay loop step 5) with a suite's own context and decider: the fight's
+    /// defeated enemies are those in <see cref="NPCs"/> that are out of the fight now. Call it inside
+    /// <see cref="Harness_KeepSession"/>.
+    /// </summary>
+    internal void Harness_RunPostFight(PostFightContext ctx, IPostFightDecider decider)
+    {
+        ClearDefeatedEnemies();
+        CaptureDefeatedEnemiesSnapshotForXP("Harness_RunPostFight", countPartyControlled: true);
+        RunPostFight(ctx, decider);
+    }
+
+    /// <summary>
+    /// Runs <paramref name="test"/>, then puts back what the after-fight stages change of the session: the phase, whether the
+    /// encounter list waits, the defeated enemies and the treasure; gold, stash and counters are a new game's.
+    /// </summary>
+    internal void Harness_KeepSession(Action test)
+    {
+        TurnPhase phase = CurrentPhase;
+        PlayerSubPhase subPhase = CurrentSubPhase;
+        bool waitingForEncounter = WaitingForEncounterSelection;
+        try
+        {
+            test();
+        }
+        finally
+        {
+            ClearDefeatedEnemies();
+            LastGeneratedTreasure = null;
+            ResetPostCombatLootCollectionState("Harness_KeepSession");
+            Harness_BeginCampaign(true);
+            CurrentPhase = phase;
+            CurrentSubPhase = subPhase;
+            WaitingForEncounterSelection = waitingForEncounter;
+        }
+    }
+
     /// <summary>The XP window after a fight, or null when none was built yet (gameplay loop step 4).</summary>
     internal CombatEndXPUI Harness_XPWindow()
     {

@@ -22,10 +22,10 @@ GameManager.PromptEncounterSelection                       _Core/GameManager.cs:
   SetupEnemyEncounter(ids)                                  _Core/GameManager.NPCSetup.cs:129
   OpenPreCombatHubPhase (stash, store, spell prep, crafting, Start Encounter)   GameManager.cs:1406
   ... combat ...
-  BeginPostCombatLootCollection                             _Core/GameManager.LootCollection.cs:25
-    GeneratePostCombatTreasure (EL -> DMG Table 3-5), coins auto-collected, LootCollectionUI
-  ShowPostCombatXPFlow -> ExperienceCalculator.CalculateXPForCombat -> CombatEndXPUI -> level-ups
-  ContinueToRestAndNextCombat -> RestorePartyAfterCombat (full rest, CORE-015) -> ReturnToEncounterSelection
+  BeginPostCombatLootCollection -> RunPostFight             _Core/GameManager.PostFight.cs
+    RollSpoils: GeneratePostCombatTreasure (EL -> DMG Table 3-5), coins auto-collected, loot list -> loot window
+    AwardExperience -> ExperienceCalculator.CalculateXPForCombat -> XP window -> level-ups
+    RestorePartyAfterCombat (full rest, CORE-015) -> EndPostFight -> PromptEncounterSelection
 ```
 
 The enemies are spawned when the encounter is chosen, before the pre-combat hub opens. There is no overworld, dungeon map, travel clock or wandering-monster check. The player picks the next encounter by hand every time.
@@ -221,23 +221,23 @@ APL: `ChallengeRatingUtils.CalculateAPL` rounds the average, subtracts 1 for few
 1. Take the enemies defeated in this fight, `GetDefeatedEnemiesForXP()`, the list of the XP award ([section 6.2](#62-xp)): dead, dying, knocked out, asleep, petrified, or charmed or controlled by the party; no summoned creature and no pool slot left over from an earlier fight (ENC-042, fixed 2026-12-23). Both victory routes capture it before the loot step, `OnCombatEnded` before it clears the conditions.
 2. EL = `EncounterService.CalculateEncounterLevel(enemies)`, clamped to 1-20 ([section 4.2](#42-what-the-code-does)).
 3. `DND35e.Treasure.TreasureGenerator.Generate(el)` rolls coins, goods (gems/art) and items from `TreasureData.Table3_5` (EL 1-20, DMG ch.3 Table 3-5 and sub-tables).
-4. `BeginPostCombatLootCollection` adds coins to party gold automatically, converts gems, art, mundane and magic results to `ItemData` with Appraise checks (`TreasureItemConverter.ConvertAll`), and shows them in `LootCollectionUI` together with the carried items of the same defeated enemies (not of a petrified one, whose gear is stone, PHB p.232; RULES_COVERAGE 4.1) and ground items.
+4. `RollSpoils` (`_Core/GameManager.PostFight.cs`) adds coins to party gold automatically, converts gems, art, mundane and magic results to `ItemData` with Appraise checks (`TreasureItemConverter.ConvertAll`), and puts them into the loot list, which `LootCollectionUI` shows, together with the carried items of the same defeated enemies (not of a petrified one, whose gear is stone, PHB p.232; RULES_COVERAGE 4.1) and ground items.
 
 Deviations: every encounter gets full Table 3-5 treasure, including animals and vermin that have no treasure in the MM, and nothing doubles it for "double standard" creatures. The enemies' own gear is looted on top and `monsterGearGP` is not passed, so the DMG rule that NPC gear counts against the encounter's treasure is not applied. Generated items are sell-only placeholders (ITM-016). There is no wealth-by-level check (DMG ch.5 character wealth by level).
 
 ### 6.2 XP
 
-`ShowPostCombatXPFlow` -> `ExperienceCalculator.CalculateXPForCombat(party, defeatedEnemies)`:
+`AwardExperience` (`_Core/GameManager.PostFight.cs`) -> `ExperienceCalculator.CalculateXPForCombat(fighters, defeatedEnemies)`:
 
 - Defeated enemies are those `RegisterDefeatedEnemyForXP` recorded: team Enemy, not summoned (`CharacterController.WasSummoned`, set by every summon registration path; DMG p.37: a creature an enemy summons is part of that enemy's CR), out of the fight (`CombatEndRules.IsOutOfFight`: dead, dying, unconscious, petrified or asleep, whatever regeneration it has); at a victory, also a hostile creature charmed or controlled by the party (CORE-038, owner interpretation 2026-10-11). Other enemies give nothing.
-- The party is `GameManager.GetPartyForXP()`: every PC whose GameObject is active (`IsActiveCombatant` checks `activeInHierarchy` and `Stats`, not HP). Nothing deactivates a PC when it dies (only the test party layouts hide PCs), so a PC that died in the fight counts toward the split and receives a share; it can even level up while dead. DMG p.37 denies XP only to characters dead before the encounter, which cannot happen while every victory revives the party (CORE-015).
+- The party is `PostFightContext.Fighters`, taken when the fight starts by `GameManager.GetPartyForXP()` (gameplay loop step 5, 2026-12-27; before that it was asked after the loot): every PC whose GameObject is active (`IsActiveCombatant` checks `activeInHierarchy` and `Stats`, not HP). Nothing deactivates a PC when it dies (only the test party layouts hide PCs), so a PC that died in the fight counts toward the split and receives a share; it can even level up while dead. DMG p.37 denies XP only to characters dead before the encounter, which cannot happen while every victory revives the party (CORE-015).
 - Per character (DMG p.37 steps 1-6, CHR-004 fixed 2026-10-14): `ExperienceCalculator.PreviewXPForCombat` looks up every defeated creature on Table 2-6 (`GetBaseXPAward`, DMG p.38) at that character's own level (`GetAwardLevel`, `EffectiveCharacterLevel`), with CR (fallback: level) below 1 as that fraction of the CR 1 award and above 20 as double the award two CRs lower, sums the awards and divides by the party size, rounding down once (PHB p.304). A 5th-level character earns 1,500 for a CR 5 creature, a 1st-level one 300 for CR 1. The table's blank cells (8 or more CRs apart) follow the delegated RAW reading of 2026-10-14 (DMG p.38-40; RULES_COVERAGE 4.1): 0 below, with no row-minimum floor, and above, each creature capped at the award for a CR 7 above the row's level; the DMG p.39 minimum and maximum fill only blank cells, so an encounter's awards are summed with no clamp. `CalculateXPForCombat` then awards each share through `CharacterStats.AddExperience` (multiclass penalty CHR-058; several levels per award, CHR-080). `CombatEndXPUI` lists each character's level, base total and share. Verified in Play mode 2026-10-14 by scenarios `rules/xp-award-by-level` and `rules/xp-no-enemy-summons`; the XP panel itself was not.
 - `ExperienceCalculator.GetXPForLevel` is the PHB level table (n(n-1)/2 x 1,000).
 - `EncounterService` has its own `AwardXP` and defeated-enemy tracking that nothing calls (CORE-023).
 
 ### 6.3 Then
 
-`ContinueToRestAndNextCombat` -> `RestorePartyAfterCombat` (automatic full rest that also revives dead PCs, CORE-015) -> `ReturnToEncounterSelection`. The between-battle loop is covered in [PARTY_MANAGEMENT.md](PARTY_MANAGEMENT.md).
+`RestorePartyAfterCombat` (automatic full rest that also revives dead PCs, CORE-015) -> `EndPostFight` (the reset) -> the encounter list. The between-battle loop is covered in [PARTY_MANAGEMENT.md](PARTY_MANAGEMENT.md).
 
 ## 7. Content coverage
 

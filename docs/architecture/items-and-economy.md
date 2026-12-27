@@ -302,7 +302,7 @@ All of these are tracked in [KNOWN_ISSUES.md](../KNOWN_ISSUES.md).
 ## Treasure generation and post-combat loot
 
 ```
-GameManager.BeginPostCombatLootCollection (GameManager.LootCollection.cs)
+GameManager.BeginPostCombatLootCollection (GameManager.LootCollection.cs) -> RunPostFight -> RollSpoils (GameManager.PostFight.cs)
   GeneratePostCombatTreasure (GameManager.TreasureGeneration.cs)
      EL = EncounterService.CalculateEncounterLevel(GetDefeatedEnemiesForXP(), this fight's defeated enemies)
      DND35e.Treasure.TreasureGenerator.Generate(el)      coins, goods, items per DMG Table 3-5
@@ -310,7 +310,8 @@ GameManager.BeginPostCombatLootCollection (GameManager.LootCollection.cs)
                                              ability names, scroll spells; no ItemData)
   coins -> AddGold (party gold, automatic)
   TreasureItemConverter.ConvertAll (:58)                  best party Appraise modifier
-  GatherTreasureItemLootEntries + enemy equipment -> LootCollectionUI (UI/Inventory/LootCollectionUI.cs)
+  GatherPostCombatLootEntries (enemy equipment, ground) + GatherTreasureItemLootEntries -> PostFightContext.Loot
+  IPostFightDecider.ChooseLoot -> LootCollectionUI (UI/Inventory/LootCollectionUI.cs) -> GameManager.TakeLoot -> PartyStash
   ... later RestorePartyAfterCombat (ring and wondrous rest resets)
 ```
 
@@ -330,6 +331,7 @@ The tests are static `RunAll()` harnesses run by hand (see [TESTING.md](../TESTI
 - `Tests/Equipment/RodTests.cs`: rod data and `MetamagicRodActivation`.
 - `Tests/Services/EconomyServiceTests.cs`: the unused EconomyService pricing.
 - `Tests/Inventory/PostCombatLootCollectionTests.cs`: loot, stash and inventory transfer.
+- `Tests/Encounters/PostFightFlowTests.cs`: the after-fight stages without a window: their order, coins, the dice of treasure and appraisal, taking an item, who shares the XP.
 - `Tests/Character/EncumbranceTests.cs`, `Tests/Maneuvers/SunderInventoryRemovalTests.cs`: inventory weight and removal.
 
-Other suites reach parts of this area in passing: the scroll and wand factories and `ScrollData`/`WandData` (`Tests/Magic`, `Tests/Combat/MirrorImageRulesTests.cs`, the cast-pipeline scenarios), `RingFactory` and `WondrousItemFactory` (the save, bonus-stacking and class suites), `EnchantmentFactory`, `MaterialProperties`, `WandValidator` and `StaffValidator`. No test references `ScrollValidator`, `StaffDatabase`, `WondrousItemDatabase`, the treasure generator (`TreasureGenerator`, `MagicItemGenerator`) or `TreasureItemConverter`. Changes there need a manual Play-mode check. Item recipes (weapons, abilities, rings, rods, staves, wondrous items, consumables, store, crafting) are in [DEVELOPMENT_RECIPES.md](../DEVELOPMENT_RECIPES.md).
+Other suites reach parts of this area in passing: the scroll and wand factories and `ScrollData`/`WandData` (`Tests/Magic`, `Tests/Combat/MirrorImageRulesTests.cs`, the cast-pipeline scenarios), `RingFactory` and `WondrousItemFactory` (the save, bonus-stacking and class suites), `EnchantmentFactory`, `MaterialProperties`, `WandValidator` and `StaffValidator`. No test references `ScrollValidator`, `StaffDatabase`, `WondrousItemDatabase`, or the treasure tables themselves (`TreasureGenerator`, `MagicItemGenerator`, `TreasureItemConverter`: `PostFightFlowTests` checks only the order of their dice and that the loot list holds what they give). Changes there need a manual Play-mode check. Item recipes (weapons, abilities, rings, rods, staves, wondrous items, consumables, store, crafting) are in [DEVELOPMENT_RECIPES.md](../DEVELOPMENT_RECIPES.md).

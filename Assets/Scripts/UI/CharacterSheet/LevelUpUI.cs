@@ -1005,5 +1005,15 @@ public class LevelUpUI : MonoBehaviour
 #if UNITY_EDITOR
     /// <summary>Tests only (LevelUpGoldenTests): opens the panels of <paramref name="manager"/> instead of those of the manager found in the scene.</summary>
     internal void Harness_UseManager(CharacterCreationManager manager) => _characterCreationManager = manager;
+
+    /// <summary>Tests only (PostFightFlowTests): whose level-up is on the screen, or null.</summary>
+    internal CharacterController Harness_Shown => _panel != null && _panel.activeSelf && _currentLevelUp != null ? _currentLevelUp.Character : null;
+
+    /// <summary>Tests only: goes on as after the last window of this character, with no level applied and nothing chosen.</summary>
+    internal void Harness_SkipCharacter()
+    {
+        _currentIndex++;
+        ShowNextCharacter();
+    }
 #endif
 }

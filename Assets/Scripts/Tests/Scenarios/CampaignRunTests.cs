@@ -105,6 +105,10 @@ namespace Tests.Scenarios
             Assert(o != null && error == null && o.Legs == 6 && o.ToString().EndsWith(";legs=6"), "legs=6 is read and written", error);
             Assert(RunOptions.Parse("legs=0", out _) == null, "legs=0 is refused");
             Assert(!RunOptions.Parse("", out _).ToString().Contains("legs"), "Without the option nothing is written");
+            o = RunOptions.Parse("postfight=policy", out error);
+            Assert(o != null && error == null && o.PostFight == PostFightMode.Policy && o.ToString().EndsWith(";postfight=policy")
+                   && RunOptions.Parse("", out _).PostFight == PostFightMode.Windows && RunOptions.Parse("postfight=none", out _) == null,
+                "postfight=policy is read and written, the windows answer without it, and anything else is refused", error);
             string hint = ScenarioCatalog.NoMatch("campaign/test/leg-07");
             Assert(hint.Contains("'campaign/test' ") && hint.Contains("legs=7,") && !ScenarioCatalog.NoMatch("rules/x").Contains("legs="), "A leg's id as a filter names the campaign and legs= to run in its place", hint);
         }

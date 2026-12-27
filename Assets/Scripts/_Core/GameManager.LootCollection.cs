@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using UnityEngine;
-using DND35e.Treasure;
 
 public partial class GameManager
 {
@@ -22,9 +20,10 @@ public partial class GameManager
         Debug.Log($"[LootFlow] Reset post-combat loot state | context={context} | frame={Time.frameCount}");
     }
 
+    /// <summary>A fight is won: runs the stages up to the next one, once for each fight (RunPostFight). Both victory routes call it.</summary>
     private void BeginPostCombatLootCollection()
     {
-        Debug.Log("[LootFlow] Beginning post-combat loot collection (unified window)");
+        Debug.Log("[LootFlow] Beginning post-combat loot collection");
 
         Canvas canvas = FindObjectOfType<Canvas>();
         Debug.Log($"[LootFlow] BeginPostCombatLootCollection START | frame={Time.frameCount} | phase={CurrentPhase} | lootUiAssigned={LootCollectionUI != null} | partyStashAssigned={PartyStash != null} | partyStashLocked={(PartyStash != null && PartyStash.IsLocked)} | canvasFound={canvas != null}");
@@ -37,209 +36,14 @@ public partial class GameManager
 
         _postCombatLootCollectionTriggered = true;
 
-        // === D&D 3.5e Treasure Generation ===
-        // Generate random treasure based on encounter level. Displayed in the unified loot window.
-        TreasureResult generatedTreasure = GeneratePostCombatTreasure();
-        if (generatedTreasure != null && !generatedTreasure.IsEmpty)
-        {
-            Debug.Log($"[LootFlow] Treasure generated: {generatedTreasure.TotalGPValue:N0} gp total");
-            string coinSummary = GetTreasureCoinSummary();
-            int itemCount = generatedTreasure.Gems.Count + generatedTreasure.ArtObjects.Count +
-                            generatedTreasure.MundaneItems.Count + generatedTreasure.MagicItems.Count;
-            CombatUI?.ShowCombatLog(CombatLogHelper.Special("💎", $"Treasure found! {coinSummary}" +
-                (itemCount > 0 ? $" + {itemCount} item(s) worth {generatedTreasure.TotalGPValue:N0} gp" : "")));
-        }
-        else
-        {
-            Debug.Log("[LootFlow] No random treasure generated; loot window will show equipment only.");
-        }
-
-        // === Auto-collect treasure coins into party gold ===
-        if (generatedTreasure != null && generatedTreasure.CoinsGPValue > 0)
-        {
-            int coinGP = generatedTreasure.CoinsGPValue;
-            int previousGold = PartyGold;
-            AddGold(coinGP);
-            Debug.Log($"[LootFlow] Treasure coins auto-collected: {coinGP} gp added to party gold ({previousGold} → {PartyGold})");
-            CombatUI?.ShowCombatLog(CombatLogHelper.Special("🪙", $"{coinGP} gp in coins collected automatically. Party gold: {PartyGold} gp"));
-        }
-
-        // === Convert treasure items (gems, art, mundane, magic) to ItemData ===
-        // Performs Appraise skill checks on gems/art using best party modifier.
-        TreasureItemConverter.ConversionResult treasureConversion = null;
-        if (generatedTreasure != null && !generatedTreasure.IsEmpty)
-        {
-            // Gather active party members for Appraise checks
-            List<CharacterController> activeParty = new List<CharacterController>();
-            if (PCs != null)
-            {
-                for (int i = 0; i < PCs.Count; i++)
-                {
-                    CharacterController pc = PCs[i];
-                    if (pc != null && pc.Stats != null)
-                        activeParty.Add(pc);
-                }
-            }
-
-            treasureConversion = TreasureItemConverter.ConvertAll(generatedTreasure, activeParty);
-
-            // Log appraise results to combat log
-            if (treasureConversion.AppraiseLog.Count > 0)
-            {
-                CombatUI?.ShowCombatLog(CombatLogHelper.Info("🔍",
-                    $"{treasureConversion.BestAppraiserName} examines the treasure (Appraise +{treasureConversion.BestAppraiseModifier})..."));
-
-                // Count successful vs failed appraisals
-                int gemsAndArt = generatedTreasure.Gems.Count + generatedTreasure.ArtObjects.Count;
-                int successCount = 0;
-                int failCount = 0;
-                foreach (string logEntry in treasureConversion.AppraiseLog)
-                {
-                    if (logEntry.Contains("SUCCESS")) successCount++;
-                    else if (logEntry.Contains("FAILED")) failCount++;
-                }
-                if (gemsAndArt > 0)
-                {
-                    CombatUI?.ShowCombatLog(CombatLogHelper.Info("🔍",
-                        $"Appraised {gemsAndArt} item(s): {successCount} accurate, {failCount} uncertain."));
-                }
-            }
-
-            Debug.Log($"[LootFlow] Treasure conversion complete | convertedItems={treasureConversion.Items.Count} | " +
-                      $"appraiser={treasureConversion.BestAppraiserName} (+{treasureConversion.BestAppraiseModifier})");
-        }
-        // === End Treasure Generation ===
-
-        EnsurePartyStashInitialized();
-        PartyStash?.Unlock();
-
-        EnsureLootCollectionUIInitialized();
-        if (LootCollectionUI == null)
-        {
-            WaitingForLootCollection = false;
-            Debug.LogError("[LootFlow] LootCollectionUI is null after initialization attempt. Cannot open loot window.");
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", "Loot window unavailable. Stash unlocked."));
-            return;
-        }
-
-        // Gather equipment loot from defeated enemies and ground
-        List<LootCollectionUI.LootStackEntry> lootEntries = GatherPostCombatLootEntries();
-
-        // Add converted treasure items to loot entries (gems, art, mundane, magic)
-        if (treasureConversion != null && treasureConversion.Items.Count > 0)
-        {
-            GatherTreasureItemLootEntries(treasureConversion.Items, lootEntries);
-            Debug.Log($"[LootFlow] Added {treasureConversion.Items.Count} treasure items to loot grid");
-        }
-
-        int totalItems = CountTotalItems(lootEntries);
-        bool hasTreasure = generatedTreasure != null && !generatedTreasure.IsEmpty;
-        int treasureItemCount = treasureConversion != null ? treasureConversion.Items.Count : 0;
-        Debug.Log($"[LootFlow] Gather complete | stacks={lootEntries.Count} | totalItems={totalItems} | " +
-                  $"hasTreasure={hasTreasure} | treasureItems={treasureItemCount}");
-
-        WaitingForLootCollection = true;
-        if (hasTreasure && totalItems > 0)
-            CombatUI?.ShowCombatLog(CombatLogHelper.Special("💰", $"Treasure & loot available: {totalItems} item(s). Collect loot before continuing."));
-        else if (totalItems > 0)
-            CombatUI?.ShowCombatLog(CombatLogHelper.Special("💰", $"Loot available: {totalItems} item(s). Collect loot before continuing."));
-        else if (hasTreasure)
-            CombatUI?.ShowCombatLog(CombatLogHelper.Special("💎", "Coins collected! No other treasure or loot. Close window to continue."));
-        else
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("", "📭 No loot found. Review results and close loot window to continue."));
-
-        Debug.Log($"[LootFlow] Opening unified loot window | waitingForLootCollection={WaitingForLootCollection} | hasTreasure={hasTreasure} | totalItems={totalItems}");
-        // The dice, the gold, the log lines and WaitingForLootCollection stay at rules time; only the window opens after a
-        // group's playback has shown the fight's end (grouped AI turns step 9, S4; at once when nothing is queued).
-        LootCollectionUI lootUi = LootCollectionUI;
-        CombatPresentation.WhenDrained(() =>
-        {
-            if (lootUi == null)
-                return;
-            lootUi.Open(
-                lootEntries,
-                generatedTreasure,
-                onLootSingle: TryTransferLootItemInstanceToStash,
-                onClosed: lootedCount =>
-                {
-                    WaitingForLootCollection = false;
-                    PartyStash?.Unlock();
-
-                    Debug.Log($"[LootFlow] Unified loot window closed | lootedCount={lootedCount} | stashLocked={PartyStash != null && PartyStash.IsLocked}");
-                    Debug.Log($"[LootFlow] Loot collection complete, {lootedCount} items looted");
-
-                    if (lootedCount > 0)
-                        CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"📦 {lootedCount} item(s) looted to party stash. Stash unlocked."));
-                    else
-                        CombatUI?.ShowCombatLog(CombatLogHelper.Info("", "📦 Loot window closed. Party stash unlocked."));
-
-                    Debug.Log($"[LootFlow] Transitioning from loot to XP flow | lootedCount={lootedCount} | waitingLoot={WaitingForLootCollection} | phase={CurrentPhase} | subPhase={CurrentSubPhase}");
-                    ShowPostCombatXPFlow(lootedCount);
-                },
-                onExitLoop: ExitCombatLoopToMenu);
-        });
-    }
-
-    private void ShowPostCombatXPFlow(int lootedCount)
-    {
-        Debug.Log("[LootFlow] Starting XP flow");
-        RegisterCombatLoopCompletion(lootedCount);
-
-        CaptureDefeatedEnemiesSnapshotForXP("PostLoot.XPFlow");
-
-        List<CharacterController> partyMembers = GetPartyForXP();
-        List<CharacterController> defeatedEnemies = GetDefeatedEnemiesForXP();
-        Debug.Log($"[LootFlow] Found {defeatedEnemies.Count} defeated enemies");
-        Debug.Log($"[XP] Preparing post-combat XP flow | party={partyMembers.Count} | defeatedTracked={defeatedEnemies.Count}");
-
-        if (partyMembers.Count == 0 || defeatedEnemies.Count == 0)
-        {
-            Debug.Log("[XP] Skipping XP UI because party or defeated-enemy list is empty.");
-            ContinueToRestAndNextCombat();
-            return;
-        }
-
-        ExperienceCalculator.CombatXPResult xpResult = ExperienceCalculator.Instance.CalculateXPForCombat(partyMembers, defeatedEnemies);
-        Debug.Log($"[LootFlow] XP calculated for {xpResult.CharacterXPAward.Count} characters");
-
-        CombatEndXPUI xpUi = FindOrCreateXPUI();
-        if (xpUi == null)
-        {
-            Debug.LogWarning("[XP UI] Unable to create/find XP display. Continuing without XP panel.");
-            ContinueToRestAndNextCombat();
-            return;
-        }
-
-        xpUi.ShowXPAwards(xpResult, () =>
-        {
-            Debug.Log("[LootFlow] XP UI complete, checking for level-ups");
-            int leveledUpCount = xpResult != null && xpResult.CharacterLeveledUp != null
-                ? xpResult.CharacterLeveledUp.Count(kvp => kvp.Value)
-                : 0;
-            Debug.Log($"[LootFlow] Characters who leveled up: {leveledUpCount}");
-
-            if (xpResult != null && xpResult.CharacterLeveledUp != null)
-            {
-                foreach (KeyValuePair<CharacterController, bool> kvp in xpResult.CharacterLeveledUp)
-                {
-                    string charName = kvp.Key != null && kvp.Key.Stats != null && !string.IsNullOrWhiteSpace(kvp.Key.Stats.CharacterName)
-                        ? kvp.Key.Stats.CharacterName
-                        : "Unknown";
-                    Debug.Log($"[LootFlow] {charName}: LeveledUp={kvp.Value}");
-                }
-            }
-
-            CheckAndShowLevelUps(xpResult, () =>
-            {
-                Debug.Log("[LootFlow] Level-ups complete, continuing to rest");
-                ContinueToRestAndNextCombat();
-            });
-        });
+        RunPostFight(new PostFightContext { Fighters = new List<CharacterController>(_fightersThisCombat) },
+            ScenarioHooks.PostFightDecider ?? UiPostFightDecider.Instance);
     }
 
     /// <summary>
-    /// The characters an encounter's XP is divided among (DMG p.37 step 4): every active PC. Each one's award is
-    /// looked up at its own level (ExperienceCalculator.PreviewXPForCombat, CHR-004).
+    /// The characters an encounter's XP is divided among (DMG p.37 step 4): every active PC, taken when the fight starts
+    /// (StartCombat; PostFightContext.Fighters). Each one's award is looked up at its own level
+    /// (ExperienceCalculator.PreviewXPForCombat, CHR-004).
     /// </summary>
     public List<CharacterController> GetPartyForXP()
     {
@@ -257,205 +61,6 @@ public partial class GameManager
         }
 
         return partyMembers;
-    }
-
-    private CombatEndXPUI FindOrCreateXPUI()
-    {
-        CombatEndXPUI xpUi = FindObjectOfType<CombatEndXPUI>();
-        if (xpUi != null)
-        {
-            Debug.Log($"[GameManager][XP UI] Using existing active CombatEndXPUI on '{xpUi.gameObject.name}' (parent={xpUi.transform.parent?.name})");
-            return xpUi;
-        }
-
-        Debug.Log("[GameManager][XP UI] No active CombatEndXPUI found. Creating or recovering one.");
-
-        Canvas canvas = FindObjectOfType<Canvas>();
-        if (canvas == null)
-        {
-            Debug.LogError("[GameManager][XP UI] No Canvas found!");
-            return null;
-        }
-
-        Debug.Log($"[GameManager][XP UI] Canvas found: {canvas.name}, active={canvas.gameObject.activeInHierarchy}, enabled={canvas.enabled}, renderMode={canvas.renderMode}, sortingOrder={canvas.sortingOrder}");
-
-        xpUi = canvas.GetComponentInChildren<CombatEndXPUI>(true);
-        if (xpUi != null)
-        {
-            Debug.Log($"[GameManager][XP UI] Recovered existing inactive CombatEndXPUI on '{xpUi.gameObject.name}'");
-            return xpUi;
-        }
-
-        GameObject uiObj = new GameObject("CombatEndXPUI", typeof(RectTransform));
-        uiObj.transform.SetParent(canvas.transform, false);
-        uiObj.transform.SetAsLastSibling();
-
-        RectTransform uiRect = uiObj.GetComponent<RectTransform>();
-        if (uiRect != null)
-        {
-            uiRect.anchorMin = Vector2.zero;
-            uiRect.anchorMax = Vector2.one;
-            uiRect.offsetMin = Vector2.zero;
-            uiRect.offsetMax = Vector2.zero;
-            uiRect.localScale = Vector3.one;
-        }
-
-        xpUi = uiObj.AddComponent<CombatEndXPUI>();
-        Debug.Log($"[GameManager][XP UI] CombatEndXPUI created and parented to {canvas.name}");
-        return xpUi;
-    }
-
-    private void ContinueToRestAndNextCombat()
-    {
-        RestorePartyAfterCombat();
-        ReturnToEncounterSelection();
-    }
-
-    private void CheckAndShowLevelUps(ExperienceCalculator.CombatXPResult xpResult, Action onComplete)
-    {
-        Debug.Log("[LevelUp] CheckAndShowLevelUps called");
-
-        List<CharacterController> leveledUpCharacters = new List<CharacterController>();
-
-        if (xpResult != null && xpResult.CharacterLeveledUp != null)
-        {
-            foreach (KeyValuePair<CharacterController, bool> kvp in xpResult.CharacterLeveledUp)
-            {
-                CharacterController character = kvp.Key;
-                string charName = character != null && character.Stats != null && !string.IsNullOrWhiteSpace(character.Stats.CharacterName)
-                    ? character.Stats.CharacterName
-                    : "Unknown";
-
-                if (!kvp.Value)
-                {
-                    Debug.Log($"[LevelUp] {charName} did not level up.");
-                    continue;
-                }
-
-                if (character == null || character.Stats == null)
-                {
-                    Debug.LogWarning("[LevelUp] Encountered null character/stats in leveled-up list entry.");
-                    continue;
-                }
-
-                leveledUpCharacters.Add(character);
-                Debug.Log($"[LevelUp] {charName} leveled up!");
-            }
-        }
-        else
-        {
-            Debug.LogWarning("[LevelUp] XP result or CharacterLeveledUp map was null.");
-        }
-
-        Debug.Log($"[LevelUp] Total characters who leveled up: {leveledUpCharacters.Count}");
-
-        if (leveledUpCharacters.Count == 0)
-        {
-            Debug.Log("[LevelUp] No level-ups, proceeding to complete callback");
-            onComplete?.Invoke();
-            return;
-        }
-
-        ShowLevelUpUISequence(leveledUpCharacters, 0, onComplete);
-    }
-
-    private void ShowLevelUpUISequence(List<CharacterController> characters, int index, Action onComplete)
-    {
-        if (index >= characters.Count)
-        {
-            Debug.Log("[LevelUp] All level-ups processed");
-            onComplete?.Invoke();
-            return;
-        }
-
-        CharacterController character = characters[index];
-        string charName = character != null && character.Stats != null && !string.IsNullOrWhiteSpace(character.Stats.CharacterName)
-            ? character.Stats.CharacterName
-            : "Unknown";
-
-        Debug.Log($"[LevelUp] Showing level-up UI for {charName} ({index + 1}/{characters.Count})");
-
-        LevelUpUI levelUpUI = FindOrCreateLevelUpUI();
-        if (levelUpUI == null)
-        {
-            Debug.LogError("[LevelUp] Failed to find/create LevelUpUI!");
-            onComplete?.Invoke();
-            return;
-        }
-
-        levelUpUI.ShowForCharacter(character, () =>
-        {
-            Debug.Log($"[LevelUp] Level-up complete for {charName}");
-            ShowLevelUpUISequence(characters, index + 1, onComplete);
-        });
-    }
-
-    private LevelUpUI FindOrCreateLevelUpUI()
-    {
-        Debug.Log("[LevelUp] Finding or creating LevelUpUI");
-
-        LevelUpUI levelUpUI = FindObjectOfType<LevelUpUI>();
-
-        if (levelUpUI == null)
-        {
-            Debug.Log("[LevelUp] LevelUpUI not found, creating new one");
-
-            Canvas canvas = FindObjectOfType<Canvas>();
-            if (canvas == null)
-            {
-                Debug.LogError("[LevelUp] No Canvas found!");
-                return null;
-            }
-
-            GameObject uiObj = new GameObject("LevelUpUI", typeof(RectTransform));
-            uiObj.transform.SetParent(canvas.transform, false);
-            uiObj.transform.SetAsLastSibling();
-
-            RectTransform uiRect = uiObj.GetComponent<RectTransform>();
-            if (uiRect != null)
-            {
-                uiRect.anchorMin = Vector2.zero;
-                uiRect.anchorMax = Vector2.one;
-                uiRect.offsetMin = Vector2.zero;
-                uiRect.offsetMax = Vector2.zero;
-                uiRect.localScale = Vector3.one;
-            }
-
-            levelUpUI = uiObj.AddComponent<LevelUpUI>();
-            Debug.Log("[LevelUp] LevelUpUI created");
-        }
-        else
-        {
-            Debug.Log("[LevelUp] Using existing LevelUpUI");
-        }
-
-        return levelUpUI;
-    }
-
-    private void EnsureLootCollectionUIInitialized()
-    {
-        if (LootCollectionUI != null)
-        {
-            Debug.Log($"[LootFlow] LootCollectionUI already assigned on GameManager | object='{LootCollectionUI.gameObject.name}'");
-            return;
-        }
-
-        LootCollectionUI = FindObjectOfType<LootCollectionUI>();
-        if (LootCollectionUI != null)
-        {
-            Debug.Log($"[LootFlow] Found existing LootCollectionUI in scene | object='{LootCollectionUI.gameObject.name}'");
-            return;
-        }
-
-        Canvas canvas = FindObjectOfType<Canvas>();
-        if (canvas == null)
-        {
-            Debug.LogError("[LootFlow] Unable to initialize LootCollectionUI because no Canvas was found.");
-            return;
-        }
-
-        LootCollectionUI = canvas.gameObject.AddComponent<LootCollectionUI>();
-        Debug.Log($"[LootFlow] Created LootCollectionUI on Canvas '{canvas.name}'");
     }
 
     private List<LootCollectionUI.LootStackEntry> GatherPostCombatLootEntries()
@@ -778,7 +383,7 @@ public partial class GameManager
         return true;
     }
 
-    private static int CountTotalItems(List<LootCollectionUI.LootStackEntry> entries)
+    internal static int CountTotalItems(List<LootCollectionUI.LootStackEntry> entries)
     {
         if (entries == null)
             return 0;

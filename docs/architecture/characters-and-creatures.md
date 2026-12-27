@@ -179,10 +179,10 @@ Multiclassing caveats:
 
 ```
 combat ends
-  GameManager.ShowPostCombatXPFlow  ExperienceCalculator.CalculateXPForCombat(GetPartyForXP(), defeated)
+  GameManager.AwardExperience  ExperienceCalculator.CalculateXPForCombat(ctx.Fighters, defeated)
      -> PreviewXPForCombat              per PC: Table 2-6 at its own level, summed, / party size
      -> per PC: Stats.AddExperience(xp)        multiclass penalty; sets Level, PendingLevelUps += n
-  GameManager.CheckAndShowLevelUps -> ShowLevelUpUISequence -> LevelUpUI.ShowForCharacter
+  IPostFightDecider.RunLevelUps -> UiPostFightDecider.ShowLevelUps -> LevelUpUI.ShowForCharacter
      -> LevelUpCalculator.CalculateLevelUp     preview: HP, BAB, saves, skill points, feat slots
      -> Stats.ApplyPendingLevelUp(class)       ClassLevels++, HP roll per GameSettings.hpCalculationMode
      -> LevelUpUI.ApplyAbilityIncrease         every 4th level: BaseX++ and X++

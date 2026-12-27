@@ -76,6 +76,11 @@ namespace Tests.Scenarios
         public bool Probe;
         /// <summary>legs=N: the most fights of a campaign job, over its definition's MaxLegs (gameplay loop step 4); with another number than that the campaign's own checks are skipped.</summary>
         public int? Legs;
+        /// <summary>
+        /// postfight=windows|policy: what answers between a campaign's fights (gameplay loop step 5): the player's windows, whose
+        /// buttons the runner presses, or PolicyPostFightDecider, which opens none. Both must give the same record. Other jobs ignore it.
+        /// </summary>
+        public PostFightMode PostFight = PostFightMode.Windows;
 
         public const float DefaultWallCapSeconds = 120f;
 
@@ -117,6 +122,10 @@ namespace Tests.Scenarios
                     case "legs":
                         if (!int.TryParse(val, out int legs) || legs < 1 || legs > 99) { error = "legs must be 1-99"; return null; }
                         o.Legs = legs;
+                        break;
+                    case "postfight":
+                        if (val != "windows" && val != "policy") { error = "postfight must be windows or policy"; return null; }
+                        o.PostFight = val == "policy" ? PostFightMode.Policy : PostFightMode.Windows;
                         break;
                     case "sweep":
                         if (!int.TryParse(val, out int sw) || sw < 1 || sw > 200) { error = "sweep must be 1-200"; return null; }
@@ -224,7 +233,8 @@ namespace Tests.Scenarios
                + (Light != LightLevel.Bright ? ";light=" + Light.ToString().ToLowerInvariant() : "")
                + (Info != InfoMode.Open ? ";info=" + Info.ToString().ToLowerInvariant() : "")
                + (Probe ? ";probe=on" : "")
-               + (Legs.HasValue ? ";legs=" + Legs : "");
+               + (Legs.HasValue ? ";legs=" + Legs : "")
+               + (PostFight != PostFightMode.Windows ? ";postfight=policy" : "");
 
         /// <summary>The playback a job runs with: the playback= option, else timed in watch mode and instant otherwise.</summary>
         public PlaybackMode PlaybackFor(string mode) => Playback ?? (mode == "watch" ? PlaybackMode.Timed : PlaybackMode.Instant);
@@ -249,6 +259,13 @@ namespace Tests.Scenarios
         Fair,
         /// <summary>Two reps per (scenario, seed): rep 1 open, rep 2 fair, compared.</summary>
         Pair,
+    }
+
+    /// <summary>What answers after a campaign's fights (RunOptions.PostFight; gameplay loop step 5).</summary>
+    public enum PostFightMode
+    {
+        Windows,
+        Policy,
     }
 
     /// <summary>The harness's grouping option (RunOptions.Group, ScenarioBuilder.Grouping; grouped AI turns step 9).</summary>
@@ -424,6 +441,8 @@ namespace Tests.Scenarios
         public CampaignRun Campaign;
         public CampaignLeg Leg;
         public LegRecord LegRecord;
+        /// <summary>Who answers after the job's fight (ScenarioHooks.PostFightDecider; gameplay loop step 5).</summary>
+        public HarnessPostFightDecider PostFight;
         /// <summary>The next leg is in the list: the party, the stash and the gold stay, and the cleanup leaves the world alone.</summary>
         public bool CampaignGoesOn;
         /// <summary>A later leg: the party is there already.</summary>
@@ -1578,8 +1597,18 @@ namespace Tests.Scenarios
             _watched = null;
         }
 
+        /// <summary>The leg's record with the loot taken and the XP credited, before the rest; false when somebody gained a level, where the campaign stops.</summary>
+        private static bool RecordAfterLoot(ScenarioJob job, GameManager gm)
+        {
+            LegRecord record = job.LegRecord;
+            record.Looted.AddRange(gm.PartyStash.GetItems().Skip(record.StashStart).Select(i => i.Name));
+            record.AfterLoot = PartyNow(job);
+            return !record.AfterLoot.Any(h => h.PendingLevelUps > 0); // no level-up is driven yet
+        }
+
         /// <summary>
-        /// Between two legs: records the party, and after a victory presses what the player presses (Loot All, Continue),
+        /// Between two legs: records the party, and after a victory opens the gate (HarnessPostFightDecider) and presses what
+        /// the player presses (Loot All, Continue), or lets the policy answer (postfight=policy),
         /// waits for the game to rest the party and open the encounter list, runs the scenario's break or day off and puts
         /// the next leg into the list. A lost fight, a stalemate, a gained level and the last leg end the campaign: results,
         /// no failures. An error on the way fails the leg and ends it too.
@@ -1611,7 +1640,11 @@ namespace Tests.Scenarios
             }
 
             if (job.Options.Keep || gm == null)
+            {
                 stop = gm == null ? "ended " + job.Outcome : "kept";
+                if (gm != null && job.Options.PostFight == PostFightMode.Windows)
+                    Press("the gate", () => job.PostFight?.OpenGate()); // the world is kept as in play, the loot window open
+            }
             else if (job.Outcome != Outcome.Victory)
                 stop = job.Outcome == Outcome.Defeat ? CampaignRun.Lost : job.Outcome == Outcome.Stalemate ? CampaignRun.Stalemate : "ended " + job.Outcome;
             else if (gm.WaitingForDefeatChoice)
@@ -1619,8 +1652,26 @@ namespace Tests.Scenarios
             else
             {
                 record.Coins = gm.LastGeneratedTreasure != null ? gm.LastGeneratedTreasure.CoinsGPValue : 0;
+                bool goesOn = false; // to the rest and the encounter list
+                bool opened = Press("the gate", () =>
+                {
+                    if (!job.PostFight.OpenGate())
+                        throw new InvalidOperationException("the after-fight stages do not wait at the gate");
+                });
                 LootCollectionUI loot = gm.LootCollectionUI;
-                if (loot == null || !loot.IsOpen)
+                if (!opened)
+                    stop = CampaignRun.Fault;
+                else if (job.Options.PostFight == PostFightMode.Policy)
+                {
+                    // Its answers came at once: the game is at the encounter list already, or stands where somebody gained a level.
+                    if (record.AfterLoot.Count == 0)
+                        record.Errors.Add("no XP was awarded after the victory; " + gm.Harness_DumpState());
+                    if (record.AfterLoot.Any(h => h.PendingLevelUps > 0))
+                        stop = CampaignRun.LevelReached;
+                    else
+                        goesOn = true;
+                }
+                else if (loot == null || !loot.IsOpen)
                     record.Errors.Add("the loot window is not open after the victory; " + gm.Harness_DumpState());
                 else if (Press("Loot All", () =>
                          {
@@ -1629,36 +1680,37 @@ namespace Tests.Scenarios
                                  loot.Close(); // nothing was moved
                          }))
                 {
-                    record.Looted.AddRange(gm.PartyStash.GetItems().Skip(record.StashStart).Select(i => i.Name));
-                    record.AfterLoot = PartyNow(job);
+                    bool noNewLevel = RecordAfterLoot(job, gm);
                     CombatEndXPUI xp = gm.Harness_XPWindow();
                     bool xpOpen = xp != null && xp.Harness_IsOpen;
                     if (!xpOpen)
                         record.Errors.Add("the XP window is not open after the loot window closed; " + gm.Harness_DumpState());
-                    if (record.AfterLoot.Any(h => h.PendingLevelUps > 0))
+                    if (!noNewLevel)
                     {
                         stop = CampaignRun.LevelReached; // the level-up windows are not driven yet
                         if (xp != null)
                             xp.Harness_Close();
                     }
-                    else if (!xpOpen // the game went on without it
-                             || Press("Continue", () =>
-                             {
-                                 if (!xp.Harness_PressContinue())
-                                     throw new InvalidOperationException("the button cannot be pressed");
-                             }))
-                    {
-                        IEnumerator wait = WaitForGameAfterFight(gm, job);
-                        while (wait.MoveNext())
-                            yield return wait.Current;
-                        record.AfterRest = PartyNow(job);
-                        bool dayOver = job.Leg.FightOfDay >= job.Leg.FightsToday;
-                        if (record.Errors.Count == 0 && dayOver)
-                            Press("DayOff", () => campaign.Spec.DayOff?.Invoke(job.Leg));
-                        else if (record.Errors.Count == 0 && job.Leg.Number < campaign.MaxLegs)
-                            Press("Break", () => campaign.Spec.Break?.Invoke(job.Leg));
-                        record.HandedOver = PartyNow(job);
-                    }
+                    else
+                        goesOn = !xpOpen // the game went on without it
+                                 || Press("Continue", () =>
+                                 {
+                                     if (!xp.Harness_PressContinue())
+                                         throw new InvalidOperationException("the button cannot be pressed");
+                                 });
+                }
+                if (goesOn)
+                {
+                    IEnumerator wait = WaitForGameAfterFight(gm, job);
+                    while (wait.MoveNext())
+                        yield return wait.Current;
+                    record.AfterRest = PartyNow(job);
+                    bool dayOver = job.Leg.FightOfDay >= job.Leg.FightsToday;
+                    if (record.Errors.Count == 0 && dayOver)
+                        Press("DayOff", () => campaign.Spec.DayOff?.Invoke(job.Leg));
+                    else if (record.Errors.Count == 0 && job.Leg.Number < campaign.MaxLegs)
+                        Press("Break", () => campaign.Spec.Break?.Invoke(job.Leg));
+                    record.HandedOver = PartyNow(job);
                 }
             }
             record.GoldEnd = gm != null ? gm.PartyGold : 0;
@@ -2150,6 +2202,11 @@ namespace Tests.Scenarios
             else if ((def.Awareness ?? job.Options.Awareness) == AwarenessMode.All)
                 ScenarioHooks.AwarenessOverride = combatants => combatants;
             ScenarioHooks.ScriptedTurn = ScenarioHooks.SafeTurn(job.GetScriptedTurn);
+            // After the fight (gameplay loop step 5): nothing new touches a creature before the job's last snapshot.
+            job.PostFight = job.Campaign == null ? new HarnessPostFightDecider(campaign: false)
+                : job.Options.PostFight == PostFightMode.Policy ? new PolicyPostFightDecider(() => RecordAfterLoot(job, gm))
+                : new HarnessPostFightDecider(campaign: true);
+            ScenarioHooks.PostFightDecider = job.PostFight;
 
             // g. Trace, checks, dice, input, log, fast mode
             job.Trace = new ScenarioTrace(job, gm);

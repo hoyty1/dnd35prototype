@@ -2051,6 +2051,17 @@
       "notes": "Gameplay loop step 2 (2026-12-27): what the rest after a fight (GameManager.RestorePartyAfterCombat, through Harness_RestorePartyAfterCombat) does to each value it touches, one control and one assertion for each: the daily uses of classes, domains, races and items, slots, single-spell records and flags, conditions, poison, item spells in every equipment slot, rings, hit points; what it keeps (prepared spells, XP, gear, ability damage and disease CORE-035, Haste SPL-058); who rests (a dead member stands up, CORE-015; a hidden one does not rest, and an empty party counts no rest). Assertions named after an issue pin today's behaviour, no ruling. The party list holds the suite's own characters while it runs. Needs a scene GameManager and grid."
     },
     {
+      "type": "Tests.Encounters.PostFightFlowTests",
+      "needs": "play",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 29,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Gameplay loop step 5 (2026-12-27): the stages after a won fight (GameManager.RunPostFight) with a decider that opens no window: spoils, gate, aftermath, loot, XP, level-ups, rest, reset, what comes next, each once and in this order, and what each has done when the next question is asked; answers that come later, and a second answer, which does nothing; a gate answered no leaves out the aftermath only; without a defeated enemy no treasure and no XP but the rest; the XP goes to PostFightContext.Fighters, and an enemy that dies between the victory and the XP counts; the dice go to the treasure, then to the appraisal, and every item of the treasure is in the loot; a loot window that cannot be built is skipped (two logged errors are expected); the level-up windows one hero after the other; who says yes, no and wait at the gate (UiPostFightDecider, the harness's deciders). The player's other windows are played by the campaign/* scenarios. Needs a scene GameManager and grid; the session is put back afterwards (Harness_KeepSession)."
+    },
+    {
       "type": "Tests.Encounters.PostCombatTreasureTests",
       "needs": "play",
       "skip": "",
@@ -2612,11 +2623,11 @@
       "needs": "either",
       "skip": "",
       "expectThrow": "",
-      "passed": 21,
+      "passed": 22,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "Gameplay loop step 4 (2026-12-27): the bookkeeping of the harness's campaigns (CampaignRun, CampaignSpec) without a fight: days and fights of the day, the legs' seeds and ids, a job of no campaign keeping its own seed, the validation, the legs= option, the skipped checks, the won fights and which ends leave a campaign to be played again. The legs themselves are played by campaign/smoke."
+      "notes": "Gameplay loop step 4 (2026-12-27): the bookkeeping of the harness's campaigns (CampaignRun, CampaignSpec) without a fight: days and fights of the day, the legs' seeds and ids, a job of no campaign keeping its own seed, the validation, the legs= and postfight= options (the second since step 5), the skipped checks, the won fights and which ends leave a campaign to be played again. The legs themselves are played by campaign/smoke."
     },
     {
       "type": "Tests.Scenarios.SoakStatsColumnsTests",

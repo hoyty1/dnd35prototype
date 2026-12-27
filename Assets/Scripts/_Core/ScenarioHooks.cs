@@ -111,6 +111,13 @@ public static class ScenarioHooks
     /// </summary>
     public static Func<IReadOnlyList<CharacterController>, IEnumerable<CharacterController>> AwarenessOverride;
 
+    /// <summary>
+    /// Who answers after a won fight in place of the player's windows (gameplay loop step 5): GameManager reads it once, when
+    /// the loot step begins. The harness sets one for every job, so that nothing after the victory touches a creature
+    /// before the job's last snapshot. Null outside the harness: UiPostFightDecider answers.
+    /// </summary>
+    public static IPostFightDecider PostFightDecider;
+
     /// <summary>When true, GameManager.Update ignores mouse and keyboard world input.</summary>
     public static bool SuppressPlayerInput;
 
@@ -257,6 +264,7 @@ public static class ScenarioHooks
         if (ScriptedTurn != null) set.Add(nameof(ScriptedTurn));
         if (ForcedFirstInitiative != null) set.Add(nameof(ForcedFirstInitiative));
         if (AwarenessOverride != null) set.Add(nameof(AwarenessOverride));
+        if (PostFightDecider != null) set.Add(nameof(PostFightDecider));
         if (SuppressPlayerInput) set.Add(nameof(SuppressPlayerInput));
         if (HookErrors.Count > 0) set.Add(nameof(HookErrors) + "(" + HookErrors.Count + ")");
         return set.Count == 0 ? null : string.Join(", ", set);
@@ -281,6 +289,7 @@ public static class ScenarioHooks
         ScriptedTurn = null;
         ForcedFirstInitiative = null;
         AwarenessOverride = null;
+        PostFightDecider = null;
         SuppressPlayerInput = false;
         HookErrors.Clear();
     }
