@@ -576,14 +576,14 @@ Pitfalls:
 2. To make an item craftable, register it in its source database with `BasePriceGp > 0` and its `*CasterLevel`, and make sure it is in ItemDatabase before `CraftableItemRegistry.Init` (execution clones `def.ItemId`). Tests call `CraftableItemRegistry.Reset()`.
 3. Spell prerequisites: canonical SpellIds in `def.RequiredSpellIds` (exact match, no aliases). `AddSpellPrereqsFromItemDescription` is an empty stub, so rings, rods and wondrous items have NO prerequisites; add an explicit mapping there.
 4. A new feat/category needs: a `CraftingFeatType` value; entries in `CraftingConstants.FeatNames` and `FeatCasterLevelReqs`; a feat with the same name in `FeatDefinitions`; a label in `CraftingWorkshopUI.GetFeatTabLabel`; an item-list case (`:436-461`) or a `Register*` pass; cost formulas in `CraftingCostCalculator`; and a `CraftingExecutor.CreateDynamicItem` case for generated items.
-5. Execution (`CraftingExecutor.Execute`): spends `CharacterStats.ComponentGold` and XP, then upgrade / dynamic / `CloneItem` branches; a null result refunds. Missing spells add +5 DC (`MissingSpellDCIncrease`).
+5. Execution (`CraftingExecutor.Execute`): spends money from the crafter's purse (`PurseOf`) and XP, then upgrade / dynamic / `CloneItem` branches; a null result refunds. Missing spells add +5 DC (`MissingSpellDCIncrease`).
 6. Test with the workshop debug toggle (`CraftingValidator.DebugMode`, 219e8ab) and `Tests/Crafting/CraftingSystemTests.RunAll`.
 
 Files: `Crafting/CraftableItemRegistry.cs`, `CraftingFeatType.cs`, `CraftingConstants.cs`, `CraftingCostCalculator.cs`, `CraftingValidator.cs`, `CraftingExecutor.cs`, `UI/Crafting/CraftingWorkshopUI.cs`, `Character/Feats/FeatDefinitions.cs`. Examples: 6931142, c5d5086, 219e8ab, bd20ab4, 4e2dd1a, 0982d08, 616bf32.
 
 Pitfalls:
 - Weapon enhancement tiers require `"magic_weapon_greater"` (`CraftableItemRegistry.cs:262`), which does not exist (canonical: `SpellNames.GREATER_MAGIC_WEAPON` = `greater_magic_weapon`), so the prerequisite is always missing.
-- Crafting spends per-character `ComponentGold` (default 1000), not the party gold the store uses.
+- Crafting spends the party's purse, the one the store uses (`PurseOf.Of(crafter)`; gameplay loop step 16). A test's crafter who is no member has an empty purse of his own: `stats.OwnPurse.Add(gp * (long)Purse.CpPerGp)`.
 - Brewed potions are built by `PotionFactory.BuildPotion`, and both brew lists offer only `PotionFactory.IsOfferedAsPotion` spells, the store's test (ITM-080 lists the potions not offered yet). Staves are never craftable until they exist as `ItemData`. The test wondrous items are craftable.
 - The workshop opens for the first party member with any crafting feat; the crafter cannot be chosen.
 

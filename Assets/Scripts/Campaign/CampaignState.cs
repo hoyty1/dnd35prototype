@@ -14,8 +14,11 @@ public sealed class CampaignState
 {
     /// <summary>What a new campaign starts with, in gp.</summary>
     public int StartingGold = 1000;
-    /// <summary>The party's gold in gp. Change it through GameManager.PartyGold or EconomyService, which tell the screens.</summary>
-    public int Gold = 1000;
+    /// <summary>
+    /// The party's one purse (step 16): the store, crafting and the priced spell components of every member are paid from it
+    /// (<see cref="PurseOf"/>). It is emptied and filled, never replaced, so whoever listens to it may stay.
+    /// </summary>
+    public readonly Purse Purse = new Purse(1000 * Purse.CpPerGp);
 
     public PartyStash Stash = new PartyStash();
     /// <summary>The stash has had its default items, or is meant to stay without them.</summary>

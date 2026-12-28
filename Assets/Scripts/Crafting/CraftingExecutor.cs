@@ -52,14 +52,17 @@ public static class CraftingExecutor
 
         var crafter = project.Crafter;
         var def = project.Definition;
+        // The purse that pays, and that gets the money back when nothing is made (PurseOf; null in debug without a crafter).
+        Purse purse = PurseOf.Of(crafter);
+        long costCp = project.GoldCost * (long)Purse.CpPerGp;
 
         // ============================== RESOURCE CHECKS (skip in debug) ==============================
         if (!debugMode)
         {
             // Re-verify resources haven't changed since validation
-            if (crafter.ComponentGold < project.GoldCost)
+            if (purse.Copper < costCp)
             {
-                result.Message = $"Insufficient gold ({crafter.ComponentGold:N0}/{project.GoldCost:N0} gp).";
+                result.Message = $"Insufficient gold ({purse.WholeGp:N0}/{project.GoldCost:N0} gp).";
                 return result;
             }
 
@@ -73,15 +76,16 @@ public static class CraftingExecutor
         // ============================== DEDUCT COSTS (skip in debug) ==============================
         if (!debugMode)
         {
-            if (!crafter.SpendComponentGold(project.GoldCost))
+            if (!purse.TrySpend(costCp))
             {
                 result.Message = "Failed to deduct gold cost.";
                 return result;
             }
+            Debug.Log($"[Crafting] {crafter.CharacterName} spent {project.GoldCost} gp on crafting materials. Left in the purse: {Purse.Format(purse.Copper)}");
 
             if (!crafter.SpendXP(project.XPCost))
             {
-                crafter.ComponentGold += project.GoldCost;
+                purse.Add(costCp);
                 result.Message = "Failed to deduct XP cost (would lose level). Gold refunded.";
                 return result;
             }
@@ -109,7 +113,7 @@ public static class CraftingExecutor
             if (!debugMode)
             {
                 // Roll back all costs
-                crafter.ComponentGold += project.GoldCost;
+                purse.Add(costCp);
                 crafter.ExperiencePoints += project.XPCost;
             }
             result.Message = $"Failed to create item '{def.DisplayName}'. Costs refunded.";

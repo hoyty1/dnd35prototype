@@ -343,10 +343,10 @@ public class CharacterStats
     public int ExperiencePoints = 0;
 
     /// <summary>
-    /// Gold pieces available for spell material component costs (e.g., Stoneskin's 250 gp diamond dust).
-    /// Tracked separately from inventory wealth for simplicity. Defaults to a reasonable starting amount.
+    /// The creature's own money, empty unless something gives it some. A member of the party pays from the party's purse
+    /// instead: ask <see cref="PurseOf.Of"/>, never this, for the purse that pays (gameplay loop step 16, ITM-029).
     /// </summary>
-    public int ComponentGold = 1000;
+    public Purse OwnPurse { get; } = new Purse();
 
     public string CharacterClass; // e.g., "Fighter", "Rogue", "Warrior"
     public string SourceNpcDefinitionId;
@@ -5007,24 +5007,6 @@ public class CharacterStats
         int oldXP = ExperiencePoints;
         ExperiencePoints -= xpCost;
         Debug.Log($"[Crafting] {CharacterName} spent {xpCost} XP on crafting. XP: {oldXP} → {ExperiencePoints}");
-        return true;
-    }
-
-    /// <summary>
-    /// Spend ComponentGold for crafting raw materials. Returns true if successful.
-    /// </summary>
-    public bool SpendComponentGold(int goldCost)
-    {
-        if (goldCost <= 0) return true;
-        if (goldCost > ComponentGold)
-        {
-            Debug.LogWarning($"[Crafting] {CharacterName} cannot spend {goldCost} gp — only has {ComponentGold} gp component gold.");
-            return false;
-        }
-
-        int oldGold = ComponentGold;
-        ComponentGold -= goldCost;
-        Debug.Log($"[Crafting] {CharacterName} spent {goldCost} gp on crafting materials. Gold: {oldGold} → {ComponentGold}");
         return true;
     }
 

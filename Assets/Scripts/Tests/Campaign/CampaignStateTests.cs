@@ -76,7 +76,7 @@ public static class CampaignStateTests
     // ── Helpers ─────────────────────────────────────────────────────────
 
     /// <summary>Four new controllers in the party slots, with the ready-made fighter, rogue, cleric and wizard of 1st level.</summary>
-    private static void WithParty(GameManager gm, Action<CharacterController[]> test)
+    internal static void WithParty(GameManager gm, Action<CharacterController[]> test)
     {
         TestHelpers.EnsureCoreDatabasesInitialized();
         var party = new CharacterController[4];
@@ -136,7 +136,7 @@ public static class CampaignStateTests
     private static void TestMembers()
     {
         var state = new CampaignState();
-        Assert(state.Gold == 1000 && state.StartingGold == 1000 && state.Stash != null && state.Stash.Count == 0 && !state.StashSeeded && state.LastDawn == -1
+        Assert(state.Purse.WholeGp == 1000 && state.StartingGold == 1000 && state.Stash != null && state.Stash.Count == 0 && !state.StashSeeded && state.LastDawn == -1
                && state.Members.Count == 0, "A new state has the starting gold, an empty stash and nobody in the party");
         for (int i = 0; i < 4; i++)
             state.Join("Hero " + i, i, null);
@@ -187,7 +187,7 @@ public static class CampaignStateTests
         Action<int> hear = told.Add;
         gm.OnGoldChanged += hear;
         bool same = true;
-        void Look(int gold) => same &= gm.PartyGold == gold && gm.Economy.PartyGold == gold && gm.Campaign.Gold == gold;
+        void Look(int gold) => same &= gm.PartyGold == gold && gm.Economy.PartyGold == gold && gm.Campaign.Purse.WholeGp == gold;
         try
         {
             gm.PartyGold = 500;
@@ -205,7 +205,7 @@ public static class CampaignStateTests
         {
             gm.OnGoldChanged -= hear;
         }
-        Assert(same, "GameManager, EconomyService and the campaign show the same gold after every change", $"({gm.PartyGold}, {gm.Economy.PartyGold}, {gm.Campaign.Gold})");
+        Assert(same, "GameManager, EconomyService and the campaign show the same gold after every change", $"({gm.PartyGold}, {gm.Economy.PartyGold}, {gm.Campaign.Purse.WholeGp})");
         Assert(told.SequenceEqual(new[] { 500, 520, 525, 500, 7 }), "Every change is told once", string.Join(", ", told));
 
         var stash = new PartyStash();

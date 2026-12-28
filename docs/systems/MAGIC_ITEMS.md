@@ -237,7 +237,7 @@ After combat, `GameManager.GeneratePostCombatTreasure` rolls DMG ch.3 Table 3-5 
 
 ### Crafting
 
-The Crafting Workshop opens for the first party member with an item creation feat. Costs follow DMG ch.7 (Creating Magic Items): half the market price in gold (from the crafter's `ComponentGold`, ITM-029), 1/25 in XP and one day per 1,000 gp. Details are in the architecture doc.
+The Crafting Workshop opens for the first party member with an item creation feat. Costs follow DMG ch.7 (Creating Magic Items): half the market price in gold (from the party's purse, `PurseOf`), 1/25 in XP and one day per 1,000 gp. Details are in the architecture doc.
 
 | Feat | Lists | Works in practice |
 |---|---|---|
@@ -262,7 +262,7 @@ Ordered by impact on the target loop: random encounter, then loot, then party ma
 4. **Item actions and action economy.** Add an "activate equipped item" action for rings and wondrous items (ITM-019), loading for spell storing and counterspell rings (ITM-020), and real effects behind the activations (ITM-021). The PHB action costs are done: retrieving and using potions, oils, scrolls and wands runs through the shared use-item and retrieve-item executors (batch 13 step 14). Let NPCs choose consumables and items (AI-009): healing potions since batch 15 step 15 and scrolls and wands since step 16 (summon and wall items, buff potions and Use Magic Device not yet; AI-009, AI-099). That opens a large AI decision space (potions when wounded, wands, item spell-likes, rods), so plan for it in the AI design.
 5. **Fix passive bugs that distort every fight.** Sticky SR and Freedom of Movement (ITM-006), ring energy resistance overwriting Resist Energy, Ring of Wizardry scope and Regeneration attachment, and wire or hide the unread flags (ITM-022).
 6. **Rods (ITM-018).** Metamagic rods per section 6, then the remaining rods, then the 6 missing DMG rods.
-7. **Crafting completeness.** A Craft Magic Arms and Armor flow with an upgrade target; special abilities and materials as craftable options; spell prerequisites and the Spellcraft roll (ITM-017); metamagic cost and caster level (ITM-009); a single gold pool (ITM-029); and a crafter selector.
+7. **Crafting completeness.** A Craft Magic Arms and Armor flow with an upgrade target; special abilities and materials as craftable options; spell prerequisites and the Spellcraft roll (ITM-017); metamagic cost and caster level (ITM-009); and a crafter selector.
 8. **Store and economy fidelity.** Sell prices (ITM-007, ITM-037, ITM-082, ITM-083); include the masterwork cost in +N prices (ITM-221); sell masterwork items and material armor and ammunition; and consider the DMG community-size gp limit and limited stock, which need a quantity/stock field on `StoreItemEntry` and a merchant cash or gp-limit value on the store (neither exists). ITM-037 blocks any pricing-rule work: fix it first so store prices stop leaking into the shared templates.
 9. **Staves and specific items.** A `StaffFactory` (ITM-024) and the missing staff spells (ITM-026); register specific items and drive the behavior lifecycle hooks (ITM-025).
 10. **Mundane rules and content.** Robe slot (ITM-011), shield material tags, spiked armor, the missing simple, martial and exotic weapons, and PHB special substances (alchemist's fire, holy water, tanglefoot bag, antitoxin) as usable thrown or consumable items.

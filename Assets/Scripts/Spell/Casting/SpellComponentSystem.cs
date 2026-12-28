@@ -326,7 +326,7 @@ public static class SpellComponentRegistry
         });
 
         // The other priced components and foci of the registered spells (PHB chapter 11; batch 11 step 17, SPL-020). A
-        // consumed component with no item is paid from CharacterStats.ComponentGold (ITM-029); a priced focus is an item
+        // consumed component with no item is paid from the caster's purse (PurseOf); a priced focus is an item
         // the caster must carry (SpellComponentRules).
         RegisterCostlyMaterial(SpellNames.AUGURY, "incense", 25, "Incense worth at least 25 gp (PHB p.202)");
         GetRequirements(SpellNames.AUGURY).FocusComponents.Add(new SpellMaterialComponent("marked tokens", 25, false,

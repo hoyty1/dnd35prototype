@@ -2,7 +2,7 @@
 
 ## 1. Status
 
-> Status (2026-12-27): **being built. Launched by the owner on 2026-12-27; re-anchored on 15a8ba42 the same day; steps 1 to 14 are built and step 15, the midpoint regression, closed block 1 on 2026-12-28 (everything passes, no old hash moved, baseline B equal; `docs/TESTING.md` 3.2); the others are not built.** The code was read on master 92865c31, and since then only documents changed (this plan and the lines that point to it), so the line numbers still hold: every file, line, member and issue named here was looked up again at 15a8ba42 (that it is there, not every statement about it). Corrected in the re-anchoring: the reflection list and the input pin (8.0), the counter list of step 29, the callers in step 36, the death sites of step 45, and the launch baseline (section 10). The compile check gives 0 errors and 464 warnings. Nothing here is verified in Play mode until its step is built. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
+> Status (2026-12-27): **being built. Launched by the owner on 2026-12-27; re-anchored on 15a8ba42 the same day; steps 1 to 14 are built and step 15, the midpoint regression, closed block 1 on 2026-12-28 (everything passes, no old hash moved, baseline B equal; `docs/TESTING.md` 3.2); of block 2 step 16 is built (2026-12-28); the others are not built.** The code was read on master 92865c31, and since then only documents changed (this plan and the lines that point to it), so the line numbers still hold: every file, line, member and issue named here was looked up again at 15a8ba42 (that it is there, not every statement about it). Corrected in the re-anchoring: the reflection list and the input pin (8.0), the counter list of step 29, the callers in step 36, the death sites of step 45, and the launch baseline (section 10). The compile check gives 0 errors and 464 warnings. Nothing here is verified in Play mode until its step is built. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
 
 58 steps in six blocks. When they are built, the loop can be played as the owner defined it: a 1st-level party of four, days of three or four hidden fights with up to two hours between them, and a day off in town where everything costs what the books say.
 
@@ -1376,6 +1376,16 @@ public static class PurseOf { public static Purse Of(CharacterStats s); }   // t
 **Risks.** Until loot arrives, a party can no longer afford what four times 1,000 gp paid for. That is the point, but tell the owner. The skirmish mode of step 17 inherits the one purse too.
 
 **Where.** Right after the midpoint, with its own hash baseline: the steps after it can then claim equal hashes against it, and no campaign ever has two pools (decision M8). Run the caster soak before the commit.
+
+> **Built 2026-12-28,** whole; the runs are in `docs/TESTING.md` 3.2. Five hashes moved, `rules/holy-area-overlap` seeds 1-5 (the second payer's line shows 850 gp in place of 950); baseline B is equal. What to know:
+>
+> - *Where:* `Campaign/Purse.cs` (`Purse`, `PurseOf`). The party's purse is `CampaignState.Purse`; it is set and never replaced, as the clock is, so a listener subscribes once. `CharacterStats.SpendComponentGold` is gone; `CraftingExecutor` spends and refunds through one `Purse` it looks up once.
+> - *Exact amounts* go through `TrySpend` and `Add`, in copper. `EconomyService.PartyGold` reads whole gp, and **setting it drops silver and copper**: `PartyGold += n` loses them, `AddGold(n)` does not. `Purse.SetTo` is for a new game and tests. Lodging (step 55) must use `TrySpend`.
+> - *`OnGoldChanged` follows the purse,* so it also comes when a member pays for a component or crafts, and when only silver changed (then with the same number).
+> - *Whose purse pays* depends on membership alone: a dominated member still pays from the party's purse, a creature that fights for the party without belonging to it from its own. A left-over hero of a smaller party is no member and has no money.
+> - *No fixture needed the old 1,000 gp:* the suites that pay set the money themselves.
+> - *Coins of a treasure* are still rounded to whole gp when they are rolled (`TreasureResult.CoinsGPValue`), and so are sales (ITM-155).
+> - *Tests:* `CampaignStateTests.WithParty` lends other suites of the folder a party of four members. `campaign/smoke-purse` is the campaign job.
 
 ### 17. Campaign and skirmish (`frame-mode`)
 

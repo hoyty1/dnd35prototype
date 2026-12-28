@@ -257,12 +257,14 @@ Store quirks (tracked in [KNOWN_ISSUES.md](../KNOWN_ISSUES.md)):
 - Only wands are prorated by charges; charged rings and wondrous items sell at half their full price whatever their charges (ITM-083).
 - `EconomyService` has its own `GetBuyPrice`, `GetSellPrice`/`GetSellValue` (base price or appraised value, then `StoreSelling.SellValue`), `BuyItem` and `SellItem`. `BuyItem` and `SellItem` have no game callers (only `Tests/Inventory/StoreSellingRulesTests.cs` calls `SellItem`); `SellItem` sells one unit of a stack (ITM-003). The EconomyService price methods and `CalculateTotalSellValue` are used only by tests (`Tests/Services/EconomyServiceTests.cs`, `Tests/Inventory/StoreSellingRulesTests.cs`), so those EconomyService checks do not cover the real store.
 
-**Gold pools.** There are two, and no code moves gold between them:
+**One purse** (gameplay loop step 16, 2026-12-28; `Campaign/Purse.cs`). `Purse` counts copper (PHB p.112): `TrySpend(cp)` takes all or nothing, `Add(cp)`, `WholeGp` (rounded down), `Changed`, and `Purse.Format(cp)` for a text like "3 gp 2 sp".
 
-| Pool | Field | Used by |
+| Purse | Whose | Used by |
 |---|---|---|
-| Party gold | `CampaignState.Gold` (`GameManager.Campaign`), changed through `EconomyService.PartyGold`; `GameManager.PartyGold/SpendGold/AddGold` go there; starts at 1000 | Store buy and sell, treasure coins |
-| Per-character | `CharacterStats.ComponentGold` (default 1000, CharacterStats.cs:301) | Crafting (`SpendComponentGold`), the priced material components no item stands for (`SpellComponentRules.SpendCostlyComponents`, every caster since batch 11 step 17; an NPC starts with 0) |
+| `GameManager.Campaign.Purse` | The party's, starts at 1000 gp | Store buy and sell and treasure coins, in whole gp through `EconomyService.PartyGold` (`GameManager.PartyGold/SpendGold/AddGold` go there); crafting and the priced material components no item stands for, of every member |
+| `CharacterStats.OwnPurse` | A creature's own, empty at the start | The same components and crafting of a creature that is no member of the party |
+
+`PurseOf.Of(stats)` picks the one that pays: the party's when `Campaign.MemberOf` knows the creature, whoever controls it, else its own (also in a static test without a campaign, which gives its characters money with `stats.OwnPurse.Add`). Rules code asks `PurseOf`, never one of the two by name. A refund goes through the same call. `EconomyService.OnGoldChanged` follows the purse, so the store's gold line also moves when a member crafts. Setting `PartyGold` makes the purse exactly that many gp and drops silver and copper; `SpendGold` and `AddGold` keep them. Item prices are whole gp (ITM-155, ITM-124).
 
 ## Crafting
 
@@ -273,14 +275,14 @@ CraftingWorkshopUI.Open(stats, spellcasting, Inventory)
   list: CraftableItemRegistry.GetItemsForFeat (rings, rods, wondrous, staves, +1..+5 arms/armor tiers)
         or Generate{Scroll,Potion,Wand}Definitions(known spells)   (debug mode: all spells)
   CraftingValidator.Validate   (:154) feat by name -> crafter CL -> cost -> CheckSpellSources
-        (crafter, party, scroll substitute) -> ComponentGold -> XP floor -> upgrade target
+        (crafter, party, scroll substitute) -> purse (PurseOf) -> XP floor -> upgrade target
   metamagic overlay for scrolls and wands (CraftingWorkshopUI.cs ~955-1050) recomputes level, DC and cost
-  CraftingExecutor.Execute     SpendComponentGold, SpendXP (with rollback)
+  CraftingExecutor.Execute     purse, SpendXP (with rollback)
         -> ApplyEnhancementUpgrade | CreateScroll/CreatePotion/CreateWand | ItemDatabase.CloneItem(def.ItemId)
         -> crafter's Inventory.AddItem -> CraftingTimeTracker.AdvanceDays
 ```
 
-Costs come from `CraftingCostCalculator.FromMarketPrice`: market/2 gp, market/25 XP, and max(1, market/1000) days. Gold comes from the crafter's `ComponentGold`, not party gold. `CraftingValidator.DebugMode` is a static property set from the workshop's debug toggle; it makes crafting free and instant, skips every check and shows all spells. The toggle state is a static field (`CraftingWorkshopUI._debugMode`) that is copied into `DebugMode` on every `Open`, so it persists across workshop opens.
+Costs come from `CraftingCostCalculator.FromMarketPrice`: market/2 gp, market/25 XP, and max(1, market/1000) days. Gold comes from the purse that pays for the crafter (`PurseOf`): the party's. `CraftingValidator.DebugMode` is a static property set from the workshop's debug toggle; it makes crafting free and instant, skips every check and shows all spells. The toggle state is a static field (`CraftingWorkshopUI._debugMode`) that is copied into `DebugMode` on every `Open`, so it persists across workshop opens.
 
 What each feat produces in practice:
 

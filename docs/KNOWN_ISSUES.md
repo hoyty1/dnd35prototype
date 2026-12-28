@@ -36,11 +36,11 @@ Entries per section:
 | [Characters, feats and classes](issues/CHR.md) | CHR | 0 | 58 | 140 | 198 | CHR-270 |
 | [Creatures, templates and summoning](issues/CRE.md) | CRE | 0 | 224 | 168 | 392 | CRE-487 |
 | [Encounters](issues/ENC.md) | ENC | 0 | 17 | 41 | 58 | ENC-067 |
-| [Items, store, crafting and treasure](issues/ITM.md) | ITM | 0 | 111 | 332 | 443 | ITM-562 |
+| [Items, store, crafting and treasure](issues/ITM.md) | ITM | 0 | 110 | 332 | 442 | ITM-562 |
 | [AI](issues/AI.md) | AI | 0 | 5 | 75 | 80 | AI-134 |
 | [UI](issues/UI.md) | UI | 0 | 4 | 68 | 72 | UI-077 |
 | [Tests](issues/TST.md) | TST | 0 | 1 | 39 | 40 | TST-064 |
-| **All** | | 0 | 625 | 1465 | 2090 | |
+| **All** | | 0 | 624 | 1465 | 2089 | |
 
 ## Top issues
 

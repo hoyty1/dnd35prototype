@@ -277,12 +277,13 @@ public static class CraftingValidator
         }
 
         // ============================== 5. GOLD CHECK (includes scroll costs) ==============================
-        if (crafter.ComponentGold < project.GoldCost)
+        Purse purse = PurseOf.Of(crafter);
+        if (purse.WholeGp < project.GoldCost)
         {
             project.IsValid = false;
             project.ValidationError = $"Insufficient gold. Need {project.GoldCost:N0} gp" +
                 (project.ScrollCostGp > 0 ? $" (includes {project.ScrollCostGp:N0} gp scrolls)" : "") +
-                $", have {crafter.ComponentGold:N0} gp.";
+                $", have {purse.WholeGp:N0} gp.";
             return project;
         }
 

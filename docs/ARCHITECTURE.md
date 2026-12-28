@@ -122,7 +122,7 @@ Awake-before-wiring caveat: `AddComponent<GameManager>()` runs `GameManager.Awak
 `GameManager.Awake` (:471-564) first calls `InitializeDiseaseAndPoisonDatabases`, then adds each MonoBehaviour service to the GameManager's own GameObject (not a separate one) with `_x ??= gameObject.GetComponent<T>() ?? gameObject.AddComponent<T>()`, then calls `Initialize(...)`. The `Initialize` signatures differ:
 
 - `AIService` and `CombatFlowService` take `(this)`.
-- `EconomyService` takes `(this, () => CombatUI, Campaign.StartingGold)` (1000) and changes the gold and stash of `GameManager.Campaign`; without a GameManager (unit tests) it keeps a `CampaignState` of its own. `Awake` then calls `BeginNewCampaign` (gameplay loop step 13).
+- `EconomyService` takes `(this, () => CombatUI, Campaign.StartingGold)` (1000) and changes the purse and stash of `GameManager.Campaign`; its `OnGoldChanged` follows the purse, whoever pays from it; without a GameManager (unit tests) it keeps a `CampaignState` of its own. `Awake` then calls `BeginNewCampaign` (gameplay loop step 13).
 - `SummoningService` and `EncounterService` take `(this, () => CombatUI)` (`SpellApplicationService`, which took `_conditionService` too, was deleted by batch 11 step 29, SPL-056).
 - `MovementService` takes `(Grid, GetAllCharacters)`; `ConditionService` takes `Func<List<CharacterController>>` only.
 - `InputService` takes a camera plus four callbacks, then `RegisterClickHandler` is called for five `InputMode` values.
@@ -324,11 +324,13 @@ Assets/Scripts/
                          Inventory/ (3), Spells/ (6), Encounter/ (6), Crafting/ (1), Wish/ (1)
   Services/ (15)         see Service layer
   Campaign/              what happens outside a fight (gameplay loop, docs/designs/gameplay_loop.md)
-    CampaignState.cs     gold, stash, numbers and members of the campaign (CampaignState, CampaignMember, Fallen; step 13);
+    CampaignState.cs     purse, stash, numbers and members of the campaign (CampaignState, CampaignMember, Fallen; step 13);
                          the one in play is GameManager.Campaign (_Core/GameManager.Campaign.cs)
     CampaignClock.cs     the campaign's time, GameManager.Campaign.Clock (step 14): rounds since day 1, 7:00. OnNewRound adds
                          each round of a fight, which raises nothing; Advance and AdvanceTo pass time outside a fight, cut at
                          every full hour (Advanced, HourPassed, DawnPassed). Nothing in play advances or listens to it yet
+    Purse.cs             money in copper (Purse), and whose purse pays (PurseOf: the party's one, Campaign.Purse, for a
+                         member, else CharacterStats.OwnPurse; step 16)
     PostFight/ (3)       PostFightContext, IPostFightDecider, UiPostFightDecider (step 5: the after-fight stages' data and
                          who answers them; the stages are _Core/GameManager.PostFight.cs)
   Encounters/ (14)       DMG dungeon tables, CSV parser, spawner, random encounter system,

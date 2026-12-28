@@ -16,8 +16,8 @@ using UnityEngine;
 /// Sources: the PHB starting packages (bard p.30, cleric p.33, druid p.37, paladin p.46, sorcerer p.55, wizard p.58),
 /// the DMG's NPC gear (DMG p.110-112: basic gear chosen by the DM; the sample NPCs list holy symbols, p.114-126) and
 /// decision D3's reading that the abbreviated NPC gear lists still carry the cheap kit. Priced components are never
-/// given: an NPC has them only when bought from its gear wealth or found (decision D3), so an NPC starts with no
-/// CharacterStats.ComponentGold (InitializeNPCFromDefinition). Eschew Materials (PHB p.94) does not drop the pouch:
+/// given: an NPC has them only when bought from its gear wealth or found (decision D3), so an NPC starts with an
+/// empty CharacterStats.OwnPurse (InitializeNPCFromDefinition). Eschew Materials (PHB p.94) does not drop the pouch:
 /// the feat waives no focus. Adds only what the inventory lacks, so a class package that already gave a pouch keeps one.
 /// </summary>
 public static class SpellComponentKit

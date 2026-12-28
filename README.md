@@ -61,7 +61,7 @@ Cancelling selection loads the `goblin_raiders` preset. The pre-combat hub has:
 - A store: party gold starts at 1000 gp, and items sell at 50%.
 - The party stash.
 - Spell preparation.
-- A crafting workshop with 8 item creation feats. Crafting spends each character's own `ComponentGold`, not party gold.
+- A crafting workshop with 8 item creation feats. Crafting and priced spell components are paid from the party's one purse, the same gold the store uses.
 
 After a victory you get DMG treasure by EL (coins go straight to party gold; gems and art are valued with the party's best Appraise check), a loot window (treasure plus enemy equipment) into the stash, XP, any level-ups, and an automatic full rest. Planar travel, creature traps and the DMG NPC-by-level templates have code but no gameplay entry point.
 

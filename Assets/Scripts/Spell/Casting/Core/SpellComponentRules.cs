@@ -35,7 +35,7 @@ using DND35e.Identifiers;
 /// Concentration check or spell failure still uses it up (PHB p.174: the casting process consumes it, and the XP Cost
 /// paragraph treats XP like a material component, expended whether or not the casting succeeds), and a cast cancelled
 /// at the attack of opportunity prompt gives it back with the slot; a priced material component that no item stands
-/// for is paid from CharacterStats.ComponentGold (ITM-029).
+/// for is paid from the caster's purse (PurseOf: the party's one purse for a member, else the creature's own).
 /// </summary>
 public static class SpellComponentRules
 {
@@ -174,9 +174,9 @@ public static class SpellComponentRules
                     goldNeeded += comp.GpCost;
                 }
             }
-            if (goldNeeded > 0 && stats.ComponentGold < goldNeeded)
+            if (goldNeeded > 0 && PurseOf.Of(stats).WholeGp < goldNeeded)
             {
-                missing = $"{goldNeeded:N0} gp of material components (has {stats.ComponentGold:N0} gp)";
+                missing = $"{goldNeeded:N0} gp of material components (has {PurseOf.Of(stats).WholeGp:N0} gp)";
                 return ReasonNoCostlyComponent;
             }
         }
@@ -251,7 +251,7 @@ public static class SpellComponentRules
     /// Spends the priced material components of <paramref name="spell"/> once its slot is spent (PHB p.174): each
     /// component item is taken from the pack or, failing that, from a hand, as <see cref="Refusal(CharacterController, SpellData, CastSource, out string)"/>
     /// finds it (recorded in <paramref name="removed"/> with its pack index, or <see cref="RightHandIndex"/> or
-    /// <see cref="LeftHandIndex"/>, for a refund) and the rest is paid from CharacterStats.ComponentGold
+    /// <see cref="LeftHandIndex"/>, for a refund) and the rest is paid from the caster's purse
     /// (<paramref name="goldSpent"/>). Nothing for an exempt
     /// source or the divine version of an M/DF spell. Returns the log line, or null when nothing was spent.
     /// </summary>
@@ -268,6 +268,7 @@ public static class SpellComponentRules
             return null;
 
         Inventory inv = caster.GetInventoryData();
+        Purse purse = PurseOf.Of(caster.Stats);
         var spent = new List<string>();
         foreach (SpellMaterialComponent comp in req.MaterialComponents)
         {
@@ -303,8 +304,8 @@ public static class SpellComponentRules
             }
             else
             {
-                int cost = Math.Min(comp.GpCost, Math.Max(0, caster.Stats.ComponentGold));
-                caster.Stats.ComponentGold -= cost;
+                int cost = Math.Min(comp.GpCost, purse.WholeGp);
+                purse.TrySpend(cost * (long)Purse.CpPerGp);
                 goldSpent += cost;
                 spent.Add(comp.GetDisplayString());
             }
@@ -313,7 +314,7 @@ public static class SpellComponentRules
             inv.RecalculateStats();
         if (spent.Count == 0)
             return null;
-        string gold = goldSpent > 0 ? $" ({caster.Stats.ComponentGold:N0} gp of components left)" : "";
+        string gold = goldSpent > 0 ? $" ({purse.WholeGp:N0} gp of components left)" : "";
         return $"{caster.Stats.CharacterName} uses up {string.Join(" and ", spent)} casting {spell.Name}{gold}.";
     }
 
@@ -322,7 +323,7 @@ public static class SpellComponentRules
     {
         if (caster == null || caster.Stats == null)
             return;
-        caster.Stats.ComponentGold += Math.Max(0, goldSpent);
+        PurseOf.Of(caster.Stats).Add(goldSpent * (long)Purse.CpPerGp);
         if (removed == null || removed.Count == 0)
             return;
         Inventory inv = caster.GetInventoryData();

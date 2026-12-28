@@ -67,7 +67,7 @@ internal sealed class CastResourceSnapshot
     // a cast cancelled at the AoO prompt gives them back with the slot.
     /// <summary>The component items taken from the pack, with their pack index.</summary>
     public List<KeyValuePair<int, ItemData>> ComponentItemsSpent;
-    /// <summary>The CharacterStats.ComponentGold the spend paid.</summary>
+    /// <summary>The gp the spend paid from the caster's purse (<see cref="PurseOf"/>); a refund puts them back there.</summary>
     public int ComponentGoldSpent;
 
     /// <summary>

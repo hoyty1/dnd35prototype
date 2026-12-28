@@ -148,6 +148,7 @@ public partial class GameManager : MonoBehaviour
     private readonly List<string> _activeEncounterEnemyIds = new List<string>();
 
     // Party resources: kept in Campaign, changed through EconomyService (legacy accessors kept for backward compatibility).
+    // Whole gp: the purse itself counts copper (Campaign.Purse, gameplay loop step 16).
     public event Action<int> OnGoldChanged;
 
     /// <summary>Public accessor to the EconomyService for systems that need direct access.</summary>
@@ -155,20 +156,13 @@ public partial class GameManager : MonoBehaviour
 
     public int PartyGold
     {
-        get => Campaign.Gold;
+        get => Campaign.Purse.WholeGp;
         set
         {
             if (_economyService != null)
                 _economyService.PartyGold = value;
             else
-            {
-                int clamped = Mathf.Max(0, value);
-                if (Campaign.Gold == clamped)
-                    return;
-                Campaign.Gold = clamped;
-                Debug.Log($"[Gold] Party gold is now {clamped} gp");
-                OnGoldChanged?.Invoke(clamped);
-            }
+                Campaign.Purse.SetTo(Mathf.Max(0, value) * (long)Purse.CpPerGp); // before the services exist nobody listens yet
         }
     }
 
@@ -178,17 +172,15 @@ public partial class GameManager : MonoBehaviour
             return _economyService.SpendGold(amount);
 
         // Fallback (before service init)
-        if (amount <= 0) return true;
-        if (PartyGold >= amount) { PartyGold -= amount; return true; }
-        return false;
+        return Campaign.Purse.TrySpend(amount * (long)Purse.CpPerGp);
     }
 
     public void AddGold(int amount)
     {
         if (_economyService != null)
             _economyService.AddGold(amount);
-        else if (amount > 0)
-            PartyGold += amount;
+        else
+            Campaign.Purse.Add(amount * (long)Purse.CpPerGp);
     }
 
     // Endless combat-loop session stats (the campaign's numbers).

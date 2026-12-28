@@ -342,10 +342,10 @@ public static class CraftingSystemTests
 
         // Test gold spending
         var goldStats = CreateTestStats("GoldTest", 5, 15000, 3000);
-        AssertTrue("SpendGold 2000 success", goldStats.SpendComponentGold(2000));
-        AssertEqual("Gold after spend", 1000, goldStats.ComponentGold);
-        AssertTrue("SpendGold 2000 fail", !goldStats.SpendComponentGold(2000));
-        AssertEqual("Gold unchanged", 1000, goldStats.ComponentGold);
+        AssertTrue("SpendGold 2000 success", PurseOf.Of(goldStats).TrySpend(2000 * Purse.CpPerGp));
+        AssertEqual("Gold after spend", 1000, goldStats.OwnPurse.WholeGp);
+        AssertTrue("SpendGold 2000 fail", !PurseOf.Of(goldStats).TrySpend(2000 * Purse.CpPerGp));
+        AssertEqual("Gold unchanged", 1000, goldStats.OwnPurse.WholeGp);
 
         // Level 1 character at 0 XP
         var l1Stats = CreateTestStats("L1", 1, 0, 100);
@@ -383,9 +383,9 @@ public static class CraftingSystemTests
         {
             CharacterName = name,
             Level = level,
-            ExperiencePoints = xp,
-            ComponentGold = gold
+            ExperiencePoints = xp
         };
+        stats.OwnPurse.Add(gold * (long)Purse.CpPerGp);
         return stats;
     }
 

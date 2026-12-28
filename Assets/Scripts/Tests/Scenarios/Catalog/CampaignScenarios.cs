@@ -20,6 +20,7 @@ namespace Tests.Scenarios
             yield return ScenarioCatalog.Safe("CampaignScenarios campaign/smoke", Smoke);
             yield return ScenarioCatalog.Safe("CampaignScenarios campaign/smoke-levelup", SmokeLevelUp);
             yield return ScenarioCatalog.Safe("CampaignScenarios campaign/smoke-day", SmokeDay);
+            yield return ScenarioCatalog.Safe("CampaignScenarios campaign/smoke-purse", SmokePurse);
             yield return ScenarioCatalog.Safe("CampaignScenarios campaign/dmg-dungeon", () => DmgDungeon("campaign/dmg-dungeon", 1));
             yield return ScenarioCatalog.Safe("CampaignScenarios campaign/dmg-dungeon-3rd", () => DmgDungeon("campaign/dmg-dungeon-3rd", 3));
         }
@@ -222,6 +223,62 @@ namespace Tests.Scenarios
                 .Turn("cleric", 1, Step.Cast(SpellNames.SHIELD_OF_FAITH, "wizard"))
                 .Turn("rogue", 1, Step.Move(8, 10), Step.Attack("goblin"))
                 .Expect("The game detects the victory", Expect.All(Expect.GameDetectedEnd(), Expect.Outcome(Outcome.Victory), Expect.AssertsPass()))
+                .Build();
+        }
+
+        // ── campaign/smoke-purse ────────────────────────────────────────
+
+        /// <summary>The party's gold at the start, and the holy water and silver dust of a Consecrate (PHB p.212).</summary>
+        private const int PoorGold = 49, ConsecrateGp = 50;
+
+        /// <summary>
+        /// Two fights of a 3rd-level party against one goblin of 1 hit point (gameplay loop step 16, ITM-029). The party has 1 gp
+        /// too little for the cleric's Consecrate, so she is refused it in the first fight; the coins found there pay for it in
+        /// the second. With seeds whose first treasure has no coins she is refused it again, and the checks say so.
+        /// </summary>
+        private static ScenarioDef SmokePurse()
+        {
+            int Paid(LegRecord l) => l.GoldStart >= ConsecrateGp ? ConsecrateGp : 0;
+            var spec = new CampaignSpec { StartLevel = 3, MaxLegs = 2 }
+            .Check("Two won fights", run => First(run, l => run.Legs.Count == 2 && run.StopReason == CampaignRun.AllPlayed && l.Outcome == Outcome.Victory,
+                l => run.Legs.Count + " legs, " + run.StopReason + ", " + l.Outcome))
+            .Check("The coins of the first fight pay for the component in the second: one purse", run => First(run, l =>
+                l.GoldStart == (l.Leg.Number == 1 ? PoorGold : run.Legs[0].GoldEnd) && l.GoldEnd == l.GoldStart - Paid(l) + l.Coins,
+                l => l.GoldStart + " gp - " + Paid(l) + " + " + l.Coins + " in coins -> " + l.GoldEnd));
+
+            return Scenario.Define("campaign/smoke-purse", "The coins of one fight pay for a spell component in the next")
+                .Tags("campaign")
+                .Covers("ITM-029", "PHB p.174")
+                .MaxRounds(3)
+                .Campaign(spec)
+                .Pc("fighter", ActorSource.QuickStart("Fighter", 3), 6, 9, Control.Idle)
+                .Pc("rogue", ActorSource.QuickStart("Rogue", 3), 6, 11, Control.Scripted)
+                .Pc("cleric", ActorSource.QuickStart("Cleric", 3), 5, 10, Control.Ui)
+                .Pc("wizard", ActorSource.QuickStart("Wizard", 3), 4, 11, Control.Idle)
+                .Npc("goblin", "goblin", 9, 9, Control.Idle)
+                .Hp("goblin", 1)
+                .Tweak("cleric", c =>
+                {
+                    CastPipelineScenarios.Prepare(c, 2, SpellNames.CONSECRATE);
+                    GameManager.Instance.PartyGold = PoorGold;
+                })
+                .Initiative("cleric", "rogue", "fighter", "wizard", "goblin")
+                .Force(20, 19, null, -1)
+                .Turn("cleric", 1,
+                    Step.Assert("note the gold", ctx => { ctx.Note("gold " + ctx.Gm.PartyGold); return true; }),
+                    Step.CastAt(SpellNames.CONSECRATE, 3, 10))
+                .Turn("rogue", 1, Step.Move(8, 10), Step.Attack("goblin"))
+                .Expect("The game detects the victory", Expect.All(Expect.GameDetectedEnd(), Expect.Outcome(Outcome.Victory), Expect.AssertsPass()))
+                .Expect("The cleric casts Consecrate exactly when the party's purse has its 50 gp (PHB p.174, p.212)", v =>
+                {
+                    TraceEvent note = v.Of("note").FirstOrDefault(e => (e.Str("text") ?? "").StartsWith("gold ", StringComparison.Ordinal));
+                    TraceEvent cast = v.Steps("cleric", "Cast", 1).FirstOrDefault();
+                    if (note == null || cast == null)
+                        return ExpectResult.Fail("no note of the gold, or no cast");
+                    int gold = int.Parse(note.Str("text").Substring("gold ".Length));
+                    string detail = gold + " gp, the cast " + cast.Str("status") + ", " + (cast.Str("note") ?? "no note");
+                    return cast.Str("status") == (gold >= ConsecrateGp ? "done" : "refused") ? ExpectResult.Pass(detail, cast.Seq) : ExpectResult.Fail(detail, cast.Seq);
+                })
                 .Build();
         }
 

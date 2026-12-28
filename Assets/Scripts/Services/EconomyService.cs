@@ -20,6 +20,8 @@ public class EconomyService : MonoBehaviour
 
     /// <summary>GameManager.Campaign since <see cref="Initialize"/>; a service without a GameManager (unit tests) keeps its own.</summary>
     private CampaignState _campaign = new CampaignState();
+    /// <summary>The purse whose changes this service tells on (<see cref="OnGoldChanged"/>).</summary>
+    private Purse _heard;
 
     // Cached references set during Initialize().
     private GameManager _gameManager;
@@ -27,24 +29,26 @@ public class EconomyService : MonoBehaviour
 
     // ==================== EVENTS ====================
 
-    /// <summary>Fired whenever party gold changes. Payload = new gold total.</summary>
+    /// <summary>Fired whenever the party's purse changes, whoever paid from it (step 16). Payload = the new total in whole gp.</summary>
     public event Action<int> OnGoldChanged;
 
     // ==================== PROPERTIES ====================
 
-    /// <summary>Current party gold. Clamped to >= 0.</summary>
+    /// <summary>
+    /// The whole gold pieces in the party's purse, rounded down (CampaignState.Purse counts copper). Setting it makes the
+    /// purse exactly that much, silver and copper gone: to buy or earn, use <see cref="SpendGold"/> and <see cref="AddGold"/>.
+    /// </summary>
     public int PartyGold
     {
-        get => _campaign.Gold;
+        get => _campaign.Purse.WholeGp;
         set
         {
-            int clamped = Mathf.Max(0, value);
-            if (_campaign.Gold == clamped)
+            long copper = Mathf.Max(0, value) * (long)Purse.CpPerGp;
+            if (_campaign.Purse.Copper == copper)
                 return;
 
-            _campaign.Gold = clamped;
-            Debug.Log($"[Economy][Gold] Party gold is now {clamped} gp");
-            OnGoldChanged?.Invoke(clamped);
+            _campaign.Purse.SetTo(copper);
+            Debug.Log($"[Economy][Gold] Party gold is now {PartyGold} gp");
         }
     }
 
@@ -65,11 +69,24 @@ public class EconomyService : MonoBehaviour
     {
         _gameManager = gameManager;
         _combatUIProvider = combatUIProvider;
+        if (_heard != null)
+            _heard.Changed -= TellGoldChanged;
         _campaign = gameManager != null ? gameManager.Campaign : new CampaignState();
-        _campaign.StartingGold = _campaign.Gold = startingGold;
+        _campaign.StartingGold = startingGold;
+        _campaign.Purse.SetTo(startingGold * (long)Purse.CpPerGp);
         _campaign.NewStash();
+        _heard = _campaign.Purse;
+        _heard.Changed += TellGoldChanged;
 
         Debug.Log($"[Economy] EconomyService initialized | startingGold={startingGold}");
+    }
+
+    private void TellGoldChanged() => OnGoldChanged?.Invoke(PartyGold);
+
+    private void OnDestroy()
+    {
+        if (_heard != null)
+            _heard.Changed -= TellGoldChanged;
     }
 
     /// <summary>Clean up on destruction or combat end.</summary>
@@ -89,9 +106,8 @@ public class EconomyService : MonoBehaviour
         if (amount <= 0)
             return true;
 
-        if (PartyGold >= amount)
+        if (_campaign.Purse.TrySpend(amount * (long)Purse.CpPerGp))
         {
-            PartyGold -= amount;
             Debug.Log($"[Economy][Gold] Spent {amount} gp. Remaining: {PartyGold} gp");
             return true;
         }
@@ -108,7 +124,7 @@ public class EconomyService : MonoBehaviour
         if (amount <= 0)
             return;
 
-        PartyGold += amount;
+        _campaign.Purse.Add(amount * (long)Purse.CpPerGp);
         Debug.Log($"[Economy][Gold] Gained {amount} gp. Total: {PartyGold} gp");
     }
 

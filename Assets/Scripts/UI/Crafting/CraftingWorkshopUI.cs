@@ -1034,10 +1034,10 @@ public class CraftingWorkshopUI : MonoBehaviour
             string itemTypeLabel = isWand ? "metamagic wand" : "metamagic scroll";
             if (!CraftingValidator.DebugMode && _crafterStats != null)
             {
-                if (_crafterStats.ComponentGold < _currentProject.GoldCost)
+                if (PurseOf.Of(_crafterStats).WholeGp < _currentProject.GoldCost)
                 {
                     _currentProject.IsValid = false;
-                    _currentProject.ValidationError = $"Insufficient gold for {itemTypeLabel}. Need {_currentProject.GoldCost:N0} gp, have {_crafterStats.ComponentGold:N0} gp.";
+                    _currentProject.ValidationError = $"Insufficient gold for {itemTypeLabel}. Need {_currentProject.GoldCost:N0} gp, have {PurseOf.Of(_crafterStats).WholeGp:N0} gp.";
                 }
                 else if (_currentProject.XPCost > _crafterStats.MaxSpendableXP())
                 {
@@ -1278,7 +1278,7 @@ public class CraftingWorkshopUI : MonoBehaviour
         }
 
         summary += $"\n\nAfter crafting:\n" +
-            $"  Gold: {_crafterStats.ComponentGold:N0} → {_crafterStats.ComponentGold - project.GoldCost:N0} gp\n" +
+            $"  Gold: {PurseOf.Of(_crafterStats).WholeGp:N0} → {PurseOf.Of(_crafterStats).WholeGp - project.GoldCost:N0} gp\n" +
             $"  XP: {_crafterStats.ExperiencePoints:N0} → {_crafterStats.ExperiencePoints - project.XPCost:N0}";
 
         _confirmText.text = summary;
@@ -1297,7 +1297,7 @@ public class CraftingWorkshopUI : MonoBehaviour
 
         _statsBarText.text = $"Crafter: {_crafterStats.CharacterName} | " +
             $"Level {_crafterStats.Level} | CL {cl} | " +
-            $"Gold: {_crafterStats.ComponentGold:N0} gp | " +
+            $"Gold: {PurseOf.Of(_crafterStats).WholeGp:N0} gp | " +
             $"XP: {_crafterStats.ExperiencePoints:N0} (max spendable: {maxXP:N0})";
     }
 

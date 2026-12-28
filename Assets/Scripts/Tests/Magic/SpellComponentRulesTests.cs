@@ -238,9 +238,9 @@ public static class SpellComponentRulesTests
         Assert(Refusal(wizard, Pack(wizard), SpellNames.HOLD_PERSON, "Wizard") == SpellComponentRules.ReasonNoPouch,
             "F/DF: the wizard's Hold Person needs its focus (in the pouch)");
         CharacterStats consecrator = Stats("Cleric", 5, Alignment.NeutralGood);
-        consecrator.ComponentGold = 0;
+        consecrator.OwnPurse.SetTo(0);
         string consecratePoor = Refusal(consecrator, Pack(consecrator, ItemIDs.HOLY_SYMBOL_WOODEN), SpellNames.CONSECRATE, "Cleric");
-        consecrator.ComponentGold = 50;
+        consecrator.OwnPurse.SetTo(50 * Purse.CpPerGp);
         string consecrateNoSymbol = Refusal(consecrator, Pack(consecrator), SpellNames.CONSECRATE, "Cleric");
         string consecrateOk = Refusal(consecrator, Pack(consecrator, ItemIDs.HOLY_SYMBOL_WOODEN), SpellNames.CONSECRATE, "Cleric");
         Assert(consecratePoor == SpellComponentRules.ReasonNoCostlyComponent && consecrateNoSymbol == SpellComponentRules.ReasonNoDivineFocus && consecrateOk == null,
@@ -256,23 +256,23 @@ public static class SpellComponentRulesTests
         Assert(Refusal(sorcerer, Pack(sorcerer), SpellNames.BLESS, "Sorcerer") == null,
             "A creature casting a cleric spell as an arcane spell (a dragon, MM p.69) needs no divine focus (decision D3)");
 
-        // Priced components and foci are items (or component gold), never in the pouch.
+        // Priced components and foci are items (or paid from the purse), never in the pouch.
         CharacterStats stoneskinner = Stats("Wizard", 7);
         Assert(Refusal(stoneskinner, Pack(stoneskinner, ItemIDs.COMPONENT_SPELL_POUCH), SpellNames.STONESKIN, "Wizard") == SpellComponentRules.ReasonNoCostlyComponent
                && Refusal(stoneskinner, Pack(stoneskinner, ItemIDs.COMPONENT_DIAMOND_DUST), SpellNames.STONESKIN, "Wizard") == SpellComponentRules.ReasonNoPouch
                && Refusal(stoneskinner, Pack(stoneskinner, ItemIDs.COMPONENT_SPELL_POUCH, ItemIDs.COMPONENT_DIAMOND_DUST), SpellNames.STONESKIN, "Wizard") == null,
             "Stoneskin needs the pouch (granite) and the 250 gp of diamond dust (PHB p.284)");
         CharacterStats identifier = Stats("Wizard", 3);
-        identifier.ComponentGold = 99;
+        identifier.OwnPurse.SetTo(99 * Purse.CpPerGp);
         string identifyPoor = Refusal(identifier, Pack(identifier, ItemIDs.COMPONENT_SPELL_POUCH), SpellNames.IDENTIFY, "Wizard");
-        identifier.ComponentGold = 100;
+        identifier.OwnPurse.SetTo(100 * Purse.CpPerGp);
         string identifyRich = Refusal(identifier, Pack(identifier, ItemIDs.COMPONENT_SPELL_POUCH), SpellNames.IDENTIFY, "Wizard");
         string identifyNoPouch = Refusal(identifier, Pack(identifier), SpellNames.IDENTIFY, "Wizard");
         Assert(identifyPoor == SpellComponentRules.ReasonNoCostlyComponent && identifyRich == null && identifyNoPouch == SpellComponentRules.ReasonNoPouch,
-            "Identify's 100 gp pearl with no item is paid from component gold (ITM-029), and its wine and owl feather come from the pouch (PHB p.243)",
+            "Identify's 100 gp pearl with no item is paid from the caster's purse, and its wine and owl feather come from the pouch (PHB p.243)",
             Show(identifyPoor) + " / " + Show(identifyRich) + " / " + Show(identifyNoPouch));
         CharacterStats warder = Stats("Cleric", 5, Alignment.NeutralGood);
-        warder.ComponentGold = 200;
+        warder.OwnPurse.SetTo(200 * Purse.CpPerGp);
         string glyphNoPouch = Refusal(warder, Pack(warder, ItemIDs.HOLY_SYMBOL_WOODEN), SpellNames.GLYPH_OF_WARDING, "Cleric");
         string glyphPouch = Refusal(warder, Pack(warder, ItemIDs.HOLY_SYMBOL_WOODEN, ItemIDs.COMPONENT_SPELL_POUCH), SpellNames.GLYPH_OF_WARDING, "Cleric");
         Assert(glyphNoPouch == SpellComponentRules.ReasonNoPouch && glyphPouch == null,

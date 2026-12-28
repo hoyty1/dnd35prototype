@@ -777,6 +777,17 @@
       "notes": "Gameplay loop step 13 (2026-12-28): the campaign's state (CampaignState, GameManager.Campaign): gold and stash are one thing from GameManager, EconomyService and the state, each change told once; the default stash is filled once; GameManager.BeginNewCampaign starts clean, the ring and crafting counters included (CORE-043), and a ring still worn has its uses; the party's members by object and by id, with a hidden slot, a fifth without a place, dead, replaced by new characters or by a test preset (CORE-004); a won fight with its rest keeps gold, stash, members and counters; New Party after a defeat; a smaller party after one, whose empty places bring no hero of the lost party back; who listens for crafting days stays; loot, XP and rest take no time on the clock (step 14, until step 29). Needs a scene GameManager and grid: the party slots hold the suite's own characters (Harness_OnPartySlots), and the session is put back afterwards (Harness_KeepSession)."
     },
     {
+      "type": "Tests.Campaign.PurseTests",
+      "needs": "play",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 37,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Gameplay loop step 16 (2026-12-28; ITM-029): the purse (Purse, PurseOf): copper to silver to gold (PHB p.112), a spend that cannot be paid changes nothing, each change told once, an amount in words, nobody starts with money of his own. With a scene GameManager: every party member, the store and the workshop share the party's purse, and who controls a member does not matter; the wizard's pearl and the cleric's silver dust come out of the same money, and coins found pay for the next one; an enemy pays from its own purse by the same code, also when it fights for the party; a cancelled cast's and a failed crafting's money goes back where it came from; gp transactions leave the silver and copper alone; a new campaign fills the same purse. One error log is meant: the item that cannot be made."
+    },
+    {
       "type": "Tests.Campaign.LevelUpRulesTests",
       "needs": "play",
       "skip": "",
