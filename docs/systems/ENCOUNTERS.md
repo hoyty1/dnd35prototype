@@ -11,7 +11,9 @@ Related docs: [../architecture/ai-encounters-ui.md](../architecture/ai-encounter
 ## 1. The loop at a glance
 
 ```
-GameManager.PromptEncounterSelection                       _Core/GameManager.cs:761
+StartMenuUI: "New campaign" | "Skirmish"                   UI/Start/StartMenuUI.cs -> GameManager.BeginSession(mode)
+  character creation -> OnCharacterCreationComplete4
+GameManager.PromptEncounterSelection                       _Core/GameManager.cs
   EncounterSelectionUI.Open(presets, onSelect, onStartRandomEncounter, onCancel, party levels)
     preset card        -> onSelect(presetId)       -> ApplyEncounterPreset       GameManager.cs:1772
     "Random Encounter" -> RandomEncounterGeneratorUI -> RandomEncounterSystem.Generate
@@ -28,7 +30,7 @@ GameManager.PromptEncounterSelection                       _Core/GameManager.cs:
     RestorePartyAfterCombat (full rest, CORE-015) -> EndPostFight -> PromptEncounterSelection
 ```
 
-The enemies are spawned when the encounter is chosen, before the pre-combat hub opens. There is no overworld, dungeon map, travel clock or wandering-monster check. The player picks the next encounter by hand every time.
+The enemies are spawned when the encounter is chosen, before the pre-combat hub opens. Since gameplay loop step 17 (2026-12-28) a session is a *skirmish* (this loop, with the test presets; the default, and what the harness and the static suites play) or a *campaign* (`GameManager.Mode`). Until step 24 of [designs/gameplay_loop.md](../designs/gameplay_loop.md) the campaign runs through the same encounter list; its one difference is the "End campaign" button there, which after a question gives the party up and opens the start menu. There is no overworld, dungeon map, travel clock or wandering-monster check. The player picks the next encounter by hand every time.
 
 ## 2. The four encounter sources
 
@@ -194,7 +196,7 @@ Deviations from the DMG: the 1 + ceil(log2 n) rule gives four creatures CR + 3 i
 
 `ChallengeRatingUtils.CrToXp` is commented as the "DMG 3.5e XP table" but is not a DMG table (not re-checked against the book; it does not match the DMG ch.2 XP award table at any character level). It maps CR 1-3 to 300/600/900 and CR 4-20 to 1,200, 1,600, 2,400, 3,200, 4,800 ... 307,200 (doubling every two CRs), with fractions 1/10 to 1/2 at 15-150. It feeds the mixed-group EL above, the generator's "Total XP" line, preset-card tiers and the session XP statistic. It does not affect XP awards.
 
-APL: `ChallengeRatingUtils.CalculateAPL` rounds the average, subtracts 1 for fewer than 4 PCs and adds 1 for more than 6. `ExperienceCalculator` uses no APL since CHR-004 (2026-10-14): XP is looked up per character level. `EncounterService.CalculateAPL` (floor) has no callers. `GameManager.GetCurrentPartyAverageLevel` (rounded average) is passed to `EncounterSelectionUI.Open`, which only uses it to fill default party levels and then replaces it with `ChallengeRatingUtils.CalculateAPL`.
+APL: `ChallengeRatingUtils.CalculateAPL` rounds the average, subtracts 1 for fewer than 4 PCs and adds 1 for more than 6. `ExperienceCalculator` uses no APL since CHR-004 (2026-10-14): XP is looked up per character level. `EncounterService.CalculateAPL` (floor) has no callers. `GameManager.GetCurrentPartyAverageLevel` (rounded average) is passed to `EncounterSelectionUI.Open`, which only uses it to fill default party levels and then replaces it with `ChallengeRatingUtils.CalculateAPL`. The party's size there is the number of characters with stats, so an empty slot does not count (CORE-046, 2026-12-28; before, it was always 4).
 
 ### 4.3 Difficulty bands
 
@@ -295,7 +297,7 @@ What a feature that interrupts a rest or a journey with an encounter would call 
 |---|---|---|
 | Roll an encounter | `DungeonEncounterTableManager.GenerateRandomEncounter(dungeonLevel, partyLevel)` (static, returns `EncounterDefinition`), or `RandomEncounterSystem.Generate` | Same paths as the manual sources (section 2) |
 | Prepare and load it | `StartDungeonEncounter(EncounterDefinition)`, `StartDungeonEncounterFromResult(SpawnResult)` and `PrepareDungeonEncounter` in Encounters/GameManager.DungeonEncounters.cs (public, lines 42, 105, 136) | Unwired (ENC-015). `StartDungeonEncounter` first cleans up the previous encounter's `spawn_*` entries (`DungeonEncounterSpawner.CleanupSpawnEntries`), then runs `DungeonEncounterSpawner.PrepareEncounter`, then calls `ApplyRandomEncounter(ids, null)`; `StartDungeonEncounterFromResult` skips the prepare step. It does not open the pre-combat hub and does not start combat. The best candidate entry point |
-| Load enemies | `GameManager.ApplyRandomEncounter(ids, generated)` (private, GameManager.cs:1693) | Clears every test flag, calls `RestoreStandardPartyLayout` (GameManager.TestConfigs.cs:1889), then `SetupEnemyEncounter`, `SetupNPCIcons` and `UpdateAllStatsUI`. `RestoreStandardPartyLayout` re-activates PC1-PC4 and their panels; it does not move them |
+| Load enemies | `GameManager.ApplyRandomEncounter(ids, generated)` (private, GameManager.cs:1693) | Clears every test flag, calls `RestoreStandardPartyLayout` (GameManager.TestConfigs.cs:1889), then `SetupEnemyEncounter`, `SetupNPCIcons` and `UpdateAllStatsUI`. `RestoreStandardPartyLayout` shows the slots of PC1-PC4 that hold a member of the party, and their panels, and hides the others; it does not move them |
 | Pre-combat hub | `OpenPreCombatHubPhase` (private, GameManager.cs:1406) | Opened by the `onStartRandomEncounter` callback in `PromptEncounterSelection` right after `ApplyRandomEncounter`, not by `ApplyRandomEncounter` itself. It unlocks the stash and offers the store, spell preparation and crafting, which is wrong for an ambush during a rest |
 | Start combat | `ForceStartEncounterFromPreCombat` (private, GameManager.cs:1601; closes the hub UIs, locks the stash, calls `StartCombat`) or public `StartCombat()` (GameManager.cs:3550) | `StartEncounterFromPreCombat` adds the unprepared-caster warning |
 

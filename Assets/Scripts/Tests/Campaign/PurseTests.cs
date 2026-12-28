@@ -276,7 +276,7 @@ public static class PurseTests
     {
         Purse purse = gm.Campaign.Purse;
         purse.SetTo(7);
-        gm.BeginNewCampaign(1000);
+        gm.BeginSession(SessionMode.Skirmish);
         Assert(gm.Campaign.Purse == purse && purse.Copper == Gp(1000), "A new campaign fills the same purse, the old copper gone", Purse.Format(purse.Copper));
     }
 }

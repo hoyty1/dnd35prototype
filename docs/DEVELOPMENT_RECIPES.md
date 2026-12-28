@@ -684,7 +684,7 @@ Pitfalls:
 - Creatures without a preset square take the default layout (`EncounterSpawnPlacement`: the five old squares, then spread out from (15,10)), so presets with more than 5 creatures (`creature_showcase`, `tier1_vermin_rats`, `tier1_3_showcase`, `undead_showcase`) and random and dungeon encounters all spawn on the grid.
 - Unknown NPC ids are caught only at spawn (slot deactivated). `GetEncounterPreset` returns the FIRST preset for an unknown id, so a typo loads the wrong fight.
 - Every `_isXxx` flag must be reset in `ApplyRandomEncounter`, or it leaks into random, custom and dungeon encounters.
-- `ConfigureXxxTestParty` overwrites PC1-PC4; `RestoreStandardPartyLayout` only re-activates them, so a later normal fight probably keeps the test characters.
+- `ConfigureXxxTestParty` overwrites PC1-PC4; `RestoreStandardPartyLayout` only shows the slots that hold a member of the party, so a later normal fight keeps the test characters (CORE-004).
 
 ## Add a combat scenario
 

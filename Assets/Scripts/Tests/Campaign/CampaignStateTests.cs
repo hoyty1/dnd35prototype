@@ -41,7 +41,7 @@ public static class CampaignStateTests
         else
         {
             Random.State dice = Random.state;
-            gm.Harness_KeepSession(() =>
+            gm.Harness_KeepScreens(() => gm.Harness_KeepSession(() => // New Party opens the start menu and creation
             {
                 TestOneGoldOneStash(gm);
                 TestNewCampaign(gm);
@@ -52,7 +52,7 @@ public static class CampaignStateTests
                 WithParty(gm, party => TestWonFight(gm, party));
                 WithParty(gm, party => TestNewPartyAfterDefeat(gm, party));
                 TestBuiltForATest(gm);
-            });
+            }));
             Random.state = dice;
         }
 
@@ -230,7 +230,7 @@ public static class CampaignStateTests
         campaign.LastDawn = 2;
         campaign.Join("Old Hero", 0, null);
         campaign.Join("Dead Hero", -1, null).Fallen = new Fallen();
-        gm.BeginNewCampaign(1000);
+        gm.BeginSession(SessionMode.Skirmish);
         Assert(gm.Campaign == campaign && gm.PartyGold == 1000 && campaign.StartingGold == 1000 && gm.PartyStash.Count == 0 && !campaign.StashSeeded,
             "A new campaign has the starting gold and a new stash", $"({gm.PartyGold} gp, {gm.PartyStash.Count} items)");
         Assert(gm.CompletedCombatCount == 0 && gm.TotalLootItemsCollected == 0 && gm.TotalEncounterXPDefeated == 0 && campaign.RestsTaken == 0
@@ -242,7 +242,7 @@ public static class CampaignStateTests
         CraftingTimeTracker.OnDaysAdvanced += hear;
         try
         {
-            gm.BeginNewCampaign(1000);
+            gm.BeginSession(SessionMode.Skirmish);
             CraftingTimeTracker.AdvanceDays(2);
         }
         finally
@@ -258,7 +258,7 @@ public static class CampaignStateTests
         SpendCounters();
         RingUseTracker rings = RingUseTracker.Instance;
         bool spent = !rings.HasDailyUsesRemaining("campaign_state_ring", "daily") && !rings.HasWeeklyUsesRemaining("campaign_state_ring", "weekly");
-        gm.BeginNewCampaign(1000);
+        gm.BeginSession(SessionMode.Skirmish);
         Assert(spent && rings.GetDailyUsesRemaining("campaign_state_ring", "daily") == 1 && rings.GetWeeklyUsesRemaining("campaign_state_ring", "weekly") == 1,
             "In a new campaign a ring has all its daily and weekly uses");
         rings.UnregisterRing("campaign_state_ring");
@@ -300,23 +300,26 @@ public static class CampaignStateTests
         Assert(campaign.MemberOf(party[0]) == tester && campaign.Members.Count == 4 && party.All(c => c.gameObject.activeSelf), "The next normal preset shows the four again and adds nobody");
     }
 
-    /// <summary>After a defeat a party of two is made. The other two slots still hold heroes of the lost party, and no preset may bring those back as members.</summary>
+    /// <summary>
+    /// A scenario job with a party of two after one of four: the harness hides the other two slots and leaves their stats, and
+    /// no preset may bring those heroes back as members. In play the slots are emptied (SessionModeTests, CORE-044).
+    /// </summary>
     private static void TestSmallerPartyAfterDefeat(GameManager gm, CharacterController[] party)
     {
         CampaignState campaign = gm.Campaign;
-        gm.BeginNewCampaign(1000);
+        gm.BeginSession(SessionMode.Skirmish);
         gm.Harness_SetupPartyFromCreation(new[] { ReadyMadeCharacters.Get("Monk", 1), ReadyMadeCharacters.Get("Bard", 1) });
         var two = campaign.Members.ToList();
         gm.Harness_ApplyEncounterPreset("goblin_raiders");
-        Assert(two.Count == 2 && party[2].Stats != null && party[3].Stats != null && campaign.Members.SequenceEqual(two),
-            "A normal preset does not bring heroes of a lost party back as members", Names(campaign.Members));
+        Assert(two.Count == 2 && party[2].Stats != null && party[3].Stats != null && !party[2].gameObject.activeSelf && !party[3].gameObject.activeSelf && campaign.Members.SequenceEqual(two),
+            "A normal preset does not bring heroes of an earlier party back", Names(campaign.Members));
         gm.Harness_ApplyEncounterPreset("grapple_test");
         Assert(campaign.Members.Count == 2 && campaign.Members.Contains(two[1]) && campaign.MemberOf(party[0])?.Name == "Grapple Tester",
             "Nor does a test preset, which adds only its own character", Names(campaign.Members));
     }
 
     /// <summary>Answers every question of the stages after a fight at once and takes no loot.</summary>
-    private sealed class YesDecider : IPostFightDecider
+    internal sealed class YesDecider : IPostFightDecider
     {
         public bool Finished;
         public bool IsSynchronous => true;
@@ -329,7 +332,7 @@ public static class CampaignStateTests
 
     private static void TestWonFight(GameManager gm, CharacterController[] party)
     {
-        gm.BeginNewCampaign(1000);
+        gm.BeginSession(SessionMode.Skirmish);
         foreach (CharacterController hero in party)
             gm.Campaign.Join(hero.Stats.CharacterName, Array.IndexOf(party, hero), hero);
         gm.PartyGold = 250;
@@ -356,7 +359,6 @@ public static class CampaignStateTests
         SpendCounters();
         gm.PartyGold = 3;
         gm.Campaign.FightsWon = 2;
-        bool waiting = gm.WaitingForCharacterCreation;
         gm.StartNewPartyAfterDefeat();
         Assert(gm.PartyGold == gm.Campaign.StartingGold && gm.PartyStash.Count > 0 && gm.CompletedCombatCount == 0 && gm.Campaign.Members.Count == 0 && gm.WaitingForCharacterCreation,
             "New Party after a defeat: the starting gold, the default stash, no numbers, and nobody until characters are made",
@@ -364,7 +366,6 @@ public static class CampaignStateTests
         Assert(CountersClean(), "New Party clears the ring and crafting counters of the lost party (CORE-043)", Counters());
         gm.Harness_SetupPartyFromCreation(Classes.Select(c => ReadyMadeCharacters.Get(c, 1)).ToArray());
         Assert(gm.Campaign.Members.Count == 4 && gm.Campaign.Fighters().Count() == 4 && party.All(c => gm.Campaign.MemberOf(c) != null), "The new characters are the party", Names(gm.Campaign.Members));
-        gm.Harness_SetWaitingForCharacterCreation(waiting);
     }
 
     /// <summary>A suite that builds a character of its own through the first slot leaves the party alone.</summary>

@@ -60,6 +60,8 @@ public partial class GameManager : MonoBehaviour
     public InventoryUI InventoryUI;
     public CharacterSheetUI CharacterSheetUI;
     public CharacterCreationUI CharacterCreationUI;
+    /// <summary>The first screen (gameplay loop step 17): campaign or skirmish.</summary>
+    public StartMenuUI StartMenuUI;
     public SkillsUIPanel SkillsUI;
     public SpellPreparationUI SpellPreparationUI;
     public PreCombatHubUI PreCombatHubUI;
@@ -537,7 +539,7 @@ public partial class GameManager : MonoBehaviour
         _economyService.Initialize(this, () => CombatUI, Campaign.StartingGold);
         // EconomyService changes the campaign's gold; wire its event back to GameManager's legacy event.
         _economyService.OnGoldChanged += gold => OnGoldChanged?.Invoke(gold);
-        BeginNewCampaign(Campaign.StartingGold); // game start
+        BeginSession(SessionMode.Skirmish); // game start; the start menu may begin another
 
         // ── New extracted services ──
         _summoningService ??= gameObject.GetComponent<SummoningService>() ?? gameObject.AddComponent<SummoningService>();
@@ -656,6 +658,7 @@ public partial class GameManager : MonoBehaviour
             WaitingForCharacterCreation = true;
             CharacterCreationUI.OnCreationComplete = OnCharacterCreationComplete;
             CharacterCreationUI.OnCreationComplete4 = OnCharacterCreationComplete4;
+            StartMenuUI?.Show();
             Debug.Log("[GameManager] Waiting for character creation...");
         }
         else
@@ -710,6 +713,7 @@ public partial class GameManager : MonoBehaviour
         WaitingForCharacterCreation = false;
         Debug.Log($"[GameManager] Character creation complete (2 PCs): {pc1Data.CharacterName}, {pc2Data.CharacterName}");
         SetupCreatedCharacters(new CharacterCreationData[] { pc1Data, pc2Data });
+        EmptyPartySlotsBeyond(2);
         ProcessCreationLevelUpsThenPromptEncounterSelection();
     }
 
@@ -730,6 +734,7 @@ public partial class GameManager : MonoBehaviour
         WaitingForCharacterCreation = false;
         Debug.Log($"[GameManager] Character creation complete ({pcDataArray.Length} PCs)");
         SetupCreatedCharacters(pcDataArray);
+        EmptyPartySlotsBeyond(pcDataArray.Length);
         ProcessCreationLevelUpsThenPromptEncounterSelection();
     }
 
@@ -797,6 +802,8 @@ public partial class GameManager : MonoBehaviour
         int presetCount = presets != null ? presets.Count : 0;
         Debug.Log($"[PlayNow] Opening encounter selection UI. presets={presetCount}, partyCount={(PCs != null ? PCs.Count : 0)}");
 
+        List<int> levels = GetCurrentPartyLevels(); // an empty slot has none, so a party of two is two (CORE-046)
+
         // Show all available encounters so the player can scroll and select any scenario.
         EncounterSelectionUI.Open(presets,
             onSelect: presetId =>
@@ -824,8 +831,8 @@ public partial class GameManager : MonoBehaviour
                 OpenPreCombatHubPhase();
             },
             partyAverageLevel: GetCurrentPartyAverageLevel(),
-            partyLevels: GetCurrentPartyLevels(),
-            partySize: PCs != null ? PCs.Count : 4);
+            partyLevels: levels,
+            partySize: levels.Count);
     }
 
     private void EnsurePartyStashInitialized()
@@ -1476,7 +1483,7 @@ public partial class GameManager : MonoBehaviour
         spellPrepUI.Show(party, onComplete, onBackToMenu, onStartEncounter);
     }
 
-    private int GetCurrentPartyAverageLevel()
+    internal int GetCurrentPartyAverageLevel()
     {
         if (PCs == null || PCs.Count == 0)
             return 3;

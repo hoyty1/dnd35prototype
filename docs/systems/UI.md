@@ -1,6 +1,12 @@
-> Status (2026-12-26): written for batch 17 step 22b, brought up to step 22d; covers only what the combat log tells of a creature: its numbers, its name and what a check found. How the screen as a whole works: [architecture/ai-encounters-ui.md](../architecture/ai-encounters-ui.md); what the party may see on it: [architecture/combat-and-grid.md](../architecture/combat-and-grid.md#combat-log) and "The party's view" there. Lines read in the code, not in Play mode, except the tagged ones, which `Tests.UI.PartyLogTests` covers in part.
+> Status (2026-12-26): written for batch 17 step 22b, brought up to step 22d; covers what the combat log tells of a creature (its numbers, its name and what a check found) and, since gameplay loop step 17 (2026-12-28), the start menu. How the screen as a whole works: [architecture/ai-encounters-ui.md](../architecture/ai-encounters-ui.md); what the party may see on it: [architecture/combat-and-grid.md](../architecture/combat-and-grid.md#combat-log) and "The party's view" there. Lines read in the code, not in Play mode, except the tagged ones, which `Tests.UI.PartyLogTests` covers in part.
 
 # UI
+
+## The start menu
+
+`StartMenuUI` (`UI/Start/StartMenuUI.cs`, gameplay loop step 17) is the first screen: "New campaign", "Skirmish (practice and test fights)" and "Quit". It lies over character creation, which follows the choice, and opens at program start, after a defeat (New Party) and when a campaign is given up. A choice calls `GameManager.BeginSession(mode)`, which clears everything of the last party. `CharacterCreationUI.CompleteWithParty` closes the menu if it is still open, and the mode stays the skirmish: so the scenario harness never meets it. Nothing else may open at the harness's boot.
+
+It is the only door from a campaign to a skirmish. In a campaign the encounter list has an "End campaign" button at the top right; it asks first, because the party, its gold and its stash are gone afterwards (the owner's decision W15 of [designs/gameplay_loop.md](../designs/gameplay_loop.md)). The skirmish has no such button; back to the menu there leads only through a defeat or a new start of the program. Covered by `Tests.Campaign.SessionModeTests`, and looked at in Play mode on 2026-12-28 (menu, encounter list, question).
 
 ## Numbers in the combat log
 

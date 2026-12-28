@@ -11,7 +11,7 @@ using UnityEngine;
 /// (<c>ShowActionChoices</c>, reached after every PC action), the start of a turn after ongoing damage, the end of
 /// every NPC turn and every turn boundary (<c>NextInitiativeTurn</c>). So whoever drops the last creature, a PC, an
 /// AI-run party member, a summon or an enemy, the combat ends no later than the end of that turn.
-/// Defeat opens the defeat screen; its New Party button returns to character creation.
+/// Defeat opens the defeat screen; its New Party button returns to the start menu, and from there to character creation.
 /// Owner interpretations 2026-10-11 (CORE-038): a hostile creature charmed by or under the control of the party side is
 /// out of the hostile side, and when both sides are out at once the dying PCs roll their stabilization checks first
 /// (PHB p.145) and the party wins if any PC survives. Delegated RAW readings 2026-10-14 (CORE-038): the same predicate
@@ -428,9 +428,11 @@ public partial class GameManager
     }
 
     /// <summary>
-    /// The defeat screen's New Party button: clears the lost fight (combat state, enemies, summons, grapples, loot
-    /// state), gives the new party fresh gold and a fresh stash, reactivates all four party slots as at game start
-    /// and reopens character creation, whose completion runs the normal path (level-ups, then encounter selection).
+    /// The defeat screen's New Party button, and the end of a campaign the player gives up (<see cref="GiveUpCampaign"/>):
+    /// clears the last fight (combat state, enemies, summons, grapples, loot state), gives the new party fresh gold and a
+    /// fresh stash, reactivates all four party slots as at game start and reopens character creation with the start menu
+    /// over it. The choice made there begins its own session; the completion of the creation runs the normal path
+    /// (level-ups, then encounter selection).
     /// </summary>
     public void StartNewPartyAfterDefeat()
     {
@@ -475,16 +477,12 @@ public partial class GameManager
         DestroyUnusedSummonAIProfiles(); // the despawned summons' AI profiles (AI-017)
 
         // A new party starts with the starting gold, the default stash and empty loop statistics.
-        BeginNewCampaign(Campaign.StartingGold);
+        BeginSession(SessionMode.Skirmish);
         EnsurePartyStashInitialized();
 
         // All four slots are active at game start; a test preset may have deactivated some.
-        CharacterController[] slots = { PC1, PC2, PC3, PC4 };
-        GameObject[] panels = CombatUI != null
-            ? new[] { CombatUI.PC1Panel, CombatUI.PC2Panel, CombatUI.PC3Panel, CombatUI.PC4Panel }
-            : new GameObject[4];
-        for (int i = 0; i < slots.Length; i++)
-            SetPCActiveState(slots[i], true, panels[i]);
+        foreach ((CharacterController pc, GameObject panel) in PartySlots())
+            SetPCActiveState(pc, true, panel);
 
         if (CharacterCreationUI == null)
         {
@@ -498,6 +496,7 @@ public partial class GameManager
         CharacterCreationUI.OnCreationComplete = OnCharacterCreationComplete;
         CharacterCreationUI.OnCreationComplete4 = OnCharacterCreationComplete4;
         CharacterCreationUI.ReopenForNewParty();
+        StartMenuUI?.Show();
     }
 
     /// <summary>The defeat screen's Quit button: the same exit as the loot screen's (stops Play mode or quits).</summary>

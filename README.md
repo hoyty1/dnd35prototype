@@ -2,7 +2,7 @@
 
 # D&D 3.5e Tactical Combat Prototype
 
-A Unity prototype of D&D 3.5e tactical combat on a square grid (5-ft squares, PHB alternating 1-2 diagonal cost). You build a party of four, pick an encounter, and fight it turn by turn under 3.5e rules. Then you collect loot and XP, level up, rest, shop, craft, and pick the next encounter. There is no campaign, exploration map, main menu, game-over screen or save system. The loop runs until you quit, and all state is lost when Play mode stops. If the whole party dies, the turn indicator shows "DEFEAT!" and the game stops responding; there is no retry, so stop Play mode.
+A Unity prototype of D&D 3.5e tactical combat on a square grid (5-ft squares, PHB alternating 1-2 diagonal cost). You build a party of four, pick an encounter, and fight it turn by turn under 3.5e rules. Then you collect loot and XP, level up, rest, shop, craft, and pick the next encounter. A start menu offers a campaign or a skirmish; both play alike until more of the gameplay loop is built. There is no exploration map and no save system: the loop runs until you quit, and all state is lost when Play mode stops. If the whole party dies, a defeat screen offers New Party, which returns to the start menu, or Quit; the lost fight cannot be tried again.
 
 ## Status
 
@@ -78,9 +78,10 @@ After a victory you get DMG treasure by EL (coins go straight to party gold; gem
 2. In Unity Hub, choose Add, select the clone folder, and open it with 6000.4.0f1. The first import takes a while.
 3. Open `Assets/Scenes/MainScene.unity`. It contains only `Main Camera` and `GameBootstrap`.
 4. Press Play. `SceneBootstrap.Awake` (`Assets/Scripts/_Core/SceneBootstrap.cs`) builds the grid, characters, UI and `GameManager` at runtime.
-5. On the character creation screen, do one of the following:
+5. In the start menu, choose **New campaign** (one party, from fight to fight) or **Skirmish** (practice and test fights). Until more of the gameplay loop is built, both play alike.
+6. On the character creation screen, do one of the following:
    - **Play Now!** gives an instant level-3 Fighter/Rogue/Cleric/Wizard party.
-   - **Quick Start** lets you pick pre-made characters by class.
+   - **Quick Start** lets you pick one to four pre-made characters by class.
    - Build four characters step by step.
 
 `.meta` files are committed (since 2026-10-03), so the scene's reference to `SceneBootstrap` resolves on a fresh clone. If you add or move scripts outside Unity, open the project in Unity before committing so it creates or keeps the matching `.meta` files, and commit them with the scripts.
@@ -92,6 +93,7 @@ To update, run `git pull` and reopen Unity.
 | Input | Effect |
 |---|---|
 | Left click | Select actions, cells and targets |
+| **End campaign** button (encounter selection, campaign only) | After a question, ends the campaign for good (party, gold and stash) and opens the start menu, from which a skirmish can be started |
 | Right click or Esc | Cancel targeting, movement, area or summon placement (`InputService.HandleCancelInput`) |
 | C | Character sheet (stats, skills, feats, spells, and the inventory embedded in it) for the active PC on the player's turn |
 | K | Skills panel, same condition |

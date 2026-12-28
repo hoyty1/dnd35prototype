@@ -345,7 +345,7 @@ public static class CampaignClockTests
     {
         CampaignClock clock = gm.Campaign.Clock;
         clock.Advance(Day + 7, TimeReason.DayOff);
-        gm.BeginNewCampaign(1000);
+        gm.BeginSession(SessionMode.Skirmish);
         Assert(gm.Campaign.Clock == clock && clock.Now == 0, "A new campaign starts at 0", clock.ToString());
 
         clock.Advance(Day, TimeReason.DayOff);

@@ -41,6 +41,11 @@ public class EncounterSelectionUI : MonoBehaviour
     private List<int> _partyLevels = new List<int>();
     private int _partySize = 4;
 
+#if UNITY_EDITOR
+    /// <summary>How many characters the list was opened for (tests).</summary>
+    internal int Harness_PartySize => _partySize;
+#endif
+
     public void Open(
         List<EncounterPreset> presets,
         Action<string> onSelect,

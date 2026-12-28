@@ -1886,12 +1886,14 @@ public partial class GameManager
         }
     }
 
+    /// <summary>
+    /// Shows every slot that holds a member of the party, also one that a test preset hid, and hides the others: a party of
+    /// two stays a party of two (CORE-044).
+    /// </summary>
     private void RestoreStandardPartyLayout()
     {
-        SetPCActiveState(PC1, true, CombatUI != null ? CombatUI.PC1Panel : null);
-        SetPCActiveState(PC2, true, CombatUI != null ? CombatUI.PC2Panel : null);
-        SetPCActiveState(PC3, true, CombatUI != null ? CombatUI.PC3Panel : null);
-        SetPCActiveState(PC4, true, CombatUI != null ? CombatUI.PC4Panel : null);
+        foreach ((CharacterController pc, GameObject panel) in PartySlots())
+            SetPCActiveState(pc, Campaign.MemberOf(pc) != null, panel);
     }
 
     /// <summary>

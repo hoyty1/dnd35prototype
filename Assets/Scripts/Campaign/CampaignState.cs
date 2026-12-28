@@ -3,15 +3,24 @@ using System.Collections.Generic;
 using System.Linq;
 
 /// <summary>
+/// The two ways to play (gameplay loop step 17). The skirmish is the menu of single fights and test presets; the campaign is
+/// one party's way from fight to fight. The harness, the static suites and whoever does not choose play the skirmish.
+/// </summary>
+public enum SessionMode { Skirmish, Campaign }
+
+/// <summary>
 /// What a campaign is (gameplay loop step 13): the purse, the stash, the session's numbers, the time (step 14) and who belongs
 /// to the party.
-/// GameManager.Campaign owns the one that is played, and GameManager.BeginNewCampaign starts it over; EconomyService, the
+/// GameManager.Campaign owns the one that is played, and GameManager.BeginSession starts it over; EconomyService, the
 /// screens and GameManager's own PartyGold and PartyStash read it and keep no copy. Plain data: a save would write this
 /// object out, without the parts marked NonSerialized.
 /// </summary>
 [Serializable]
 public sealed class CampaignState
 {
+    /// <summary>How this session is played (step 17); set by GameManager.BeginSession, read through GameManager.Mode.</summary>
+    public SessionMode Mode = SessionMode.Skirmish;
+
     /// <summary>What a new campaign starts with, in gp.</summary>
     public int StartingGold = 1000;
     /// <summary>
@@ -87,7 +96,7 @@ public sealed class CampaignState
     }
 
     /// <summary>
-    /// The numbers and the clock at zero, no dawn handled, nobody in the party. Gold and stash: GameManager.BeginNewCampaign.
+    /// The numbers and the clock at zero, no dawn handled, nobody in the party. Mode, gold and stash: GameManager.BeginSession.
     /// </summary>
     public void ClearHistory()
     {

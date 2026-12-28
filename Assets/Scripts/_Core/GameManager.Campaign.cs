@@ -9,21 +9,69 @@ public partial class GameManager
     /// </summary>
     public CampaignState Campaign { get; } = new CampaignState();
 
+    /// <summary>Skirmish or campaign (gameplay loop step 17): what the player chose in the start menu, else the skirmish.</summary>
+    public SessionMode Mode => Campaign.Mode;
+
     /// <summary>
-    /// The one place that starts over: at game start, for a new party after a defeat, and at the start and end of a
-    /// harness campaign. The gold is <paramref name="gold"/>, the stash is new (<see cref="EnsurePartyStashInitialized"/>
-    /// gives it its default items), the clock shows day 1, 7:00, the numbers are zero, nobody belongs to the party yet, and
-    /// no use of a ring, rest or crafting day of the last party counts any more (CORE-043).
+    /// The one place that starts over: at game start, with a choice in the start menu, for a new party after a defeat, and at
+    /// the start and end of a harness campaign. The purse holds the starting gold, the stash is new
+    /// (<see cref="EnsurePartyStashInitialized"/> gives it its default items), the clock shows day 1, 7:00, the numbers are
+    /// zero, nobody belongs to the party yet, and no use of a ring, rest or crafting day of the last party counts any more
+    /// (CORE-043). Both modes start alike until step 20 of the gameplay loop.
     /// </summary>
-    public void BeginNewCampaign(int gold)
+    public void BeginSession(SessionMode mode)
     {
-        Campaign.StartingGold = gold;
-        PartyGold = gold;
+        Campaign.Mode = mode;
+        PartyGold = Campaign.StartingGold;
         Campaign.NewStash();
         Campaign.ClearHistory();
         RingUseTracker.Instance.Reset();
         CraftingTimeTracker.Reset();
-        Debug.Log($"[Campaign] New campaign | startingGold={gold}");
+        Debug.Log($"[Campaign] New session | mode={mode} | startingGold={Campaign.StartingGold}");
+    }
+
+    /// <summary>
+    /// The player ends the running campaign at the encounter list, after a warning (the owner's decision W15): the party and
+    /// all it has are gone, and the start menu opens, the only door to the skirmish.
+    /// </summary>
+    public void GiveUpCampaign()
+    {
+        if (Mode != SessionMode.Campaign || !WaitingForEncounterSelection)
+            return;
+        Debug.Log("[Campaign] The player gave up the campaign.");
+        EncounterSelectionUI?.Close();
+        WaitingForEncounterSelection = false;
+        StartNewPartyAfterDefeat();
+    }
+
+    /// <summary>The four party slots with their panels, in order.</summary>
+    private (CharacterController pc, GameObject panel)[] PartySlots() => new[]
+    {
+        (PC1, CombatUI != null ? CombatUI.PC1Panel : null),
+        (PC2, CombatUI != null ? CombatUI.PC2Panel : null),
+        (PC3, CombatUI != null ? CombatUI.PC3Panel : null),
+        (PC4, CombatUI != null ? CombatUI.PC4Panel : null),
+    };
+
+    /// <summary>
+    /// A new party of <paramref name="partySize"/> fills the first slots. The others lose the hero of an earlier party with
+    /// everything he had on him and are as at game start, but hidden: no stats and no inventory, so they count for no level,
+    /// no fight and no rest (CORE-044).
+    /// </summary>
+    private void EmptyPartySlotsBeyond(int partySize)
+    {
+        (CharacterController pc, GameObject panel)[] slots = PartySlots();
+        for (int i = partySize; i < slots.Length; i++)
+        {
+            if (slots[i].pc != null)
+            {
+                ResetPCSlotForNewCharacter(slots[i].pc);
+                if (slots[i].pc.InventoryComp != null)
+                    DestroyImmediate(slots[i].pc.InventoryComp);
+                slots[i].pc.Stats = null;
+            }
+            SetPCActiveState(slots[i].pc, false, slots[i].panel);
+        }
     }
 
     /// <summary>
@@ -40,7 +88,7 @@ public partial class GameManager
 
     /// <summary>
     /// The characters a test preset has put in the place of members join (CORE-004). It shows the slots it has filled and
-    /// hides the others; one of those may still hold a hero of a lost party, who does not come back.
+    /// hides the others; in a scenario job one of those may still hold a hero of an earlier job, who does not come back.
     /// </summary>
     private void EnterTestPartyMembers()
     {

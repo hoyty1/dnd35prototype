@@ -788,6 +788,17 @@
       "notes": "Gameplay loop step 16 (2026-12-28; ITM-029): the purse (Purse, PurseOf): copper to silver to gold (PHB p.112), a spend that cannot be paid changes nothing, each change told once, an amount in words, nobody starts with money of his own. With a scene GameManager: every party member, the store and the workshop share the party's purse, and who controls a member does not matter; the wizard's pearl and the cleric's silver dust come out of the same money, and coins found pay for the next one; an enemy pays from its own purse by the same code, also when it fights for the party; a cancelled cast's and a failed crafting's money goes back where it came from; gp transactions leave the silver and copper alone; a new campaign fills the same purse. One error log is meant: the item that cannot be made."
     },
     {
+      "type": "Tests.Campaign.SessionModeTests",
+      "needs": "play",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 39,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Gameplay loop step 17 (2026-12-28): campaign and skirmish (SessionMode, GameManager.BeginSession, StartMenuUI). The skirmish is the default and what a party plays that is made without a choice, as the scenario harness makes it; each button of the start menu begins its own clean session; New Party after a defeat ends at the menu; a campaign at the encounter list is ended only after a question, and a skirmish has no such button. A party of two after one of four has two members, by slot, by the average level and on the grid, also in the next encounter, after a won fight with its rest and after a test preset (CORE-044), and the encounter list is opened for two (CORE-046); the next party of four has all four places again. Quick Start offers sizes 1 to 4 (CORE-045). Goes through the buttons and CharacterCreationUI.CompleteWithParty. Needs the scene's GameManager, grid and canvas: the party slots hold the suite's own characters (CampaignStateTests.WithParty), and session, creation screen and start menu are put back."
+    },
+    {
       "type": "Tests.Campaign.LevelUpRulesTests",
       "needs": "play",
       "skip": "",

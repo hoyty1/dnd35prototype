@@ -1181,6 +1181,12 @@ public class SceneBootstrap : MonoBehaviour
             ccUI.BuildUI(canvas);
             gm.CharacterCreationUI = ccUI;
 
+            // The first screen, over character creation (gameplay loop step 17).
+            StartMenuUI startMenu = canvas.gameObject.AddComponent<StartMenuUI>();
+            startMenu.BuildUI(canvas, gm);
+            gm.StartMenuUI = startMenu;
+            ccUI.StartMenu = startMenu;
+
             SkillsUIPanel skillsUI = canvas.gameObject.AddComponent<SkillsUIPanel>();
             skillsUI.BuildUI(canvas);
             gm.SkillsUI = skillsUI;

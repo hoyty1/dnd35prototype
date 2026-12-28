@@ -197,9 +197,6 @@ public partial class GameManager
         }
     }
 
-    /// <summary>Puts the flag back after a suite has pressed New Party.</summary>
-    internal void Harness_SetWaitingForCharacterCreation(bool waiting) => WaitingForCharacterCreation = waiting;
-
     /// <summary>What a click on a preset in the encounter list does to the party and the enemies, without the hub (<see cref="ApplyEncounterPreset"/>).</summary>
     internal void Harness_ApplyEncounterPreset(string presetId) => ApplyEncounterPreset(presetId);
 
@@ -476,6 +473,7 @@ public partial class GameManager
                     cell.RemoveGroundItem(item);
             }
         });
+        Step("ResetMode", () => Campaign.Mode = SessionMode.Skirmish); // every job plays the skirmish (gameplay loop step 17)
         Step("ResetPartyGold", () => PartyGold = Campaign.StartingGold);
         Step("ResetClock", Campaign.StartClockOver); // no job sees the time of the one before (gameplay loop step 14)
 
@@ -540,7 +538,7 @@ public partial class GameManager
 
     /// <summary>
     /// Runs <paramref name="test"/>, then puts back what the after-fight stages change of the session: the phase, whether the
-    /// encounter list waits, the defeated enemies, the treasure and who belongs to the party; gold, stash and counters are
+    /// encounter list waits, the mode, the defeated enemies, the treasure and who belongs to the party; gold, stash and counters are
     /// a new game's.
     /// </summary>
     internal void Harness_KeepSession(Action test)
@@ -548,6 +546,7 @@ public partial class GameManager
         TurnPhase phase = CurrentPhase;
         PlayerSubPhase subPhase = CurrentSubPhase;
         bool waitingForEncounter = WaitingForEncounterSelection;
+        SessionMode mode = Mode;
         var members = new List<CampaignMember>(Campaign.Members);
         try
         {
@@ -559,10 +558,43 @@ public partial class GameManager
             LastGeneratedTreasure = null;
             ResetPostCombatLootCollectionState("Harness_KeepSession");
             Harness_BeginCampaign(true);
+            Campaign.Mode = mode;
             Campaign.Members.AddRange(members);
             CurrentPhase = phase;
             CurrentSubPhase = subPhase;
             WaitingForEncounterSelection = waitingForEncounter;
+        }
+    }
+
+    /// <summary>
+    /// Runs <paramref name="test"/>, then puts back the screens that New Party and a finished creation open and shut: the
+    /// creation screen (from its first step), the start menu and the encounter list (gameplay loop step 17). Goes around
+    /// <see cref="Harness_KeepSession"/>, so the list opens for the party that was there.
+    /// </summary>
+    internal void Harness_KeepScreens(Action test)
+    {
+        bool creating = WaitingForCharacterCreation;
+        bool menuOpen = StartMenuUI != null && StartMenuUI.IsOpen;
+        bool listOpen = EncounterSelectionUI != null && EncounterSelectionUI.IsOpen;
+        try
+        {
+            test();
+        }
+        finally
+        {
+            WaitingForCharacterCreation = creating;
+            if (creating)
+                CharacterCreationUI?.ReopenForNewParty();
+            else
+                CharacterCreationUI?.Harness_Hide();
+            if (listOpen)
+                PromptEncounterSelection();
+            else
+                EncounterSelectionUI?.Close();
+            if (menuOpen)
+                StartMenuUI.Show();
+            else
+                StartMenuUI?.Close();
         }
     }
 
@@ -579,7 +611,7 @@ public partial class GameManager
     /// </summary>
     internal void Harness_BeginCampaign(bool keepStartingStash)
     {
-        BeginNewCampaign(Campaign.StartingGold);
+        BeginSession(SessionMode.Skirmish);
         if (!keepStartingStash)
             Campaign.NewStash(stayEmpty: true);
         EnsurePartyStashInitialized();

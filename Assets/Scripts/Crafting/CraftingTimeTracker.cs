@@ -41,7 +41,7 @@ public static class CraftingTimeTracker
         Debug.Log("[CraftingTime] Rest counter reset.");
     }
 
-    /// <summary>Both counters at zero (a new campaign, GameManager.BeginNewCampaign). Listeners of <see cref="OnDaysAdvanced"/> stay.</summary>
+    /// <summary>Both counters at zero (a new session, GameManager.BeginSession). Listeners of <see cref="OnDaysAdvanced"/> stay.</summary>
     public static void Reset()
     {
         TotalDaysElapsed = 0;

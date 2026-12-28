@@ -45,6 +45,9 @@ public class CharacterCreationUI : MonoBehaviour
     public FamiliarSelectionUI FamiliarSelectionUI;
     public RangerFeatureSelectionUI RangerFeatureUI;
 
+    // The start menu that lies over this screen until a mode is chosen (gameplay loop step 17)
+    public StartMenuUI StartMenu;
+
     // ========== UI REFERENCES ==========
     private GameObject _rootPanel;
     private GameObject _overlayPanel; // Full-screen overlay (parent of _rootPanel)
@@ -2971,9 +2974,9 @@ public class CharacterCreationUI : MonoBehaviour
             new Vector2(0, 85), new Vector2(540, 30),
             "How many characters in your party?", 16, new Color(0.8f, 0.8f, 0.8f), TextAnchor.MiddleCenter);
 
-        // Party size buttons: 1-6
-        float startX = -175f;
-        for (int i = 1; i <= 6; i++)
+        // One button for each size there are party slots for (CORE-045)
+        float startX = -35f * (TotalPCs - 1);
+        for (int i = 1; i <= TotalPCs; i++)
         {
             int size = i; // capture for closure
             Button btn = MakeButton(panel.transform, $"QSSize{i}",
@@ -3447,7 +3450,7 @@ public class CharacterCreationUI : MonoBehaviour
 
     /// <summary>
     /// Finishes character creation with a ready party: stores it, hides the creation and Quick Start
-    /// overlays and hands the party to the game exactly as the Play Now! and Quick Start buttons do.
+    /// overlays, and the start menu if no choice was made there, and hands the party to the game exactly as the Play Now! and Quick Start buttons do.
     /// The scenario harness calls this to boot a party through the real creation path.
     /// Returns false, and changes nothing, when <paramref name="party"/> is null or empty.
     /// </summary>
@@ -3461,6 +3464,7 @@ public class CharacterCreationUI : MonoBehaviour
 
         CreatedCharacters = party;
         IsComplete = true;
+        StartMenu?.Close();
         HideQSOverlay();
         HideCreationUI();
 
@@ -3544,6 +3548,15 @@ public class CharacterCreationUI : MonoBehaviour
         ShowStep(Step.RollStats);
         Debug.Log("[UI] Character creation reopened for a new party");
     }
+
+#if UNITY_EDITOR
+    /// <summary>Hides the screen and its Quick Start window after a suite that opened them (tests).</summary>
+    internal void Harness_Hide()
+    {
+        HideQSOverlay();
+        HideCreationUI();
+    }
+#endif
 
     /// <summary>
     /// Hide the character creation UI and disable raycast blocking.
