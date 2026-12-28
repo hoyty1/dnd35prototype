@@ -28,18 +28,26 @@ public static class StartingKitsTests
 
     private static readonly Row[] Rows =
     {
-        new Row { Id = "barbarian", Class = "Barbarian", Gold = "2d4", Gear = "ArmorRobe=studded_leather RightHand=greataxe | shortbow, ammo_arrow 20, dagger" },
-        new Row { Id = "bard", Class = "Bard", Gold = "2d4", Gear = "ArmorRobe=studded_leather RightHand=longsword | crossbow_light, ammo_bolt 10, torch x3, component_spell_pouch" },
-        new Row { Id = "cleric", Class = "Cleric", Gold = "1d4", Gear = "ArmorRobe=scale_mail LeftHand=shield_heavy_wooden RightHand=mace_heavy | crossbow_light, ammo_bolt 10, holy_symbol_wooden, torch x3", Added = ", component_spell_pouch" },
-        new Row { Id = "druid", Class = "Druid", Gold = "1d6", Gear = "ArmorRobe=hide_armor LeftHand=shield_heavy_wooden RightHand=scimitar | club, sling, ammo_sling_bullet 10, holly_and_mistletoe, torch x3", Added = ", component_spell_pouch" },
-        new Row { Id = "fighter_shield", Class = "Fighter", Gold = "4d4", Gear = "ArmorRobe=scale_mail LeftHand=shield_heavy_wooden RightHand=longsword | shortbow, ammo_arrow 20" }, // the book: dwarven waraxe (CRE-052)
-        new Row { Id = "fighter_greatsword", Class = "Fighter", Gold = "2d4", Gear = "ArmorRobe=scale_mail RightHand=greatsword | shortbow, ammo_arrow 20" },
-        new Row { Id = "monk", Class = "Monk", Gold = "2d4", Gear = "RightHand=quarterstaff | sling, ammo_sling_bullet 10, torch x3" },
-        new Row { Id = "paladin", Class = "Paladin", Gold = "6d4", Gear = "ArmorRobe=scale_mail LeftHand=shield_heavy_wooden RightHand=longsword | shortbow, ammo_arrow 20, lantern_hooded, holy_symbol_wooden" },
-        new Row { Id = "ranger", Class = "Ranger", Gold = "2d4", Gear = "ArmorRobe=studded_leather RightHand=longsword | short_sword, longbow, ammo_arrow 20, torch x3" },
-        new Row { Id = "rogue", Class = "Rogue", Gold = "4d4", Gear = "ArmorRobe=leather_armor RightHand=short_sword | crossbow_light, ammo_bolt 10, dagger, lantern_hooded" },
-        new Row { Id = "sorcerer", Class = "Sorcerer", Gold = "3d4", Gear = "RightHand=shortspear | crossbow_light, ammo_bolt 10, lantern_hooded, component_spell_pouch" },
-        new Row { Id = "wizard", Class = "Wizard", Gold = "3d6", Gear = "RightHand=quarterstaff | crossbow_light, ammo_bolt 10, candle x10, component_spell_pouch" },
+        new Row { Id = "barbarian", Class = "Barbarian", Gold = "2d4", Gear = "ArmorRobe=studded_leather RightHand=greataxe | backpack, waterskin, rations, bedroll, sack, flint_and_steel, shortbow, ammo_arrow 20, dagger" },
+        new Row { Id = "bard", Class = "Bard", Gold = "2d4", Gear = "ArmorRobe=studded_leather RightHand=longsword | backpack, waterskin, rations, bedroll, sack, flint_and_steel, crossbow_light, ammo_bolt 10, torch x3, component_spell_pouch, lute" },
+        new Row { Id = "cleric", Class = "Cleric", Gold = "1d4", Gear = "ArmorRobe=scale_mail LeftHand=shield_heavy_wooden RightHand=mace_heavy | backpack, waterskin, rations, bedroll, sack, flint_and_steel, crossbow_light, ammo_bolt 10, holy_symbol_wooden, torch x3", Added = ", component_spell_pouch" },
+        new Row { Id = "druid", Class = "Druid", Gold = "1d6", Gear = "ArmorRobe=hide_armor LeftHand=shield_heavy_wooden RightHand=scimitar | backpack, waterskin, rations, bedroll, sack, flint_and_steel, club, sling, ammo_sling_bullet 10, holly_and_mistletoe, torch x3", Added = ", component_spell_pouch" },
+        new Row { Id = "fighter_shield", Class = "Fighter", Gold = "4d4", Gear = "ArmorRobe=scale_mail LeftHand=shield_heavy_wooden RightHand=longsword | backpack, waterskin, rations, bedroll, sack, flint_and_steel, shortbow, ammo_arrow 20" }, // the book: dwarven waraxe (CRE-052)
+        new Row { Id = "fighter_greatsword", Class = "Fighter", Gold = "2d4", Gear = "ArmorRobe=scale_mail RightHand=greatsword | backpack, waterskin, rations, bedroll, sack, flint_and_steel, shortbow, ammo_arrow 20" },
+        new Row { Id = "monk", Class = "Monk", Gold = "2d4", Gear = "RightHand=quarterstaff | backpack, waterskin, rations, bedroll, sack, flint_and_steel, sling, ammo_sling_bullet 10, torch x3" },
+        new Row { Id = "paladin", Class = "Paladin", Gold = "6d4", Gear = "ArmorRobe=scale_mail LeftHand=shield_heavy_wooden RightHand=longsword | backpack, waterskin, rations, bedroll, sack, flint_and_steel, shortbow, ammo_arrow 20, lantern_hooded, flask_of_oil x3, holy_symbol_wooden" },
+        new Row { Id = "ranger", Class = "Ranger", Gold = "2d4", Gear = "ArmorRobe=studded_leather RightHand=longsword | backpack, waterskin, rations, bedroll, sack, flint_and_steel, short_sword, longbow, ammo_arrow 20, torch x3" },
+        new Row { Id = "rogue", Class = "Rogue", Gold = "4d4", Gear = "ArmorRobe=leather_armor RightHand=short_sword | backpack, waterskin, rations, bedroll, sack, flint_and_steel, crossbow_light, ammo_bolt 10, dagger, thieves_tools, lantern_hooded, flask_of_oil x3" },
+        new Row { Id = "sorcerer", Class = "Sorcerer", Gold = "3d4", Gear = "RightHand=shortspear | backpack, waterskin, rations, bedroll, sack, flint_and_steel, crossbow_light, ammo_bolt 10, lantern_hooded, flask_of_oil x5, component_spell_pouch" },
+        new Row { Id = "wizard", Class = "Wizard", Gold = "3d6", Gear = "RightHand=quarterstaff | backpack, waterskin, rations, bedroll, sack, flint_and_steel, crossbow_light, ammo_bolt 10, component_spell_pouch, map_case, parchment x3, ink, inkpen, candle x10" },
+    };
+
+    /// <summary>The plain goods (PHB Table 7-8, p.128): whole gp (ITM-155), pounds, and whether footnote 1 makes them lighter for a Small owner.</summary>
+    private static readonly (ItemID Id, int Gp, float Lbs, bool Lighter)[] Goods =
+    {
+        (ItemID.GearBackpack, 2, 2f, true), (ItemID.GearWaterskin, 1, 4f, true), (ItemID.GearRations, 1, 1f, true), (ItemID.GearBedroll, 0, 5f, true),
+        (ItemID.GearSack, 0, 0.5f, true), (ItemID.GearFlintAndSteel, 1, 0f, false), (ItemID.GearFlaskOfOil, 0, 1f, false), (ItemID.GearThievesTools, 30, 1f, false),
+        (ItemID.GearLute, 5, 3f, true), (ItemID.GearMapCase, 1, 0.5f, false), (ItemID.GearParchment, 0, 0f, false), (ItemID.GearInk, 8, 0f, false), (ItemID.GearInkpen, 0, 0f, false),
     };
 
     /// <summary>Rolled gold: the number of d4 and the least and most gp (PHB p.111).</summary>
@@ -81,8 +89,10 @@ public static class StartingKitsTests
         TestGold();
         foreach (Row row in Rows)
             TestPackage(row);
+        TestSmallOwner();
         TestSymbol();
         TestTemplates();
+        TestGoods();
 
         GameManager gm = GameManager.Instance;
         if (gm == null || gm.Grid == null)
@@ -95,6 +105,7 @@ public static class StartingKitsTests
             {
                 TestLegacy(gm, party);
                 TestCreation(gm, party);
+                TestLoads(gm, party);
             }));
         }
         Random.state = dice;
@@ -247,6 +258,35 @@ public static class StartingKitsTests
         });
     }
 
+    private static void TestSmallOwner()
+    {
+        var weights = new List<float>();
+        foreach (SizeCategory size in new[] { SizeCategory.Medium, SizeCategory.Small })
+            WithCharacter("Rogue", Alignment.LawfulGood, c =>
+            {
+                c.Stats.SetBaseSizeCategory(size);
+                StartingKits.GivePackage("rogue", c.GetComponent<InventoryComponent>());
+                weights.Add(c.Stats.TotalCarriedWeightLbs);
+            });
+        Assert(weights.Count == 2 && Mathf.Approximately(weights[0] - weights[1], 12.5f * 0.75f), "The travel gear (12.5 lb.) weighs a quarter for a Small rogue (PHB p.128-129)", string.Join(", ", weights));
+
+        // Alter Self (PHB p.197) changes the body, not what the gear was made for
+        foreach (var row in new[] { (Size: SizeCategory.Medium, Form: "halfling_warrior"), (Size: SizeCategory.Small, Form: "troglodyte") })
+            WithCharacter("Sorcerer", Alignment.LawfulGood, c =>
+            {
+                c.Stats.SetBaseSizeCategory(row.Size);
+                StartingKits.GivePackage("sorcerer", c.GetComponent<InventoryComponent>());
+                float before = c.Stats.TotalCarriedWeightLbs;
+                AlterSelfRules.Apply(c, NPCDatabase.Get(row.Form));
+                bool changed = c.Stats.BaseSizeCategory != row.Size;
+                float during = c.Stats.TotalCarriedWeightLbs;
+                AlterSelfRules.End(c);
+                float after = c.Stats.TotalCarriedWeightLbs;
+                Assert(changed && before > 0f && Mathf.Approximately(during, before) && Mathf.Approximately(after, before),
+                    $"The pack of a {row.Size} sorcerer weighs the same in a form of another size", $"(size changed: {changed}; {before}, {during}, {after} lb.)");
+            });
+    }
+
     private static void TestSymbol()
     {
         WithCharacter("Cleric", Alignment.NeutralEvil, c =>
@@ -266,6 +306,24 @@ public static class StartingKitsTests
         ItemData bolts = ItemDatabase.Get(ItemIDs.AMMO_BOLT);
 #pragma warning restore CS0618
         Assert(bolts.Quantity == bolts.MaxQuantity && bolts.Quantity != 10, "The ten bolts of a package are a copy: the database's stack is whole", $"({bolts.Quantity}/{bolts.MaxQuantity})");
+    }
+
+    private static void TestGoods()
+    {
+        foreach (var row in Goods)
+        {
+            ItemData item = ItemDatabase.CloneItem(row.Id);
+            Assert(item != null && item.Type == ItemType.Misc && item.Slot == EquipSlot.None && !item.IsConsumable && !item.IsStackable && item.BasePriceGp == row.Gp && item.WeightLbs == row.Lbs,
+                $"{row.Id}: a thing for the pack, {row.Gp} gp, {row.Lbs} lb. (PHB p.128)", $"({item?.BasePriceGp} gp, {item?.WeightLbs} lb.)");
+            Assert(item != null && item.WeightFor(SizeCategory.Medium) == row.Lbs && item.WeightFor(SizeCategory.Small) == (row.Lighter ? row.Lbs / 4 : row.Lbs),
+                $"{row.Id}: the copy knows its weight for a Small owner", $"({item?.WeightFor(SizeCategory.Small)} lb.)");
+        }
+
+        StoreInventory store = GameManager.Instance != null ? StoreInventory.Instance ?? GameManager.Instance.Economy.EnsureStoreInventoryInitialized() : null;
+        if (store == null)
+            return; // RunAll fails without the scene
+        string wrong = string.Join(", ", Goods.Where(g => store.AllItems.Count(e => e.ItemIDEnum == g.Id && e.Category == "Gear" && e.PriceGp == g.Gp) != 1).Select(g => g.Id));
+        Assert(wrong == "", "The store sells each of them once, at that price", wrong);
     }
 
     // ── Character creation ──────────────────────────────────────────────
@@ -314,6 +372,25 @@ public static class StartingKitsTests
         Assert(got[3] == Legacy.First(l => l.Class == "Wizard").Gear, "The kind of kit decides, not a package id that was left on the record", got[3]);
         Assert(gm.PartyGold == gold, "The rolled gold does not reach the purse yet (step 20)", $"({gold} to {gm.PartyGold})");
         Assert(Throws(() => gm.Harness_SetupPartyFromCreation(new[] { Record("Wizard", KitKind.Package, "fighter_shield") })), "A package of another class is an error (R31)");
+    }
+
+    /// <summary>What the ready-made characters carry with their packages (PHB p.162): the goods count, so the sorcerer (Strength 8) is no longer lightly loaded.</summary>
+    private static void TestLoads(GameManager gm, CharacterController[] party)
+    {
+        var medium = new List<string>();
+        for (int first = 0; first < Rows.Length; first += party.Length)
+        {
+            Row[] some = Rows.Skip(first).Take(party.Length).ToArray();
+            gm.Harness_SetupPartyFromCreation(some.Select(r => Record(r.Class, KitKind.Package, r.Id)).ToArray());
+            for (int i = 0; i < some.Length; i++)
+            {
+                CharacterStats s = party[i].Stats;
+                Assert(s.CurrentEncumbrance <= EncumbranceLevel.Medium, $"The {some[i].Id} package is no heavy load", $"({s.TotalCarriedWeightLbs} of {s.MaxCarryWeightLbs} lb.)");
+                if (s.CurrentEncumbrance == EncumbranceLevel.Medium)
+                    medium.Add(some[i].Id);
+            }
+        }
+        Assert(string.Join(", ", medium) == "bard, cleric, druid, sorcerer", "A medium load for four of the ready-made characters, a light one for the others", string.Join(", ", medium));
     }
 }
 }

@@ -298,6 +298,8 @@ public class ItemData
     public int ArmorCheckPenalty;   // Penalty to STR/DEX skills (stored as positive, applied as negative)
     public int ArcaneSpellFailure;  // Percentage chance of arcane spell failure (0-100)
     public float WeightLbs;         // Weight in pounds
+    /// <summary>Pack gear that weighs a quarter when made for a Small character (PHB Table 7-8, footnote 1); see <see cref="WeightFor"/>.</summary>
+    public bool IsLighterWhenSmall;
 
     // --- Extensible tag metadata ---
     // Tags inherited by characters while this item is equipped.
@@ -1765,6 +1767,10 @@ public class ItemData
             return WeightLbs * mult;
         }
     }
+
+    /// <summary>What it weighs in the pack of an owner of that normal size (PHB Table 7-8, footnote 1). The sizes of armor, shields and weapons are not counted yet (ITM-222).</summary>
+    public float WeightFor(SizeCategory ownerSize)
+        => IsLighterWhenSmall && ownerSize == SizeCategory.Small ? EffectiveWeightLbs * 0.25f : EffectiveWeightLbs;
 
     /// <summary>
     /// Full display name including masterwork/material prefix and enhancement.

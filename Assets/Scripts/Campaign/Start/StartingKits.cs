@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using DND35e.Identifiers;
 using UnityEngine;
 
@@ -52,8 +53,7 @@ public sealed class StartingPackage
 /// <summary>
 /// The starting packages of the eleven PHB classes and their rolled starting gold (gameplay loop step 19; PHB p.24-58,
 /// p.111). Any character of the class may take any of its packages, whatever his race (R31). The gold is only rolled here;
-/// the caller puts it in the purse. The packages leave out what is no item yet: backpack, waterskin, rations, bedroll,
-/// sack, flint and steel, oil, thieves' tools, the lute, the wizard's writing things (ITM-455) and spellbook (SPL-324).
+/// the caller puts it in the purse. The packages leave out what is no item yet: the wizard's spellbook (SPL-324).
 /// </summary>
 public static class StartingKits
 {
@@ -79,58 +79,73 @@ public static class StartingKits
         { "Wizard", new GoldRow(3, 4, 10) },
     };
 
+    /// <summary>What every one of the twelve packages has besides; plain goods that no rule uses yet.</summary>
+    private static readonly KitItem[] TravelGear =
+    {
+        Pack(ItemIDs.BACKPACK), Pack(ItemIDs.WATERSKIN), Pack(ItemIDs.RATIONS), Pack(ItemIDs.BEDROLL), Pack(ItemIDs.SACK), Pack(ItemIDs.FLINT_AND_STEEL)
+    };
+
     private static readonly StartingPackage[] Packages =
     {
-        new StartingPackage("barbarian", "Barbarian", "Barbarian package", 2, 4, // PHB p.26
+        Package("barbarian", "Barbarian", "Barbarian package", 2, 4, // PHB p.26
             Worn(ItemIDs.STUDDED_LEATHER), Held(ItemIDs.GREATAXE),
             Pack(ItemIDs.SHORTBOW), Pack(ItemIDs.AMMO_ARROW, 20), Pack(ItemIDs.DAGGER)),
 
-        new StartingPackage("bard", "Bard", "Bard package", 2, 4, // PHB p.30
+        Package("bard", "Bard", "Bard package", 2, 4, // PHB p.30
             Worn(ItemIDs.STUDDED_LEATHER), Held(ItemIDs.LONGSWORD),
-            Pack(ItemIDs.CROSSBOW_LIGHT), Pack(ItemIDs.AMMO_BOLT, 10), Pack(ItemIDs.TORCH, 3), Pack(ItemIDs.COMPONENT_SPELL_POUCH)),
+            Pack(ItemIDs.CROSSBOW_LIGHT), Pack(ItemIDs.AMMO_BOLT, 10), Pack(ItemIDs.TORCH, 3), Pack(ItemIDs.COMPONENT_SPELL_POUCH), Pack(ItemIDs.LUTE)),
 
-        new StartingPackage("cleric", "Cleric", "Cleric package", 1, 4, // PHB p.33
+        Package("cleric", "Cleric", "Cleric package", 1, 4, // PHB p.33
             Worn(ItemIDs.SCALE_MAIL), Held(ItemIDs.MACE_HEAVY), Shield(ItemIDs.SHIELD_HEAVY_WOODEN),
             Pack(ItemIDs.CROSSBOW_LIGHT), Pack(ItemIDs.AMMO_BOLT, 10), Pack(ItemIDs.HOLY_SYMBOL_WOODEN), Pack(ItemIDs.TORCH, 3)),
 
-        new StartingPackage("druid", "Druid", "Druid package", 1, 6, // PHB p.37
+        Package("druid", "Druid", "Druid package", 1, 6, // PHB p.37
             Worn(ItemIDs.HIDE_ARMOR), Held(ItemIDs.SCIMITAR), Shield(ItemIDs.SHIELD_HEAVY_WOODEN),
             Pack(ItemIDs.CLUB), Pack(ItemIDs.SLING), Pack(ItemIDs.AMMO_SLING_BULLET, 10), Pack(ItemIDs.HOLLY_AND_MISTLETOE), Pack(ItemIDs.TORCH, 3)),
 
         // PHB p.38. The book's weapon is the dwarven waraxe, which is no item yet: a longsword stands in for it (CRE-052)
-        new StartingPackage("fighter_shield", "Fighter", "Fighter package: weapon and shield", 4, 4,
+        Package("fighter_shield", "Fighter", "Fighter package: weapon and shield", 4, 4,
             Worn(ItemIDs.SCALE_MAIL), Held(ItemIDs.LONGSWORD), Shield(ItemIDs.SHIELD_HEAVY_WOODEN),
             Pack(ItemIDs.SHORTBOW), Pack(ItemIDs.AMMO_ARROW, 20)),
 
-        new StartingPackage("fighter_greatsword", "Fighter", "Fighter package: greatsword", 2, 4, // PHB p.39
+        Package("fighter_greatsword", "Fighter", "Fighter package: greatsword", 2, 4, // PHB p.39
             Worn(ItemIDs.SCALE_MAIL), Held(ItemIDs.GREATSWORD),
             Pack(ItemIDs.SHORTBOW), Pack(ItemIDs.AMMO_ARROW, 20)),
 
-        new StartingPackage("monk", "Monk", "Monk package", 2, 4, // PHB p.42; its sling stones are read as bullets
+        Package("monk", "Monk", "Monk package", 2, 4, // PHB p.42; its sling stones are read as bullets
             Held(ItemIDs.QUARTERSTAFF),
             Pack(ItemIDs.SLING), Pack(ItemIDs.AMMO_SLING_BULLET, 10), Pack(ItemIDs.TORCH, 3)),
 
-        new StartingPackage("paladin", "Paladin", "Paladin package", 6, 4, // PHB p.45-46
+        Package("paladin", "Paladin", "Paladin package", 6, 4, // PHB p.45-46
             Worn(ItemIDs.SCALE_MAIL), Held(ItemIDs.LONGSWORD), Shield(ItemIDs.SHIELD_HEAVY_WOODEN),
-            Pack(ItemIDs.SHORTBOW), Pack(ItemIDs.AMMO_ARROW, 20), Pack(ItemIDs.LANTERN_HOODED), Pack(ItemIDs.HOLY_SYMBOL_WOODEN)),
+            Pack(ItemIDs.SHORTBOW), Pack(ItemIDs.AMMO_ARROW, 20), Pack(ItemIDs.LANTERN_HOODED), Pack(ItemIDs.FLASK_OF_OIL, 3), Pack(ItemIDs.HOLY_SYMBOL_WOODEN)),
 
         // PHB p.48-49. The short sword is for the off hand; it waits in the pack, as in the class's own kit
-        new StartingPackage("ranger", "Ranger", "Ranger package", 2, 4,
+        Package("ranger", "Ranger", "Ranger package", 2, 4,
             Worn(ItemIDs.STUDDED_LEATHER), Held(ItemIDs.LONGSWORD),
             Pack(ItemIDs.SHORT_SWORD), Pack(ItemIDs.LONGBOW), Pack(ItemIDs.AMMO_ARROW, 20), Pack(ItemIDs.TORCH, 3)),
 
-        new StartingPackage("rogue", "Rogue", "Rogue package", 4, 4, // PHB p.51
+        Package("rogue", "Rogue", "Rogue package", 4, 4, // PHB p.51
             Worn(ItemIDs.LEATHER_ARMOR), Held(ItemIDs.SHORT_SWORD),
-            Pack(ItemIDs.CROSSBOW_LIGHT), Pack(ItemIDs.AMMO_BOLT, 10), Pack(ItemIDs.DAGGER), Pack(ItemIDs.LANTERN_HOODED)),
+            Pack(ItemIDs.CROSSBOW_LIGHT), Pack(ItemIDs.AMMO_BOLT, 10), Pack(ItemIDs.DAGGER), Pack(ItemIDs.THIEVES_TOOLS), Pack(ItemIDs.LANTERN_HOODED), Pack(ItemIDs.FLASK_OF_OIL, 3)),
 
-        new StartingPackage("sorcerer", "Sorcerer", "Sorcerer package", 3, 4, // PHB p.54-55
+        Package("sorcerer", "Sorcerer", "Sorcerer package", 3, 4, // PHB p.54-55
             Held(ItemIDs.SHORTSPEAR),
-            Pack(ItemIDs.CROSSBOW_LIGHT), Pack(ItemIDs.AMMO_BOLT, 10), Pack(ItemIDs.LANTERN_HOODED), Pack(ItemIDs.COMPONENT_SPELL_POUCH)),
+            Pack(ItemIDs.CROSSBOW_LIGHT), Pack(ItemIDs.AMMO_BOLT, 10), Pack(ItemIDs.LANTERN_HOODED), Pack(ItemIDs.FLASK_OF_OIL, 5), Pack(ItemIDs.COMPONENT_SPELL_POUCH)),
 
-        new StartingPackage("wizard", "Wizard", "Wizard package", 3, 6, // PHB p.58
+        Package("wizard", "Wizard", "Wizard package", 3, 6, // PHB p.58
             Held(ItemIDs.QUARTERSTAFF),
-            Pack(ItemIDs.CROSSBOW_LIGHT), Pack(ItemIDs.AMMO_BOLT, 10), Pack(ItemIDs.CANDLE, 10), Pack(ItemIDs.COMPONENT_SPELL_POUCH)),
+            Pack(ItemIDs.CROSSBOW_LIGHT), Pack(ItemIDs.AMMO_BOLT, 10), Pack(ItemIDs.COMPONENT_SPELL_POUCH),
+            Pack(ItemIDs.MAP_CASE), Pack(ItemIDs.PARCHMENT, 3), Pack(ItemIDs.INK), Pack(ItemIDs.INKPEN), Pack(ItemIDs.CANDLE, 10)),
     };
+
+    /// <summary>
+    /// A package with the travel gear, which goes first into the pack: the fight's inventory window shows 20 pack slots, and
+    /// only the wizard has more things, of which it then hides some of his ten candles.
+    /// </summary>
+    private static StartingPackage Package(string id, string className, string label, int goldDice, int goldSides, params KitItem[] own)
+        => new StartingPackage(id, className, label, goldDice, goldSides,
+            own.Where(i => i.Slot != EquipSlot.None).Concat(TravelGear).Concat(own.Where(i => i.Slot == EquipSlot.None)).ToArray());
 
     private static KitItem Worn(string id) => new KitItem(id, EquipSlot.Armor, 1);
     private static KitItem Held(string id) => new KitItem(id, EquipSlot.RightHand, 1);

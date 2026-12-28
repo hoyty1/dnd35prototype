@@ -944,6 +944,7 @@ public class ItemBuilder
         // Common stats
         _item.Slot = src.Slot;
         _item.WeightLbs = src.WeightLbs;
+        _item.IsLighterWhenSmall = src.IsLighterWhenSmall;
         _item.BasePriceGp = src.BasePriceGp;
         _item.IconChar = src.IconChar;
         _item.IconColor = src.IconColor;

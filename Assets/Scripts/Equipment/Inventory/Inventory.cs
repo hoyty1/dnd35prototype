@@ -849,7 +849,7 @@ public class Inventory
                 // Extradimensional containers in general inventory also use apparent weight
                 float weight = (item.IsWondrous && item.WondrousIsExtradimensional)
                     ? item.WondrousApparentWeight
-                    : Mathf.Max(0f, item.EffectiveWeightLbs); // D&D 3.5e: material weight modifiers
+                    : Mathf.Max(0f, item.WeightFor(OwnerStats != null ? AlterSelfRules.NormalSize(OwnerStats) : SizeCategory.Medium));
                 total += weight;
             }
         }

@@ -1461,6 +1461,7 @@ public static class ItemDatabase
         });
 
         RegisterLightSources();
+        RegisterPlainGoods();
 
         Register(new RopeItemData
         {
@@ -1695,6 +1696,41 @@ public static class ItemDatabase
             BasePriceGp = priceGp,
             WeightLbs = weightLbs,
             IconChar = "\u2600", IconColor = new Color(1f, 0.85f, 0.35f)
+        });
+    }
+
+    /// <summary>
+    /// The plain goods of PHB Table 7-8 (p.126-130) that the starting packages name (gameplay loop step 19, StartingKits).
+    /// No rule uses them yet; they have a price and a weight. A price under 1 gp is rounded to whole gp (ITM-155).
+    /// </summary>
+    private static void RegisterPlainGoods()
+    {
+        RegisterGoods(ItemIDs.BACKPACK, "Backpack", 2, 2f, "A leather pack worn on the back.", true);
+        RegisterGoods(ItemIDs.WATERSKIN, "Waterskin", 1, 4f, "A leather pouch for drinking water, full.", true);
+        RegisterGoods(ItemIDs.RATIONS, "Trail Rations (1 day)", 1, 1f, "Dry food for one day on the road.", true); // 5 sp
+        RegisterGoods(ItemIDs.BEDROLL, "Bedroll", 0, 5f, "Bedding and a thin blanket, rolled up.", true); // 1 sp
+        RegisterGoods(ItemIDs.SACK, "Sack", 0, 0.5f, "A burlap sack with a drawstring.", true); // 1 sp
+        RegisterGoods(ItemIDs.FLINT_AND_STEEL, "Flint and Steel", 1, 0f, "Strikes sparks to light a fire.");
+        RegisterGoods(ItemIDs.FLASK_OF_OIL, "Flask of Oil (1 pint)", 0, 1f, "Fuel for a lamp or lantern."); // 1 sp
+        RegisterGoods(ItemIDs.THIEVES_TOOLS, "Thieves' Tools", 30, 1f, "Picks, skeleton keys and small tools for locks and devices.");
+        RegisterGoods(ItemIDs.LUTE, "Lute", 5, 3f, "A common musical instrument.", true);
+        RegisterGoods(ItemIDs.MAP_CASE, "Map or Scroll Case", 1, 0.5f, "Holds rolled maps and papers.");
+        RegisterGoods(ItemIDs.PARCHMENT, "Parchment (1 sheet)", 0, 0f, "A sheet of prepared hide to write on."); // 2 sp
+        RegisterGoods(ItemIDs.INK, "Ink (1 oz. vial)", 8, 0f, "A vial of black ink.");
+        RegisterGoods(ItemIDs.INKPEN, "Inkpen", 0, 0f, "A wooden pen with a tip that draws ink."); // 1 sp
+    }
+
+    private static void RegisterGoods(string id, string name, int priceGp, float weightLbs, string description, bool lighterWhenSmall = false)
+    {
+        Register(new ItemData
+        {
+            Id = id, Name = name, Type = ItemType.Misc,
+            Slot = EquipSlot.None,
+            Description = lighterWhenSmall ? description + " Weighs a quarter when made for a Small character." : description,
+            BasePriceGp = priceGp,
+            WeightLbs = weightLbs,
+            IsLighterWhenSmall = lighterWhenSmall,
+            IconChar = "\u25A3", IconColor = new Color(0.72f, 0.58f, 0.4f)
         });
     }
 
@@ -1972,6 +2008,7 @@ public static class ItemDatabase
         clone.ArmorCheckPenalty = src.ArmorCheckPenalty;
         clone.ArcaneSpellFailure = src.ArcaneSpellFailure;
         clone.WeightLbs = src.WeightLbs;
+        clone.IsLighterWhenSmall = src.IsLighterWhenSmall;
         clone.VisualTags = src.VisualTags != null ? new HashSet<string>(src.VisualTags) : new HashSet<string>();
         clone.BasePriceGp = src.BasePriceGp;
         clone.enhancementBonus = src.enhancementBonus;

@@ -433,8 +433,8 @@ public static class AlterSelfRules
 
     // ── Helpers ─────────────────────────────────────────────────────
 
-    /// <summary>The caster's normal size: its natural size before an Alter Self form (PHB p.197).</summary>
-    private static SizeCategory NormalSize(CharacterStats caster)
+    /// <summary>The creature's normal size: its natural size before an Alter Self form (PHB p.197). Its gear was made for that size (Inventory.GetTotalCarriedWeightLbs).</summary>
+    public static SizeCategory NormalSize(CharacterStats caster)
         => caster.ActiveAlterSelf != null ? caster.ActiveAlterSelf.BaseSize : caster.BaseSizeCategory;
 
     private static bool HasTag(NPCDefinition form, string tag)

@@ -167,6 +167,20 @@ public class StoreInventory : MonoBehaviour
         Add(ItemID.GearLanternHooded, "Gear", 7);
         Add(ItemID.GearSunrod, "Gear", 2);
         Add(ItemID.GearEverburningTorch, "Gear", 110);
+        // Plain goods (PHB Table 7-8, p.128)
+        Add(ItemID.GearBackpack, "Gear", 2);
+        Add(ItemID.GearWaterskin, "Gear", 1);
+        Add(ItemID.GearRations, "Gear", 1); // 5 sp
+        Add(ItemID.GearBedroll, "Gear", 0); // 1 sp
+        Add(ItemID.GearSack, "Gear", 0); // 1 sp
+        Add(ItemID.GearFlintAndSteel, "Gear", 1);
+        Add(ItemID.GearFlaskOfOil, "Gear", 0); // 1 sp
+        Add(ItemID.GearThievesTools, "Gear", 30);
+        Add(ItemID.GearLute, "Gear", 5);
+        Add(ItemID.GearMapCase, "Gear", 1);
+        Add(ItemID.GearParchment, "Gear", 0); // 2 sp
+        Add(ItemID.GearInk, "Gear", 8);
+        Add(ItemID.GearInkpen, "Gear", 0); // 1 sp
 
         // Scrolls — generated from SpellDatabase by ScrollFactory
         ScrollFactory.AddScrollsToStore(this);

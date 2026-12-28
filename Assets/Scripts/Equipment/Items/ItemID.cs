@@ -205,6 +205,15 @@ namespace DND35e.Identifiers
         GearLanternBullseye = 6010,
         GearLanternHooded = 6011,
         GearSunrod = 6012,
-        GearEverburningTorch = 6013
+        GearEverburningTorch = 6013,
+        GearFlaskOfOil = 6014,
+        GearFlintAndSteel = 6015,
+        GearInk = 6016,
+        GearInkpen = 6017,
+        GearLute = 6018,
+        GearMapCase = 6019,
+        GearParchment = 6020,
+        GearSack = 6021,
+        GearThievesTools = 6022
     }
 }

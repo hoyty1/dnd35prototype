@@ -93,12 +93,12 @@ namespace DND35e.Identifiers
             { ItemID.ScrollLightningBolt, "scroll_lightning_bolt" },
             { ItemID.ScrollHaste, "scroll_haste" },
 
-            { ItemID.GearBackpack, "backpack" },
-            { ItemID.GearBedroll, "bedroll" },
+            { ItemID.GearBackpack, ItemIDs.BACKPACK },
+            { ItemID.GearBedroll, ItemIDs.BEDROLL },
             { ItemID.GearRope, ItemIDs.ROPE },
             { ItemID.GearTorch, ItemIDs.TORCH },
-            { ItemID.GearRations, "rations" },
-            { ItemID.GearWaterskin, "waterskin" },
+            { ItemID.GearRations, ItemIDs.RATIONS },
+            { ItemID.GearWaterskin, ItemIDs.WATERSKIN },
             { ItemID.GearRopeHemp, ItemIDs.ROPE_HEMP },
             { ItemID.GearRopeSilk, ItemIDs.ROPE_SILK },
             { ItemID.GearCandle, ItemIDs.CANDLE },
@@ -106,7 +106,16 @@ namespace DND35e.Identifiers
             { ItemID.GearLanternBullseye, ItemIDs.LANTERN_BULLSEYE },
             { ItemID.GearLanternHooded, ItemIDs.LANTERN_HOODED },
             { ItemID.GearSunrod, ItemIDs.SUNROD },
-            { ItemID.GearEverburningTorch, ItemIDs.EVERBURNING_TORCH }
+            { ItemID.GearEverburningTorch, ItemIDs.EVERBURNING_TORCH },
+            { ItemID.GearFlaskOfOil, ItemIDs.FLASK_OF_OIL },
+            { ItemID.GearFlintAndSteel, ItemIDs.FLINT_AND_STEEL },
+            { ItemID.GearInk, ItemIDs.INK },
+            { ItemID.GearInkpen, ItemIDs.INKPEN },
+            { ItemID.GearLute, ItemIDs.LUTE },
+            { ItemID.GearMapCase, ItemIDs.MAP_CASE },
+            { ItemID.GearParchment, ItemIDs.PARCHMENT },
+            { ItemID.GearSack, ItemIDs.SACK },
+            { ItemID.GearThievesTools, ItemIDs.THIEVES_TOOLS }
         };
 
         private static readonly Dictionary<string, ItemID> StringToItemId = new Dictionary<string, ItemID>(StringComparer.OrdinalIgnoreCase);

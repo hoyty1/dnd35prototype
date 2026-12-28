@@ -291,6 +291,21 @@ namespace DND35e.Identifiers
         public const string SUNROD = "sunrod";
         public const string EVERBURNING_TORCH = "everburning_torch";
 
+        // Plain goods of PHB Table 7-8 that the starting packages name (gameplay loop step 19)
+        public const string BACKPACK = "backpack";
+        public const string BEDROLL = "bedroll";
+        public const string FLASK_OF_OIL = "flask_of_oil";
+        public const string FLINT_AND_STEEL = "flint_and_steel";
+        public const string INK = "ink";
+        public const string INKPEN = "inkpen";
+        public const string LUTE = "lute";
+        public const string MAP_CASE = "map_case";
+        public const string PARCHMENT = "parchment";
+        public const string RATIONS = "rations";
+        public const string SACK = "sack";
+        public const string THIEVES_TOOLS = "thieves_tools";
+        public const string WATERSKIN = "waterskin";
+
         /// <summary>Item id: torch</summary>
         public const string TORCH = "torch";
 

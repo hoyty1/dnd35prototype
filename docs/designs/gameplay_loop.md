@@ -2,7 +2,7 @@
 
 ## 1. Status
 
-> Status (2026-12-27): **being built. Launched by the owner on 2026-12-27; re-anchored on 15a8ba42 the same day; steps 1 to 14 are built and step 15, the midpoint regression, closed block 1 on 2026-12-28 (everything passes, no old hash moved, baseline B equal; `docs/TESTING.md` 3.2); of block 2 steps 16 to 18 and the first part of step 19 (the kits as data, without the plain goods) are built (2026-12-28); the others are not built.** The code was read on master 92865c31, and since then only documents changed (this plan and the lines that point to it), so the line numbers still hold: every file, line, member and issue named here was looked up again at 15a8ba42 (that it is there, not every statement about it). Corrected in the re-anchoring: the reflection list and the input pin (8.0), the counter list of step 29, the callers in step 36, the death sites of step 45, and the launch baseline (section 10). The compile check gives 0 errors and 464 warnings. Nothing here is verified in Play mode until its step is built. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
+> Status (2026-12-27): **being built. Launched by the owner on 2026-12-27; re-anchored on 15a8ba42 the same day; steps 1 to 14 are built and step 15, the midpoint regression, closed block 1 on 2026-12-28 (everything passes, no old hash moved, baseline B equal; `docs/TESTING.md` 3.2); of block 2 steps 16 to 19 are built (2026-12-28); the others are not built.** The code was read on master 92865c31, and since then only documents changed (this plan and the lines that point to it), so the line numbers still hold: every file, line, member and issue named here was looked up again at 15a8ba42 (that it is there, not every statement about it). Corrected in the re-anchoring: the reflection list and the input pin (8.0), the counter list of step 29, the callers in step 36, the death sites of step 45, and the launch baseline (section 10). The compile check gives 0 errors and 464 warnings. Nothing here is verified in Play mode until its step is built. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
 
 58 steps in six blocks. When they are built, the loop can be played as the owner defined it: a 1st-level party of four, days of three or four hidden fights with up to two hours between them, and a day off in town where everything costs what the books say.
 
@@ -1520,6 +1520,15 @@ public static class StartingKits {
 > - *The monk's* sling stones (PHB p.42) are read as bullets (PHB p.121 makes stones worse; the game has none).
 > - *For step 20's screen:* `CharacterCreationUI.BuildClassKit` still shows the class's own kit; `GivePackage` works on such a scratch inventory without an owner too, but then adds no pouch.
 > - *For part 2:* candles do not stack, so the wizard's ten fill ten of the 20 visible pack slots, and with the plain goods his package needs more than 20.
+
+> **Part 2 built 2026-12-28,** the plain goods (the bullet "Own commit, can be cut"); a light step, its runs are in `docs/TESTING.md` 3.2. No hash moved. What to know:
+>
+> - *Where:* thirteen items in `ItemDatabase.RegisterPlainGoods`, sold by the store under "Gear", and in the packages: `StartingKits.TravelGear` (backpack, waterskin, rations, bedroll, sack, flint and steel) is in all twelve; the lute, the oil, the thieves' tools and the writing things stand in the packages that name them. The class kits (`Legacy`) are as they were.
+> - *Prices* are whole gp like all others (ITM-155): bedroll, sack, oil, parchment and inkpen cost nothing in the store, a day's rations 1 gp.
+> - *Small characters:* the goods that Table 7-8 marks weigh a quarter for a Small owner (`ItemData.WeightFor`, PHB p.129). His normal size counts, not that of an Alter Self form (`AlterSelfRules.NormalSize`). The sizes of weapons and armor are still not counted (ITM-222).
+> - *The loads,* with the ready-made characters of 1st level: the wizard (Strength 8) stays lightly loaded, 25 lb. of 26; his spellbook (3 lb.) will change that once it is an item (SPL-324). The bard, the cleric and the druid have a medium load, with or without the goods. **The sorcerer (Strength 8) has a medium load because of them** (30.5 lb., 17.5 of them goods, where 26 is the limit): slower, Dexterity bonus at most +3, and a check penalty of 3. Both weigh 1 lb. more than by the book, because ten bolts weigh as a whole bundle of twenty (ITM-013, ITM-154); the bard, the cleric and the rogue carry that pound too. No class of load above changes by it for the sorcerer and the wizard. **Step 20** should show the load beside the package (as the game counts it, with that pound), so that the player can leave the bedroll or the oil in the stash.
+> - *The pack window of a fight* shows 20 slots (UI-077). The wizard's package fills 25; what is hidden are five of his ten candles.
+> - *Left out:* the wizard's spellbook, which is no item (SPL-324), and the free outfit (ITM-492).
 
 ### 20. The kit choice, and the free riches go (`frame-kit-choice`)
 
@@ -3142,7 +3151,7 @@ They are the builder's, not the owner's, except that the first would change a re
 - That the spawn has no dice but the wand charges: a text search, not a trace. `SpawnSeed` covers a miss.
 - That nothing needs a prepared creature's database entry after the fight (step 24), and whether any panel shows an enemy's name between the reset and the next fight.
 - Scores and hit points of the ready-made heroes are the game's own, not the book's.
-- Weights of the plain goods against a weak hero's load (step 19).
+- *Answered in step 19:* the weights of the plain goods against a weak hero's load. The wizard stays lightly loaded, the sorcerer gets a medium load.
 - That a dozen activities fit in one cell of the day-off screen (step 42).
 - That no enemy gear is chosen by a scroll or wand price (step 44), and that the list of death sites is complete (step 45: a search for writes of -10 and lower, and for damage built from `CurrentHP +`).
 - That no other code keeps a reference to one of the four party objects from the start (step 46). The search covered `PC1` to `PC4` and `PCs`, not copies in fields of other names.

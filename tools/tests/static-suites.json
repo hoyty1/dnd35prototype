@@ -792,11 +792,11 @@
       "needs": "play",
       "skip": "",
       "expectThrow": "",
-      "passed": 86,
+      "passed": 129,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "Gameplay loop step 19 (2026-12-28; PHB p.24-58, p.111): the starting packages and the rolled starting gold (StartingKits). Each of the twelve packages item by item, with the pouch the component kit adds for the cleric and the druid; a human of the class is proficient with its weapons, armor and shield; dice and factor of the rolled gold and of a package's gold with forced dice; an evil cleric's symbol; unknown ids are errors; the database's bolts stay whole. Through character creation (needs the scene's GameManager): a record without a choice gives each of the eleven classes today's kit, item by item, which is what the harness and the skirmish fight with; a package replaces it; a package of another class is an error; with rolled gold there is nothing, no pouch and no symbol, and nothing of the class's default armor, shield and weapon die; no gold reaches the purse yet."
+      "notes": "Gameplay loop step 19 (2026-12-28; PHB p.24-58, p.111): the starting packages and the rolled starting gold (StartingKits). Each of the twelve packages item by item, with the pouch the component kit adds for the cleric and the druid; a human of the class is proficient with its weapons, armor and shield; dice and factor of the rolled gold and of a package's gold with forced dice; an evil cleric's symbol; unknown ids are errors; the database's bolts stay whole. Through character creation (needs the scene's GameManager): a record without a choice gives each of the eleven classes today's kit, item by item, which is what the harness and the skirmish fight with; a package replaces it; a package of another class is an error; with rolled gold there is nothing, no pouch and no symbol, and nothing of the class's default armor, shield and weapon die; no gold reaches the purse yet. Part 2 (2026-12-28, 129 assertions): the plain goods of PHB Table 7-8 that the packages name, each with its price in whole gp, its weight, its weight for a Small owner and its row in the store; the loads of the ready-made characters with their packages; a Small rogue's lighter travel gear, and a pack that weighs the same in an Alter Self form of another size (ITM-455, ITM-492)."
     },
     {
       "type": "Tests.Campaign.SessionModeTests",
