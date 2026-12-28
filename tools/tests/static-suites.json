@@ -462,11 +462,11 @@
       "needs": "either",
       "skip": "",
       "expectThrow": "",
-      "passed": 7,
+      "passed": 10,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": ""
+      "notes": "Gameplay loop step 10 (2026-12-27): a wizard 2 / fighter 1 asked before the level is applied and after it (LevelUpCalculator.Preview, ForReachedLevel)."
     },
     {
       "type": "Tests.Character.ClassProgressionTests",
@@ -748,11 +748,11 @@
       "needs": "play",
       "skip": "",
       "expectThrow": "",
-      "passed": 110,
+      "passed": 177,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "Gameplay loop step 6 (2026-12-27): the rules of a level-up without a window (LevelUpRules; PHB p.12-13, p.32, p.41, p.54, p.57-61, p.87-102): the session of the next level with one or two waiting, the classes offered and looked at, one score raised with its base, the feat lists in their order and what may be picked from each with the feats already picked, a pick that lost its prerequisite, feats that name a weapon, Toughness, the skill points lent and given back with the class's pool, a new wizard's school and familiar, a new cleric's domains, the spellcasting of a first caster level, the spells offered to a wizard, a specialist and a sorcerer (also where the list is shorter than the open places), and the slots at the end of a level. Tests.UI.LevelUpGoldenTests has the same rules class by class through the windows. Average hit points, no dice."
+      "notes": "Gameplay loop step 6 (2026-12-27): the rules of a level-up without a window (LevelUpRules; PHB p.12-13, p.32, p.41, p.54, p.57-61, p.87-102): the session of the next level with one or two waiting, the classes offered and looked at, one score raised with its base, the feat lists in their order and what may be picked from each with the feats already picked, a pick that lost its prerequisite, feats that name a weapon, Toughness, the skill points lent and given back with the class's pool, a new wizard's school and familiar, a new cleric's domains, the spellcasting of a first caster level, the spells offered to a wizard, a specialist and a sorcerer (also where the list is shorter than the open places), and the slots at the end of a level. Tests.UI.LevelUpGoldenTests has the same rules class by class through the windows. Average hit points, no dice. Gameplay loop step 10 (2026-12-27; PHB p.38, p.41, p.57-59, p.62, DMG p.258): the class levels with a bonus feat for a fighter, wizard and monk to 8th level and for a rogue who becomes a monk or a fighter, the same in the summary and once the level is applied; the skill points of a new class; the points by the lasting Intelligence (the increase of the same level, headband, fox's cunning, ability damage, drain, inherent bonus, race, no score)."
     },
     {
       "type": "Tests.Classes.BardClassRulesTests",
@@ -2847,7 +2847,7 @@
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "Gameplay loop step 3 (2026-12-27): the golden record of the level-up windows. The eleven ready-made characters of 1st level go to 8th level by level through LevelUpUI and the panels of CharacterCreationManager, driven through their buttons by one fixed rule, and seven mixed or special rows (fighter/wizard, cleric/specialist wizard with a familiar, fighter/cleric, rogue/monk, sorcerer/bard with saved skill points, a ranger with two levels at once, a wizard who takes the last spells offered): for each level what the summary shows, what each list offered (rows, rows that can be picked, checksum), what the windows asked with the answers, and what changed on the character (Tests.Utilities.CharacterDump), compared line by line with the text stored in the test. It pins today's faults too (CHR-133, CHR-007, CHR-012, CHR-116, CHR-216, SPL-039, SPL-578 to SPL-580); no line is a ruling. On a difference the run's record goes to Logs/TestRunner/level-up-golden.txt and the lists behind the checksums to level-up-offers.txt. About 11 s; needs a scene GameManager."
+      "notes": "Gameplay loop step 3 (2026-12-27): the golden record of the level-up windows. The eleven ready-made characters of 1st level go to 8th level by level through LevelUpUI and the panels of CharacterCreationManager, driven through their buttons by one fixed rule, and seven mixed or special rows (fighter/wizard, cleric/specialist wizard with a familiar, fighter/cleric, rogue/monk, sorcerer/bard with saved skill points, a ranger with two levels at once, a wizard who takes the last spells offered): for each level what the summary shows, what each list offered (rows, rows that can be picked, checksum), what the windows asked with the answers, and what changed on the character (Tests.Utilities.CharacterDump), compared line by line with the text stored in the test. It pins today's faults too (CHR-007, CHR-012, CHR-116, CHR-216, SPL-039, SPL-578 to SPL-580); no line is a ruling. On a difference the run's record goes to Logs/TestRunner/level-up-golden.txt and the lists behind the checksums to level-up-offers.txt. About 11 s; needs a scene GameManager. Step 10 (2026-12-27) renewed 84 lines: the bonus feats at the printed class levels with what follows from the pick, the points the summary shows for a new class, the point of an Intelligence raised at the same level."
     },
     {
       "type": "Tests.UI.LevelUpPickerTests",

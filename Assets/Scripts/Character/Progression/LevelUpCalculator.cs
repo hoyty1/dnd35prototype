@@ -2,6 +2,10 @@ using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 
+/// <summary>
+/// What a level gives. <see cref="Preview"/> asks for a class before its level is taken, <see cref="ForReachedLevel"/> after it;
+/// both use one body that is told the class level, so nobody counts it twice (CHR-133).
+/// </summary>
 public static class LevelUpCalculator
 {
     public static LevelUpData CalculateLevelUp(CharacterController character, int oldLevel, int newLevel)
@@ -47,25 +51,26 @@ public static class LevelUpCalculator
         data.OldRefSave = stats.ReflexSave;
         data.OldWillSave = stats.WillSave;
 
-        RecalculateForSelectedClass(data, data.SelectedClassName);
+        Preview(data, data.SelectedClassName);
 
         data.NeedsAbilityIncrease = (newLevel % 4 == 0);
-        ApplyFeatProgression(data, data.SelectedClassName, projectedClassLevel: stats.GetClassLevel(data.SelectedClassName) + 1);
 
         Debug.Log($"[LevelUp] Needs: Ability={data.NeedsAbilityIncrease}, Feat={data.NeedsFeat} (General={data.GeneralFeatsToSelect}, FighterBonus={data.FighterBonusFeatsToSelect}, MonkBonusLevel={data.MonkBonusFeatLevelToSelect}, WizardBonus={data.WizardBonusFeatsToSelect}), Skills={data.SkillPointsToAllocate}, Spells={data.NeedsSpellSelection}");
 
         return data;
     }
 
-    public static void RecalculateForSelectedClass(LevelUpData data, string selectedClassName)
+    /// <summary>
+    /// What the next level in <paramref name="className"/> (the present class when blank) would give: the class level is the
+    /// present one + 1. For the summary; nothing is applied. The hit points, attack bonus and saves are estimates of this view.
+    /// </summary>
+    public static void Preview(LevelUpData data, string className)
     {
-        if (data == null || data.Character == null || data.Character.Stats == null)
+        CharacterStats stats = SelectClass(data, className);
+        if (stats == null)
             return;
 
-        CharacterStats stats = data.Character.Stats;
-        string selected = string.IsNullOrWhiteSpace(selectedClassName) ? stats.CharacterClass : selectedClassName;
-        data.SelectedClassName = selected;
-
+        string selected = data.SelectedClassName;
         int projectedClassLevel = stats.GetClassLevel(selected) + 1;
 
         data.HPGained = EstimateHpGain(selected, stats.CONMod, stats.AveragedHalfPointHitDice);
@@ -77,28 +82,63 @@ public static class LevelUpCalculator
         data.NewWillSave = stats.WISMod + EstimateProjectedBestSave(stats, selected, projectedClassLevel, SaveKind.Will)
             + stats.FeatWillBonus + stats.EffectSaveBonus(SavingThrowType.Will) + stats.ConditionWillModifier;
 
-        int baseSkillPointsPerLevel = Mathf.Max(1, ClassSkillDefinitions.GetBaseSkillPointsPerLevel(selected) + stats.INTMod);
-        int newSkillPoints = projectedClassLevel <= 1 ? baseSkillPointsPerLevel * 4 : baseSkillPointsPerLevel;
-        // A human's extra skill point at each level after the 1st (PHB p.13; CHR-019).
-        newSkillPoints += stats.RacialExtraSkillPoints(Mathf.Max(2, data.NewLevel));
-        int pooledSkillPoints = stats.GetClassSkillPointPool(selected);
-        data.SkillPointsNew = newSkillPoints;
-        data.SkillPointsFromClassPool = pooledSkillPoints;
-        data.SkillPointsToAllocate = Mathf.Max(0, newSkillPoints + pooledSkillPoints);
-
-        ClassRegistry.Init();
-        ICharacterClass classDef = ClassRegistry.GetClass(selected);
-        data.NeedsSpellSelection = classDef != null && classDef.IsSpellcaster;
-        ApplyFeatProgression(data, selected, projectedClassLevel);
+        SetGainsOfClassLevel(data, projectedClassLevel);
     }
 
-    private static void ApplyFeatProgression(LevelUpData data, string selectedClassName, int projectedClassLevel)
+    /// <summary>
+    /// What the level in <paramref name="className"/> gives once it is applied: the class level is the one the character has now.
+    /// The estimates of <see cref="Preview"/> are left as they were.
+    /// </summary>
+    public static void ForReachedLevel(LevelUpData data, string className)
     {
-        if (data == null)
+        CharacterStats stats = SelectClass(data, className);
+        if (stats != null)
+            SetGainsOfClassLevel(data, stats.GetClassLevel(data.SelectedClassName));
+    }
+
+    /// <summary>Notes the class (the present one when blank); null when there is no character to ask.</summary>
+    private static CharacterStats SelectClass(LevelUpData data, string className)
+    {
+        CharacterStats stats = data?.Character != null ? data.Character.Stats : null;
+        if (stats != null)
+            data.SelectedClassName = string.IsNullOrWhiteSpace(className) ? stats.CharacterClass : className;
+        return stats;
+    }
+
+    private static void SetGainsOfClassLevel(LevelUpData data, int classLevel)
+    {
+        UpdateSkillPoints(data);
+
+        ClassRegistry.Init();
+        ICharacterClass classDef = ClassRegistry.GetClass(data.SelectedClassName);
+        data.NeedsSpellSelection = classDef != null && classDef.IsSpellcaster;
+        ApplyFeatProgression(data, data.SelectedClassName, classLevel);
+    }
+
+    /// <summary>
+    /// The skill points of the level by the lasting Intelligence (PHB p.58; <see cref="CharacterStats.LastingAbilityScore"/>).
+    /// Asked again when the level's own ability increase is applied, because that counts too. Never fourfold: only the 1st
+    /// character level is (PHB p.59), and no level-up reaches it, a new class's first level included.
+    /// </summary>
+    public static void UpdateSkillPoints(LevelUpData data)
+    {
+        CharacterStats stats = data?.Character != null ? data.Character.Stats : null;
+        if (stats == null)
             return;
 
+        string className = data.SelectedClassName;
+        int intModifier = CharacterStats.GetAbilityModifier(stats.LastingAbilityScore(AbilityType.INT));
+        // A human's extra skill point at each level after the 1st (PHB p.13; CHR-019).
+        data.SkillPointsNew = Mathf.Max(1, ClassSkillDefinitions.GetBaseSkillPointsPerLevel(className) + intModifier)
+            + stats.RacialExtraSkillPoints(Mathf.Max(2, data.NewLevel));
+        data.SkillPointsFromClassPool = stats.GetClassSkillPointPool(className);
+        data.SkillPointsToAllocate = Mathf.Max(0, data.SkillPointsNew + data.SkillPointsFromClassPool);
+    }
+
+    private static void ApplyFeatProgression(LevelUpData data, string selectedClassName, int classLevel)
+    {
         int safeTotalLevel = Mathf.Max(1, data.NewLevel);
-        int safeClassLevel = Mathf.Max(1, projectedClassLevel);
+        int safeClassLevel = Mathf.Max(1, classLevel);
 
         data.GeneralFeatsToSelect = NeedsFeatAtLevel(safeTotalLevel) ? 1 : 0;
 

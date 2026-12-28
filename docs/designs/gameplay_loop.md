@@ -2,7 +2,7 @@
 
 ## 1. Status
 
-> Status (2026-12-27): **being built. Launched by the owner on 2026-12-27; re-anchored on 15a8ba42 the same day; steps 1 to 9 are built (2026-12-27), the others are not.** The code was read on master 92865c31, and since then only documents changed (this plan and the lines that point to it), so the line numbers still hold: every file, line, member and issue named here was looked up again at 15a8ba42 (that it is there, not every statement about it). Corrected in the re-anchoring: the reflection list and the input pin (8.0), the counter list of step 29, the callers in step 36, the death sites of step 45, and the launch baseline (section 10). The compile check gives 0 errors and 464 warnings. Nothing here is verified in Play mode until its step is built. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
+> Status (2026-12-27): **being built. Launched by the owner on 2026-12-27; re-anchored on 15a8ba42 the same day; steps 1 to 10 are built (2026-12-27), the others are not.** The code was read on master 92865c31, and since then only documents changed (this plan and the lines that point to it), so the line numbers still hold: every file, line, member and issue named here was looked up again at 15a8ba42 (that it is there, not every statement about it). Corrected in the re-anchoring: the reflection list and the input pin (8.0), the counter list of step 29, the callers in step 36, the death sites of step 45, and the launch baseline (section 10). The compile check gives 0 errors and 464 warnings. Nothing here is verified in Play mode until its step is built. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
 
 58 steps in six blocks. When they are built, the loop can be played as the owner defined it: a 1st-level party of four, days of three or four hidden fights with two hours between them, and a day off in town where everything costs what the books say.
 
@@ -1076,6 +1076,15 @@ The start-of-leg party line also goes into the leg's trace as one "party" event,
 
 ### 10. Bonus feats and skill points at the right level (`gl-chr133`)
 
+> **Built 2026-12-27,** whole; the runs are in `docs/TESTING.md` 3.2. What to know:
+>
+> - *The lasting Intelligence* is `CharacterStats.LastingAbilityScore(AbilityType.INT)` (11.4, point 2). Creation counts its points by it too (`InitializeSkills`); nothing temporary is there yet, so nothing changes.
+> - *The points are counted twice in a level:* with the class (`ForReachedLevel`) and again when the ability score is raised (`UpdateSkillPoints`, called by `LevelUpRules.ApplyAbility`). The summary cannot know the raise and shows the points without it.
+> - *Closed too:* ITM-401 (the headband, fox's cunning and ability damage changed the points).
+> - *A new monk's list* holds Improved Grapple and Stunning Fist only (PHB p.41). Improved Unarmed Strike was marked as a choice too, which nobody saw while the list was never asked after 1st level. She does not get it from the class yet (CHR-007).
+> - *Not among the points:* a curse on Intelligence, which is stored as ability damage until step 28 (CRE-291).
+> - *The campaigns:* baseline A keeps its numbers. One hash moved in A-long, none in A1 and A3.
+
 **Goal.** Fighters, wizards and monks get their bonus feat at the printed level, and skill points follow the book.
 
 **Rule.** PHB p.38, p.41, p.57 (bonus feats); p.58-59 (skill points).
@@ -1088,7 +1097,7 @@ The start-of-leg party line also goes into the leg's trace as one "party" event,
 
 1. Two entry points instead of one: `LevelUpCalculator.Preview(data, className)` (class level = present + 1, for the summary) and `ForReachedLevel(data, className)` (the class level just reached), over one shared body that takes the class level. `LevelUpRules.ApplyClass` calls the second.
 2. The fourfold grant goes: a level-up never reaches character level 1.
-3. Skill points are computed after the ability step, from the lasting Intelligence. *Not confirmed which field that is:* `INTMod` reads `EffectiveINTScore` (CS:4063); `BaseINT` is set from the constructor's argument (CS:4883) and raised by the ability step (LUI:640). **It does not hold the racial adjustment** (seen in step 3's record: a half-orc with Int 6 has `BaseINT` 8), so the race's part must be added, and drain taken off.
+3. Skill points are computed after the ability step, from the lasting Intelligence. *Which field that is was not confirmed (answered in 11.4, point 2):* `INTMod` reads `EffectiveINTScore` (CS:4063); `BaseINT` is set from the constructor's argument (CS:4883) and raised by the ability step (LUI:640). **It does not hold the racial adjustment** (seen in step 3's record: a half-orc with Int 6 has `BaseINT` 8), so the race's part must be added, and drain taken off.
 
 **Must not change.** Creation's own 1st-level feats. General feats at 3, 6, ... go by character level.
 
@@ -1750,7 +1759,7 @@ public interface IDayDecider {                                 // the pattern of
 - `FightAftermath.EndFightStates(creature)` applies the first row, ends rage and its fatigue, clears declared smites, feints, aid another bonuses, concentration (R14) and bard songs, and **releases every grapple link** (`ReleaseGrappleState`): neither reset does that today (step 8's table).
 - It runs for the party in the aftermath stage, behind the gate, so no single-fight job sees it. While the old rest still runs in play, its effect is mostly hidden; the campaign test in CarryOn mode shows it.
 - `ApplyPetrification` writes -1. Sunburst's 9,999 becomes -1.
-- **Bestow Curse becomes a penalty of its own** (a field per ability that `GetEffectiveAbilityScore` subtracts, never below 1), not ability damage. Only the spells that lift a curse remove it. Second commit, because it can move fights. The rest of CRE-291 that concerns fights (a score of 0 through the curse) goes with it.
+- **Bestow Curse becomes a penalty of its own** (a field per ability that `GetEffectiveAbilityScore` subtracts, never below 1), not ability damage. `CharacterStats.LastingAbilityScore` subtracts it too, never below 1: the spell is permanent, so it counts for the skill points of a level-up (PHB p.58; step 10). Only the spells that lift a curse remove it. Second commit, because it can move fights. The rest of CRE-291 that concerns fights (a score of 0 through the curse) goes with it.
 - **Cut the links.** For each party member: a control link or charm whose master is dead or leaves play, every `DurationAnchor` and condition source that points at an NPC slot (`TurnDurations.Reanchor(party, npc, null)`), and spell effects whose `SourceAreaEffect` is gone. `ForgetCreature`, which runs when a slot is reused, drops feint, memory and readied links but **not** control links, sources or anchors. Without this a goblin in the old vampire's slot could command the hero, and `CombatEndRules.IsControlledByTeam` would count him out of his own party (R13).
 - **Loot and ground items (R23).** What is not taken when the loot window closes is gone; the party does not come back. The window does list items on the ground (`GatherLootFromGround`, Loot:563). The party's **own** ground items, dropped or disarmed in the fight, go back to their owner or the stash without being asked for: losing a sword because a row was not clicked is no rule.
 - Every crossbow of the party is loaded, if bolts are at hand (CMB-343).
@@ -1759,7 +1768,7 @@ public interface IDayDecider {                                 // the pattern of
 
 **Must not change.** The enemies' conditions before the loot is gathered: a petrified enemy's gear is no loot (`NoteEnemyTurnedToStone`, End:263). Nothing here touches enemies.
 
-**Tests.** Static: `LastingEffectsTests` (every type sorted; each row applied and checked; an anchor to a reused slot is gone; a grapple link is gone; a hero's own dropped sword is back in his pack and an untaken enemy item is not on the map); a cursed hero whose ability damage heals keeps the -6 until Remove Curse. Scenario: `rules/day-petrified-stays-stone`. `rules/combat-end-domination-cleared-by-rest` is rewritten: its rule changes from "the rest ends it" to "nobody commands him".
+**Tests.** Static: `LastingEffectsTests` (every type sorted; each row applied and checked; an anchor to a reused slot is gone; a grapple link is gone; a hero's own dropped sword is back in his pack and an untaken enemy item is not on the map); a cursed hero whose ability damage heals keeps the -6 until Remove Curse; a wizard with Int 16 under the curse on Intelligence gets the skill points of Int 10 at a level-up. Scenario: `rules/day-petrified-stays-stone`. `rules/combat-end-domination-cleared-by-rest` is rewritten: its rule changes from "the rest ends it" to "nobody commands him".
 
 **Hashes.** Condition events carry their rounds (`ScenarioTrace.cs`, `OnCondition`), so jobs that petrify log -1 instead of 999: the gorgon, basilisk, medusa and cockatrice jobs. The curse commit moves jobs where Bestow Curse lands with the ability penalty: caster soak seeds and rules jobs of clerics, adepts and arcane casters who have it.
 
@@ -3015,6 +3024,7 @@ They are the builder's, not the owner's, except that the first would change a re
    - (a) `BaseINT`, raised by the ability step, less drain, if it holds the racial adjustment.
    - (b) `INTMod` with every temporary and item bonus taken off.
    The step decides after checking a character with a racial adjustment.
+   **Decided in step 10 (2026-12-27): neither field as it stands, but what both describe.** `BaseINT` holds neither the race nor an inherent bonus (a half-orc made with 14 has `BaseINT` 14 and `INT` 12). The field `INT` holds the race, the increases and the inherent bonuses, and besides them only the ledger's spell bonuses, which `NaturalAbilityScore` takes off again; an item's enhancement and ability damage are never in it. So the lasting score is `CharacterStats.LastingAbilityScore(ability)`: `NaturalAbilityScore` less drain.
 3. **Which emanations add a tracked effect** (step 27).
    - (a) Those that do end with it.
    - (b) Those that do not get a tracked effect, or stay a counter of their own in step 29.

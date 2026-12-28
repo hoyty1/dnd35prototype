@@ -22,8 +22,8 @@ namespace Tests.UI
 /// order with the answer, and what changed on the character (<see cref="CharacterDump"/>).
 /// "offered" has for each list "rows/those that can be picked #checksum", read before the first pick; the checksum covers
 /// every row in its order and whether it can be picked, so a feat, skill or spell added to the game moves these lines.
-/// THE RECORD IS NO RULING: it holds today's faults too (CHR-133: the bonus feats come a level late or early; CHR-007,
-/// CHR-012, CHR-216, SPL-039 and others). A step that fixes one changes the lines it names, and no other.
+/// THE RECORD IS NO RULING: it holds today's faults too (CHR-007, CHR-012, CHR-216, SPL-039 and others).
+/// A step that fixes one changes the lines it names, and no other.
 /// When a line differs, the whole record of the run is written to Logs/TestRunner/level-up-golden.txt, and the lists behind
 /// the checksums to level-up-offers.txt beside it; both are deleted when a run starts.
 /// Average hit points, so there are no dice. Needs Play mode (the scene GameManager builds the characters).
@@ -614,33 +614,33 @@ public static class LevelUpGoldenTests
 == Fighter 1
 start: classes: Fighter 1 | advancing: Fighter | level: 1 (1 HD, 0 pending) | xp: 0 | hp: 13/13 | scores: Str 16, Dex 12, Con 16 (base 14), Int 10, Wis 10, Cha 11 (base 13) | feats: Power Attack, Weapon Focus (Longsword) | skills: Climb 4, Jump 4 | points: 8 granted, 0 open, Fighter pool 0
 to 2 shown: Hit Points: +8; Base Attack Bonus: 1 -> 2; Fortitude Save: 5 -> 6; Feat: Choose 1 new feat; Skill Points: 2 available
-to 2 offered: classes 11/11 #84e3abe1; skills with their cost 42/42 #d01c867e
-to 2 asked: class Fighter; skills, 2 points: Climb +1, Handle Animal +1
-to 2 changed: classes: -Fighter 1, +Fighter 2 | level: -1 (1 HD, 0 pending), +2 (2 HD, 0 pending) | hp: -13/13, +21/21 | skills: -Climb 4, +Climb 5, +Handle Animal 1 | points: -8 granted, +10 granted
+to 2 offered: classes 11/11 #84e3abe1; Select Fighter Bonus Feat 47/14 #c4212a46; skills with their cost 42/42 #d01c867e
+to 2 asked: class Fighter; Select Fighter Bonus Feat: Blind-Fight; skills, 2 points: Climb +1, Handle Animal +1
+to 2 changed: classes: -Fighter 1, +Fighter 2 | level: -1 (1 HD, 0 pending), +2 (2 HD, 0 pending) | hp: -13/13, +21/21 | feats: +Blind-Fight | skills: -Climb 4, +Climb 5, +Handle Animal 1 | points: -8 granted, +10 granted
 to 3 shown: Hit Points: +9; Base Attack Bonus: 2 -> 3; Reflex Save: 1 -> 2; Will Save: 0 -> 1; Feat: Choose 1 new feat; Skill Points: 2 available
-to 3 offered: classes 11/11 #84e3abe1; Select Level-Up Feat 110/54 #01a282c8; Select Fighter Bonus Feat 47/13 #3eef1a04; for Exotic Weapon Proficiency 2/2 #1dff3748; skills with their cost 42/42 #d01c867e
-to 3 asked: class Fighter; Select Level-Up Feat: Blind-Fight; Select Fighter Bonus Feat: Exotic Weapon Proficiency (Spiked Chain); skills, 2 points: Climb +1, Handle Animal +1
-to 3 changed: classes: -Fighter 2, +Fighter 3 | level: -2 (2 HD, 0 pending), +3 (3 HD, 0 pending) | hp: -21/21, +30/30 | feats: +Blind-Fight, +Exotic Weapon Proficiency (Spiked Chain) | skills: -Climb 5, -Handle Animal 1, +Climb 6, +Handle Animal 2 | points: -10 granted, +12 granted
+to 3 offered: classes 11/11 #84e3abe1; Select Level-Up Feat 110/53 #7cd6052a; skills with their cost 42/42 #d01c867e
+to 3 asked: class Fighter; Select Level-Up Feat: Combat Casting; skills, 2 points: Climb +1, Handle Animal +1
+to 3 changed: classes: -Fighter 2, +Fighter 3 | level: -2 (2 HD, 0 pending), +3 (3 HD, 0 pending) | hp: -21/21, +30/30 | feats: +Combat Casting | skills: -Climb 5, -Handle Animal 1, +Climb 6, +Handle Animal 2 | points: -10 granted, +12 granted
 to 4 shown: Hit Points: +8; Base Attack Bonus: 3 -> 4; Fortitude Save: 6 -> 7; Ability Score: +1 to one ability; Feat: Choose 1 new feat; Skill Points: 2 available
-to 4 offered: classes 11/11 #84e3abe1; abilities 6/6 #7bf0771e; skills with their cost 42/42 #d01c867e
-to 4 asked: class Fighter; ability Strength: 16 (+3) -> 17 (+3); skills, 2 points: Climb +1, Handle Animal +1
-to 4 changed: classes: -Fighter 3, +Fighter 4 | level: -3 (3 HD, 0 pending), +4 (4 HD, 0 pending) | hp: -30/30, +38/38 | scores: -Str 16, +Str 17 | skills: -Climb 6, -Handle Animal 2, +Climb 7, +Handle Animal 3 | points: -12 granted, +14 granted
+to 4 offered: classes 11/11 #84e3abe1; abilities 6/6 #7bf0771e; Select Fighter Bonus Feat 47/14 #e6c189a6; for Exotic Weapon Proficiency 2/2 #1dff3748; skills with their cost 42/42 #d01c867e
+to 4 asked: class Fighter; ability Strength: 16 (+3) -> 17 (+3); Select Fighter Bonus Feat: Exotic Weapon Proficiency (Spiked Chain); skills, 2 points: Climb +1, Handle Animal +1
+to 4 changed: classes: -Fighter 3, +Fighter 4 | level: -3 (3 HD, 0 pending), +4 (4 HD, 0 pending) | hp: -30/30, +38/38 | scores: -Str 16, +Str 17 | feats: +Exotic Weapon Proficiency (Spiked Chain) | skills: -Climb 6, -Handle Animal 2, +Climb 7, +Handle Animal 3 | points: -12 granted, +14 granted
 to 5 shown: Hit Points: +9; Base Attack Bonus: 4 -> 5; Skill Points: 2 available
-to 5 offered: classes 11/11 #84e3abe1; Select Fighter Bonus Feat 47/14 #e6c189a6; for Exotic Weapon Proficiency 1/1 #748e0c64; skills with their cost 42/42 #d01c867e
-to 5 asked: class Fighter; Select Fighter Bonus Feat: Exotic Weapon Proficiency (Whip); skills, 2 points: Climb +1, Handle Animal +1
-to 5 changed: classes: -Fighter 4, +Fighter 5 | level: -4 (4 HD, 0 pending), +5 (5 HD, 0 pending) | hp: -38/38, +47/47 | feats: +Exotic Weapon Proficiency (Whip) | skills: -Climb 7, -Handle Animal 3, +Climb 8, +Handle Animal 4 | points: -14 granted, +16 granted
+to 5 offered: classes 11/11 #84e3abe1; skills with their cost 42/42 #d01c867e
+to 5 asked: class Fighter; skills, 2 points: Climb +1, Handle Animal +1
+to 5 changed: classes: -Fighter 4, +Fighter 5 | level: -4 (4 HD, 0 pending), +5 (5 HD, 0 pending) | hp: -38/38, +47/47 | skills: -Climb 7, -Handle Animal 3, +Climb 8, +Handle Animal 4 | points: -14 granted, +16 granted
 to 6 shown: Hit Points: +8; Base Attack Bonus: 5 -> 6; Fortitude Save: 7 -> 8; Reflex Save: 2 -> 3; Will Save: 1 -> 2; Feats: Choose 2 new feats; Skill Points: 2 available
-to 6 offered: classes 11/11 #84e3abe1; Select Level-Up Feat 110/53 #a6c1870a; skills with their cost 42/42 #d01c867e
-to 6 asked: class Fighter; Select Level-Up Feat: Combat Casting; skills, 2 points: Climb +1, Handle Animal +1
-to 6 changed: classes: -Fighter 5, +Fighter 6 | level: -5 (5 HD, 0 pending), +6 (6 HD, 0 pending) | hp: -47/47, +55/55 | feats: +Combat Casting | skills: -Climb 8, -Handle Animal 4, +Climb 9, +Handle Animal 5 | points: -16 granted, +18 granted
+to 6 offered: classes 11/11 #84e3abe1; Select Level-Up Feat 110/53 #f0aac2a2; Select Fighter Bonus Feat 47/14 #e6c189a6; for Exotic Weapon Proficiency 1/1 #748e0c64; skills with their cost 42/42 #d01c867e
+to 6 asked: class Fighter; Select Level-Up Feat: Endurance; Select Fighter Bonus Feat: Exotic Weapon Proficiency (Whip); skills, 2 points: Climb +1, Handle Animal +1
+to 6 changed: classes: -Fighter 5, +Fighter 6 | level: -5 (5 HD, 0 pending), +6 (6 HD, 0 pending) | hp: -47/47, +55/55 | feats: +Endurance, +Exotic Weapon Proficiency (Whip) | skills: -Climb 8, -Handle Animal 4, +Climb 9, +Handle Animal 5 | points: -16 granted, +18 granted
 to 7 shown: Hit Points: +9; Base Attack Bonus: 6 -> 7; Skill Points: 2 available
-to 7 offered: classes 11/11 #84e3abe1; Select Fighter Bonus Feat 47/13 #01e76c80; skills with their cost 42/42 #d01c867e
-to 7 asked: class Fighter; Select Fighter Bonus Feat: Quick Draw; skills, 2 points: Climb +1, Handle Animal +1
-to 7 changed: classes: -Fighter 6, +Fighter 7 | level: -6 (6 HD, 0 pending), +7 (7 HD, 0 pending) | hp: -55/55, +64/64 | feats: +Quick Draw | skills: -Climb 9, -Handle Animal 5, +Climb 10, +Handle Animal 6 | points: -18 granted, +20 granted
+to 7 offered: classes 11/11 #84e3abe1; skills with their cost 42/42 #d01c867e
+to 7 asked: class Fighter; skills, 2 points: Climb +1, Handle Animal +1
+to 7 changed: classes: -Fighter 6, +Fighter 7 | level: -6 (6 HD, 0 pending), +7 (7 HD, 0 pending) | hp: -55/55, +64/64 | skills: -Climb 9, -Handle Animal 5, +Climb 10, +Handle Animal 6 | points: -18 granted, +20 granted
 to 8 shown: Hit Points: +8; Base Attack Bonus: 7 -> 8; Fortitude Save: 8 -> 9; Ability Score: +1 to one ability; Feat: Choose 1 new feat; Skill Points: 2 available
-to 8 offered: classes 11/11 #84e3abe1; abilities 6/6 #93cd8c0b; skills with their cost 42/42 #d01c867e
-to 8 asked: class Fighter; ability Strength: 17 (+3) -> 18 (+4); skills, 2 points: Climb +1, Handle Animal +1
-to 8 changed: classes: -Fighter 7, +Fighter 8 | level: -7 (7 HD, 0 pending), +8 (8 HD, 0 pending) | hp: -64/64, +72/72 | scores: -Str 17, +Str 18 | skills: -Climb 10, -Handle Animal 6, +Climb 11, +Handle Animal 7 | points: -20 granted, +22 granted
+to 8 offered: classes 11/11 #84e3abe1; abilities 6/6 #93cd8c0b; Select Fighter Bonus Feat 47/15 #5af46f74; skills with their cost 42/42 #d01c867e
+to 8 asked: class Fighter; ability Strength: 17 (+3) -> 18 (+4); Select Fighter Bonus Feat: Quick Draw; skills, 2 points: Climb +1, Handle Animal +1
+to 8 changed: classes: -Fighter 7, +Fighter 8 | level: -7 (7 HD, 0 pending), +8 (8 HD, 0 pending) | hp: -64/64, +72/72 | scores: -Str 17, +Str 18 | feats: +Quick Draw | skills: -Climb 10, -Handle Animal 6, +Climb 11, +Handle Animal 7 | points: -20 granted, +22 granted
 == Rogue 1
 start: classes: Rogue 1 | advancing: Rogue | level: 1 (1 HD, 0 pending) | xp: 0 | hp: 6/6 | scores: Str 12, Dex 19 (base 17), Con 10 (base 12), Int 14, Wis 13, Cha 10 | feats: Improved Initiative | skills: Climb 4, Disable Device 4, Hide 4, Listen 4, Move Silently 4, Open Lock 4, Search 4, Sleight of Hand 4, Spot 4, Use Magic Device 4 | points: 40 granted, 0 open, Rogue pool 0
 to 2 shown: Hit Points: +3; Base Attack Bonus: 0 -> 1; Reflex Save: 6 -> 7; Skill Points: 10 available
@@ -712,33 +712,33 @@ to 3 offered: classes 11/11 #84e3abe1; Select Level-Up Feat 110/60 #97466570; sk
 to 3 asked: class Wizard; Select Level-Up Feat: Armor Proficiency (light); skills, 5 points: Appraise +1, Concentration +2, Decipher Script +2; spells: burning_hands, chill_touch
 to 3 changed: classes: -Wizard 2, +Wizard 3 | level: -2 (2 HD, 0 pending), +3 (3 HD, 0 pending) | hp: -9/9, +12/12 | feats: +Armor Proficiency (light) | skills: -Appraise 5, -Concentration 4, -Decipher Script 4, +Appraise 6, +Concentration 6, +Decipher Script 6 | points: -25 granted, +30 granted | known: +Wizard 1: burning_hands, +Wizard 1: chill_touch | slots: +Wizard 2: open x2
 to 4 shown: Hit Points: +2; Base Attack Bonus: 1 -> 2; Will Save: 4 -> 5; Ability Score: +1 to one ability; Skill Points: 5 available; Spells: Learn wizard spell(s)
-to 4 offered: classes 11/11 #84e3abe1; abilities 6/6 #4fcfb5f5; Select Wizard Bonus Feat 18/12 #591b0b8f; skills with their cost 42/42 #8c03274e; spells 0 19/0 #b736d6e8; spells 1 42/32 #42fa28da; spells 2 51/51 #a19c035d
-to 4 asked: class Wizard; ability Intelligence: 17 (+3) -> 18 (+4); Select Wizard Bonus Feat: Empower Spell; skills, 5 points: Appraise +1, Concentration +1, Decipher Script +1, Diplomacy +2; spells: comprehend_languages, detect_secret_doors
-to 4 changed: classes: -Wizard 3, +Wizard 4 | level: -3 (3 HD, 0 pending), +4 (4 HD, 0 pending) | hp: -12/12, +14/14 | scores: -Int 17, +Int 18 | feats: +Empower Spell | skills: -Appraise 6, -Concentration 6, -Decipher Script 6, +Appraise 7, +Concentration 7, +Decipher Script 7, +Diplomacy 2 | points: -30 granted, +35 granted | known: +Wizard 1: comprehend_languages, +Wizard 1: detect_secret_doors | slots: +Wizard 1: comprehend_languages, +Wizard 2: open
+to 4 offered: classes 11/11 #84e3abe1; abilities 6/6 #4fcfb5f5; skills with their cost 42/42 #8c03274e; spells 0 19/0 #b736d6e8; spells 1 42/32 #42fa28da; spells 2 51/51 #a19c035d
+to 4 asked: class Wizard; ability Intelligence: 17 (+3) -> 18 (+4); skills, 6 points: Appraise +1, Concentration +1, Decipher Script +1, Diplomacy +3; spells: comprehend_languages, detect_secret_doors
+to 4 changed: classes: -Wizard 3, +Wizard 4 | level: -3 (3 HD, 0 pending), +4 (4 HD, 0 pending) | hp: -12/12, +14/14 | scores: -Int 17, +Int 18 | skills: -Appraise 6, -Concentration 6, -Decipher Script 6, +Appraise 7, +Concentration 7, +Decipher Script 7, +Diplomacy 3 | points: -30 granted, +36 granted | known: +Wizard 1: comprehend_languages, +Wizard 1: detect_secret_doors | slots: +Wizard 1: comprehend_languages, +Wizard 2: open
 to 5 shown: Hit Points: +3; Feat: Choose 1 new feat; Skill Points: 6 available; Spells: Learn wizard spell(s)
-to 5 offered: classes 11/11 #84e3abe1; skills with their cost 42/42 #8c03274e; spells 0 19/0 #b736d6e8; spells 1 42/30 #573362f6; spells 2 51/51 #a19c035d; spells 3 32/32 #0f1cdc7c
-to 5 asked: class Wizard; skills, 6 points: Appraise +1, Concentration +1, Decipher Script +1, Diplomacy +3; spells: detect_undead, disguise_self
-to 5 changed: classes: -Wizard 4, +Wizard 5 | level: -4 (4 HD, 0 pending), +5 (5 HD, 0 pending) | hp: -14/14, +17/17 | skills: -Appraise 7, -Concentration 7, -Decipher Script 7, -Diplomacy 2, +Appraise 8, +Concentration 8, +Decipher Script 8, +Diplomacy 5 | points: -35 granted, +41 granted | known: +Wizard 1: detect_undead, +Wizard 1: disguise_self | slots: +Wizard 3: open x2
+to 5 offered: classes 11/11 #84e3abe1; Select Wizard Bonus Feat 18/14 #1030b06f; skills with their cost 42/42 #8c03274e; spells 0 19/0 #b736d6e8; spells 1 42/30 #573362f6; spells 2 51/51 #a19c035d; spells 3 32/32 #0f1cdc7c
+to 5 asked: class Wizard; Select Wizard Bonus Feat: Empower Spell; skills, 6 points: Appraise +1, Concentration +1, Decipher Script +1, Diplomacy +3; spells: detect_undead, disguise_self
+to 5 changed: classes: -Wizard 4, +Wizard 5 | level: -4 (4 HD, 0 pending), +5 (5 HD, 0 pending) | hp: -14/14, +17/17 | feats: +Empower Spell | skills: -Appraise 7, -Concentration 7, -Decipher Script 7, -Diplomacy 3, +Appraise 8, +Concentration 8, +Decipher Script 8, +Diplomacy 6 | points: -36 granted, +42 granted | known: +Wizard 1: detect_undead, +Wizard 1: disguise_self | slots: +Wizard 3: open x2
 to 6 shown: Hit Points: +2; Base Attack Bonus: 2 -> 3; Fortitude Save: 1 -> 2; Reflex Save: 4 -> 5; Will Save: 5 -> 6; Feat: Choose 1 new feat; Skill Points: 6 available; Spells: Learn wizard spell(s)
 to 6 offered: classes 11/11 #84e3abe1; Select Level-Up Feat 110/61 #83e30f5e; skills with their cost 42/42 #8c03274e; spells 0 19/0 #b736d6e8; spells 1 42/28 #65c42b2e; spells 2 51/51 #a19c035d; spells 3 32/32 #0f1cdc7c
 to 6 asked: class Wizard; Select Level-Up Feat: Armor Proficiency (medium); skills, 6 points: Appraise +1, Concentration +1, Decipher Script +1, Diplomacy +3; spells: endure_elements, enlarge_person
-to 6 changed: classes: -Wizard 5, +Wizard 6 | level: -5 (5 HD, 0 pending), +6 (6 HD, 0 pending) | hp: -17/17, +19/19 | feats: +Armor Proficiency (medium) | skills: -Appraise 8, -Concentration 8, -Decipher Script 8, -Diplomacy 5, +Appraise 9, +Concentration 9, +Decipher Script 9, +Diplomacy 8 | points: -41 granted, +47 granted | known: +Wizard 1: endure_elements, +Wizard 1: enlarge_person | slots: +Wizard 2: open, +Wizard 3: open
+to 6 changed: classes: -Wizard 5, +Wizard 6 | level: -5 (5 HD, 0 pending), +6 (6 HD, 0 pending) | hp: -17/17, +19/19 | feats: +Armor Proficiency (medium) | skills: -Appraise 8, -Concentration 8, -Decipher Script 8, -Diplomacy 6, +Appraise 9, +Concentration 9, +Decipher Script 9, +Diplomacy 9 | points: -42 granted, +48 granted | known: +Wizard 1: endure_elements, +Wizard 1: enlarge_person | slots: +Wizard 2: open, +Wizard 3: open
 to 7 shown: Hit Points: +3; Skill Points: 6 available; Spells: Learn wizard spell(s)
 to 7 offered: classes 11/11 #84e3abe1; skills with their cost 42/42 #8c03274e; spells 0 19/0 #b736d6e8; spells 1 42/26 #2e0cac4e; spells 2 51/51 #a19c035d; spells 3 32/32 #0f1cdc7c; spells 4 26/26 #36a9bcaa
-to 7 asked: class Wizard; skills, 6 points: Appraise +1, Concentration +1, Decipher Script +1, Diplomacy +2, Knowledge (Arcana) +1; spells: erase, expeditious_retreat
-to 7 changed: classes: -Wizard 6, +Wizard 7 | level: -6 (6 HD, 0 pending), +7 (7 HD, 0 pending) | hp: -19/19, +22/22 | skills: -Appraise 9, -Concentration 9, -Decipher Script 9, -Diplomacy 8, -Knowledge (Arcana) 4, +Appraise 10, +Concentration 10, +Decipher Script 10, +Diplomacy 10, +Knowledge (Arcana) 5 | points: -47 granted, +53 granted | known: +Wizard 1: erase, +Wizard 1: expeditious_retreat | slots: +Wizard 1: erase, +Wizard 4: open x2
+to 7 asked: class Wizard; skills, 6 points: Appraise +1, Concentration +1, Decipher Script +1, Diplomacy +1, Knowledge (Arcana) +2; spells: erase, expeditious_retreat
+to 7 changed: classes: -Wizard 6, +Wizard 7 | level: -6 (6 HD, 0 pending), +7 (7 HD, 0 pending) | hp: -19/19, +22/22 | skills: -Appraise 9, -Concentration 9, -Decipher Script 9, -Diplomacy 9, -Knowledge (Arcana) 4, +Appraise 10, +Concentration 10, +Decipher Script 10, +Diplomacy 10, +Knowledge (Arcana) 6 | points: -48 granted, +54 granted | known: +Wizard 1: erase, +Wizard 1: expeditious_retreat | slots: +Wizard 1: erase, +Wizard 4: open x2
 to 8 shown: Hit Points: +2; Base Attack Bonus: 3 -> 4; Will Save: 6 -> 7; Ability Score: +1 to one ability; Skill Points: 6 available; Spells: Learn wizard spell(s)
 to 8 offered: classes 11/11 #84e3abe1; abilities 6/6 #e340ae64; skills with their cost 42/42 #8c03274e; spells 0 19/0 #b736d6e8; spells 1 42/24 #693c6b72; spells 2 51/51 #a19c035d; spells 3 32/32 #0f1cdc7c; spells 4 26/26 #36a9bcaa
 to 8 asked: class Wizard; ability Intelligence: 18 (+4) -> 19 (+4); skills, 6 points: Appraise +1, Concentration +1, Decipher Script +1, Diplomacy +1, Knowledge (Arcana) +2; spells: feather_fall, floating_disk
-to 8 changed: classes: -Wizard 7, +Wizard 8 | level: -7 (7 HD, 0 pending), +8 (8 HD, 0 pending) | hp: -22/22, +24/24 | scores: -Int 18, +Int 19 | skills: -Appraise 10, -Concentration 10, -Decipher Script 10, -Diplomacy 10, -Knowledge (Arcana) 5, +Appraise 11, +Concentration 11, +Decipher Script 11, +Diplomacy 11, +Knowledge (Arcana) 7 | points: -53 granted, +59 granted | known: +Wizard 1: feather_fall, +Wizard 1: floating_disk | slots: +Wizard 3: open, +Wizard 4: open
+to 8 changed: classes: -Wizard 7, +Wizard 8 | level: -7 (7 HD, 0 pending), +8 (8 HD, 0 pending) | hp: -22/22, +24/24 | scores: -Int 18, +Int 19 | skills: -Appraise 10, -Concentration 10, -Decipher Script 10, -Diplomacy 10, -Knowledge (Arcana) 6, +Appraise 11, +Concentration 11, +Decipher Script 11, +Diplomacy 11, +Knowledge (Arcana) 8 | points: -54 granted, +60 granted | known: +Wizard 1: feather_fall, +Wizard 1: floating_disk | slots: +Wizard 3: open, +Wizard 4: open
 == Monk 1
 start: classes: Monk 1 | advancing: Monk | level: 1 (1 HD, 0 pending) | xp: 0 | hp: 9/9 | scores: Str 14, Dex 16, Con 12, Int 10, Wis 15, Cha 8 | feats: Dodge, Improved Unarmed Strike, Mobility, Stunning Fist | skills: Climb 4, Jump 4, Listen 4, Move Silently 4, Tumble 4 | points: 20 granted, 0 open, Monk pool 0
 to 2 shown: Hit Points: +5; Base Attack Bonus: 0 -> 1; Fortitude Save: 3 -> 4; Reflex Save: 5 -> 6; Will Save: 4 -> 5; Feat: Choose 1 new feat; Skill Points: 5 available
-to 2 offered: classes 11/11 #84e3abe1; skills with their cost 42/42 #f4f1e532
-to 2 asked: class Monk; skills, 5 points: Balance +5
-to 2 changed: classes: -Monk 1, +Monk 2 | level: -1 (1 HD, 0 pending), +2 (2 HD, 0 pending) | hp: -9/9, +14/14 | skills: +Balance 5 | points: -20 granted, +25 granted
+to 2 offered: classes 11/11 #84e3abe1; Select Monk Bonus Feat (Level 2) 2/2 #706d6778; skills with their cost 42/42 #f4f1e532
+to 2 asked: class Monk; Select Monk Bonus Feat (Level 2): Combat Reflexes; skills, 5 points: Balance +5
+to 2 changed: classes: -Monk 1, +Monk 2 | level: -1 (1 HD, 0 pending), +2 (2 HD, 0 pending) | hp: -9/9, +14/14 | feats: +Combat Reflexes | skills: +Balance 5 | points: -20 granted, +25 granted
 to 3 shown: Hit Points: +6; Base Attack Bonus: 1 -> 2; Feat: Choose 1 new feat; Skill Points: 5 available
-to 3 offered: classes 11/11 #84e3abe1; Select Level-Up Feat 110/57 #e470305a; skills with their cost 42/42 #f4f1e532
+to 3 offered: classes 11/11 #84e3abe1; Select Level-Up Feat 110/56 #d4824ec0; skills with their cost 42/42 #f4f1e532
 to 3 asked: class Monk; Select Level-Up Feat: Armor Proficiency (light); skills, 5 points: Balance +1, Climb +2, Concentration +2
 to 3 changed: classes: -Monk 2, +Monk 3 | level: -2 (2 HD, 0 pending), +3 (3 HD, 0 pending) | hp: -14/14, +20/20 | feats: +Armor Proficiency (light) | skills: -Balance 5, -Climb 4, +Balance 6, +Climb 6, +Concentration 2 | points: -25 granted, +30 granted
 to 4 shown: Hit Points: +5; Base Attack Bonus: 2 -> 3; Fortitude Save: 4 -> 5; Reflex Save: 6 -> 7; Will Save: 5 -> 6; Ability Score: +1 to one ability; Skill Points: 5 available
@@ -746,13 +746,13 @@ to 4 offered: classes 11/11 #84e3abe1; abilities 6/6 #971af8e2; skills with thei
 to 4 asked: class Monk; ability Wisdom: 15 (+2) -> 16 (+3); skills, 5 points: Balance +1, Climb +1, Concentration +3
 to 4 changed: classes: -Monk 3, +Monk 4 | level: -3 (3 HD, 0 pending), +4 (4 HD, 0 pending) | hp: -20/20, +25/25 | scores: -Wis 15, +Wis 16 | skills: -Balance 6, -Climb 6, -Concentration 2, +Balance 7, +Climb 7, +Concentration 5 | points: -30 granted, +35 granted
 to 5 shown: Hit Points: +6; Skill Points: 5 available
-to 5 offered: classes 11/11 #84e3abe1; Select Monk Bonus Feat (Level 6) 2/2 #57a4e65a; skills with their cost 42/42 #f4f1e532
-to 5 asked: class Monk; Select Monk Bonus Feat (Level 6): Improved Disarm; skills, 5 points: Balance +1, Climb +1, Concentration +3
-to 5 changed: classes: -Monk 4, +Monk 5 | level: -4 (4 HD, 0 pending), +5 (5 HD, 0 pending) | hp: -25/25, +31/31 | feats: +Improved Disarm | skills: -Balance 7, -Climb 7, -Concentration 5, +Balance 8, +Climb 8, +Concentration 8 | points: -35 granted, +40 granted
+to 5 offered: classes 11/11 #84e3abe1; skills with their cost 42/42 #f4f1e532
+to 5 asked: class Monk; skills, 5 points: Balance +1, Climb +1, Concentration +3
+to 5 changed: classes: -Monk 4, +Monk 5 | level: -4 (4 HD, 0 pending), +5 (5 HD, 0 pending) | hp: -25/25, +31/31 | skills: -Balance 7, -Climb 7, -Concentration 5, +Balance 8, +Climb 8, +Concentration 8 | points: -35 granted, +40 granted
 to 6 shown: Hit Points: +5; Base Attack Bonus: 3 -> 4; Fortitude Save: 5 -> 6; Reflex Save: 7 -> 8; Will Save: 7 -> 8; Feats: Choose 2 new feats; Skill Points: 5 available
-to 6 offered: classes 11/11 #84e3abe1; Select Level-Up Feat 110/58 #27fcd334; skills with their cost 42/42 #f4f1e532
-to 6 asked: class Monk; Select Level-Up Feat: Armor Proficiency (medium); skills, 5 points: Balance +1, Climb +1, Concentration +1, Diplomacy +2
-to 6 changed: classes: -Monk 5, +Monk 6 | level: -5 (5 HD, 0 pending), +6 (6 HD, 0 pending) | hp: -31/31, +36/36 | feats: +Armor Proficiency (medium) | skills: -Balance 8, -Climb 8, -Concentration 8, +Balance 9, +Climb 9, +Concentration 9, +Diplomacy 2 | points: -40 granted, +45 granted
+to 6 offered: classes 11/11 #84e3abe1; Select Level-Up Feat 110/57 #f1699276; Select Monk Bonus Feat (Level 6) 2/2 #57a4e65a; skills with their cost 42/42 #f4f1e532
+to 6 asked: class Monk; Select Level-Up Feat: Armor Proficiency (medium); Select Monk Bonus Feat (Level 6): Improved Disarm; skills, 5 points: Balance +1, Climb +1, Concentration +1, Diplomacy +2
+to 6 changed: classes: -Monk 5, +Monk 6 | level: -5 (5 HD, 0 pending), +6 (6 HD, 0 pending) | hp: -31/31, +36/36 | feats: +Armor Proficiency (medium), +Improved Disarm | skills: -Balance 8, -Climb 8, -Concentration 8, +Balance 9, +Climb 9, +Concentration 9, +Diplomacy 2 | points: -40 granted, +45 granted
 to 7 shown: Hit Points: +6; Base Attack Bonus: 4 -> 5; Skill Points: 5 available
 to 7 offered: classes 11/11 #84e3abe1; skills with their cost 42/42 #f4f1e532
 to 7 asked: class Monk; skills, 5 points: Balance +1, Climb +1, Concentration +1, Diplomacy +2
@@ -943,7 +943,7 @@ to 8 asked: class Druid; ability Wisdom: 17 (+3) -> 18 (+4); skills, 5 points: C
 to 8 changed: classes: -Druid 7, +Druid 8 | level: -7 (7 HD, 0 pending), +8 (8 HD, 0 pending) | hp: -49/49, +55/55 | scores: -Wis 17, +Wis 18 | skills: -Climb 10, -Concentration 10, -Diplomacy 10, -Handle Animal 8, +Climb 11, +Concentration 11, +Diplomacy 11, +Handle Animal 10 | points: -50 granted, +55 granted | slots: +Druid 3: open, +Druid 4: open x2
 == Fighter 1, Wizard from 2 on
 start: classes: Fighter 1 | advancing: Fighter | level: 1 (1 HD, 0 pending) | xp: 0 | hp: 13/13 | scores: Str 16, Dex 12, Con 16 (base 14), Int 10, Wis 10, Cha 11 (base 13) | feats: Power Attack, Weapon Focus (Longsword) | skills: Climb 4, Jump 4 | points: 8 granted, 0 open, Fighter pool 0
-to 2 shown: Hit Points: +5; Will Save: 0 -> 2; Skill Points: 8 available; Spells: Learn wizard spell(s)
+to 2 shown: Hit Points: +5; Will Save: 0 -> 2; Skill Points: 2 available; Spells: Learn wizard spell(s)
 to 2 offered: classes 11/11 #84e3abe1; skills with their cost 42/42 #2e94f3f2; familiars 10/10 #8a403b9e; spells 1 42/42 #d3ba6682
 to 2 asked: class Wizard; skills, 2 points: Appraise +2; wizard: Generalist; familiar: None; spells: alarm, animate_rope, burning_hands
 to 2 changed: classes: +Wizard 1 | advancing: -Fighter, +Wizard | level: -1 (1 HD, 0 pending), +2 (2 HD, 0 pending) | hp: -13/13, +18/18 | skills: +Appraise 2 | points: -8 granted, +10 granted, +Wizard pool 0 | known: +Wizard 0: the whole list, +Wizard 1: alarm, +Wizard 1: animate_rope, +Wizard 1: burning_hands | slots: +Wizard 0: open x3
@@ -956,28 +956,28 @@ to 4 offered: classes 11/11 #84e3abe1; abilities 6/6 #7bf0771e; skills with thei
 to 4 asked: class Wizard; ability Intelligence: 10 (+0) -> 11 (+0); skills, 2 points: Appraise +2; spells: cause_fear, charm_person
 to 4 changed: classes: -Wizard 2, +Wizard 3 | level: -3 (3 HD, 0 pending), +4 (4 HD, 0 pending) | hp: -24/24, +29/29 | scores: -Int 10, +Int 11 | skills: -Appraise 4, +Appraise 6 | points: -12 granted, +14 granted | known: +Wizard 1: cause_fear, +Wizard 1: charm_person | slots: +Wizard 1: cause_fear, +Wizard 1: charm_person
 to 5 shown: Hit Points: +6; Base Attack Bonus: 2 -> 3; Will Save: 3 -> 4; Skill Points: 2 available; Spells: Learn wizard spell(s)
-to 5 offered: classes 11/11 #84e3abe1; Select Wizard Bonus Feat 18/13 #b27306f5; skills with their cost 42/42 #2e94f3f2; spells 0 19/0 #b736d6e8; spells 1 42/37 #89b722e8
-to 5 asked: class Wizard; Select Wizard Bonus Feat: Empower Spell; skills, 2 points: Appraise +2; spells: chill_touch, color_spray
-to 5 changed: classes: -Wizard 3, +Wizard 4 | level: -4 (4 HD, 0 pending), +5 (5 HD, 0 pending) | hp: -29/29, +35/35 | feats: +Empower Spell | skills: -Appraise 6, +Appraise 8 | points: -14 granted, +16 granted | known: +Wizard 1: chill_touch, +Wizard 1: color_spray | slots: +Wizard 1: chill_touch
+to 5 offered: classes 11/11 #84e3abe1; skills with their cost 42/42 #2e94f3f2; spells 0 19/0 #b736d6e8; spells 1 42/37 #89b722e8
+to 5 asked: class Wizard; skills, 2 points: Appraise +2; spells: chill_touch, color_spray
+to 5 changed: classes: -Wizard 3, +Wizard 4 | level: -4 (4 HD, 0 pending), +5 (5 HD, 0 pending) | hp: -29/29, +35/35 | skills: -Appraise 6, +Appraise 8 | points: -14 granted, +16 granted | known: +Wizard 1: chill_touch, +Wizard 1: color_spray | slots: +Wizard 1: chill_touch
 to 6 shown: Hit Points: +5; Feats: Choose 2 new feats; Skill Points: 2 available; Spells: Learn wizard spell(s)
-to 6 offered: classes 11/11 #84e3abe1; Select Level-Up Feat 110/58 #56d10260; skills with their cost 42/42 #2e94f3f2; spells 0 19/0 #b736d6e8; spells 1 42/35 #89a7af54
-to 6 asked: class Wizard; Select Level-Up Feat: Combat Casting; skills, 2 points: Appraise +1, Concentration +1; spells: comprehend_languages, detect_secret_doors
-to 6 changed: classes: -Wizard 4, +Wizard 5 | level: -5 (5 HD, 0 pending), +6 (6 HD, 0 pending) | hp: -35/35, +40/40 | feats: +Combat Casting | skills: -Appraise 8, +Appraise 9, +Concentration 1 | points: -16 granted, +18 granted | known: +Wizard 1: comprehend_languages, +Wizard 1: detect_secret_doors
+to 6 offered: classes 11/11 #84e3abe1; Select Level-Up Feat 110/59 #3c44ebee; Select Wizard Bonus Feat 18/15 #3fd1f215; skills with their cost 42/42 #2e94f3f2; spells 0 19/0 #b736d6e8; spells 1 42/35 #89a7af54
+to 6 asked: class Wizard; Select Level-Up Feat: Combat Casting; Select Wizard Bonus Feat: Empower Spell; skills, 2 points: Appraise +1, Concentration +1; spells: comprehend_languages, detect_secret_doors
+to 6 changed: classes: -Wizard 4, +Wizard 5 | level: -5 (5 HD, 0 pending), +6 (6 HD, 0 pending) | hp: -35/35, +40/40 | feats: +Combat Casting, +Empower Spell | skills: -Appraise 8, +Appraise 9, +Concentration 1 | points: -16 granted, +18 granted | known: +Wizard 1: comprehend_languages, +Wizard 1: detect_secret_doors
 to 7 shown: Hit Points: +6; Base Attack Bonus: 3 -> 4; Reflex Save: 2 -> 3; Will Save: 4 -> 5; Skill Points: 2 available; Spells: Learn wizard spell(s)
 to 7 offered: classes 11/11 #84e3abe1; skills with their cost 42/42 #2e94f3f2; spells 0 19/0 #b736d6e8; spells 1 42/33 #adcb0d58
 to 7 asked: class Wizard; skills, 2 points: Appraise +1, Concentration +1; spells: detect_undead, disguise_self
 to 7 changed: classes: -Wizard 5, +Wizard 6 | level: -6 (6 HD, 0 pending), +7 (7 HD, 0 pending) | hp: -40/40, +46/46 | skills: -Appraise 9, -Concentration 1, +Appraise 10, +Concentration 2 | points: -18 granted, +20 granted | known: +Wizard 1: detect_undead, +Wizard 1: disguise_self
 to 8 shown: Hit Points: +5; Ability Score: +1 to one ability; Skill Points: 2 available; Spells: Learn wizard spell(s)
 to 8 offered: classes 11/11 #84e3abe1; abilities 6/6 #41b6e439; skills with their cost 42/42 #2e94f3f2; spells 0 19/0 #b736d6e8; spells 1 42/31 #9af83cb0; spells 2 51/51 #a19c035d
-to 8 asked: class Wizard; ability Intelligence: 11 (+0) -> 12 (+1); skills, 2 points: Appraise +1, Concentration +1; spells: endure_elements, enlarge_person
-to 8 changed: classes: -Wizard 6, +Wizard 7 | level: -7 (7 HD, 0 pending), +8 (8 HD, 0 pending) | hp: -46/46, +51/51 | scores: -Int 11, +Int 12 | skills: -Appraise 10, -Concentration 2, +Appraise 11, +Concentration 3 | points: -20 granted, +22 granted | known: +Wizard 1: endure_elements, +Wizard 1: enlarge_person | slots: +Wizard 1: endure_elements, +Wizard 1: enlarge_person, +Wizard 2: open x3
+to 8 asked: class Wizard; ability Intelligence: 11 (+0) -> 12 (+1); skills, 3 points: Appraise +1, Climb +1; spells: endure_elements, enlarge_person
+to 8 changed: classes: -Wizard 6, +Wizard 7 | level: -7 (7 HD, 0 pending), +8 (8 HD, 0 pending) | hp: -46/46, +51/51 | scores: -Int 11, +Int 12 | skills: -Appraise 10, -Climb 4, +Appraise 11, +Climb 5 | points: -20 granted, +23 granted | known: +Wizard 1: endure_elements, +Wizard 1: enlarge_person | slots: +Wizard 1: endure_elements, +Wizard 1: enlarge_person, +Wizard 2: open x3
 == Cleric 1, Wizard from 3 on, a specialist with a familiar
 start: classes: Cleric 1 | advancing: Cleric | level: 1 (1 HD, 0 pending) | xp: 0 | hp: 10/10 | scores: Str 14, Dex 10, Con 14, Int 10, Wis 16, Cha 12 | feats: Alertness, Scribe Scroll | skills: Concentration 4, Heal 4, Spellcraft 4 | points: 12 granted, 0 open, Cleric pool 0 | choices: domain Healing, domain Good, converts to Cure | known: Cleric 0: the whole list, Cleric 1: the whole list | slots: Cleric 0: cure_minor_wounds, Cleric 0: guidance, Cleric 0: light, Cleric 1: bless, Cleric 1: shield_of_faith, Cleric 1 domain: cure_light_wounds
 to 2 shown: Hit Points: +6; Base Attack Bonus: 0 -> 1; Fortitude Save: 4 -> 5; Will Save: 5 -> 6; Skill Points: 3 available; Spells: Access higher-level divine spells
 to 2 offered: classes 11/11 #84e3abe1; skills with their cost 42/42 #e615e6a9
 to 2 asked: class Cleric; skills, 3 points: Concentration +1, Diplomacy +2
 to 2 changed: classes: -Cleric 1, +Cleric 2 | level: -1 (1 HD, 0 pending), +2 (2 HD, 0 pending) | hp: -10/10, +16/16 | skills: -Concentration 4, +Concentration 5, +Diplomacy 2 | points: -12 granted, +15 granted | slots: +Cleric 0: open, +Cleric 1: open
-to 3 shown: Hit Points: +5; Feat: Choose 1 new feat; Skill Points: 9 available; Spells: Learn wizard spell(s)
+to 3 shown: Hit Points: +5; Feat: Choose 1 new feat; Skill Points: 3 available; Spells: Learn wizard spell(s)
 to 3 offered: classes 11/11 #84e3abe1; Select Level-Up Feat 110/54 #7133e7e4; skills with their cost 42/42 #d9a98b12; schools 8/8 #78eeb925; prohibited 8/7 #2933d183; familiars 10/10 #8a403b9e; spells 1 32/32 #22091e9b
 to 3 asked: class Wizard; Select Level-Up Feat: Blind-Fight; skills, 3 points: Appraise +3; wizard: School Abjuration, Prohibited Conjuration, Prohibited Divination; familiar: Toad; spells: alarm, animate_rope, burning_hands
 to 3 changed: classes: +Wizard 1 | advancing: -Cleric, +Wizard | level: -2 (2 HD, 0 pending), +3 (3 HD, 0 pending) | hp: -16/16, +24/24 | feats: +Blind-Fight | skills: +Appraise 3 | points: -15 granted, +18 granted, +Wizard pool 0 | choices: +school Abjuration without Conjuration and Divination, +familiar Toad | known: +Wizard 0: the whole list, +Wizard 1: alarm, +Wizard 1: animate_rope, +Wizard 1: burning_hands | slots: -Cleric 0: cure_minor_wounds, -Cleric 0: guidance, -Cleric 0: light, -Cleric 1: bless, -Cleric 1: shield_of_faith, -Cleric 1 domain: cure_light_wounds, +Cleric 0: open x3, +Cleric 1: open x2, +Cleric 1 domain: open, +Wizard 0: open x3, +Wizard 0 school: open
@@ -990,20 +990,20 @@ to 5 offered: classes 11/11 #84e3abe1; skills with their cost 42/42 #d9a98b12; s
 to 5 asked: class Wizard; skills, 3 points: Appraise +2, Concentration +1; spells: chill_touch, color_spray
 to 5 changed: classes: -Wizard 2, +Wizard 3 | level: -4 (4 HD, 0 pending), +5 (5 HD, 0 pending) | hp: -28/28, +33/33 | skills: -Appraise 6, -Concentration 5, +Appraise 8, +Concentration 6 | points: -21 granted, +24 granted | known: +Wizard 1: chill_touch, +Wizard 1: color_spray | slots: -Wizard 1 school: open, +Wizard 1 school: chill_touch
 to 6 shown: Hit Points: +4; Base Attack Bonus: 2 -> 3; Feat: Choose 1 new feat; Skill Points: 3 available; Spells: Learn wizard spell(s)
-to 6 offered: classes 11/11 #84e3abe1; Select Level-Up Feat 110/55 #049cfd06; Select Wizard Bonus Feat 18/12 #591b0b8f; skills with their cost 42/42 #d9a98b12; spells 0 15/0 #a5dad0ac; spells 1 32/25 #72419f45
-to 6 asked: class Wizard; Select Level-Up Feat: Combat Casting; Select Wizard Bonus Feat: Empower Spell; skills, 3 points: Appraise +1, Concentration +2; spells: disguise_self, endure_elements
-to 6 changed: classes: -Wizard 3, +Wizard 4 | level: -5 (5 HD, 0 pending), +6 (6 HD, 0 pending) | hp: -33/33, +37/37 | feats: +Combat Casting, +Empower Spell | skills: -Appraise 8, -Concentration 6, +Appraise 9, +Concentration 8 | points: -24 granted, +27 granted | known: +Wizard 1: disguise_self, +Wizard 1: endure_elements | slots: +Wizard 1: disguise_self
+to 6 offered: classes 11/11 #84e3abe1; Select Level-Up Feat 110/55 #049cfd06; skills with their cost 42/42 #d9a98b12; spells 0 15/0 #a5dad0ac; spells 1 32/25 #72419f45
+to 6 asked: class Wizard; Select Level-Up Feat: Combat Casting; skills, 3 points: Appraise +1, Concentration +2; spells: disguise_self, endure_elements
+to 6 changed: classes: -Wizard 3, +Wizard 4 | level: -5 (5 HD, 0 pending), +6 (6 HD, 0 pending) | hp: -33/33, +37/37 | feats: +Combat Casting | skills: -Appraise 8, -Concentration 6, +Appraise 9, +Concentration 8 | points: -24 granted, +27 granted | known: +Wizard 1: disguise_self, +Wizard 1: endure_elements | slots: +Wizard 1: disguise_self
 to 7 shown: Hit Points: +5; Feat: Choose 1 new feat; Skill Points: 3 available; Spells: Learn wizard spell(s)
-to 7 offered: classes 11/11 #84e3abe1; skills with their cost 42/42 #d9a98b12; spells 0 15/0 #a5dad0ac; spells 1 32/23 #398e1335
-to 7 asked: class Wizard; skills, 3 points: Appraise +1, Concentration +2; spells: enlarge_person, erase
-to 7 changed: classes: -Wizard 4, +Wizard 5 | level: -6 (6 HD, 0 pending), +7 (7 HD, 0 pending) | hp: -37/37, +42/42 | skills: -Appraise 9, -Concentration 8, +Appraise 10, +Concentration 10 | points: -27 granted, +30 granted | known: +Wizard 1: enlarge_person, +Wizard 1: erase
+to 7 offered: classes 11/11 #84e3abe1; Select Wizard Bonus Feat 18/14 #1030b06f; skills with their cost 42/42 #d9a98b12; spells 0 15/0 #a5dad0ac; spells 1 32/23 #398e1335
+to 7 asked: class Wizard; Select Wizard Bonus Feat: Empower Spell; skills, 3 points: Appraise +1, Concentration +2; spells: enlarge_person, erase
+to 7 changed: classes: -Wizard 4, +Wizard 5 | level: -6 (6 HD, 0 pending), +7 (7 HD, 0 pending) | hp: -37/37, +42/42 | feats: +Empower Spell | skills: -Appraise 9, -Concentration 8, +Appraise 10, +Concentration 10 | points: -27 granted, +30 granted | known: +Wizard 1: enlarge_person, +Wizard 1: erase
 to 8 shown: Hit Points: +4; Base Attack Bonus: 3 -> 4; Reflex Save: 1 -> 2; Ability Score: +1 to one ability; Skill Points: 3 available; Spells: Learn wizard spell(s)
 to 8 offered: classes 11/11 #84e3abe1; abilities 6/6 #d2465bd6; skills with their cost 42/42 #d9a98b12; spells 0 15/0 #a5dad0ac; spells 1 32/21 #c4182649; spells 2 44/44 #b7c32acd
-to 8 asked: class Wizard; ability Intelligence: 11 (+0) -> 12 (+1); skills, 3 points: Appraise +1, Concentration +1, Decipher Script +1; spells: expeditious_retreat, feather_fall
-to 8 changed: classes: -Wizard 5, +Wizard 6 | level: -7 (7 HD, 0 pending), +8 (8 HD, 0 pending) | hp: -42/42, +46/46 | scores: -Int 11, +Int 12 | skills: -Appraise 10, -Concentration 10, +Appraise 11, +Concentration 11, +Decipher Script 1 | points: -30 granted, +33 granted | known: +Wizard 1: expeditious_retreat, +Wizard 1: feather_fall | slots: +Wizard 1: expeditious_retreat, +Wizard 2: open x3, +Wizard 2 school: open
+to 8 asked: class Wizard; ability Intelligence: 11 (+0) -> 12 (+1); skills, 4 points: Appraise +1, Concentration +1, Decipher Script +2; spells: expeditious_retreat, feather_fall
+to 8 changed: classes: -Wizard 5, +Wizard 6 | level: -7 (7 HD, 0 pending), +8 (8 HD, 0 pending) | hp: -42/42, +46/46 | scores: -Int 11, +Int 12 | skills: -Appraise 10, -Concentration 10, +Appraise 11, +Concentration 11, +Decipher Script 2 | points: -30 granted, +34 granted | known: +Wizard 1: expeditious_retreat, +Wizard 1: feather_fall | slots: +Wizard 1: expeditious_retreat, +Wizard 2: open x3, +Wizard 2 school: open
 == Fighter 1, Cleric from 2 on
 start: classes: Fighter 1 | advancing: Fighter | level: 1 (1 HD, 0 pending) | xp: 0 | hp: 13/13 | scores: Str 16, Dex 12, Con 16 (base 14), Int 10, Wis 10, Cha 11 (base 13) | feats: Power Attack, Weapon Focus (Longsword) | skills: Climb 4, Jump 4 | points: 8 granted, 0 open, Fighter pool 0
-to 2 shown: Hit Points: +7; Will Save: 0 -> 2; Skill Points: 8 available; Spells: Access higher-level divine spells
+to 2 shown: Hit Points: +7; Will Save: 0 -> 2; Skill Points: 2 available; Spells: Access higher-level divine spells
 to 2 offered: classes 11/11 #84e3abe1; skills with their cost 42/42 #db82e68b; domains 22/22 #cc79e401
 to 2 asked: class Cleric; skills, 2 points: Climb +1; domains: Air, Animal
 to 2 changed: classes: +Cleric 1 | advancing: -Fighter, +Cleric | level: -1 (1 HD, 0 pending), +2 (2 HD, 0 pending) | hp: -13/13, +20/20 | skills: -Climb 4, +Climb 5 | points: -8 granted, +10 granted, +Cleric pool 0 | choices: +domain Air, +domain Animal, +converts to None | known: +Cleric 0: the whole list, +Cleric 1: the whole list | slots: +Cleric 0: create_water, +Cleric 0: cure_minor_wounds, +Cleric 0: guidance
@@ -1017,14 +1017,14 @@ to 4 asked: class Cleric; ability Wisdom: 10 (+0) -> 11 (+0); skills, 2 points: 
 to 4 changed: classes: -Cleric 2, +Cleric 3 | level: -3 (3 HD, 0 pending), +4 (4 HD, 0 pending) | hp: -28/28, +35/35 | scores: -Wis 10, +Wis 11 | skills: -Climb 6, +Climb 7 | points: -12 granted, +14 granted | known: +Cleric 2: the whole list | slots: +Cleric 1: open x2, +Cleric 1 domain: open
 == Rogue 1, Monk from 2 on
 start: classes: Rogue 1 | advancing: Rogue | level: 1 (1 HD, 0 pending) | xp: 0 | hp: 6/6 | scores: Str 12, Dex 19 (base 17), Con 10 (base 12), Int 14, Wis 13, Cha 10 | feats: Improved Initiative | skills: Climb 4, Disable Device 4, Hide 4, Listen 4, Move Silently 4, Open Lock 4, Search 4, Sleight of Hand 4, Spot 4, Use Magic Device 4 | points: 40 granted, 0 open, Rogue pool 0
-to 2 shown: Hit Points: +4; Fortitude Save: 0 -> 2; Will Save: 1 -> 3; Feat: Choose 1 new feat; Skill Points: 24 available
-to 2 offered: classes 11/11 #84e3abe1; Select Monk Bonus Feat (Level 2) 2/2 #706d6778; skills with their cost 42/42 #4303393e
-to 2 asked: class Monk; Select Monk Bonus Feat (Level 2): Combat Reflexes; skills, 6 points: Appraise +3
-to 2 changed: classes: +Monk 1 | advancing: -Rogue, +Monk | level: -1 (1 HD, 0 pending), +2 (2 HD, 0 pending) | hp: -6/6, +10/10 | feats: +Combat Reflexes | skills: +Appraise 3 | points: -40 granted, +46 granted, +Monk pool 0
+to 2 shown: Hit Points: +4; Fortitude Save: 0 -> 2; Will Save: 1 -> 3; Feat: Choose 1 new feat; Skill Points: 6 available
+to 2 offered: classes 11/11 #84e3abe1; Select Monk Bonus Feat (Level 1) 2/2 #f85a105e; skills with their cost 42/42 #4303393e
+to 2 asked: class Monk; Select Monk Bonus Feat (Level 1): Improved Grapple; skills, 6 points: Appraise +3
+to 2 changed: classes: +Monk 1 | advancing: -Rogue, +Monk | level: -1 (1 HD, 0 pending), +2 (2 HD, 0 pending) | hp: -6/6, +10/10 | feats: +Improved Grapple | skills: +Appraise 3 | points: -40 granted, +46 granted, +Monk pool 0
 to 3 shown: Hit Points: +5; Base Attack Bonus: 0 -> 1; Fortitude Save: 2 -> 3; Will Save: 3 -> 4; Feats: Choose 2 new feats; Skill Points: 6 available
-to 3 offered: classes 11/11 #84e3abe1; Select Level-Up Feat 110/55 #35766baa; skills with their cost 42/42 #4303393e
-to 3 asked: class Monk; Select Level-Up Feat: Armor Proficiency (medium); skills, 6 points: Appraise +3
-to 3 changed: classes: -Monk 1, +Monk 2 | level: -2 (2 HD, 0 pending), +3 (3 HD, 0 pending) | hp: -10/10, +15/15 | feats: +Armor Proficiency (medium) | skills: -Appraise 3, +Appraise 6 | points: -46 granted, +52 granted
+to 3 offered: classes 11/11 #84e3abe1; Select Level-Up Feat 110/56 #1d8c9110; Select Monk Bonus Feat (Level 2) 2/2 #706d6778; skills with their cost 42/42 #4303393e
+to 3 asked: class Monk; Select Level-Up Feat: Armor Proficiency (medium); Select Monk Bonus Feat (Level 2): Combat Reflexes; skills, 6 points: Appraise +3
+to 3 changed: classes: -Monk 1, +Monk 2 | level: -2 (2 HD, 0 pending), +3 (3 HD, 0 pending) | hp: -10/10, +15/15 | feats: +Armor Proficiency (medium), +Combat Reflexes | skills: -Appraise 3, +Appraise 6 | points: -46 granted, +52 granted
 to 4 shown: Hit Points: +4; Base Attack Bonus: 1 -> 2; Ability Score: +1 to one ability; Skill Points: 6 available
 to 4 offered: classes 11/11 #84e3abe1; abilities 6/6 #a748e906; skills with their cost 42/42 #4303393e
 to 4 asked: class Monk; ability Wisdom: 13 (+1) -> 14 (+2); skills, 6 points: Appraise +1, Balance +4
@@ -1034,16 +1034,16 @@ to 5 offered: classes 11/11 #84e3abe1; skills with their cost 42/42 #4303393e
 to 5 asked: class Monk; skills, 6 points: Appraise +1, Balance +4
 to 5 changed: classes: -Monk 3, +Monk 4 | level: -4 (4 HD, 0 pending), +5 (5 HD, 0 pending) | hp: -19/19, +24/24 | skills: -Appraise 7, -Balance 4, +Appraise 8, +Balance 8 | points: -58 granted, +64 granted
 to 6 shown: Hit Points: +4; Feat: Choose 1 new feat; Skill Points: 6 available
-to 6 offered: classes 11/11 #84e3abe1; Select Level-Up Feat 110/55 #6932f8a2; Select Monk Bonus Feat (Level 6) 2/2 #57a4e65a; skills with their cost 42/42 #4303393e
-to 6 asked: class Monk; Select Level-Up Feat: Armor Proficiency (heavy); Select Monk Bonus Feat (Level 6): Improved Disarm; skills, 6 points: Appraise +1, Balance +1, Bluff +1, Climb +1
-to 6 changed: classes: -Monk 4, +Monk 5 | level: -5 (5 HD, 0 pending), +6 (6 HD, 0 pending) | hp: -24/24, +28/28 | feats: +Armor Proficiency (heavy), +Improved Disarm | skills: -Appraise 8, -Balance 8, -Climb 4, +Appraise 9, +Balance 9, +Bluff 1, +Climb 5 | points: -64 granted, +70 granted
+to 6 offered: classes 11/11 #84e3abe1; Select Level-Up Feat 110/55 #6932f8a2; skills with their cost 42/42 #4303393e
+to 6 asked: class Monk; Select Level-Up Feat: Armor Proficiency (heavy); skills, 6 points: Appraise +1, Balance +1, Bluff +1, Climb +1
+to 6 changed: classes: -Monk 4, +Monk 5 | level: -5 (5 HD, 0 pending), +6 (6 HD, 0 pending) | hp: -24/24, +28/28 | feats: +Armor Proficiency (heavy) | skills: -Appraise 8, -Balance 8, -Climb 4, +Appraise 9, +Balance 9, +Bluff 1, +Climb 5 | points: -64 granted, +70 granted
 to 7 shown: Hit Points: +5; Base Attack Bonus: 3 -> 4; Fortitude Save: 4 -> 5; Will Save: 6 -> 7; Feat: Choose 1 new feat; Skill Points: 6 available
-to 7 offered: classes 11/11 #84e3abe1; skills with their cost 42/42 #4303393e
-to 7 asked: class Monk; skills, 6 points: Appraise +1, Balance +1, Bluff +1, Climb +1
-to 7 changed: classes: -Monk 5, +Monk 6 | level: -6 (6 HD, 0 pending), +7 (7 HD, 0 pending) | hp: -28/28, +33/33 | skills: -Appraise 9, -Balance 9, -Bluff 1, -Climb 5, +Appraise 10, +Balance 10, +Bluff 2, +Climb 6 | points: -70 granted, +76 granted
+to 7 offered: classes 11/11 #84e3abe1; Select Monk Bonus Feat (Level 6) 2/2 #57a4e65a; skills with their cost 42/42 #4303393e
+to 7 asked: class Monk; Select Monk Bonus Feat (Level 6): Improved Disarm; skills, 6 points: Appraise +1, Balance +1, Bluff +1, Climb +1
+to 7 changed: classes: -Monk 5, +Monk 6 | level: -6 (6 HD, 0 pending), +7 (7 HD, 0 pending) | hp: -28/28, +33/33 | feats: +Improved Disarm | skills: -Appraise 9, -Balance 9, -Bluff 1, -Climb 5, +Appraise 10, +Balance 10, +Bluff 2, +Climb 6 | points: -70 granted, +76 granted
 == Sorcerer 1, Bard from 2 on, the skill points of 2 saved
 start: classes: Sorcerer 1 | advancing: Sorcerer | level: 1 (1 HD, 0 pending) | xp: 0 | hp: 8/8 | scores: Str 8, Dex 14, Con 12, Int 10, Wis 13, Cha 17 | feats: Combat Casting, Toughness | skills: Concentration 4, Knowledge (Arcana) 4, Spellcraft 4 | points: 12 granted, 0 open, Sorcerer pool 0 | known: Sorcerer 0: daze, Sorcerer 0: ghost_sound, Sorcerer 0: light, Sorcerer 0: ray_of_frost, Sorcerer 1: magic_missile, Sorcerer 1: sleep | slots: Sorcerer 0: 5/5, Sorcerer 1: 4/4
-to 2 shown: Hit Points: +4; Reflex Save: 2 -> 4; Skill Points: 25 available; Spells: Review spell progression
+to 2 shown: Hit Points: +4; Reflex Save: 2 -> 4; Skill Points: 7 available; Spells: Review spell progression
 to 2 offered: classes 11/11 #84e3abe1; skills with their cost 42/42 #6d019abc; spells 0 14/14 #2a7178a3
 to 2 asked: class Bard; skills, 7 points: , 7 left; spells: dancing_lights, daze, detect_magic, ghost_sound
 to 2 changed: classes: +Bard 1 | advancing: -Sorcerer, +Bard | level: -1 (1 HD, 0 pending), +2 (2 HD, 0 pending) | hp: -8/8, +12/12 | points: -12 granted, +19 granted, +Bard pool 7 | known: +Bard 0: dancing_lights, +Bard 0: daze, +Bard 0: detect_magic, +Bard 0: ghost_sound | slots: +Bard 0: 2/2
@@ -1076,25 +1076,25 @@ to 3 offered: classes 11/11 #84e3abe1; Select Level-Up Feat 110/60 #97466570; sk
 to 3 asked: class Wizard; Select Level-Up Feat: Armor Proficiency (light); skills, 5 points: Appraise +1, Concentration +2, Decipher Script +2; spells: whispering_wind, web
 to 3 changed: classes: -Wizard 2, +Wizard 3 | level: -2 (2 HD, 0 pending), +3 (3 HD, 0 pending) | hp: -9/9, +12/12 | feats: +Armor Proficiency (light) | skills: -Appraise 5, -Concentration 4, -Decipher Script 4, +Appraise 6, +Concentration 6, +Decipher Script 6 | points: -25 granted, +30 granted | known: +Wizard 2: web, +Wizard 2: whispering_wind | slots: +Wizard 2: whispering_wind, +Wizard 2: web
 to 4 shown: Hit Points: +2; Base Attack Bonus: 1 -> 2; Will Save: 4 -> 5; Ability Score: +1 to one ability; Skill Points: 5 available; Spells: Learn wizard spell(s)
-to 4 offered: classes 11/11 #84e3abe1; abilities 6/6 #4fcfb5f5; Select Wizard Bonus Feat 18/12 #591b0b8f; skills with their cost 42/42 #8c03274e; spells 0 19/0 #b736d6e8; spells 1 42/34 #9e815956; spells 2 51/49 #49ef8951
-to 4 asked: class Wizard; ability Intelligence: 17 (+3) -> 18 (+4); Select Wizard Bonus Feat: Empower Spell; skills, 5 points: Appraise +1, Concentration +1, Decipher Script +1, Diplomacy +2; spells: touch_of_idiocy, tashas_hideous_laughter
-to 4 changed: classes: -Wizard 3, +Wizard 4 | level: -3 (3 HD, 0 pending), +4 (4 HD, 0 pending) | hp: -12/12, +14/14 | scores: -Int 17, +Int 18 | feats: +Empower Spell | skills: -Appraise 6, -Concentration 6, -Decipher Script 6, +Appraise 7, +Concentration 7, +Decipher Script 7, +Diplomacy 2 | points: -30 granted, +35 granted | known: +Wizard 2: tashas_hideous_laughter, +Wizard 2: touch_of_idiocy | slots: +Wizard 1: open, +Wizard 2: touch_of_idiocy
+to 4 offered: classes 11/11 #84e3abe1; abilities 6/6 #4fcfb5f5; skills with their cost 42/42 #8c03274e; spells 0 19/0 #b736d6e8; spells 1 42/34 #9e815956; spells 2 51/49 #49ef8951
+to 4 asked: class Wizard; ability Intelligence: 17 (+3) -> 18 (+4); skills, 6 points: Appraise +1, Concentration +1, Decipher Script +1, Diplomacy +3; spells: touch_of_idiocy, tashas_hideous_laughter
+to 4 changed: classes: -Wizard 3, +Wizard 4 | level: -3 (3 HD, 0 pending), +4 (4 HD, 0 pending) | hp: -12/12, +14/14 | scores: -Int 17, +Int 18 | skills: -Appraise 6, -Concentration 6, -Decipher Script 6, +Appraise 7, +Concentration 7, +Decipher Script 7, +Diplomacy 3 | points: -30 granted, +36 granted | known: +Wizard 2: tashas_hideous_laughter, +Wizard 2: touch_of_idiocy | slots: +Wizard 1: open, +Wizard 2: touch_of_idiocy
 to 5 shown: Hit Points: +3; Feat: Choose 1 new feat; Skill Points: 6 available; Spells: Learn wizard spell(s)
-to 5 offered: classes 11/11 #84e3abe1; skills with their cost 42/42 #8c03274e; spells 0 19/0 #b736d6e8; spells 1 42/34 #9e815956; spells 2 51/47 #13885c81; spells 3 32/32 #0f1cdc7c
-to 5 asked: class Wizard; skills, 6 points: Appraise +1, Concentration +1, Decipher Script +1, Diplomacy +3; spells: wind_wall, vampiric_touch
-to 5 changed: classes: -Wizard 4, +Wizard 5 | level: -4 (4 HD, 0 pending), +5 (5 HD, 0 pending) | hp: -14/14, +17/17 | skills: -Appraise 7, -Concentration 7, -Decipher Script 7, -Diplomacy 2, +Appraise 8, +Concentration 8, +Decipher Script 8, +Diplomacy 5 | points: -35 granted, +41 granted | known: +Wizard 3: vampiric_touch, +Wizard 3: wind_wall | slots: +Wizard 3: wind_wall, +Wizard 3: vampiric_touch
+to 5 offered: classes 11/11 #84e3abe1; Select Wizard Bonus Feat 18/14 #1030b06f; skills with their cost 42/42 #8c03274e; spells 0 19/0 #b736d6e8; spells 1 42/34 #9e815956; spells 2 51/47 #13885c81; spells 3 32/32 #0f1cdc7c
+to 5 asked: class Wizard; Select Wizard Bonus Feat: Empower Spell; skills, 6 points: Appraise +1, Concentration +1, Decipher Script +1, Diplomacy +3; spells: wind_wall, vampiric_touch
+to 5 changed: classes: -Wizard 4, +Wizard 5 | level: -4 (4 HD, 0 pending), +5 (5 HD, 0 pending) | hp: -14/14, +17/17 | feats: +Empower Spell | skills: -Appraise 7, -Concentration 7, -Decipher Script 7, -Diplomacy 3, +Appraise 8, +Concentration 8, +Decipher Script 8, +Diplomacy 6 | points: -36 granted, +42 granted | known: +Wizard 3: vampiric_touch, +Wizard 3: wind_wall | slots: +Wizard 3: wind_wall, +Wizard 3: vampiric_touch
 to 6 shown: Hit Points: +2; Base Attack Bonus: 2 -> 3; Fortitude Save: 1 -> 2; Reflex Save: 4 -> 5; Will Save: 5 -> 6; Feat: Choose 1 new feat; Skill Points: 6 available; Spells: Learn wizard spell(s)
 to 6 offered: classes 11/11 #84e3abe1; Select Level-Up Feat 110/61 #83e30f5e; skills with their cost 42/42 #8c03274e; spells 0 19/0 #b736d6e8; spells 1 42/34 #9e815956; spells 2 51/47 #13885c81; spells 3 32/30 #3f59771c
 to 6 asked: class Wizard; Select Level-Up Feat: Armor Proficiency (medium); skills, 6 points: Appraise +1, Concentration +1, Decipher Script +1, Diplomacy +3; spells: summon_monster_3, suggestion
-to 6 changed: classes: -Wizard 5, +Wizard 6 | level: -5 (5 HD, 0 pending), +6 (6 HD, 0 pending) | hp: -17/17, +19/19 | feats: +Armor Proficiency (medium) | skills: -Appraise 8, -Concentration 8, -Decipher Script 8, -Diplomacy 5, +Appraise 9, +Concentration 9, +Decipher Script 9, +Diplomacy 8 | points: -41 granted, +47 granted | known: +Wizard 3: suggestion, +Wizard 3: summon_monster_3 | slots: +Wizard 2: open, +Wizard 3: summon_monster_3
+to 6 changed: classes: -Wizard 5, +Wizard 6 | level: -5 (5 HD, 0 pending), +6 (6 HD, 0 pending) | hp: -17/17, +19/19 | feats: +Armor Proficiency (medium) | skills: -Appraise 8, -Concentration 8, -Decipher Script 8, -Diplomacy 6, +Appraise 9, +Concentration 9, +Decipher Script 9, +Diplomacy 9 | points: -42 granted, +48 granted | known: +Wizard 3: suggestion, +Wizard 3: summon_monster_3 | slots: +Wizard 2: open, +Wizard 3: summon_monster_3
 to 7 shown: Hit Points: +3; Skill Points: 6 available; Spells: Learn wizard spell(s)
 to 7 offered: classes 11/11 #84e3abe1; skills with their cost 42/42 #8c03274e; spells 0 19/0 #b736d6e8; spells 1 42/34 #9e815956; spells 2 51/47 #13885c81; spells 3 32/28 #af5effcc; spells 4 26/26 #36a9bcaa
-to 7 asked: class Wizard; skills, 6 points: Appraise +1, Concentration +1, Decipher Script +1, Diplomacy +2, Knowledge (Arcana) +1; spells: wall_of_ice, wall_of_fire
-to 7 changed: classes: -Wizard 6, +Wizard 7 | level: -6 (6 HD, 0 pending), +7 (7 HD, 0 pending) | hp: -19/19, +22/22 | skills: -Appraise 9, -Concentration 9, -Decipher Script 9, -Diplomacy 8, -Knowledge (Arcana) 4, +Appraise 10, +Concentration 10, +Decipher Script 10, +Diplomacy 10, +Knowledge (Arcana) 5 | points: -47 granted, +53 granted | known: +Wizard 4: wall_of_fire, +Wizard 4: wall_of_ice | slots: +Wizard 1: open, +Wizard 4: wall_of_ice, +Wizard 4: wall_of_fire
+to 7 asked: class Wizard; skills, 6 points: Appraise +1, Concentration +1, Decipher Script +1, Diplomacy +1, Knowledge (Arcana) +2; spells: wall_of_ice, wall_of_fire
+to 7 changed: classes: -Wizard 6, +Wizard 7 | level: -6 (6 HD, 0 pending), +7 (7 HD, 0 pending) | hp: -19/19, +22/22 | skills: -Appraise 9, -Concentration 9, -Decipher Script 9, -Diplomacy 9, -Knowledge (Arcana) 4, +Appraise 10, +Concentration 10, +Decipher Script 10, +Diplomacy 10, +Knowledge (Arcana) 6 | points: -48 granted, +54 granted | known: +Wizard 4: wall_of_fire, +Wizard 4: wall_of_ice | slots: +Wizard 1: open, +Wizard 4: wall_of_ice, +Wizard 4: wall_of_fire
 to 8 shown: Hit Points: +2; Base Attack Bonus: 3 -> 4; Will Save: 6 -> 7; Ability Score: +1 to one ability; Skill Points: 6 available; Spells: Learn wizard spell(s)
 to 8 offered: classes 11/11 #84e3abe1; abilities 6/6 #e340ae64; skills with their cost 42/42 #8c03274e; spells 0 19/0 #b736d6e8; spells 1 42/34 #9e815956; spells 2 51/47 #13885c81; spells 3 32/28 #af5effcc; spells 4 26/24 #3a9655da
 to 8 asked: class Wizard; ability Intelligence: 18 (+4) -> 19 (+4); skills, 6 points: Appraise +1, Concentration +1, Decipher Script +1, Diplomacy +1, Knowledge (Arcana) +2; spells: summon_monster_4, stoneskin
-to 8 changed: classes: -Wizard 7, +Wizard 8 | level: -7 (7 HD, 0 pending), +8 (8 HD, 0 pending) | hp: -22/22, +24/24 | scores: -Int 18, +Int 19 | skills: -Appraise 10, -Concentration 10, -Decipher Script 10, -Diplomacy 10, -Knowledge (Arcana) 5, +Appraise 11, +Concentration 11, +Decipher Script 11, +Diplomacy 11, +Knowledge (Arcana) 7 | points: -53 granted, +59 granted | known: +Wizard 4: stoneskin, +Wizard 4: summon_monster_4 | slots: +Wizard 3: open, +Wizard 4: summon_monster_4
+to 8 changed: classes: -Wizard 7, +Wizard 8 | level: -7 (7 HD, 0 pending), +8 (8 HD, 0 pending) | hp: -22/22, +24/24 | scores: -Int 18, +Int 19 | skills: -Appraise 10, -Concentration 10, -Decipher Script 10, -Diplomacy 10, -Knowledge (Arcana) 6, +Appraise 11, +Concentration 11, +Decipher Script 11, +Diplomacy 11, +Knowledge (Arcana) 8 | points: -54 granted, +60 granted | known: +Wizard 4: stoneskin, +Wizard 4: summon_monster_4 | slots: +Wizard 3: open, +Wizard 4: summon_monster_4
 ";
 }
 }

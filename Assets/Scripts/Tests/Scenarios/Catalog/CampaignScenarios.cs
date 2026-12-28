@@ -126,6 +126,15 @@ namespace Tests.Scenarios
             .Check("The policy leaves no skill point and no open slot", run => First(run, l =>
                 l.AfterRest.All(h => h.Line().Contains(" pool 0") && !h.Line().Contains(": open")),
                 l => string.Join(" / ", l.AfterRest.Select(h => h.Line()))))
+            // By the class taken, so that it holds with multiclass= too.
+            .Check("A level as a fighter or monk gives its bonus feat, and no other level a feat (PHB p.38, p.41)", run => First(run, l =>
+                l.LevelUps.Where(c => c.EndsWith(": class Fighter", StringComparison.Ordinal)).Select(c => c.Replace("class Fighter", "FighterBonus"))
+                    .Concat(l.LevelUps.Where(c => c.EndsWith(": class Monk", StringComparison.Ordinal)).Select(c => c.Replace("class Monk", "MonkBonus")))
+                    .OrderBy(c => c, StringComparer.Ordinal)
+                    .SequenceEqual(l.LevelUps.Where(c => c.Contains(" feat ")).Select(c => c.Substring(0, c.IndexOf(" feat ", StringComparison.Ordinal)))
+                        .OrderBy(c => c, StringComparer.Ordinal))
+                && (l.Leg.Number == 2 || l.LevelUps.Any(c => c.Contains(": class "))),
+                l => string.Join("; ", l.LevelUps)))
             .Check("The level is there when the next fight starts, and its choices are written down once", run =>
             {
                 LegRecord first = run.Legs[0], second = run.Legs[1];

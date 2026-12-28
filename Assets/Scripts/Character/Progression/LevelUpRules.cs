@@ -10,7 +10,7 @@ using UnityEngine;
 /// the ranger's choices (<see cref="RangerRules"/>; his style feats count as prerequisites), feats
 /// (<see cref="FeatOffers"/>), skills, a new wizard's school and familiar, spells (a new cleric's domains first),
 /// <see cref="Finish"/>.
-/// Known faults moved here as they were: CHR-007, CHR-116, CHR-133, CHR-155, CHR-195, CHR-216, CHR-245, SPL-579, SPL-580.
+/// Known faults moved here as they were: CHR-007, CHR-116, CHR-155, CHR-195, CHR-216, CHR-245, SPL-579, SPL-580.
 /// </summary>
 public static class LevelUpRules
 {
@@ -107,7 +107,7 @@ public static class LevelUpRules
     {
         session.ClassName = className;
         if (!string.IsNullOrWhiteSpace(className))
-            LevelUpCalculator.RecalculateForSelectedClass(session.Data, className);
+            LevelUpCalculator.Preview(session.Data, className);
     }
 
     /// <summary>Takes the level in <paramref name="className"/> (the present class when blank); the hit die is rolled here.</summary>
@@ -120,14 +120,12 @@ public static class LevelUpRules
         string chosen = string.IsNullOrWhiteSpace(className) ? stats.CharacterClass : className;
         stats.ApplyPendingLevelUp(chosen);
         session.ClassName = chosen;
-        session.Data.SelectedClassName = chosen;
-        // Counts from the class level just applied, so the feat lists are asked one level too high (CHR-133).
-        LevelUpCalculator.RecalculateForSelectedClass(session.Data, chosen);
+        LevelUpCalculator.ForReachedLevel(session.Data, chosen);
     }
 
     // ========== ABILITY SCORE ==========
 
-    /// <summary>Raises one score by 1 at every fourth character level (PHB p.58), when <see cref="LevelUpData.NeedsAbilityIncrease"/>.</summary>
+    /// <summary>Raises one score by 1 at every fourth character level (PHB p.58), when <see cref="LevelUpData.NeedsAbilityIncrease"/>. The level's skill points follow a raised Intelligence.</summary>
     public static void ApplyAbility(LevelUpSession session, AbilityType ability)
     {
         CharacterStats stats = session?.Stats;
@@ -145,6 +143,7 @@ public static class LevelUpRules
             case AbilityType.CHA: stats.BaseCHA++; stats.CHA++; break;
         }
 
+        LevelUpCalculator.UpdateSkillPoints(session.Data);
         Debug.Log($"[LevelUpRules] Applied +1 to {ability}");
     }
 

@@ -454,7 +454,7 @@ public static class ClassProgressionTests
             LevelUpData data = LevelUpCalculator.CalculateLevelUp(c, 1, 2);
             Assert(data.HPGained == 4, "Bard 1 -> 2 preview: d6 pooled 3 + 1 (CRE-041)", $"got {data.HPGained}");
             Assert(data.NewBAB == 1, "Bard 1 -> 2 preview: BAB +1 (3/4)", $"got {data.NewBAB}");
-            LevelUpCalculator.RecalculateForSelectedClass(data, "Ranger");
+            LevelUpCalculator.Preview(data, "Ranger");
             Assert(data.HPGained == 5 && data.NewBAB == 1, "Bard 1 + Ranger 1 preview: d8 pooled 4 + 1, BAB 0 + 1",
                 $"got {data.HPGained} HP, BAB {data.NewBAB}");
         }

@@ -472,8 +472,8 @@ public static class RacialTraitRulesTests
             CharacterController dwarfC = Controller(Pc("Dwarf", "Fighter", 1), made);
             LevelUpData h = LevelUpCalculator.CalculateLevelUp(humanC, 1, 2);
             LevelUpData d = LevelUpCalculator.CalculateLevelUp(dwarfC, 1, 2);
-            LevelUpCalculator.RecalculateForSelectedClass(h, "Fighter");
-            LevelUpCalculator.RecalculateForSelectedClass(d, "Fighter");
+            LevelUpCalculator.Preview(h, "Fighter");
+            LevelUpCalculator.Preview(d, "Fighter");
             AssertEq(h.SkillPointsNew - d.SkillPointsNew, 1, "Level-up to 2: the human gets 1 more");
         }
         finally

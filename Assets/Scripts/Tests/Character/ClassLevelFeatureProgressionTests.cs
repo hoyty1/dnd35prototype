@@ -85,7 +85,7 @@ public static class ClassLevelFeatureProgressionTests
         controller.Stats = stats;
 
         LevelUpData data = LevelUpCalculator.CalculateLevelUp(controller, oldLevel: 2, newLevel: 3);
-        LevelUpCalculator.RecalculateForSelectedClass(data, "Fighter");
+        LevelUpCalculator.Preview(data, "Fighter");
 
         Assert(data.GeneralFeatsToSelect == 1,
             "Wizard2/Fighter1 grants 1 general feat at total level 3",
@@ -96,6 +96,21 @@ public static class ClassLevelFeatureProgressionTests
         Assert(data.TotalFeatsToSelect == 2,
             "Wizard2/Fighter1 requires 2 feat selections this level-up",
             $"expected 2, got {data.TotalFeatsToSelect}");
+
+        // Once the level is applied the class level is the one reached, not one more (CHR-133).
+        stats.ClassLevels.Add(new ClassLevelEntry("Fighter", 1));
+        stats.PendingLevelUps = 0;
+        stats.EnsureMulticlassDataInitialized();
+        LevelUpCalculator.ForReachedLevel(data, "Fighter");
+        Assert(data.GeneralFeatsToSelect == 1 && data.FighterBonusFeatsToSelect == 1,
+            "The applied level gives the same two feats",
+            $"general {data.GeneralFeatsToSelect}, fighter {data.FighterBonusFeatsToSelect}");
+        LevelUpCalculator.Preview(data, "Fighter");
+        Assert(data.FighterBonusFeatsToSelect == 1, "The next one, Fighter 2, gives a bonus feat too (PHB p.38)");
+        stats.ClassLevels[1].Level = 3;
+        stats.EnsureMulticlassDataInitialized();
+        LevelUpCalculator.ForReachedLevel(data, "Fighter");
+        Assert(data.FighterBonusFeatsToSelect == 0, "Fighter 3, applied, gives none");
 
         Object.DestroyImmediate(go);
     }

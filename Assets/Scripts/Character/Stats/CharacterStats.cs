@@ -3992,6 +3992,17 @@ public class CharacterStats
         }
     }
 
+    /// <summary>
+    /// The creature's score with its lasting changes only: race, increases, inherent bonuses and drain, without ability damage
+    /// and without the enhancement bonus of a spell or an item. Skill points count by this Intelligence (PHB p.58; CHR-133,
+    /// ITM-401). <see cref="BaseINT"/> and its like are no substitute: they hold neither the race nor an inherent bonus.
+    /// </summary>
+    public int LastingAbilityScore(AbilityType ability)
+    {
+        int score = NaturalAbilityScore(ability);
+        return score == NO_SCORE ? NO_SCORE : Mathf.Max(0, score - AbilityScoreDamage.GetDrain(ability));
+    }
+
     /// <summary>The <see cref="BonusTarget"/> of an ability score (Strength for STR, ...).</summary>
     public static BonusTarget AbilityBonusTarget(AbilityType ability)
     {
@@ -7475,6 +7486,7 @@ public class CharacterStats
             Skills[skillDef.name] = skill;
         }
 
+        int intModifier = GetAbilityModifier(LastingAbilityScore(AbilityType.INT)); // as at a level-up (LevelUpCalculator.UpdateSkillPoints)
         int totalSkillPoints = 0;
         int runningCharacterLevel = 0;
         for (int i = 0; i < ClassLevels.Count; i++)
@@ -7483,7 +7495,7 @@ public class CharacterStats
             if (classLevel == null || string.IsNullOrWhiteSpace(classLevel.ClassName))
                 continue;
 
-            int perLevelBase = Mathf.Max(1, ClassSkillDefinitions.GetBaseSkillPointsPerLevel(classLevel.ClassName) + INTMod);
+            int perLevelBase = Mathf.Max(1, ClassSkillDefinitions.GetBaseSkillPointsPerLevel(classLevel.ClassName) + intModifier);
             for (int classLevelIndex = 1; classLevelIndex <= classLevel.Level; classLevelIndex++)
             {
                 int points = (runningCharacterLevel == 0) ? perLevelBase * 4 : perLevelBase;
@@ -7496,7 +7508,7 @@ public class CharacterStats
         TotalSkillPoints = totalSkillPoints;
         AvailableSkillPoints = TotalSkillPoints;
 
-        Debug.Log($"[Skills] {CharacterName} ({ClassSummary}): {TotalSkillPoints} skill points (INT mod {INTMod})");
+        Debug.Log($"[Skills] {CharacterName} ({ClassSummary}): {TotalSkillPoints} skill points (INT mod {intModifier})");
     }
 
     /// <summary>

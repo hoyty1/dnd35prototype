@@ -1538,6 +1538,40 @@ Run of 2026-12-26, batch 17 step 19 (`fs-numbers-targets`: every target score, a
 
 **The hash baseline of step 20:** the runs of this table; the first table's hashes are equal. Not verified by hand in Play mode; nothing on the screen changed.
 
+Gameplay loop step 10 (2026-12-27, `gl-chr133`, NARROW: bonus feats and skill points of a level-up by the book, CHR-133 and ITM-401 closed; PHB p.38, p.41, p.57-59, re-read; `LevelUpCalculator.Preview`, `ForReachedLevel` and `UpdateSkillPoints`, `CharacterStats.LastingAbilityScore`; on 6e1d5bb1, not committed; Unity 6000.4.0f1 through the MCP, every state-changing call guarded on `Application.dataPath`, left in edit mode with MainScene unchanged). **No hash of `rules/*`, `smoke/*` or a soak moved:** all 7,047 jobs have the hash, verdict and outcome of step 9's runs. **Every moved campaign leg is placed on the new feats.** Compile check: 0 errors, 464 warnings.
+
+- Static passes 20261228T031649Z-edit (417 passed, 3 known failures) and 20261228T031732Z-play (25,620 passed; 70 known or tolerated failures), both OK, 251 suites discovered, none new or missing. Against the earlier passes `LevelUpRulesTests` has 174 from 110 and `ClassLevelFeatureProgressionTests` 10 from 7; every other suite's line is the same (copies `loop-step10-static-*` in `Logs/TestRunner/`).
+- *The golden record of the level-ups: 84 of its 505 assertions failed before they were renewed, each on a line the step names.* The fighter's bonus feat comes at 2, 4, 6 and 8 and no longer at 3, 5 and 7; the wizard's at 5 and not 4 (the two mixes at character level 6 and 7, their wizard 5); the monk's at 2 and 6 and not 5; the rogue who becomes a monk picks from the list of monk 1, then 2 and 6. The later lists of these characters differ by the feats they then have. The summary shows a new class the points of one level (rogue / monk 6, not 24). A wizard who raises Intelligence to 18 at 4th level has the point at once, and so have the two mixes at 8th (Int 12); their later skill lines follow from it. All other lines are equal.
+
+| Run | Batch or run | Jobs | p50 | p95 | Maximum |
+|---|---|---|---|---|---|
+| `rules/*` 1-5 | run 20261227-211759 | 6,885: 6,863 Pass, 10 Known, 5 XFail, 7 Inconclusive, 0 Fail | 1.01 | 4.67 | 193.6 |
+| `smoke/*` 1-5 | run 20261227-213530 | 15 Pass | 2.14 | 10.16 | 22.5 |
+| random soak 1-50 | 20261227-213729 | 50 Pass: 49 Victory, 1 Defeat | 1.81 | 5.58 | 43.1 |
+| caster soak 1-49 | 20261227-214010 | 49 Pass: 31 Victory, 18 Defeat | 2.29 | 14.97 | 73.0 |
+| specials soak 1-48 | 20261227-214411 | 48 Pass: 22 Victory, 25 Defeat, 1 Stalemate | 1.84 | 5.87 | 129.4 |
+
+The times are the AI's decision times in ms. Every p95 is within 25% of the launch figures. Two maxima are not (rules run 97.8 at the launch, specials soak 49.8); both are single first turns of a gorgon, as in steps 3, 6 and 9, both are under what combat basics closed with (212 and 163), and no AI code changed. Not run: the fair-information and `group=pair` runs (no code of sight, of an AI choice or of what a fight shows changed).
+
+**The campaign runs against baseline A,** 0 Fail, no error between two fights, no soft lock:
+
+| Run | Batch | Fights | Moved |
+|---|---|---|---|
+| A1 | 20261227-214820 | 155, the same outcomes | No hash; the records of seeds 16 and 19, leg 12: the fighter reaches 2nd level after it and picks Cleave |
+| A3 | 20261227-215654 | 204, the same outcomes | Nothing: nobody gains a level in 12 fights from 3rd |
+| A-long | 20261227-220403 | 53, the same outcomes | Seed 4: the records of legs 14 to 22 (Cleave, picked after leg 14) and one hash, leg 21: its first difference is the fighter's Cleave after he drops a kobold |
+
+The numbers of baseline A hold, therefore; they are not repeated here.
+
+- *The long run from 3rd level beside the baseline* (`campaign/dmg-dungeon-3rd` 1-4, `legs=40`, run 20261227-220831, compared with 20261227-203119) is the only one with a 4th level. After it the fighter has Weapon Specialization, and the wizard has one more skill point (Int 18) and no longer the bonus feat of 5th. All 28 legs after it (seed 1 legs 14 to 27, seed 3 leg 18, seed 4 legs 17 to 29) move. The first difference of 22 is that feat's 2 points of damage, most in the attack or the hit points it leaves; the other six (seed 4 legs 24 to 29) begin with 100 gp more, the coins of leg 23, whose fight had gone another way. Seed 1 wins the fight it was lost in (leg 27) and plays 30 legs; 83 fights in all from 80. The list is in `Logs/TestRunner/loop-step10-divergences.txt`.
+- `campaign/smoke-levelup` has a new check: a level as a fighter or monk gives its bonus feat, no other level a feat. Batch 20261227-221337: seeds 1-5 with `repeat=2`, with the windows' stages (run 20261227-221400) and with `postfight=policy` (-221434), 20 Pass each, hashes and records equal to each other; no hash moved from step 9's run, the records by the fighter's Cleave. Seeds 1-2 with `multiclass=` wizard (-221507), fighter (-221537) and monk (-221609), 8 Pass each. Its first version named the fighter only and failed with `multiclass=wizard` (run 20261227-220801): a fault of the check.
+
+The scenario check was the last change of code; `rules/*` and smoke ran before it, the soaks and the baseline runs with its first version, the static passes and `campaign/smoke-levelup` with the last.
+
+*After the review (2026-12-27): the 1st-level list of a new monk holds two feats, not three.* Improved Unarmed Strike was marked as a monk's choice, but PHB p.41 offers only Improved Grapple or Stunning Fist there; the mark is gone (`FeatDefinitions`), and it is read by the feat lists alone. Both static passes again, 20261228T033121Z-edit (417 passed) and 20261228T033216Z-play (25,623 passed; the 3 more are the monk lists by name in `LevelUpRulesTests`, now 177), OK, 0 regressions (copies `loop-step10-fix-static-*`). One golden line changed, the offer to the rogue who becomes a monk (3/3 to 2/2, renewed); the other 504 assertions held. Again in fresh sessions: `campaign/smoke-levelup` seeds 1-2 with `multiclass=monk` (run 20261227-223502, 4 Pass) and seeds 1-5 with `repeat=2` (run 20261227-223551, 20 Pass), `smoke/*` 1-5 (run 20261227-223649, 15 Pass): every hash equals the runs above. `rules/*`, the soaks and the long campaigns were not run again after this repair: no fight reads the mark, and the campaign policy never named the feat.
+
+Not verified by hand in Play mode: a level-up through its windows after a fight, or a custom character at creation, who now picks his fighter feat on reaching 2nd level and not 3rd.
+
 Baseline A of the gameplay loop (2026-12-27, step 9, `gl-soak`, TESTS: the campaign soak, its numbers and its first runs on today's rules; `CampaignStats.cs`, `Tests.Scenarios.CampaignStatsTests` and the scenario `campaign/dmg-dungeon-3rd` are new; on 8b76080e, not committed; Unity 6000.4.0f1 through the MCP, every state-changing call guarded on `Application.dataPath`, left in edit mode with MainScene unchanged). **Later steps compare with exactly these three runs.** All 412 fights Pass, 0 Fail, no error between two fights, no soft lock, no finding of the leg check. How to run and read it: section 3.5, "The campaign soak".
 
 | Run | Call | Batch | Play sessions | Fights | Campaigns |
@@ -2444,7 +2478,7 @@ On the AI path a grappling actor's movement and ordinary attack steps (typed, or
 | Scenario | What it does |
 |---|---|
 | `campaign/smoke` | Four fights of a 1st-level party against one goblin, three to a day. Checks the days, the purse (coins, two breaks, one day off), the stash, 25 XP each a fight, that the fighter's potion stays drunk, that the cleric's slot is spent after each fight and back after the rest, and a clean world although a summoned dog was there. |
-| `campaign/smoke-levelup` | Two fights of a party 1 XP short of 2nd level against one goblin each (gameplay loop step 7). Checks that everybody gains the level with the first victory, has it whole after the rest (hit points, no point in a pool, no open slot), starts the second fight with it as it was handed over, and that the policy's choices are in the record once. |
+| `campaign/smoke-levelup` | Two fights of a party 1 XP short of 2nd level against one goblin each (gameplay loop step 7). Checks that everybody gains the level with the first victory, has it whole after the rest (hit points, no point in a pool, no open slot), starts the second fight with it as it was handed over, that the policy's choices are in the record once, and that a level as a fighter or monk gives its bonus feat and no other level a feat (step 10). |
 | `campaign/smoke-day` | Three fights of a 1st-level party against one goblin each, two to a day, `Carry = Day` (gameplay loop step 8). Checks that after the first fight of a day the fighter's wounds, the cleric's spent slot and her Shield of Faith on the wizard stay, that after the day's last fight they are gone or back, and that a summoned dog leaves with or without a rest. |
 | `campaign/dmg-dungeon` | The AI-run Quick Start fighter, rogue, cleric and wizard of 1st level, at most 12 fights, each one roll on the DMG dungeon table of their average level (`SoakScenarios.RollDungeonEncounter`, shared with the random soak). |
 | `campaign/dmg-dungeon-3rd` | The same from 3rd level, the party of the old soaks (gameplay loop step 9). |

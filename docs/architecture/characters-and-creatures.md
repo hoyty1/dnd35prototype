@@ -184,9 +184,10 @@ combat ends
      -> per PC: Stats.AddExperience(xp)        multiclass penalty; sets Level, PendingLevelUps += n
   IPostFightDecider.RunLevelUps -> LevelUpFlow.Run(characters)      (after character creation too)
      LevelUpFlow (the order)                   asks an ILevelUpDecider, applies through LevelUpRules:
-       Open, ClassChoices, ChooseClass         LevelUpSession; preview by LevelUpCalculator: HP, BAB, saves, skill points, feat slots
-       ApplyClass                              Stats.ApplyPendingLevelUp: ClassLevels++, HP roll per GameSettings.hpCalculationMode
-       ApplyAbility                            every 4th level: BaseX++ and X++
+       Open, ClassChoices, ChooseClass         LevelUpSession; LevelUpCalculator.Preview: HP, BAB, saves, skill points, feat slots
+       ApplyClass                              Stats.ApplyPendingLevelUp: ClassLevels++, HP roll per GameSettings.hpCalculationMode;
+                                               then LevelUpCalculator.ForReachedLevel: what the class level now reached gives
+       ApplyAbility                            every 4th level: BaseX++ and X++; the skill points follow a raised Intelligence
        RangerRules                             the ranger's choices (his style feats are prerequisites)
        FeatOffers, FeatStateOf, ApplyFeats     general, fighter, monk, wizard list
        OpenSkills, CloseSkills                 the level's points lent to the character's counters; the rest goes to the class pool

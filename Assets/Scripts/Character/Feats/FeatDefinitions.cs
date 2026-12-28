@@ -795,9 +795,7 @@ public static class FeatDefinitions
             "You are considered to be armed even when unarmed — you do not provoke attacks of opportunity from armed opponents when you attack them while unarmed. Your unarmed strikes can deal lethal damage by default.",
             FeatType.Unarmed)
         {
-            IsFighterBonus = true,
-            IsMonkBonus = true,
-            MonkBonusLevel = 1
+            IsFighterBonus = true // a monk has it from her class (MonkClass.InitFeats) and never as her choice (PHB p.41)
         };
         impUnarmed.Benefit.AllowsUnarmedWithoutAoO = true;
         impUnarmed.Benefit.Description = "Unarmed attacks don't provoke attacks of opportunity and deal lethal damage by default";

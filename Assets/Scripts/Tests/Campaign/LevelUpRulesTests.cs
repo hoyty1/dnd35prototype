@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using DND35e.Identifiers;
 using Tests.Utilities;
 using UnityEngine;
 
@@ -37,11 +38,14 @@ public static class LevelUpRulesTests
             Run(TestOpenAndFinish);
             Run(TestClasses);
             Run(TestAbility);
+            Run(TestBonusFeatLevels);
             Run(TestFeatOffers);
             Run(TestFeatChoices);
             Run(TestFeatsThatNameSomething);
             Run(TestUnmetPicks);
             Run(TestSkills);
+            Run(TestSkillPointsOfNewClass);
+            Run(TestSkillPointsByLastingIntelligence);
             Run(TestWizardChoices);
             Run(TestDomains);
             Run(TestSpellcasting);
@@ -207,6 +211,52 @@ public static class LevelUpRulesTests
 
     // ========== FEATS ==========
 
+    /// <summary>
+    /// The class levels with a bonus feat, asked after the level is applied (CHR-133): fighter 2, 4, 6, 8 (PHB p.38), monk 2 and 6,
+    /// each from its own list (p.41), wizard 5 (p.57); the first level in the class as a second class too. The summary says the same.
+    /// </summary>
+    private static void TestBonusFeatLevels()
+    {
+        AssertEq(BonusFeatLevels("Fighter", "Fighter"), "2, 4, 6, 8", "A fighter's bonus feats from 2nd to 8th level");
+        AssertEq(BonusFeatLevels("Wizard", "Wizard"), "5", "A wizard's");
+        AssertEq(BonusFeatLevels("Monk", "Monk"), "2 (list 2), 6 (list 6)", "A monk's");
+        AssertEq(BonusFeatLevels("Rogue", "Monk"), "1 (list 1), 2 (list 2), 6 (list 6)", "Those of a rogue who becomes a monk");
+        AssertEq(BonusFeatLevels("Rogue", "Fighter"), "1, 2, 4, 6", "Those of a rogue who becomes a fighter");
+        AssertEq(BonusFeatLevels("Rogue", "Rogue"), "", "A rogue has none here");
+
+        // Two feats a list (p.41). Improved Unarmed Strike comes with the class and is no choice, though this monk lacks it (CHR-007).
+        CharacterStats newMonk = Applied(NewCharacter("Rogue", 1, pending: 1), "Monk").Stats;
+        AssertEq(MonkList(newMonk, 1), "Improved Grapple, Stunning Fist", "The list of a new monk who was a rogue");
+        AssertEq(MonkList(newMonk, 2), "Combat Reflexes, Deflect Arrows", "Of her 2nd level");
+        AssertEq(MonkList(newMonk, 6), "Improved Disarm, Improved Trip", "Of her 6th");
+    }
+
+    private static string MonkList(CharacterStats stats, int monkLevel)
+        => string.Join(", ", LevelUpRules.FeatList(stats, LevelUpFeatSource.MonkBonus, monkLevel).Select(f => f.FeatName).OrderBy(n => n));
+
+    /// <summary>The levels in <paramref name="cls"/> that offer a class bonus feat while a character of 1st level goes to 8th in it.</summary>
+    private static string BonusFeatLevels(string first, string cls)
+    {
+        CharacterController character = NewCharacter(first, 1, pending: 7);
+        var found = new List<string>();
+        for (int to = 2; to <= 8; to++)
+        {
+            LevelUpSession session = LevelUpRules.Open(character);
+            LevelUpRules.ChooseClass(session, cls);
+            string shown = Offered(session);
+            LevelUpRules.ApplyClass(session, cls);
+            string offered = Offered(session);
+            AssertEq(offered, shown, $"{first} 1, {cls} from 2nd level on, to {to}: the lists asked are those the summary counts");
+            int monkLevel = session.Data.MonkBonusFeatLevelToSelect;
+            if (LevelUpRules.FeatOffers(session).Any(o => o.source != LevelUpFeatSource.General))
+                found.Add(character.Stats.GetClassLevel(cls) + (monkLevel > 0 ? $" (list {monkLevel})" : ""));
+        }
+        return string.Join(", ", found);
+    }
+
+    private static string Offered(LevelUpSession session)
+        => string.Join(", ", LevelUpRules.FeatOffers(session).Select(o => $"{o.source} {o.count}")) + $" of {session.Data.MonkBonusFeatLevelToSelect}";
+
     private static void TestFeatOffers()
     {
         CharacterController monk = NewCharacter("Monk", 2);
@@ -326,6 +376,69 @@ public static class LevelUpRulesTests
 
         AssertEq(LevelUpRules.OpenSkills(SessionWith(fighter, new LevelUpData { SelectedClassName = "Fighter" })), null, "No points: nothing is opened");
         AssertEq(LevelUpRules.SkillPoints(Applied(NewCharacter("Fighter", 1, pending: 1, race: "Human"), "Fighter")), 3, "A human's extra point (PHB p.13)");
+    }
+
+    /// <summary>Only the 1st character level is fourfold: a new class gives the points of one more level (PHB p.59; CHR-133).</summary>
+    private static void TestSkillPointsOfNewClass()
+    {
+        LevelUpSession session = LevelUpRules.Open(NewCharacter("Fighter", 1, pending: 1));
+        LevelUpRules.ChooseClass(session, "Rogue");
+        AssertEq((session.Data.SkillPointsNew, session.Data.SkillPointsToAllocate), (8, 8), "A fighter with Int 10 looks at the rogue: 8 points");
+        LevelUpRules.ApplyClass(session, "Rogue");
+        AssertEq(LevelUpRules.SkillPoints(session), 8, "And gets 8");
+    }
+
+    /// <summary>
+    /// The score with its permanent changes counts: race, inherent bonus, drain and the increase of this very level, but no
+    /// ability damage and no enhancement bonus of a spell or an item (PHB p.58; CHR-133, ITM-401).
+    /// </summary>
+    private static void TestSkillPointsByLastingIntelligence()
+    {
+        int Points(CharacterController c) => LevelUpRules.SkillPoints(LevelUpRules.Open(c));
+
+        // A wizard has 2 + Int. At 4th level one score rises.
+        CharacterController odd = NewCharacter("Wizard", 3, pending: 1, intelligence: 15);
+        LevelUpSession session = Applied(odd, "Wizard");
+        AssertEq(LevelUpRules.SkillPoints(session), 4, "Wizard with Int 15 at 4th level: 4 points");
+        LevelUpRules.ApplyAbility(session, AbilityType.INT);
+        AssertEq((session.Data.SkillPointsToAllocate, LevelUpRules.SkillPoints(session)), (5, 5), "Int 16 at this level: 5 at once");
+        LevelUpRules.ApplySkills(session, new Dictionary<string, int> { ["Spellcraft"] = 5 });
+        AssertEq((odd.Stats.Skills["Spellcraft"].Ranks, odd.Stats.GetClassSkillPointPool("Wizard")), (5, 0), "And all 5 can be spent");
+
+        session = Applied(NewCharacter("Wizard", 3, pending: 1, intelligence: 15), "Wizard");
+        LevelUpRules.ApplyAbility(session, AbilityType.DEX);
+        AssertEq(LevelUpRules.SkillPoints(session), 4, "Another score raised: still 4");
+
+        CharacterController wizard = NewCharacter("Wizard", 1, pending: 1, intelligence: 16);
+        CharacterStats s = wizard.Stats;
+        AssertEq((Points(wizard), s.LastingAbilityScore(AbilityType.INT)), (5, 16), "Int 16: 5 points");
+        s.WondrousEnhancementINT = 6;
+        AssertEq((s.EffectiveINTScore, Points(wizard)), (22, 5), "A headband of intellect +6 adds none (DMG p.258)");
+        s.WondrousEnhancementINT = 0;
+        StatusEffectManager effects = wizard.gameObject.AddComponent<StatusEffectManager>();
+        effects.Init(s);
+        effects.AddEffect(SpellDatabase.GetSpell(SpellNames.FOXS_CUNNING), "Test", 5);
+        AssertEq((s.EffectiveINTScore, Points(wizard)), (20, 5), "Nor does fox's cunning (PHB p.233)");
+        s.AbilityScoreDamage.ApplyDamage(AbilityType.INT, 4);
+        AssertEq((s.EffectiveINTScore, Points(wizard)), (16, 5), "Ability damage takes none away");
+        s.AbilityScoreDamage.ApplyDrain(AbilityType.INT, 2);
+        AssertEq((s.LastingAbilityScore(AbilityType.INT), Points(wizard)), (14, 4), "Drain does");
+        s.GrantInherentBonus(AbilityType.INT, 4);
+        AssertEq((s.LastingAbilityScore(AbilityType.INT), Points(wizard)), (18, 6), "And an inherent bonus adds");
+
+        // The race is in the score but not in its base: a half-orc loses 2 (PHB p.18-19).
+        CharacterStats halfOrc = NewCharacter("Wizard", 1, pending: 1, intelligence: 14, race: "Half-Orc").Stats;
+        AssertEq((halfOrc.BaseINT, halfOrc.LastingAbilityScore(AbilityType.INT)), (14, 12), "A half-orc's own Intelligence holds his race");
+        AssertEq(Points(NewCharacter("Wizard", 1, pending: 1, intelligence: 14, race: "Half-Orc")), 3, "And gives 3 points");
+        AssertEq(Points(NewCharacter("Fighter", 1, pending: 1, intelligence: 3)), 1, "At least 1 point (PHB p.62)");
+        AssertEq(CharacterStats.NO_SCORE, NoIntelligence(), "No Intelligence stays none");
+    }
+
+    private static int NoIntelligence()
+    {
+        CharacterStats s = NewCharacter("Fighter", 1).Stats;
+        s.ApplyMindlessTrait(true);
+        return s.LastingAbilityScore(AbilityType.INT);
     }
 
     // ========== A NEW WIZARD, A NEW CLERIC ==========
