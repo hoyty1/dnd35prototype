@@ -14,11 +14,11 @@ using UnityEngine;
 ///      with dice expression support and 8 tables (levels 1-8).
 ///   2. Fallback: if CSV is missing, uses hardcoded Phase 3 tables (levels 1-8).
 ///
-/// Cascade Logic (DMG 3.5e p.82):
+/// Cascade Logic (DMG 3.5e p.78, step 2 of using the tables):
 ///   - Roll 01-10 → re-roll on the next easier table (level - 1)
 ///   - Roll 91-100 → re-roll on the next harder table (level + 1)
 ///   - At table boundaries (level 1 / level 8), cascades wrap to same table
-///   - Maximum cascade depth of 3 prevents infinite loops
+///   - d% is rolled until a creature row comes up; MaxCascadeDepth only guards against an endless loop
 ///
 /// Public API:
 ///   LoadTables()                         — Build tables (CSV-first, hardcoded fallback)
@@ -77,8 +77,11 @@ public static class DungeonEncounterTableManager
         }
     }
 
-    /// <summary>Maximum cascade depth to prevent infinite loops.</summary>
-    public const int MaxCascadeDepth = 3;
+    /// <summary>
+    /// Guard against an endless loop: after this many d% results in a row that point to another table, a creature row of
+    /// the table reached is drawn at random. The DMG has no limit (p.78), and with real dice the guard never comes up.
+    /// </summary>
+    public const int MaxCascadeDepth = 50;
 
     /// <summary>
     /// CSV creature name → NPCDatabase ID mapping for typo correction and
@@ -351,7 +354,7 @@ public static class DungeonEncounterTableManager
                   (partyLevel > 0 ? $" (party level {partyLevel})" : ""));
 
         // Roll with cascade handling
-        DungeonEncounterTableEntry entry = RollWithCascade(dungeonLevel, 0);
+        DungeonEncounterTableEntry entry = RollWithCascade(dungeonLevel);
 
         if (entry == null)
         {
@@ -387,7 +390,7 @@ public static class DungeonEncounterTableManager
 
     /// <summary>
     /// Generate an encounter for a specific d% roll (for testing/debugging).
-    /// Does NOT roll randomly — uses the exact roll value provided.
+    /// Uses the exact roll value provided; when that points to another table, the rolls there are random.
     /// </summary>
     public static EncounterDefinition GenerateEncounterForRoll(int dungeonLevel, int roll)
     {
@@ -398,7 +401,7 @@ public static class DungeonEncounterTableManager
 
         Debug.Log($"[EncounterTableManager] Looking up roll {roll} on level {dungeonLevel} table.");
 
-        DungeonEncounterTableEntry entry = ResolveRoll(dungeonLevel, roll, 0);
+        DungeonEncounterTableEntry entry = RollWithCascade(dungeonLevel, roll);
 
         if (entry == null) return null;
         return entry.ToEncounterDefinition();
@@ -409,90 +412,52 @@ public static class DungeonEncounterTableManager
     // =========================================================================
 
     /// <summary>
-    /// Roll d% on the specified table and handle cascades recursively.
-    /// Cascade boundaries use EffectiveMaxLevel to respect loaded table range.
+    /// Roll d% on the level's table, and again on the table a result points to, until a creature row comes up
+    /// (DMG p.78). <paramref name="firstRoll"/> stands in for the first d%; the later ones are always rolled.
+    /// The levels stay within the loaded tables: at the ends the same table is rolled again.
     /// </summary>
-    private static DungeonEncounterTableEntry RollWithCascade(int level, int depth)
+    private static DungeonEncounterTableEntry RollWithCascade(int level, int? firstRoll = null)
     {
-        if (depth >= MaxCascadeDepth)
+        for (int depth = 0; depth < MaxCascadeDepth; depth++)
         {
-            Debug.LogWarning($"[EncounterTableManager] Max cascade depth ({MaxCascadeDepth}) reached " +
-                             $"at level {level}. Falling back to non-cascade entry.");
-            return GetFallbackEntry(level);
+            DungeonEncounterTable table = GetTable(level);
+            if (table == null) return null;
+
+            DungeonEncounterTableEntry entry = depth == 0 && firstRoll.HasValue
+                ? table.GetEntryByRoll(firstRoll.Value)
+                : table.RollEncounter();
+            if (entry == null || !entry.IsCascade)
+                return entry;
+
+            int targetLevel = entry.Cascade == CascadeDirection.Easier
+                ? Mathf.Max(MinLevel, level - 1)
+                : Mathf.Min(EffectiveMaxLevel, level + 1);
+            Debug.Log($"[EncounterTableManager] Cascade {entry.Cascade}: level {level} → level {targetLevel} (depth {depth + 1})");
+            level = targetLevel;
         }
 
-        DungeonEncounterTable table = GetTable(level);
-        if (table == null) return null;
-
-        DungeonEncounterTableEntry entry = table.RollEncounter();
-        if (entry == null) return null;
-
-        if (!entry.IsCascade)
-            return entry;
-
-        // Handle cascade — clamp to effective loaded range
-        int maxLvl = EffectiveMaxLevel;
-        int targetLevel = level;
-        if (entry.Cascade == CascadeDirection.Easier)
-        {
-            targetLevel = Mathf.Max(MinLevel, level - 1);
-            Debug.Log($"[EncounterTableManager] Cascade EASIER: level {level} → level {targetLevel} " +
-                      $"(depth {depth + 1})");
-        }
-        else if (entry.Cascade == CascadeDirection.Harder)
-        {
-            targetLevel = Mathf.Min(maxLvl, level + 1);
-            Debug.Log($"[EncounterTableManager] Cascade HARDER: level {level} → level {targetLevel} " +
-                      $"(depth {depth + 1})");
-        }
-
-        // At boundaries, cascading to same level — re-roll on same table
-        return RollWithCascade(targetLevel, depth + 1);
+        Debug.LogWarning($"[EncounterTableManager] {MaxCascadeDepth} results in a row pointed to another table; " +
+                         $"drawing a creature row of level {level}.");
+        return DrawCreatureRow(GetTable(level));
     }
 
-    /// <summary>
-    /// Resolve a specific roll value with cascade handling (for deterministic testing).
-    /// </summary>
-    private static DungeonEncounterTableEntry ResolveRoll(int level, int roll, int depth)
+    /// <summary>One creature row of the table at random, each as likely as on the d% (null when it has none).</summary>
+    private static DungeonEncounterTableEntry DrawCreatureRow(DungeonEncounterTable table)
     {
-        if (depth >= MaxCascadeDepth)
-            return GetFallbackEntry(level);
-
-        DungeonEncounterTable table = GetTable(level);
         if (table == null) return null;
 
-        DungeonEncounterTableEntry entry = table.GetEntryByRoll(roll);
-        if (entry == null) return null;
+        int width = 0;
+        foreach (DungeonEncounterTableEntry row in table.Entries)
+            if (!row.IsCascade) width += row.MaxRoll - row.MinRoll + 1;
+        if (width == 0) return null;
 
-        if (!entry.IsCascade)
-            return entry;
-
-        int maxLvl = EffectiveMaxLevel;
-        int targetLevel = level;
-        if (entry.Cascade == CascadeDirection.Easier)
-            targetLevel = Mathf.Max(MinLevel, level - 1);
-        else if (entry.Cascade == CascadeDirection.Harder)
-            targetLevel = Mathf.Min(maxLvl, level + 1);
-
-        // Re-roll on target table (random, since original roll was a cascade)
-        return RollWithCascade(targetLevel, depth + 1);
-    }
-
-    /// <summary>
-    /// Get the first non-cascade entry from a table as a fallback
-    /// when cascade depth is exceeded.
-    /// </summary>
-    private static DungeonEncounterTableEntry GetFallbackEntry(int level)
-    {
-        DungeonEncounterTable table = GetTable(level);
-        if (table == null) return null;
-
-        for (int i = 0; i < table.Entries.Count; i++)
+        int pick = DiceRoller.Roll(1, width);
+        foreach (DungeonEncounterTableEntry row in table.Entries)
         {
-            if (!table.Entries[i].IsCascade)
-                return table.Entries[i];
+            if (row.IsCascade) continue;
+            pick -= row.MaxRoll - row.MinRoll + 1;
+            if (pick <= 0) return row;
         }
-
         return null;
     }
 

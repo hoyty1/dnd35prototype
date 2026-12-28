@@ -163,7 +163,8 @@ For NPC groups, `EncounterCreatureEntry.TemplateClass` / `TemplateLevel` come fr
 
 - `DungeonEncounterTable.RollEncounter` rolls d% and finds the row.
 - A cascade row moves exactly one level: Easier -> level - 1, Harder -> level + 1, clamped. The number in the CSV text only sets the direction (Easier if it is below the row's level). At the edges the same table is re-rolled.
-- After `MaxCascadeDepth = 3` cascades it takes `GetFallbackEntry`, the first non-cascade row of the current table.
+- It goes on until a creature row comes up, however many cascades come in a row (DMG p.78). `MaxCascadeDepth = 50` only guards against an endless loop: after 50 of them `DrawCreatureRow` draws a creature row of the current table, each by its share of the d%. Real dice never get there (10,000 rolls on each table in `EncounterRowTests`). Until 2026-12-28 the third cascade in a row took the first creature row of the table reached (ENC-007, gameplay loop step 21).
+- `GenerateEncounterForRoll(level, roll)` takes the first d% as given; if that is a cascade row, the rolls after it are random.
 - `partyLevel` is only logged (ENC-006).
 
 `entry.ToEncounterDefinition()` clones the creature entries and calls `EncounterCreatureEntry.ResolveCount` on each, so dice are rolled once per generated encounter. The definition gets `TargetEL` = the row's EL (always the level of the table the row came from, from `EstimateEL`) and `Environment = "Underground"`. The spawner sees only an int `Count` (floored to 1).
@@ -262,7 +263,7 @@ How many monsters the database holds is known only at runtime (CRE-025): read th
 | DMG/PHB/MM rule | Status | Notes |
 |---|---|---|
 | Dungeon random encounter tables by dungeon level (DMG ch.3) | Partial | Levels 1-8 transcribed (253 rows); deeper levels missing; every row spawns its creatures since 2026-12-23 but the half-dragon fighter (ENC-005), and four hydra rows give a neighbouring plain hydra (ENC-025, ENC-026, ENC-028, ENC-029; section 7) |
-| Easier/harder cascades between level tables | Implemented | Always one level, depth 3, boundary re-rolls its own table |
+| Easier/harder cascades between level tables | Implemented | Always one level, rolled on until a creature row comes up (section 3.7); at the ends the same table is rolled again, which is wrong only for the way from table 8 to 9 (ENC-007) |
 | Wilderness and terrain encounter rules (DMG ch.3) | Missing | Only a text-substring "environment" filter in RandomEncounterSystem; no terrain on the map |
 | Wandering monster checks (DMG ch.3) | Missing | No time, travel or rest interruption; the player picks every encounter |
 | Encounter distance and noticing the enemy (DMG ch.3; Spot/Listen, PHB ch.4) | Missing | Fixed 50-65 ft start; no distance roll |
@@ -331,6 +332,6 @@ Ordered by value for the "random DMG encounters" game mode. Each item names the 
 - Assets/Scripts/Tests/Encounters/Phase5IntegrationTests.cs: static `RunAll()`; no code calls it, but `StaticSuiteRunner` finds it by reflection (a type named `*Tests` with a static `RunAll`) and runs it with the other static suites (`tools/tests/static-suites.json`, known failures ENC-007 and ENC-022). Covers CSV load, parser patterns, dice and cascades. Stale: asserts 9 levels (ENC-007), and its bulk check only tests for non-null definitions (ENC-011).
 - Assets/Scripts/Tests/Character/RandomEncounterSystemTests.cs: APL, same-CR and mixed-CR EL, difficulty offsets, generation sweeps.
 - Assets/Scripts/Tests/Encounters/EncounterSpawnPlacementTests.cs (pure placement of every creature's footprint, ENC-001), EncounterPoolTests.cs (the enemy pool grows with the encounter; Play pass) and PostCombatTreasureTests.cs (the treasure, loot and XP statistic count this fight's defeated enemies only, ENC-042; Play pass). BetweenFightsTests.cs checks the rest after a fight value by value (gameplay loop step 2; Play pass).
-- Assets/Scripts/Tests/Encounters/EncounterRowTests.cs: every non-cascade CSV row of levels 1-8 spawns what it names (section 7); the scenarios `rules/dmg-row-*` (Catalog/EncounterRowScenarios.cs) spawn three of them in a real fight.
+- Assets/Scripts/Tests/Encounters/EncounterRowTests.cs: every non-cascade CSV row of levels 1-8 spawns what it names (section 7), and cascades are rolled on (section 3.7); the scenarios `rules/dmg-row-*` (Catalog/EncounterRowScenarios.cs) spawn three of them in a real fight.
 - Assets/Scripts/Tests/Character/ExperienceCalculatorTests.cs and Assets/Scripts/Tests/Inventory/PostCombatLootCollectionTests.cs cover the post-combat side.
 - In Play mode, roll DMG tables and watch for `[DungeonEncounterSpawner]` "not found in NPCDatabase" warnings and `[EncounterTableData]` load warnings (the half-dragon row gives the only one). How to run the suites is in [../TESTING.md](../TESTING.md); compile-check with `bash tools/compile_check.sh`.

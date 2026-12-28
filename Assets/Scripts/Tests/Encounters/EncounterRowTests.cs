@@ -8,7 +8,8 @@ namespace Tests.Encounters
     /// <summary>
     /// Every row of the DMG dungeon encounter tables, levels 1-8 (DMG p.79-80), spawns all its creatures (ENC-002), the
     /// right ones (ENC-003) and a mixed group mixed (ENC-027), through the CSV tables and
-    /// DungeonEncounterSpawner.PrepareEncounter; and every id of the hard-coded fallback tables is registered.
+    /// DungeonEncounterSpawner.PrepareEncounter; every id of the hard-coded fallback tables is registered; and a d% result
+    /// that points to another table is rolled on there, however many come in a row (DMG p.78; ENC-007).
     /// </summary>
     public static class EncounterRowTests
     {
@@ -57,6 +58,9 @@ namespace Tests.Encounters
             TestNameResolution();
             TestHumanNpcRows();
             TestMixedMephits();
+            TestRedirectsRollOn();
+            TestEveryRollEndsOnARow();
+            TestGuard();
 
             Debug.Log($"====== EncounterRowTests Results: {_passed} passed, {_failed} failed ======");
         }
@@ -204,6 +208,137 @@ namespace Tests.Encounters
             Assert(mixed.Entries.Count == 5 && mixed.TotalCreatureCount == 7 && croc.Count == 2 && mixed.Entries[croc.CompanionOfEntry].BaseCreatureId == "lizardfolk",
                 "A companion after a mixed group still goes with its NPC, one each", mixed.GetPreview());
             Assert(row.Creatures.Count == 3 && row.Creatures[0].Count == 3 && row.Creatures[0].MixedKindSets == sets, "Rolling leaves the table row unchanged");
+        }
+
+        // ── Results that point to another table (gameplay loop step 21, ENC-007) ──
+
+        /// <summary>The row the table of <paramref name="level"/> gives for a d% result.</summary>
+        private static DungeonEncounterTableEntry RowAt(int level, int roll)
+            => DungeonEncounterTableManager.GetTable(level).Entries.First(e => e.MatchesRoll(roll));
+
+        /// <summary>
+        /// Runs <paramref name="roll"/> with its d% results taken from <paramref name="forced"/> in order (natural ones after
+        /// them) and returns how many d% were rolled. Dice of more than 20 sides that are no d% are the guard's draw; they go
+        /// to <paramref name="draws"/> as (sides, result), and <paramref name="drawn"/> forces the result when it is above 0.
+        /// </summary>
+        private static int Percentiles(Action roll, int[] forced, List<(int Sides, int Result)> draws, int drawn = 0)
+        {
+            Func<int, string, int, int> saved = ScenarioHooks.RollFilter;
+            int count = 0;
+            ScenarioHooks.RollFilter = (sides, context, natural) =>
+            {
+                if (sides == 100)
+                {
+                    count++;
+                    return count <= forced.Length ? forced[count - 1] : natural;
+                }
+                if (sides <= 20)
+                    return natural;
+                int result = drawn > 0 ? drawn : natural;
+                draws.Add((sides, result));
+                return result;
+            };
+            try
+            {
+                roll();
+            }
+            finally
+            {
+                ScenarioHooks.RollFilter = saved;
+            }
+            return count;
+        }
+
+        private static void TestRedirectsRollOn()
+        {
+            // Start level, the d% results, and the level whose table the last one is read on.
+            foreach ((int start, int[] rolls, int end) in new[]
+                     {
+                         (5, new[] { 50 }, 5), (5, new[] { 95, 5, 50 }, 5), (5, new[] { 95, 95, 5, 50 }, 6), (5, new[] { 5, 5, 5, 95, 60 }, 3),
+                         (6, new[] { 95, 5, 95, 5, 95, 5, 95, 30 }, 7), (1, new[] { 95, 95, 5, 5, 70 }, 1), (8, new[] { 95, 91, 100, 96, 50 }, 8),
+                     })
+            {
+                var draws = new List<(int, int)>();
+                EncounterDefinition e = null;
+                int count = Percentiles(() => e = DungeonEncounterTableManager.GenerateRandomEncounter(start), rolls, draws);
+                string want = RowAt(end, rolls[rolls.Length - 1]).Description;
+                Assert(e != null && e.Name == want && count == rolls.Length && draws.Count == 0,
+                    $"Level {start}, d% {string.Join(", ", rolls)}: {rolls.Length - 1} other tables, then level {end}'s {want}", $"{e?.Name}, {count} d%, {draws.Count} draws");
+            }
+
+            // The first d% given: the rest are rolled, and go on in the same way.
+            var none = new List<(int, int)>();
+            EncounterDefinition given = null;
+            int after = Percentiles(() => given = DungeonEncounterTableManager.GenerateEncounterForRoll(5, 95), new[] { 95, 5, 5, 50 }, none);
+            Assert(given != null && given.Name == RowAt(5, 50).Description && after == 4 && none.Count == 0, "A given first result of 95 rolls on four times", $"{given?.Name}, {after} d%");
+        }
+
+        private static void TestEveryRollEndsOnARow()
+        {
+            const int Rolls = 10000;
+            UnityEngine.Random.State dice = UnityEngine.Random.state;
+            bool logs = Debug.unityLogger.logEnabled;
+            var report = new List<string>();
+            var wrong = new List<string>();
+            int draws = 0, longest = 0;
+            int[] deep = new int[9];
+            Func<int, string, int, int> saved = ScenarioHooks.RollFilter;
+            var percentiles = new List<int>();
+            ScenarioHooks.RollFilter = (sides, context, natural) =>
+            {
+                if (sides == 100) percentiles.Add(natural);
+                else if (sides > 20) draws++;
+                return natural;
+            };
+            try
+            {
+                UnityEngine.Random.InitState(21);
+                Debug.unityLogger.logEnabled = false; // several lines for each of the 80,000 rolls
+                for (int level = 1; level <= 8; level++)
+                {
+                    for (int i = 0; i < Rolls; i++)
+                    {
+                        percentiles.Clear();
+                        EncounterDefinition e = DungeonEncounterTableManager.GenerateRandomEncounter(level);
+
+                        // The same d% results followed through the tables by hand.
+                        int at = level;
+                        for (int k = 0; k < percentiles.Count - 1; k++)
+                            at = Mathf.Clamp(at + (percentiles[k] <= 10 ? -1 : 1), 1, 8);
+                        DungeonEncounterTableEntry row = percentiles.Count == 0 ? null : RowAt(at, percentiles[percentiles.Count - 1]);
+                        if (e == null || row == null || row.IsCascade || e.Name != row.Description)
+                            wrong.Add($"{level}: {string.Join(",", percentiles)} gave {e?.Name ?? "nothing"}");
+                        if (percentiles.Count > 3) deep[level]++;
+                        longest = Mathf.Max(longest, percentiles.Count);
+                    }
+                }
+            }
+            finally
+            {
+                Debug.unityLogger.logEnabled = logs;
+                ScenarioHooks.RollFilter = saved;
+                UnityEngine.Random.state = dice;
+            }
+            for (int level = 1; level <= 8; level++)
+                report.Add(level + ": " + deep[level]);
+            Assert(wrong.Count == 0, $"{Rolls} rolls on each table: every encounter is the row of its last d%", wrong.Count + ": " + string.Join(" | ", wrong.Take(5)));
+            Assert(draws == 0, $"None of them comes from the guard (at most {longest} d% for one encounter)", draws.ToString());
+            Assert(deep.Skip(1).All(n => n > 0), "Every table has encounters behind three other tables or more (" + string.Join(", ", report) + ")");
+        }
+
+        private static void TestGuard()
+        {
+            // Never seen with real dice: 50 results in a row that point elsewhere. Level 8's 91-100 row leads back to level 8.
+            int[] always = Enumerable.Repeat(95, 200).ToArray();
+            foreach ((int drawn, int percentile) in new[] { (1, 11), (40, 50), (80, 90) })
+            {
+                var draws = new List<(int Sides, int Result)>();
+                EncounterDefinition e = null;
+                int count = Percentiles(() => e = DungeonEncounterTableManager.GenerateRandomEncounter(8), always, draws, drawn);
+                Assert(count == DungeonEncounterTableManager.MaxCascadeDepth && draws.Count == 1 && draws[0].Sides == 80 && e != null && e.Name == RowAt(8, percentile).Description,
+                    $"After {DungeonEncounterTableManager.MaxCascadeDepth} other tables a creature row is drawn by its share of the d%: {drawn} of 80 is d% {percentile}",
+                    $"{e?.Name}, {count} d%, draws {string.Join(",", draws)}");
+            }
         }
     }
 }

@@ -2,7 +2,7 @@
 
 ## 1. Status
 
-> Status (2026-12-27): **being built. Launched by the owner on 2026-12-27; re-anchored on 15a8ba42 the same day; steps 1 to 14 are built and step 15, the midpoint regression, closed block 1 on 2026-12-28 (everything passes, no old hash moved, baseline B equal; `docs/TESTING.md` 3.2); of block 2 steps 16 to 20 and the first commit of step 21 are built (2026-12-28); the others are not built.** The code was read on master 92865c31, and since then only documents changed (this plan and the lines that point to it), so the line numbers still hold: every file, line, member and issue named here was looked up again at 15a8ba42 (that it is there, not every statement about it). Corrected in the re-anchoring: the reflection list and the input pin (8.0), the counter list of step 29, the callers in step 36, the death sites of step 45, and the launch baseline (section 10). The compile check gives 0 errors and 464 warnings. Nothing here is verified in Play mode until its step is built. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
+> Status (2026-12-27): **being built. Launched by the owner on 2026-12-27; re-anchored on 15a8ba42 the same day; steps 1 to 14 are built and step 15, the midpoint regression, closed block 1 on 2026-12-28 (everything passes, no old hash moved, baseline B equal; `docs/TESTING.md` 3.2); of block 2 steps 16 to 21 are built (2026-12-28); the others are not built.** The code was read on master 92865c31, and since then only documents changed (this plan and the lines that point to it), so the line numbers still hold: every file, line, member and issue named here was looked up again at 15a8ba42 (that it is there, not every statement about it). Corrected in the re-anchoring: the reflection list and the input pin (8.0), the counter list of step 29, the callers in step 36, the death sites of step 45, and the launch baseline (section 10). The compile check gives 0 errors and 464 warnings. Nothing here is verified in Play mode until its step is built. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
 
 58 steps in six blocks. When they are built, the loop can be played as the owner defined it: a 1st-level party of four, days of three or four hidden fights with up to two hours between them, and a day off in town where everything costs what the books say.
 
@@ -1593,12 +1593,19 @@ public static class StartingKits {
 
 **Needs.** Nothing; take the new soak hash into the baseline.
 
-> **Commit 1 built 2026-12-28** (ENC-005); its runs, the full set that the light steps 17 to 20 left to this step, are in `docs/TESTING.md` 3.2. No hash moved. Commit 2 is not built. What to know:
+> **Commit 1 built 2026-12-28** (ENC-005); its runs, the full set that the light steps 17 to 20 left to this step, are in `docs/TESTING.md` 3.2. No hash moved. What to know:
 >
 > - `ApplyRandomEncounter`, `StartDungeonEncounter`, `StartDungeonEncounterFromStrings` and `StartDungeonEncounterFromResult` answer whether there is anybody to fight. On a no there is an error in the console and nothing on the field changed. **Step 24** asks `StartDungeonEncounterFromResult` before it starts the held fight; a no there is a fault of the roll (step 22), not a won fight.
 > - In the skirmish the player is back at the encounter list, which says that the game lacks the encounter's creature. The table screen's row already led back there, but silently; the goblinoids came only through the other ways in.
 > - An encounter of which some creatures are unknown starts without them, as before; step 22 refuses such a roll (as many creatures as the entries say).
 > - `ApplyEncounterPreset` keeps its three goblinoids for a preset without creatures. No preset is without, and an unknown id gives the first preset (ENC-012).
+>
+> **Commit 2 built 2026-12-28** (ENC-007); its runs, the full set, are in `docs/TESTING.md` 3.2 and are the hash baseline from here on. What to know:
+>
+> - `RollWithCascade` is one loop for the rolled and the given first d%. The dice are the same as before up to the third result in a row that points to another table; from there on it rolls.
+> - **The campaigns moved too, which this step did not foresee:** they roll on the same tables. Besides seed 29 of the random soak, A1 seed 18 from leg 8 on, A3 seed 12 from leg 11 on and A3 seed 18 from leg 8 on have new values in baseline B. No outcome changed.
+> - The guard's draw is one die with as many sides as the table's creature rows cover (80 or 90). Step 22 needs no care for it.
+> - Step 25 compares its fair runs with part 1's: seed 29 of the random soak will differ there for the same reason.
 
 ### 22. The day's fights, rolled and held (`frame-day-list`)
 
