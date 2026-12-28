@@ -13,7 +13,7 @@ using Random = UnityEngine.Random;
 public class CharacterCreationUI : MonoBehaviour
 {
     // ========== STATE ==========
-    public enum Step { RollStats, AssignStats, ChooseRace, ChooseClass, ChooseAlignment, ChooseDeity, ChooseDomains, ChooseSpontaneousCasting, AllocateSkills, SelectFeats, SelectWizardSpecialization, SelectWizardFamiliar, SelectSpells, Review, SelectRangerFeatures }
+    public enum Step { RollStats, AssignStats, ChooseRace, ChooseClass, ChooseAlignment, ChooseDeity, ChooseDomains, ChooseSpontaneousCasting, AllocateSkills, SelectFeats, SelectWizardSpecialization, SelectWizardFamiliar, SelectSpells, Review, SelectRangerFeatures, StartingEquipment }
 
     public Step CurrentStep = Step.RollStats;
     public int CurrentCharacterIndex = 0; // 0 = PC1, 1 = PC2, 2 = PC3, 3 = PC4
@@ -31,6 +31,16 @@ public class CharacterCreationUI : MonoBehaviour
     public int StartingLevel => Session.StartingLevel;
 
     private static CampaignState Session => GameManager.Instance != null ? GameManager.Instance.Campaign : new CampaignState();
+
+    /// <summary>
+    /// In a campaign a character starts with a PHB package or rolled gold (gameplay loop step 20; PHB p.111). The skirmish
+    /// gives the class's own kit and does not ask.
+    /// </summary>
+    private static bool ChoosesKit => Session.Mode == SessionMode.Campaign;
+
+    private static int TotalSteps => ChoosesKit ? 15 : 14;
+
+    private static Step StepAfterSpells => ChoosesKit ? Step.StartingEquipment : Step.Review;
 
     /// <summary>Default names for each PC slot.</summary>
     private static readonly string[] DefaultNames = { "Aldric", "Lyra", "Kael", "Grunk" };
@@ -136,6 +146,12 @@ public class CharacterCreationUI : MonoBehaviour
     private Button _inflictButton;
     private Text _spontCastInfoText;
     private Button _confirmSpontCastButton;
+
+    // Step 5e: Starting equipment (campaign only)
+    private GameObject _stepKitPanel;
+    private Button[] _packageButtons;
+    private Button _rollGoldButton;
+    private Text _kitText;
 
     // Step 5: Review
     private Text _reviewText;
@@ -248,6 +264,7 @@ public class CharacterCreationUI : MonoBehaviour
         BuildStepChooseDeity();
         BuildStepChooseDomains();
         BuildStepChooseSpontaneousCasting();
+        BuildStepStartingEquipment();
         BuildStepReview();
 
         ShowStep(Step.RollStats);
@@ -262,6 +279,8 @@ public class CharacterCreationUI : MonoBehaviour
         CreatedCharacters = new CharacterCreationData[TotalPCs];
         for (int i = 0; i < TotalPCs; i++)
             CreatedCharacters[i] = new CharacterCreationData { CharacterLevel = 1, TargetLevel = StartingLevel };
+        if (_step5Panel != null)
+            ShowStep(Step.RollStats); // the number of steps is the session's too
     }
 
     // ========== STEP 1: ROLL STATS ==========
@@ -834,6 +853,8 @@ public class CharacterCreationUI : MonoBehaviour
     private void OnConfirmClass()
     {
         if (_selectedClass == null) return;
+        if (CreatedCharacters[CurrentCharacterIndex].ClassName != _selectedClass)
+            CreatedCharacters[CurrentCharacterIndex].ForgetKit();
         CreatedCharacters[CurrentCharacterIndex].ClassName = _selectedClass;
         CreatedCharacters[CurrentCharacterIndex].CharacterLevel = 1;
         CreatedCharacters[CurrentCharacterIndex].TargetLevel = StartingLevel;
@@ -1484,7 +1505,7 @@ public class CharacterCreationUI : MonoBehaviour
         else
         {
             Debug.LogWarning("[CharCreation] SkillsUI not available, skipping skill allocation.");
-            ShowStep(Step.Review);
+            ShowStep(StepAfterSpells);
         }
     }
 
@@ -1578,7 +1599,7 @@ public class CharacterCreationUI : MonoBehaviour
         else
         {
             Debug.LogWarning("[CharCreation] FeatUI not available, skipping feat selection.");
-            ShowStep(Step.Review);
+            ShowStep(StepAfterSpells);
         }
     }
 
@@ -1891,14 +1912,14 @@ public class CharacterCreationUI : MonoBehaviour
         if (!isSpellcaster)
         {
             Debug.Log($"[CharCreation] {data.ClassName} is not a spellcaster, skipping spell selection.");
-            ShowStep(Step.Review);
+            ShowStep(StepAfterSpells);
             return;
         }
 
         if (SpellUI == null)
         {
             Debug.LogWarning("[CharCreation] SpellUI not available, skipping spell selection.");
-            ShowStep(Step.Review);
+            ShowStep(StepAfterSpells);
             return;
         }
 
@@ -1917,7 +1938,7 @@ public class CharacterCreationUI : MonoBehaviour
                 data.SelectedSpellIds = new List<string>(selectedSpellIds);
                 data.PreparedSpellSlotIds = new List<string>();
                 Debug.Log($"[CharCreation] Wizard spellbook built: {selectedSpellIds.Count} spells total (no preparation step at creation)");
-                ShowStep(Step.Review);
+                ShowStep(StepAfterSpells);
             };
             SpellUI.OpenForWizard(intMod, Mathf.Max(1, data.CharacterLevel), data.WizardSpecialization);
         }
@@ -1928,7 +1949,7 @@ public class CharacterCreationUI : MonoBehaviour
             data.SelectedSpellIds = new List<string>();
             data.PreparedSpellSlotIds = new List<string>();
             Debug.Log("[CharCreation] Cleric skips spell preparation during creation (domains only). Prepared list starts empty.");
-            ShowStep(Step.Review);
+            ShowStep(StepAfterSpells);
         }
         else if (data.ClassName == "Druid")
         {
@@ -1936,7 +1957,7 @@ public class CharacterCreationUI : MonoBehaviour
             data.SelectedSpellIds = new List<string>();
             data.PreparedSpellSlotIds = new List<string>();
             Debug.Log("[CharCreation] Druid skips spell preparation during creation. Prepared list starts empty.");
-            ShowStep(Step.Review);
+            ShowStep(StepAfterSpells);
         }
         else if (data.ClassName == "Sorcerer")
         {
@@ -1947,7 +1968,7 @@ public class CharacterCreationUI : MonoBehaviour
                 data.SelectedSpellIds = new List<string>(selectedSpellIds);
                 data.PreparedSpellSlotIds = new List<string>();
                 Debug.Log($"[CharCreation] Sorcerer known spells selected: {selectedSpellIds.Count} spells");
-                ShowStep(Step.Review);
+                ShowStep(StepAfterSpells);
             };
             data.ComputeFinalStats();
             SpellUI.OpenForSorcerer(Mathf.Max(1, data.CharacterLevel), data.FinalCHA);
@@ -1961,7 +1982,7 @@ public class CharacterCreationUI : MonoBehaviour
                 data.SelectedSpellIds = new List<string>(selectedSpellIds);
                 data.PreparedSpellSlotIds = new List<string>();
                 Debug.Log($"[CharCreation] Bard known spells selected: {selectedSpellIds.Count} spells");
-                ShowStep(Step.Review);
+                ShowStep(StepAfterSpells);
             };
             // Bards use the same spontaneous caster selection UI
             data.ComputeFinalStats();
@@ -1973,8 +1994,159 @@ public class CharacterCreationUI : MonoBehaviour
             // Ensure prepared slots still start empty.
             data.PreparedSpellSlotIds = new List<string>();
             Debug.Log($"[CharCreation] {data.ClassName} spell selection not implemented in creation; prepared list starts empty.");
-            ShowStep(Step.Review);
+            ShowStep(StepAfterSpells);
         }
+    }
+
+    // ========== STEP 5e: STARTING EQUIPMENT (CAMPAIGN) ==========
+
+    /// <summary>The most packages a class has: the fighter's two.</summary>
+    private const int MaxPackages = 2;
+    private static readonly Color KitColor = new Color(0.25f, 0.3f, 0.45f), KitChosenColor = new Color(0.5f, 0.5f, 0.15f);
+
+    private void BuildStepStartingEquipment()
+    {
+        _stepKitPanel = CreatePanel(_contentArea.transform, "StepKit",
+            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+            Vector2.zero, new Vector2(PANEL_W - 60, PANEL_H - 150),
+            new Color(0, 0, 0, 0));
+
+        MakeText(_stepKitPanel.transform, "KitTooltip",
+            new Vector2(0, 245), new Vector2(900, 50),
+            "Take a starting package of your class, or roll gold and buy everything yourself (PHB p.111).\nThe gold goes into the party's purse. The dice are rolled once.",
+            14, new Color(0.7f, 0.8f, 1f), TextAnchor.MiddleCenter);
+
+        _packageButtons = new Button[MaxPackages];
+        for (int i = 0; i < MaxPackages; i++)
+        {
+            int index = i;
+            _packageButtons[i] = MakeButton(_stepKitPanel.transform, "Package" + i, Vector2.zero, new Vector2(310, 44), "", KitColor, Color.white, 15);
+            _packageButtons[i].onClick.AddListener(() =>
+            {
+                CharacterCreationData data = CreatedCharacters[CurrentCharacterIndex];
+                data.TakePackage(StartingKits.For(data.ClassName)[index].Id);
+                RefreshStartingEquipment();
+            });
+        }
+        _rollGoldButton = MakeButton(_stepKitPanel.transform, "RollGold", Vector2.zero, new Vector2(310, 44), "", KitColor, Color.white, 15);
+        _rollGoldButton.onClick.AddListener(() =>
+        {
+            CreatedCharacters[CurrentCharacterIndex].TakeRolledGold();
+            RefreshStartingEquipment();
+        });
+
+        GameObject box = CreatePanel(_stepKitPanel.transform, "KitBox",
+            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+            new Vector2(0, -20), new Vector2(840, 330), new Color(0.08f, 0.08f, 0.12f, 0.6f));
+        _kitText = MakeText(box.transform, "KitText", Vector2.zero, new Vector2(800, 310),
+            "", 15, new Color(0.9f, 0.9f, 0.85f), TextAnchor.UpperLeft);
+
+        MakeButton(_stepKitPanel.transform, "ConfirmKit",
+            new Vector2(0, -225), new Vector2(260, 46),
+            "Confirm Equipment ✓", new Color(0.2f, 0.6f, 0.2f), Color.white, 18)
+            .onClick.AddListener(() => ShowStep(Step.Review));
+    }
+
+    /// <summary>The class's packages and the rolled gold as buttons, and what the chosen one gives. A character who has not chosen gets the first package.</summary>
+    private void RefreshStartingEquipment()
+    {
+        CharacterCreationData data = CreatedCharacters[CurrentCharacterIndex];
+        data.ComputeFinalStats();
+        IReadOnlyList<StartingPackage> packages = StartingKits.For(data.ClassName);
+        if (data.Kit == KitKind.Legacy)
+            data.TakePackage(packages[0].Id);
+
+        for (int i = 0; i < MaxPackages; i++)
+        {
+            _packageButtons[i].gameObject.SetActive(i < packages.Count);
+            if (i < packages.Count)
+                ShowKitButton(_packageButtons[i], i, packages.Count + 1, packages[i].Label, data.PackageId == packages[i].Id);
+        }
+        string dice = StartingKits.GoldDiceText(data.ClassName);
+        ShowKitButton(_rollGoldButton, packages.Count, packages.Count + 1, data.RolledGold > 0 ? $"Rolled gold: {data.RolledGold} gp ({dice})" : $"Roll gold ({dice} gp)", data.Kit == KitKind.RolledGold);
+        _kitText.text = DescribeKit(data, BuildKit(data));
+    }
+
+    private static void ShowKitButton(Button button, int place, int places, string label, bool chosen)
+    {
+        button.GetComponent<RectTransform>().anchoredPosition = new Vector2((place - (places - 1) / 2f) * 325f, 185f);
+        button.GetComponentInChildren<Text>().text = label;
+        button.image.color = Color.white; // the button's own tint gives the color
+        ColorBlock colors = button.colors;
+        colors.normalColor = colors.selectedColor = chosen ? KitChosenColor : KitColor;
+        colors.highlightedColor = colors.normalColor * 1.3f;
+        button.colors = colors;
+    }
+
+    /// <summary>
+    /// The lines on what the character starts with. A campaign's kit also names its gold and its load, as the game counts it
+    /// (PHB p.162): the player can leave things in the stash before a fight.
+    /// </summary>
+    private static string DescribeKit(CharacterCreationData data, Inventory kit)
+    {
+        ItemData shield = KitShield(kit), weapon = kit?.RightHandSlot;
+        string text = $"Armor: {(kit?.ArmorRobeSlot != null ? kit.ArmorRobeSlot.Name : "None")}\n";
+        if (shield != null) text += $"Shield: {shield.Name}\n";
+        text += weapon != null ? $"Weapon: {weapon.Name} ({weapon.DamageCount}d{weapon.DamageDice})\n" : "Weapon: None\n";
+        string packText = DescribePack(kit);
+        if (packText.Length > 0) text += $"Pack: {packText}\n";
+        if (data.Kit == KitKind.Legacy || kit == null)
+            return text;
+
+        if (data.Kit == KitKind.Package)
+        {
+            StartingPackage package = StartingKits.Get(data.PackageId);
+            text += $"Gold: {package.GoldDice}d{package.GoldSides} gp, rolled when the campaign begins\n";
+        }
+        else
+        {
+            text += $"Gold: {data.StartingGold} gp, to buy armor, weapons and everything else in the store before the first fight\n";
+        }
+        text += $"Clothes: one outfit of your choice, free{(data.Kit == KitKind.RolledGold && data.ClassName == "Wizard" ? ", and your spellbook" : "")}\n";
+        CharacterStats owner = kit.OwnerStats;
+        return text + $"Load: {owner.EncumbranceSummary}{LoadEffect(owner)}\n";
+    }
+
+    /// <summary>
+    /// What a medium or heavy load does beyond the armor he wears: in speed, Dexterity bonus and check penalty the worse of
+    /// load and armor counts, not both (PHB p.162).
+    /// </summary>
+    private static string LoadEffect(CharacterStats owner)
+    {
+        if (!owner.CarriesMediumOrHeavyLoad)
+            return "";
+        var effects = new List<string>();
+        if (owner.SpeedReducedByArmorOrLoad && !owner.ArmorReducesSpeed)
+            effects.Add("slower");
+        if (owner.EquipmentMaxDexBonus < 0 || owner.EncumbranceMaxDexBonus < owner.EquipmentMaxDexBonus)
+            effects.Add($"Dexterity bonus to AC at most +{owner.EncumbranceMaxDexBonus}");
+        if (owner.EncumbranceCheckPenalty > owner.EquipmentArmorCheckPenalty)
+            effects.Add($"-{owner.EncumbranceCheckPenalty} on skills with an armor check penalty");
+        return effects.Count == 0
+            ? ", no worse than the armor already is"
+            : $", {string.Join(", ", effects)}; what you leave in the stash weighs nothing";
+    }
+
+    private static ItemData KitShield(Inventory kit) => kit?.LeftHandSlot != null && kit.LeftHandSlot.IsShield ? kit.LeftHandSlot : null;
+
+    /// <summary>The armor class with the kit, and the parts of it.</summary>
+    private static (int Total, int Dex, int Armor, int Shield, int Wis) KitArmorClass(CharacterCreationData data, Inventory kit)
+    {
+        ItemData armor = kit?.ArmorRobeSlot, shield = KitShield(kit);
+        int armorBonus = armor != null ? armor.ArmorBonus : 0;
+        int shieldBonus = shield != null ? shield.ShieldBonus : 0;
+
+        // The Dexterity bonus is capped by the armor and, in a campaign's kit, by the load; -1 = no limit
+        CharacterStats owner = kit?.OwnerStats;
+        int maxDex = CharacterStats.CombineMostRestrictiveMaxDex(armor != null ? armor.EffectiveMaxDexBonus : -1, owner != null ? owner.EncumbranceMaxDexBonus : -1);
+        int dex = CharacterStats.GetModifier(data.FinalDEX);
+        if (maxDex >= 0 && dex > maxDex) dex = maxDex;
+
+        // A monk without armor, shield and more than a light load adds his Wisdom bonus (PHB p.40)
+        bool monk = data.ClassName == "Monk" && armor == null && shield == null && (owner == null || !owner.CarriesMediumOrHeavyLoad);
+        int wis = monk ? Mathf.Max(0, CharacterStats.GetModifier(data.FinalWIS)) : 0;
+        int size = data.Race != null ? data.Race.SizeACAndAttackModifier : 0;
+        return (10 + dex + armorBonus + shieldBonus + size + wis, dex, armorBonus, shieldBonus, wis);
     }
 
     // ========== STEP 6: REVIEW ==========
@@ -2094,14 +2266,15 @@ public class CharacterCreationUI : MonoBehaviour
     }
 
     /// <summary>
-    /// The class's starting kit on a scratch inventory (no owner, so no stat changes), for the review text; null for an
-    /// unknown class.
+    /// The kit on the record as GameManager.GiveStartingKit gives it, on a scratch inventory, for the texts; null for an
+    /// unknown class. A campaign's kit has an owner with the character's scores, for the load, the symbol and the pouch; the
+    /// class's own kit has none. Call ComputeFinalStats on the record first.
     /// </summary>
-    private static Inventory BuildClassKit(string className)
+    private Inventory BuildKit(CharacterCreationData data)
     {
         ItemDatabase.Init();
         ClassRegistry.Init();
-        ICharacterClass classDef = ClassRegistry.GetClass(className);
+        ICharacterClass classDef = ClassRegistry.GetClass(data.ClassName);
         if (classDef == null)
             return null;
 
@@ -2109,8 +2282,20 @@ public class CharacterCreationUI : MonoBehaviour
         try
         {
             var inv = scratch.AddComponent<InventoryComponent>();
-            inv.Init(null);
-            classDef.SetupStartingEquipment(inv);
+            if (data.Kit == KitKind.Legacy)
+            {
+                inv.Init(null);
+                classDef.SetupStartingEquipment(inv);
+                return inv.CharacterInventory;
+            }
+
+            CharacterStats owner = BuildStepStats(data);
+            owner.CharacterAlignment = data.ChosenAlignment;
+            inv.Init(owner);
+            if (data.Kit == KitKind.Package)
+                StartingKits.GivePackage(data.PackageId, inv);
+            else
+                inv.CharacterInventory.RecalculateStats();
             return inv.CharacterInventory;
         }
         finally
@@ -2129,12 +2314,14 @@ public class CharacterCreationUI : MonoBehaviour
             foreach (ItemData item in kit.GeneralSlots)
             {
                 if (item == null) continue;
-                if (!counts.ContainsKey(item.Name))
+                // A bundle of ammunition is named by its full size, "Crossbow Bolts (20)"; a package holds ten
+                string label = item.IsAmmunition ? $"{item.Name.Split('(')[0].Trim()} ({item.Quantity})" : item.Name;
+                if (!counts.ContainsKey(label))
                 {
-                    order.Add(item.Name);
-                    counts[item.Name] = 0;
+                    order.Add(label);
+                    counts[label] = 0;
                 }
-                counts[item.Name]++;
+                counts[label]++;
             }
         }
         var parts = new List<string>();
@@ -2148,26 +2335,12 @@ public class CharacterCreationUI : MonoBehaviour
         var data = CreatedCharacters[CurrentCharacterIndex];
         data.ComputeFinalStats();
 
-        // AC and gear come from the class's own starting kit (the one GameManager.SetupStartingEquipment gives)
-        Inventory kit = BuildClassKit(data.ClassName);
-        ItemData kitArmor = kit?.ArmorRobeSlot;
-        ItemData kitShield = kit?.LeftHandSlot != null && kit.LeftHandSlot.IsShield ? kit.LeftHandSlot : null;
-        ItemData kitWeapon = kit?.RightHandSlot;
-        int armorBonus = kitArmor != null ? kitArmor.ArmorBonus : 0;
-        int shieldBonus = kitShield != null ? kitShield.ShieldBonus : 0;
+        // AC and gear come from the kit he will get
+        Inventory kit = BuildKit(data);
+        var ac = KitArmorClass(data, kit);
 
-        int dexMod = CharacterStats.GetModifier(data.FinalDEX);
         int strMod = CharacterStats.GetModifier(data.FinalSTR);
         int sizeMod = data.Race != null ? data.Race.SizeACAndAttackModifier : 0;
-
-        // Max Dex for armor
-        int maxDex = kitArmor != null ? kitArmor.EffectiveMaxDexBonus : -1; // -1 = no limit
-        int effectiveDex = maxDex >= 0 && dexMod > maxDex ? maxDex : dexMod;
-
-        // An unarmored monk adds its Wisdom bonus (PHB p.40)
-        int wisACBonus = data.ClassName == "Monk" && kitArmor == null ? Mathf.Max(0, CharacterStats.GetModifier(data.FinalWIS)) : 0;
-
-        int ac = 10 + effectiveDex + armorBonus + shieldBonus + sizeMod + wisACBonus;
         int attackBonus = data.BAB + strMod + sizeMod;
 
         string sizeStr = data.Race != null && data.Race.SizeACAndAttackModifier != 0 ?
@@ -2238,18 +2411,12 @@ public class CharacterCreationUI : MonoBehaviour
 
         review += "--- Combat Stats ---\n";
         review += $"HP: {data.HP}   (Hit Die: d{data.HitDie} + CON mod per level)\n";
-        review += $"AC: {ac}   (10 + {effectiveDex} DEX + {armorBonus} armor + {shieldBonus} shield{(wisACBonus > 0 ? $" + {wisACBonus} WIS" : "")}{(sizeMod != 0 ? $" + {sizeMod} size" : "")})\n";
+        review += $"AC: {ac.Total}   (10 + {ac.Dex} DEX + {ac.Armor} armor + {ac.Shield} shield{(ac.Wis > 0 ? $" + {ac.Wis} WIS" : "")}{(sizeMod != 0 ? $" + {sizeMod} size" : "")})\n";
         review += $"Attack: {CharacterStats.FormatMod(attackBonus)}   (BAB {CharacterStats.FormatMod(data.BAB)} + {CharacterStats.FormatMod(strMod)} STR{(sizeMod != 0 ? $" + {sizeMod} size" : "")})\n";
         review += $"Speed: {(data.Race != null ? data.Race.BaseSpeedFeet : 30)} ft ({data.BaseSpeed} squares)\n\n";
 
         review += "--- Equipment ---\n";
-        review += $"Armor: {(kitArmor != null ? kitArmor.Name : "None")}\n";
-        if (kitShield != null) review += $"Shield: {kitShield.Name}\n";
-        review += kitWeapon != null
-            ? $"Weapon: {kitWeapon.Name} ({kitWeapon.DamageCount}d{kitWeapon.DamageDice})\n"
-            : "Weapon: None\n";
-        string packText = DescribePack(kit);
-        if (packText.Length > 0) review += $"Pack: {packText}\n";
+        review += DescribeKit(data, kit);
 
         // Show allocated skills
         if (data.SkillRanks != null && data.SkillRanks.Count > 0)
@@ -2436,6 +2603,7 @@ public class CharacterCreationUI : MonoBehaviour
         _stepDeityPanel.SetActive(false);
         _stepDomainPanel.SetActive(false);
         _stepSpontCastPanel.SetActive(false);
+        _stepKitPanel.SetActive(false);
         _step5Panel.SetActive(false);
 
         string heroLabel = $"Hero {CurrentCharacterIndex + 1} of {TotalPCs}";
@@ -2446,7 +2614,7 @@ public class CharacterCreationUI : MonoBehaviour
         {
             case Step.RollStats:
                 _step1Panel.SetActive(true);
-                _stepText.text = "Step 1 of 12: Roll Stats";
+                _stepText.text = $"Step 1 of {TotalSteps}: Roll Stats";
                 // Reset roll UI
                 if (_currentRolls == null)
                 {
@@ -2460,7 +2628,7 @@ public class CharacterCreationUI : MonoBehaviour
 
             case Step.AssignStats:
                 _step2Panel.SetActive(true);
-                _stepText.text = "Step 2 of 12: Assign Stats";
+                _stepText.text = $"Step 2 of {TotalSteps}: Assign Stats";
                 // Reset assignment
                 _assignedValues = new int[] { -1, -1, -1, -1, -1, -1 };
                 _rollUsed = new bool[6];
@@ -2470,7 +2638,7 @@ public class CharacterCreationUI : MonoBehaviour
 
             case Step.ChooseRace:
                 _step3Panel.SetActive(true);
-                _stepText.text = "Step 3 of 12: Choose Race";
+                _stepText.text = $"Step 3 of {TotalSteps}: Choose Race";
                 _selectedRace = null;
                 _raceInfoText.text = "Select a race to see details.";
                 _racePreviewText.text = "";
@@ -2487,7 +2655,7 @@ public class CharacterCreationUI : MonoBehaviour
 
             case Step.ChooseClass:
                 _step4Panel.SetActive(true);
-                _stepText.text = "Step 4 of 12: Choose Class";
+                _stepText.text = $"Step 4 of {TotalSteps}: Choose Class";
                 _selectedClass = null;
                 _classInfoText.text = "";
                 _confirmClassButton.interactable = false;
@@ -2502,7 +2670,7 @@ public class CharacterCreationUI : MonoBehaviour
 
             case Step.ChooseAlignment:
                 _stepAlignPanel.SetActive(true);
-                _stepText.text = "Step 5 of 12: Choose Alignment";
+                _stepText.text = $"Step 5 of {TotalSteps}: Choose Alignment";
                 _selectedAlignment = Alignment.None;
                 _alignInfoText.text = "Select an alignment to see its description.";
                 _confirmAlignButton.interactable = false;
@@ -2515,7 +2683,7 @@ public class CharacterCreationUI : MonoBehaviour
 
             case Step.ChooseDeity:
                 _stepDeityPanel.SetActive(true);
-                _stepText.text = "Step 6 of 12: Choose Deity";
+                _stepText.text = $"Step 6 of {TotalSteps}: Choose Deity";
                 _selectedDeityId = "";
                 _deityInfoText.text = "Select a deity to see details.";
                 _confirmDeityButton.interactable = false;
@@ -2528,7 +2696,7 @@ public class CharacterCreationUI : MonoBehaviour
 
             case Step.ChooseDomains:
                 _stepDomainPanel.SetActive(true);
-                _stepText.text = "Step 7 of 12: Choose Domains";
+                _stepText.text = $"Step 7 of {TotalSteps}: Choose Domains";
                 _selectedDomains.Clear();
                 _domainInfoText.text = "Select a domain to see details.";
                 _confirmDomainButton.interactable = false;
@@ -2537,7 +2705,7 @@ public class CharacterCreationUI : MonoBehaviour
 
             case Step.ChooseSpontaneousCasting:
                 _stepSpontCastPanel.SetActive(true);
-                _stepText.text = "Step 8 of 12: Spontaneous Casting";
+                _stepText.text = $"Step 8 of {TotalSteps}: Spontaneous Casting";
                 _selectedSpontCasting = SpontaneousCastingType.None;
                 _spontCastInfoText.text = "Select Cure or Inflict spells above.";
                 _confirmSpontCastButton.interactable = false;
@@ -2554,38 +2722,44 @@ public class CharacterCreationUI : MonoBehaviour
 
             case Step.AllocateSkills:
                 // Skills allocation is handled by the SkillsUIPanel overlay
-                _stepText.text = "Step 9 of 14: Allocate Skills";
+                _stepText.text = $"Step 9 of {TotalSteps}: Allocate Skills";
                 StartSkillAllocation();
                 break;
 
             case Step.SelectFeats:
-                _stepText.text = "Step 10 of 14: Select Feats";
+                _stepText.text = $"Step 10 of {TotalSteps}: Select Feats";
                 StartFeatSelection();
                 break;
 
             case Step.SelectWizardSpecialization:
-                _stepText.text = "Step 11 of 14: Wizard Specialization";
+                _stepText.text = $"Step 11 of {TotalSteps}: Wizard Specialization";
                 StartWizardSpecializationSelection();
                 break;
 
             case Step.SelectWizardFamiliar:
-                _stepText.text = "Step 12 of 14: Wizard Familiar";
+                _stepText.text = $"Step 12 of {TotalSteps}: Wizard Familiar";
                 StartWizardFamiliarSelection();
                 break;
 
             case Step.SelectRangerFeatures:
-                _stepText.text = "Step 10 of 14: Ranger Favored Enemy and Combat Style";
+                _stepText.text = $"Step 10 of {TotalSteps}: Ranger Favored Enemy and Combat Style";
                 StartRangerFeatureSelection();
                 break;
 
             case Step.SelectSpells:
-                _stepText.text = "Step 13 of 14: Select Spells / Spellbook";
+                _stepText.text = $"Step 13 of {TotalSteps}: Select Spells / Spellbook";
                 StartSpellSelection();
+                break;
+
+            case Step.StartingEquipment:
+                _stepKitPanel.SetActive(true);
+                _stepText.text = $"Step 14 of {TotalSteps}: Starting Equipment";
+                RefreshStartingEquipment();
                 break;
 
             case Step.Review:
                 _step5Panel.SetActive(true);
-                _stepText.text = "Step 14 of 14: Review & Name";
+                _stepText.text = $"Step {TotalSteps} of {TotalSteps}: Review & Name";
                 _nameInput.text = "";
                 RefreshReview();
                 break;
@@ -2653,8 +2827,21 @@ public class CharacterCreationUI : MonoBehaviour
                 else
                     ShowStep(Step.SelectFeats);
                 break;
-            case Step.Review: ShowStep(Step.SelectSpells); break;
+            case Step.StartingEquipment: BackToLastPick(); break;
+            case Step.Review:
+                if (ChoosesKit)
+                    ShowStep(Step.StartingEquipment);
+                else
+                    BackToLastPick();
+                break;
         }
+    }
+
+    /// <summary>To the spells of a class that picks some here, else to the feats: the spell step of the others goes straight on again.</summary>
+    private void BackToLastPick()
+    {
+        string cls = CreatedCharacters[CurrentCharacterIndex].ClassName;
+        ShowStep(cls == "Wizard" || cls == "Sorcerer" || cls == "Bard" ? Step.SelectSpells : Step.SelectFeats);
     }
 
     private void ResetForNewCharacter()
@@ -2864,7 +3051,7 @@ public class CharacterCreationUI : MonoBehaviour
             return;
         }
 
-        CharacterCreationData premadeData = ReadyMadeCharacters.Get(className, StartingLevel);
+        CharacterCreationData premadeData = ReadyMade(className);
         premadeData.CharacterName = ReadyMadeCharacters.FreeName(premadeData.CharacterName, NamesBefore(CreatedCharacters, CurrentCharacterIndex));
         premadeData.ComputeFinalStats();
         CreatedCharacters[CurrentCharacterIndex] = premadeData;
@@ -2895,12 +3082,21 @@ public class CharacterCreationUI : MonoBehaviour
 
     // ========== QUICK START SELECTION FLOW ==========
 
-    /// <summary>One ready-made character of each class, for the lists. A slot gets a record of its own (<see cref="ReadyMadeCharacters.Get"/>).</summary>
+    /// <summary>A new record of the class's ready-made character, of the session's level. In a campaign he has his class's package, the fighter the first.</summary>
+    private CharacterCreationData ReadyMade(string className)
+    {
+        CharacterCreationData data = ReadyMadeCharacters.Get(className, StartingLevel);
+        if (ChoosesKit)
+            data.TakePackage(StartingKits.For(className)[0].Id);
+        return data;
+    }
+
+    /// <summary>One ready-made character of each class, for the lists. A slot gets a record of its own (<see cref="ReadyMade"/>).</summary>
     private void InitializeQuickStartCharacters()
     {
         FeatDefinitions.Init();
         SpellDatabase.Init();
-        _qsAvailableCharacters = ReadyMadeCharacters.Classes.ToDictionary(c => c, c => ReadyMadeCharacters.Get(c, StartingLevel));
+        _qsAvailableCharacters = ReadyMadeCharacters.Classes.ToDictionary(c => c, ReadyMade);
         Debug.Log($"[QuickStart] Initialized {_qsAvailableCharacters.Count} quick start characters of level {StartingLevel}");
     }
 
@@ -3193,7 +3389,7 @@ public class CharacterCreationUI : MonoBehaviour
     private void OnClassSelectedForSlot(string className)
     {
         _qsSelectedClasses[_qsActiveSlot] = className;
-        _qsCharacters[_qsActiveSlot] = ReadyMadeCharacters.Get(className, StartingLevel);
+        _qsCharacters[_qsActiveSlot] = ReadyMade(className);
         NameSlotsApart();
         ShowCharacterPreview(_qsActiveSlot);
     }
@@ -3333,40 +3529,26 @@ public class CharacterCreationUI : MonoBehaviour
         int wisMod = CharacterStats.GetModifier(data.FinalWIS);
         int sizeMod = data.Race != null ? data.Race.SizeACAndAttackModifier : 0;
 
-        // Compute AC based on class
-        int armorBonus = 0, shieldBonus = 0;
         ClassRegistry.Init();
         ICharacterClass classDef = ClassRegistry.GetClass(data.ClassName);
-        if (classDef != null)
-        {
-            armorBonus = classDef.DefaultArmorBonus;
-            shieldBonus = classDef.DefaultShieldBonus;
-        }
-
-        // For Monk, add WIS to AC if positive
-        int wisACBonus = 0;
-        if (data.ClassName == "Monk" && wisMod > 0)
-            wisACBonus = wisMod;
-
-        int effectiveDex = dexMod;
-        // Max Dex limit for heavier armor
-        if (armorBonus >= 4) effectiveDex = Mathf.Min(dexMod, 3);
-        else if (armorBonus >= 3) effectiveDex = Mathf.Min(dexMod, 4);
-
-        int ac = 10 + effectiveDex + armorBonus + shieldBonus + sizeMod + wisACBonus;
+        Inventory kit = BuildKit(data);
+        var ac = KitArmorClass(data, kit);
         int attackBonus = data.BAB + strMod + sizeMod;
 
         s += "--- Combat Stats ---\n";
         s += $"HP: {data.HP}   (d{data.HitDie} + CON per level)\n";
-        s += $"AC: {ac}   (10 + {effectiveDex} DEX + {armorBonus} armor";
-        if (shieldBonus > 0) s += $" + {shieldBonus} shield";
-        if (wisACBonus > 0) s += $" + {wisACBonus} WIS";
+        s += $"AC: {ac.Total}   (10 + {ac.Dex} DEX + {ac.Armor} armor";
+        if (ac.Shield > 0) s += $" + {ac.Shield} shield";
+        if (ac.Wis > 0) s += $" + {ac.Wis} WIS";
         if (sizeMod != 0) s += $" + {sizeMod} size";
         s += ")\n";
         s += $"Attack: {CharacterStats.FormatMod(attackBonus)}   (BAB {CharacterStats.FormatMod(data.BAB)} + {CharacterStats.FormatMod(strMod)} STR";
         if (sizeMod != 0) s += $" + {sizeMod} size";
         s += ")\n";
         s += $"Speed: {(data.Race != null ? data.Race.BaseSpeedFeet : 30)} ft ({data.BaseSpeed} squares)\n\n";
+
+        if (data.Kit != KitKind.Legacy)
+            s += "--- Equipment ---\n" + DescribeKit(data, kit) + "\n";
 
         // Saves
         int classLevel = Mathf.Max(1, data.CharacterLevel);

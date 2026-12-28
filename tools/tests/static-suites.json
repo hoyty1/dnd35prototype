@@ -796,14 +796,25 @@
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "Gameplay loop step 19 (2026-12-28; PHB p.24-58, p.111): the starting packages and the rolled starting gold (StartingKits). Each of the twelve packages item by item, with the pouch the component kit adds for the cleric and the druid; a human of the class is proficient with its weapons, armor and shield; dice and factor of the rolled gold and of a package's gold with forced dice; an evil cleric's symbol; unknown ids are errors; the database's bolts stay whole. Through character creation (needs the scene's GameManager): a record without a choice gives each of the eleven classes today's kit, item by item, which is what the harness and the skirmish fight with; a package replaces it; a package of another class is an error; with rolled gold there is nothing, no pouch and no symbol, and nothing of the class's default armor, shield and weapon die; no gold reaches the purse yet. Part 2 (2026-12-28, 129 assertions): the plain goods of PHB Table 7-8 that the packages name, each with its price in whole gp, its weight, its weight for a Small owner and its row in the store; the loads of the ready-made characters with their packages; a Small rogue's lighter travel gear, and a pack that weighs the same in an Alter Self form of another size (ITM-455, ITM-492)."
+      "notes": "Gameplay loop step 19 (2026-12-28; PHB p.24-58, p.111): the starting packages and the rolled starting gold (StartingKits). Each of the twelve packages item by item, with the pouch the component kit adds for the cleric and the druid; a human of the class is proficient with its weapons, armor and shield; dice and factor of the rolled gold and of a package's gold with forced dice; an evil cleric's symbol; unknown ids are errors; the database's bolts stay whole. Through character creation (needs the scene's GameManager): a record without a choice gives each of the eleven classes today's kit, item by item, which is what the harness and the skirmish fight with; a package replaces it; a package of another class is an error; with rolled gold there is nothing, no pouch and no symbol, and nothing of the class's default armor, shield and weapon die; the purse gets a package's own gold and the gold rolled in place of one (step 20). Part 2 (2026-12-28, 129 assertions): the plain goods of PHB Table 7-8 that the packages name, each with its price in whole gp, its weight, its weight for a Small owner and its row in the store; the loads of the ready-made characters with their packages; a Small rogue's lighter travel gear, and a pack that weighs the same in an Alter Self form of another size (ITM-455, ITM-492)."
+    },
+    {
+      "type": "Tests.Campaign.CampaignStartTests",
+      "needs": "play",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 29,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Gameplay loop step 20 (2026-12-28, ITM-489; PHB p.111, readings R32 and R33): what a campaign starts with. The purse holds the forced dice of the four packages, or of the rolled gold, and nothing else; nobody has money of his own; the stash stays empty at the encounter list, the hub, the inventory window, the store and after a won fight with its rest; a party of packages has weapon in hand and armor on. Rolled gold: a changed mind rolls nothing again; the hub names the cleric, druid and sorcerer without pouch, symbol or holly and mistletoe, no fighter and no 1st-level paladin or ranger; what the store sells lands in the stash, and the line goes when the druid carries it; the lines of four such casters fit into their box. The skirmish keeps 1,000 gp, the 47 items of its stash and the classes' own kits. Goes through the buttons. Needs a scene GameManager; it puts the session and the screens back."
     },
     {
       "type": "Tests.Campaign.SessionModeTests",
       "needs": "play",
       "skip": "",
       "expectThrow": "",
-      "passed": 39,
+      "passed": 38,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
@@ -2898,11 +2909,11 @@
       "needs": "play",
       "skip": "",
       "expectThrow": "",
-      "passed": 117,
+      "passed": 141,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "Gameplay loop step 18 (2026-12-28, UI-070; PHB p.13, p.22): the level a new party starts at. Through the buttons of the start menu and the creation screen, once in a campaign and once in the skirmish: Play Now!, Quick Start with all eleven classes, and a party of three ready-made heroes and one built step by step. In a campaign four characters of 1st level with 0 XP and no level waiting, in the skirmish 3rd level; the ready-made records are compared field by field with ReadyMadeCharacters.Get. Also the names and records of two heroes of one class, Quick Start's party of four in a campaign, the preview's saves and spell line, the human's feat text, and that the ready-made sorcerer and bard can cast every spell they know (SPL-578). Needs a scene GameManager; it puts the session and the screens back."
+      "notes": "Gameplay loop step 18 (2026-12-28, UI-070; PHB p.13, p.22): the level a new party starts at. Through the buttons of the start menu and the creation screen, once in a campaign and once in the skirmish: Play Now!, Quick Start with all eleven classes, and a party of three ready-made heroes and one built step by step. In a campaign four characters of 1st level with 0 XP and no level waiting, in the skirmish 3rd level; the ready-made records are compared field by field with ReadyMadeCharacters.Get, in a campaign with the class's first package. Also the names and records of two heroes of one class, Quick Start's party of four in a campaign, the preview's saves and spell line, the human's feat text, and that the ready-made sorcerer and bard can cast every spell they know (SPL-578). Step 20 (2026-12-28, 141 assertions): the step \"Starting equipment\" of a campaign's fighter (PHB p.38-39, p.111): his two packages, gold that is rolled once whatever he does afterwards, the review and the Back button, another class that takes both away, and the same gold without new dice for the fighter who comes back; a load line that names only what the armor does not do already (PHB p.162); the skirmish does not ask. Needs a scene GameManager; it puts the session and the screens back."
     },
     {
       "type": "Tests.UI.CombatPresentationTests",

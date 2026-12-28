@@ -8,6 +8,7 @@ using Tests.Campaign;
 using Tests.Scenarios;
 using UnityEngine;
 using UnityEngine.UI;
+using Object = UnityEngine.Object;
 using Random = UnityEngine.Random;
 
 namespace Tests.UI
@@ -127,6 +128,22 @@ public static class CampaignCreationTests
         }
     }
 
+    /// <summary>
+    /// The class's ready-made character as the mode makes him: in a campaign with his class's first package (step 20). Name and
+    /// gold are those of <paramref name="got"/>, but gold there must be, and in the skirmish none.
+    /// </summary>
+    private static CharacterCreationData Expected(string cls, SessionMode mode, CharacterCreationData got)
+    {
+        CharacterCreationData want = ReadyMadeCharacters.Get(cls, LevelOf(mode));
+        want.CharacterName = got.CharacterName;
+        if (mode == SessionMode.Campaign)
+        {
+            want.TakePackage(StartingKits.For(cls)[0].Id);
+            want.StartingGold = Mathf.Max(1, got.StartingGold);
+        }
+        return want;
+    }
+
     private static string Names(GameManager gm) => string.Join(", ", gm.Campaign.Members.Select(m => m.Name));
 
     /// <summary>Four members of the mode's level, with exactly the XP of that level and no level waiting.</summary>
@@ -169,7 +186,7 @@ public static class CampaignCreationTests
         Click(gm, "VeryQuickStartBtn");
         CheckParty(gm, party, mode, "Play Now!");
         for (int i = 0; i < PlayNow.Length; i++)
-            AssertEq(Dump(gm.CharacterCreationUI.CreatedCharacters[i]), Dump(ReadyMadeCharacters.Get(PlayNow[i], LevelOf(mode))),
+            AssertEq(Dump(gm.CharacterCreationUI.CreatedCharacters[i]), Dump(Expected(PlayNow[i], mode, gm.CharacterCreationUI.CreatedCharacters[i])),
                 $"Play Now!, {mode}: the ready-made {PlayNow[i]}, field by field");
     }
 
@@ -239,9 +256,7 @@ public static class CampaignCreationTests
         Assert(records.Distinct().Count() == 4, $"{how}, {mode}: each slot has its own record");
         for (int i = 0; i < classes.Length; i++)
         {
-            CharacterCreationData want = ReadyMadeCharacters.Get(classes[i], LevelOf(mode));
-            want.CharacterName = records[i].CharacterName;
-            AssertEq(Dump(records[i]), Dump(want), $"{how}, {mode}: the ready-made {classes[i]}, field by field");
+            AssertEq(Dump(records[i]), Dump(Expected(classes[i], mode, records[i])), $"{how}, {mode}: the ready-made {classes[i]}, field by field");
             SpellcastingComponent casting = party[i].Spellcasting;
             if (classes[i] == "Bard" || classes[i] == "Sorcerer")
                 Assert(casting != null && casting.KnownSpells.Count > 0 && casting.KnownSpells.All(s => casting.CanCast(s)), $"{how}, {mode}: the {classes[i]} can cast every spell he knows (SPL-578)",
@@ -260,6 +275,11 @@ public static class CampaignCreationTests
             Click(gm, "QSClass_" + cls);
             string sheet = ShownText(gm, "QSSheetText");
             Assert(sheet.Contains($", Level {LevelOf(mode)}\n"), $"{mode}: the {cls}'s sheet names his level", sheet);
+            Assert(sheet.Contains("--- Equipment ---") == first && (!first || sheet.Contains($"Gold: {StartingKits.For(cls)[0].GoldDice}d")) && (!first || cls != "Wizard" || sheet.Contains("Crossbow Bolts (10)")), $"{mode}: the {cls}'s sheet {(first ? "lists his package and its gold" : "is as before")}", sheet);
+            string load = sheet.Split('\n').FirstOrDefault(l => l.StartsWith("Load: ", StringComparison.Ordinal)) ?? "";
+            string effect = cls == "Cleric" ? ", no worse than the armor already is" : cls == "Druid" ? ", Dexterity bonus to AC at most +3; what you leave" : "";
+            if (first)
+                Assert(effect.Length > 0 ? load.Contains(effect) : load.Length > 0 && !load.Contains(","), $"The {cls}'s load is said to do only what his armor does not do already (PHB p.162)", load);
             if (cls == "Fighter")
                 Assert(sheet.Contains(first ? "Fortitude: +5   (base 2 " : "Fortitude: +6   (base 3 ") && sheet.Contains(first ? "Reflex: +1   (base 0 " : "Reflex: +2   (base 1 ")
                        && sheet.Contains(first ? "Will: +0   (base 0 " : "Will: +1   (base 1 "),
@@ -273,8 +293,7 @@ public static class CampaignCreationTests
 
     /// <summary>
     /// Two ready-made rogues and a fighter, with a hero built step by step after the first: a human fighter, in the skirmish
-    /// a half-orc barbarian, who has fewer feats to pick (the feat list's old rows stay to the frame's end, so each build of
-    /// it takes longer than the last).
+    /// a half-orc barbarian, who has fewer feats to pick.
     /// </summary>
     private static void TestMixedParty(GameManager gm, CharacterController[] party, SessionMode mode)
     {
@@ -340,14 +359,96 @@ public static class CampaignCreationTests
         foreach (string feat in feats)
             PickFeat(gm, feat);
         Click(gm, "ConfirmBtn");
+        DropFeatRows(gm, bonusFeat != null);
         if (bonusFeat != null)
         {
             PickFeat(gm, bonusFeat);
             Click(gm, "ConfirmBtn");
+            DropFeatRows(gm, false);
         }
+        if (gm.Mode == SessionMode.Campaign)
+            CheckKitStep(gm);
+        else
+            Assert(gm.CharacterCreationUI.CurrentStep == CharacterCreationUI.Step.Review && gm.CharacterCreationUI.CreatedCharacters[1].Kit == KitKind.Legacy, "The skirmish does not ask for the equipment");
         InputField input = gm.StartMenuUI.transform.GetComponentsInChildren<InputField>(false).LastOrDefault(f => f.name == "NameInput");
         AssertEq(input != null ? input.text : "(no review)", name, $"The {cls}'s suggested name is free");
         Click(gm, "CreateBtn");
+    }
+
+    /// <summary>
+    /// The fighter's step "Starting equipment" (gameplay loop step 20; PHB p.38-39, p.111): his two packages, the first chosen
+    /// for him, or gold that is rolled once, whatever he does afterwards. Some ways through the screens are cut short by
+    /// setting the step: the skills, deity and alignment have nothing to do with it, and each new feat list takes seconds.
+    /// </summary>
+    private static void CheckKitStep(GameManager gm)
+    {
+        CharacterCreationUI ui = gm.CharacterCreationUI;
+        CharacterCreationData hero = ui.CreatedCharacters[ui.CurrentCharacterIndex];
+        string text = ShownText(gm, "KitText");
+        Assert(ui.CurrentStep == CharacterCreationUI.Step.StartingEquipment && hero.PackageId == "fighter_shield" && text.Contains("Armor: Scale Mail") && text.Contains("Weapon: Longsword")
+               && text.Contains("Backpack") && text.Contains("Arrows (20)") && text.Contains("Gold: 4d4 gp") && text.Contains("Clothes: one outfit") && text.Contains("Load: "), "Before the review the fighter is offered his first package, with its list, gold and load", text);
+        Click(gm, "Package1");
+        text = ShownText(gm, "KitText");
+        Assert(hero.PackageId == "fighter_greatsword" && text.Contains("Weapon: Greatsword") && !text.Contains("Shield:") && hero.StartingGold == 0, "The second package is a button away, and nothing is rolled for it yet", text);
+
+        Click(gm, "RollGold");
+        int gold = hero.StartingGold;
+        text = ShownText(gm, "KitText");
+        Assert(hero.Kit == KitKind.RolledGold && hero.PackageId == null && gold >= 60 && gold <= 240 && gold % 10 == 0 && text.Contains("Armor: None") && text.Contains("Weapon: None") && text.Contains($"Gold: {gold} gp")
+               && !text.Contains("Pack:"), "\"Roll gold\" rolls 6d4 x 10 gp and gives nothing else", $"({gold}) {text}");
+        Click(gm, "RollGold");
+        Click(gm, "Package0");
+        Click(gm, "RollGold");
+        Click(gm, "ConfirmKit");
+        string review = ShownText(gm, "ReviewText");
+        Assert(ui.CurrentStep == CharacterCreationUI.Step.Review && review.Contains($"Gold: {gold} gp") && review.Contains("Armor: None") && review.Contains(" + 0 armor + 0 shield"), "The review shows him with the gold and unarmored", review);
+        Click(gm, "BackBtn");
+        Assert(ui.CurrentStep == CharacterCreationUI.Step.StartingEquipment, "Back from the review leads to the equipment", ui.CurrentStep.ToString());
+        Click(gm, "BackBtn");
+        Assert(ui.CurrentStep == CharacterCreationUI.Step.SelectFeats, "and from there to the last choice he made", ui.CurrentStep.ToString());
+        ui.FeatUI.Close();
+        DropFeatRows(gm, false);
+        Back(gm, CharacterCreationUI.Step.Review);
+        Assert(ui.CurrentStep == CharacterCreationUI.Step.StartingEquipment && hero.Kit == KitKind.RolledGold && hero.StartingGold == gold, "Through all of it the dice were rolled once", $"({gold}, now {hero.StartingGold})");
+
+        // The class decides over both.
+        Click(gm, "Package1");
+        Back(gm, CharacterCreationUI.Step.ChooseAlignment);
+        Click(gm, "SelectFighter");
+        Click(gm, "ConfirmClass");
+        Assert(hero.PackageId == "fighter_greatsword" && hero.StartingGold == gold, "The same class again changes nothing");
+        Back(gm, CharacterCreationUI.Step.ChooseAlignment);
+        Click(gm, "SelectRogue");
+        Click(gm, "ConfirmClass");
+        Assert(hero.Kit == KitKind.Legacy && hero.PackageId == null && hero.StartingGold == 0, "Another class takes package and rolled gold away", $"({hero.Kit}, {hero.PackageId}, {hero.StartingGold})");
+        Back(gm, CharacterCreationUI.Step.ChooseAlignment);
+        Click(gm, "SelectFighter");
+        Click(gm, "ConfirmClass");
+        Back(gm, CharacterCreationUI.Step.Review);
+        Assert(hero.PackageId == "fighter_shield" && hero.StartingGold == 0, "and the fighter starts from his first package again", hero.PackageId ?? "(none)");
+        Random.State dice = Random.state;
+        Click(gm, "RollGold");
+        Assert(hero.StartingGold == gold && Random.state.Equals(dice), "but the gold he rolled as a fighter is what it was, without new dice", $"({gold}, now {hero.StartingGold})");
+        Click(gm, "Package0");
+        Click(gm, "ConfirmKit");
+    }
+
+    /// <summary>
+    /// The feat list's old rows go now and not at the frame's end, or each further list takes much longer than the last. A list
+    /// that is open keeps its own, the newest of each name.
+    /// </summary>
+    private static void DropFeatRows(GameManager gm, bool listIsOpen)
+    {
+        foreach (IGrouping<string, Transform> rows in gm.StartMenuUI.transform.GetComponentsInChildren<Transform>(true).Where(t => t.name.StartsWith("FeatRow_", StringComparison.Ordinal)).ToList().GroupBy(t => t.name))
+            foreach (Transform row in listIsOpen ? rows.Take(rows.Count() - 1) : rows)
+                Object.DestroyImmediate(row.gameObject);
+    }
+
+    /// <summary>The Back button as it works on <paramref name="step"/>.</summary>
+    private static void Back(GameManager gm, CharacterCreationUI.Step step)
+    {
+        gm.CharacterCreationUI.CurrentStep = step;
+        Click(gm, "BackBtn");
     }
 
     private static void PickFeat(GameManager gm, string feat)

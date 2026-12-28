@@ -53,7 +53,7 @@ public sealed class StartingPackage
 /// <summary>
 /// The starting packages of the eleven PHB classes and their rolled starting gold (gameplay loop step 19; PHB p.24-58,
 /// p.111). Any character of the class may take any of its packages, whatever his race (R31). The gold is only rolled here;
-/// the caller puts it in the purse. The packages leave out what is no item yet: the wizard's spellbook (SPL-324).
+/// GameManager.GiveStartingGold puts it in the purse. The packages leave out what is no item yet: the wizard's spellbook (SPL-324).
 /// </summary>
 public static class StartingKits
 {
@@ -166,6 +166,10 @@ public static class StartingKits
             throw new ArgumentException($"No starting gold for class '{className}'.", nameof(className));
         return DiceService.RollMultiple(row.Dice, row.Sides, $"Starting gold ({className})") * row.Factor;
     }
+
+    /// <summary>The dice of <see cref="RollGold"/> in words: "6d4 x 10".</summary>
+    public static string GoldDiceText(string className)
+        => className != null && RolledGold.TryGetValue(className, out GoldRow row) ? $"{row.Dice}d{row.Sides}" + (row.Factor > 1 ? $" x {row.Factor}" : "") : "";
 
     /// <summary>Rolls the gold (gp) that comes with a package.</summary>
     public static int RollPackageGold(string id)

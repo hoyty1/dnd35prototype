@@ -355,11 +355,16 @@ public static class StartingKitsTests
     private static void TestCreation(GameManager gm, CharacterController[] party)
     {
         int gold = gm.PartyGold;
-        gm.Harness_SetupPartyFromCreation(new[]
+        var dice = new List<int>();
+        Forced(true, () =>
         {
-            Record("Fighter", KitKind.Package, "fighter_greatsword"), Record("Cleric", KitKind.Package, "cleric"),
-            Record("Cleric", KitKind.RolledGold), Record("Wizard", KitKind.Legacy, "wizard")
-        });
+            gm.Harness_SetupPartyFromCreation(new[]
+            {
+                Record("Fighter", KitKind.Package, "fighter_greatsword"), Record("Cleric", KitKind.Package, "cleric"),
+                Record("Cleric", KitKind.RolledGold), Record("Wizard", KitKind.Legacy, "wizard")
+            });
+            return 0;
+        }, dice);
         string[] got = party.Select(c => Describe(c.GetInventoryData())).ToArray();
         Row cleric = Rows.First(r => r.Id == "cleric");
         Assert(got[0] == Rows.First(r => r.Id == "fighter_greatsword").Gear, "Creation gives the package on the record and nothing of the class's own kit", got[0]);
@@ -370,7 +375,8 @@ public static class StartingKitsTests
             "and stands there unarmored and unarmed: none of his class's default armor, shield and weapon die is left",
             $"(armor {bare.ArmorBonus}, shield {bare.ShieldBonus}, {bare.BaseDamageCount}d{bare.BaseDamageDice})");
         Assert(got[3] == Legacy.First(l => l.Class == "Wizard").Gear, "The kind of kit decides, not a package id that was left on the record", got[3]);
-        Assert(gm.PartyGold == gold, "The rolled gold does not reach the purse yet (step 20)", $"({gold} to {gm.PartyGold})");
+        Assert(gm.PartyGold == gold + 8 + 4 + 77 && dice.Count == 3, "The purse gets a package's own gold, rolled now, and the gold rolled in place of one; the class's own kit has none (R32)",
+            $"({gold} to {gm.PartyGold}, {dice.Count} dice)");
         Assert(Throws(() => gm.Harness_SetupPartyFromCreation(new[] { Record("Wizard", KitKind.Package, "fighter_shield") })), "A package of another class is an error (R31)");
     }
 

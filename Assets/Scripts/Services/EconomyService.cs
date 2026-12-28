@@ -72,7 +72,6 @@ public class EconomyService : MonoBehaviour
         if (_heard != null)
             _heard.Changed -= TellGoldChanged;
         _campaign = gameManager != null ? gameManager.Campaign : new CampaignState();
-        _campaign.StartingGold = startingGold;
         _campaign.Purse.SetTo(startingGold * (long)Purse.CpPerGp);
         _campaign.NewStash();
         _heard = _campaign.Purse;

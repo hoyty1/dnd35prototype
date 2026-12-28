@@ -34,22 +34,40 @@ public static class SpellComponentKit
         if (stats == null)
             return kit;
 
-        bool casts = !string.IsNullOrWhiteSpace(stats.InnateSpellcastingClass);
-        foreach (string cls in FullCasterClasses)
-            casts |= stats.GetClassLevel(cls) > 0;
-        int paladin = stats.GetClassLevel("Paladin");
-        int ranger = stats.GetClassLevel("Ranger");
-        casts |= paladin >= PartialCasterFirstSpellLevel || ranger >= PartialCasterFirstSpellLevel;
-        if (casts)
+        if (Casts(stats))
             kit.Add(ItemIDs.COMPONENT_SPELL_POUCH);
 
-        if (stats.GetClassLevel("Cleric") > 0 || stats.GetClassLevel("Adept") > 0 || paladin > 0)
+        if (stats.GetClassLevel("Cleric") > 0 || stats.GetClassLevel("Adept") > 0 || stats.GetClassLevel("Paladin") > 0)
             kit.Add(SymbolFor(stats));
 
-        if (stats.GetClassLevel("Druid") > 0 || ranger >= PartialCasterFirstSpellLevel)
+        if (stats.GetClassLevel("Druid") > 0 || stats.GetClassLevel("Ranger") >= PartialCasterFirstSpellLevel)
             kit.Add(ItemIDs.HOLLY_AND_MISTLETOE);
 
         return kit;
+    }
+
+    private static bool Casts(CharacterStats stats)
+        => !string.IsNullOrWhiteSpace(stats.InnateSpellcastingClass)
+           || System.Array.Exists(FullCasterClasses, cls => stats.GetClassLevel(cls) > 0)
+           || stats.GetClassLevel("Paladin") >= PartialCasterFirstSpellLevel
+           || stats.GetClassLevel("Ranger") >= PartialCasterFirstSpellLevel;
+
+    /// <summary>
+    /// The database's items of the kit that a caster does not carry in <paramref name="inv"/> (templates: read only). Empty
+    /// for a paladin or ranger without spells yet, who needs none of it.
+    /// </summary>
+    public static List<ItemData> Missing(CharacterStats stats, Inventory inv)
+    {
+        var missing = new List<ItemData>();
+        if (stats == null || inv == null || !Casts(stats))
+            return missing;
+        ItemDatabase.Init();
+#pragma warning disable CS0618 // the kit's item ids are ItemIDs constants
+        foreach (string id in KitFor(stats))
+            if (!Holds(stats, inv, id) && ItemDatabase.Get(id) is ItemData item)
+                missing.Add(item);
+#pragma warning restore CS0618
+        return missing;
     }
 
     /// <summary>The wooden symbol a kit gives: an unholy one to an evil creature, a holy one to any other (null too).</summary>

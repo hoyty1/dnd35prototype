@@ -2,7 +2,7 @@
 
 ## 1. Status
 
-> Status (2026-12-27): **being built. Launched by the owner on 2026-12-27; re-anchored on 15a8ba42 the same day; steps 1 to 14 are built and step 15, the midpoint regression, closed block 1 on 2026-12-28 (everything passes, no old hash moved, baseline B equal; `docs/TESTING.md` 3.2); of block 2 steps 16 to 19 are built (2026-12-28); the others are not built.** The code was read on master 92865c31, and since then only documents changed (this plan and the lines that point to it), so the line numbers still hold: every file, line, member and issue named here was looked up again at 15a8ba42 (that it is there, not every statement about it). Corrected in the re-anchoring: the reflection list and the input pin (8.0), the counter list of step 29, the callers in step 36, the death sites of step 45, and the launch baseline (section 10). The compile check gives 0 errors and 464 warnings. Nothing here is verified in Play mode until its step is built. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
+> Status (2026-12-27): **being built. Launched by the owner on 2026-12-27; re-anchored on 15a8ba42 the same day; steps 1 to 14 are built and step 15, the midpoint regression, closed block 1 on 2026-12-28 (everything passes, no old hash moved, baseline B equal; `docs/TESTING.md` 3.2); of block 2 steps 16 to 20 are built (2026-12-28); the others are not built.** The code was read on master 92865c31, and since then only documents changed (this plan and the lines that point to it), so the line numbers still hold: every file, line, member and issue named here was looked up again at 15a8ba42 (that it is there, not every statement about it). Corrected in the re-anchoring: the reflection list and the input pin (8.0), the counter list of step 29, the callers in step 36, the death sites of step 45, and the launch baseline (section 10). The compile check gives 0 errors and 464 warnings. Nothing here is verified in Play mode until its step is built. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
 
 58 steps in six blocks. When they are built, the loop can be played as the owner defined it: a 1st-level party of four, days of three or four hidden fights with up to two hours between them, and a day off in town where everything costs what the books say.
 
@@ -255,7 +255,7 @@ These are delegated RAW readings unless the row says that the words are the owne
 | R31 | A player may take any package of the class, whatever the character's race | PHB p.24: packages are linked to a race but are suggestions, and parts may be taken | 19 |
 | R32 | Starting gold, rolled or from a package, goes into the party's one purse | PHB p.167-168 suggests a party fund | 20 |
 | R33 | With rolled gold nothing is free but one outfit, and a wizard's spellbook; the component pouch and holy symbol are bought; a druid's holly and mistletoe cost nothing, but he takes them from the store (0 gp) | PHB p.111; p.57 for the book; p.130 for the sprigs | 19 |
-| R34 | At creation the store sells the PHB's mundane goods without regard to a town | PHB p.111: buying at creation is an abstraction | 20 |
+| R34 | At creation the store sells its goods without regard to a town, magic items too (*corrected 2026-12-28 in step 20; it said "mundane goods"*) | PHB p.111: buying at creation is an abstraction; p.112: what the chapter does not describe can be bought up to 3,000 gp as a general rule, and nothing excepts a new character | 20 |
 | R35 | A row that names a creature the game lacks is rolled again | DMG p.78: roll until there is an encounter | 22 |
 | R36 | The day off can be ended on any morning at every level; stretching it past one day needs party level 3 | Owner, point 7 of the loop | 41 |
 | R37 | (P1) A recruit is offered for each dead character, whether or not the party could pay for a raise, with both prices shown; one recruit for each death. **Decided by the owner on 2026-12-27 (W4)** | The owner; the DMG leaves the way a new character joins to the Dungeon Master (p.42) | 48, 54 |
@@ -1557,6 +1557,17 @@ public static class StartingKits {
 **Risks.** A new campaign has a few dozen gold pieces, and costly components come out of them. At 1st and 2nd level that costs little: item creation needs XP to spend, and at 0 XP there is none. Silver prices do not exist (ITM-155), so torches and sling bullets stay free.
 
 **Needs.** Step 18, step 19, and steps 13 and 16.
+
+> **Built 2026-12-28,** whole, a light step; the runs are in `docs/TESTING.md` 3.2. No hash moved. What to know:
+>
+> - *Where:* the record's three ways are `CharacterCreationData.TakePackage`, `TakeRolledGold` and `ForgetKit` (another class; what the dice gave him as the old one stays in `RolledGold`, so that a way through another class rolls nothing again); the screen is `Step.StartingEquipment` of `CharacterCreationUI`, shown when `ChoosesKit` (the campaign) is true; ready-made heroes come from its `ReadyMade(className)`. `GameManager.GiveStartingGold` fills the purse when a character joins. `CampaignState.StartingGold` is read from the mode, like the level: 0 in a campaign.
+> - *The gold on the record* (`StartingGold`) is the rolled gold until the party is made, also while a package is chosen, so that asking again rolls nothing. A package's own gold is rolled in `GiveStartingGold` and replaces it. **Step 49:** a recruit who gets a package goes through the same method, and his gold then lands in the purse.
+> - *A record of kind Legacy* in a campaign gets the class's kit and no gold. No button makes one, but `CompleteWithParty` takes it: tests and the harness may.
+> - *The hub's lines* come from `BuildSpellPreparationStatusLines`; the line about the kit (`SpellComponentKit.Missing`) has no question of the mode in it, so it also comes in a skirmish and later in a campaign, when a caster has lost his pouch or a ranger has just learned to cast. **Step 23** should take these lines over.
+> - *Back from the review* did nothing for a class that picks no spells: the spell step went straight on again. `BackToLastPick` leads to the feats now, in the skirmish too.
+> - *The load* is shown beside the kit as the game counts it, with what a medium one adds to the worn armor, for the worse of the two counts (PHB p.162): the ready-made sorcerer and bard are slower, the cleric loses nothing by it.
+> - *Tests:* the feat list's old rows stay to the frame's end and make each further list slower; `CampaignCreationTests.DropFeatRows` removes them at once. The suite still takes about 50 s, 27 more than before.
+> - *Owner's hand check:* a campaign with one hero built step by step who rolls gold, buys his gear and moves it from the stash into his pack.
 
 ### 21. Faults of the encounter tables (`frame-tables`)
 

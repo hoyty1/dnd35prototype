@@ -143,6 +143,10 @@ public class PreCombatHubUI : MonoBehaviour
             new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
             Vector2.zero, new Vector2(580f, 116f), 16, FontStyle.Normal,
             new Color(0.87f, 0.93f, 1f, 1f), TextAnchor.UpperLeft);
+        // Four casters without their component kit need more than the box holds at full size
+        _spellStatusText.resizeTextForBestFit = true;
+        _spellStatusText.resizeTextMinSize = 10;
+        _spellStatusText.resizeTextMaxSize = 16;
 
         float firstButtonY = 180f;
         float step = 94f;

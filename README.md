@@ -58,7 +58,7 @@ The 9 PHB metamagic feats work when applied at rest preparation, in the crafting
 - A custom builder (up to 8 creatures).
 
 Cancelling selection loads the `goblin_raiders` preset. The pre-combat hub has:
-- A store: party gold starts at 1000 gp, and items sell at 50%.
+- A store: items sell at 50%. A campaign's party starts with the gold of its starting packages or its rolled gold, a skirmish party with 1000 gp and a stocked stash.
 - The party stash.
 - Spell preparation.
 - A crafting workshop with 8 item creation feats. Crafting and priced spell components are paid from the party's one purse, the same gold the store uses.
@@ -78,11 +78,11 @@ After a victory you get DMG treasure by EL (coins go straight to party gold; gem
 2. In Unity Hub, choose Add, select the clone folder, and open it with 6000.4.0f1. The first import takes a while.
 3. Open `Assets/Scenes/MainScene.unity`. It contains only `Main Camera` and `GameBootstrap`.
 4. Press Play. `SceneBootstrap.Awake` (`Assets/Scripts/_Core/SceneBootstrap.cs`) builds the grid, characters, UI and `GameManager` at runtime.
-5. In the start menu, choose **New campaign** (four heroes of 1st level, from fight to fight) or **Skirmish** (practice and test fights, with a 3rd-level party). Until more of the gameplay loop is built, both play alike but for the level.
+5. In the start menu, choose **New campaign** (four heroes of 1st level, from fight to fight) or **Skirmish** (practice and test fights, with a 3rd-level party). Until more of the gameplay loop is built, both play alike but for the level and the starting equipment.
 6. On the character creation screen, do one of the following:
    - **Play Now!** gives an instant Fighter/Rogue/Cleric/Wizard party.
    - **Quick Start** lets you pick pre-made characters from all eleven classes: four in a campaign, one to four in a skirmish.
-   - Build four characters step by step, or choose a pre-made one for some of them.
+   - Build four characters step by step, or choose a pre-made one for some of them. In a campaign each takes a starting package of his class or rolls gold and buys his gear in the store before the first fight; pre-made ones have their class's package.
 
 `.meta` files are committed (since 2026-10-03), so the scene's reference to `SceneBootstrap` resolves on a fresh clone. If you add or move scripts outside Unity, open the project in Unity before committing so it creates or keeps the matching `.meta` files, and commit them with the scripts.
 

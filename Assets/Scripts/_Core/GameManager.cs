@@ -1194,6 +1194,11 @@ public partial class GameManager : MonoBehaviour
         return unprepared;
     }
 
+    /// <summary>
+    /// One line for each caster of the pre-combat hub: whether his spells are prepared, and which part of the component kit he
+    /// does not carry, because he rolled gold and bought none (R33) or has lost it. A sorcerer or bard, who prepares nothing,
+    /// has a line only when something is lacking.
+    /// </summary>
     private List<string> BuildSpellPreparationStatusLines(List<CharacterController> partyMembers)
     {
         List<string> lines = new List<string>();
@@ -1203,23 +1208,26 @@ public partial class GameManager : MonoBehaviour
         for (int i = 0; i < partyMembers.Count; i++)
         {
             CharacterController member = partyMembers[i];
-            if (!IsPreparedCaster(member))
+            if (member == null || member.Stats == null)
                 continue;
 
+            string name = member.Stats.CharacterName;
+            string lacks = string.Join(", ", SpellComponentKit.Missing(member.Stats, member.GetInventoryData()).Select(item => "no " + item.Name));
             SpellcastingComponent spellComp = member.Spellcasting;
-            if (spellComp == null)
+            if (!IsPreparedCaster(member) || spellComp == null)
+            {
+                if (lacks.Length > 0)
+                    lines.Add($"⚠️ {name}: {lacks}");
                 continue;
+            }
 
-            string name = member != null && member.Stats != null ? member.Stats.CharacterName : "Unknown";
+            if (lacks.Length > 0)
+                lacks = "; " + lacks;
             List<string> missingClasses = spellComp.GetUnpreparedCasterClassNames();
-            if (missingClasses.Count == 0)
-            {
-                lines.Add($"✓ {name}: Prepared");
-            }
+            if (missingClasses.Count > 0)
+                lines.Add($"⚠️ {name}: Missing {string.Join(", ", missingClasses)} prep{lacks}");
             else
-            {
-                lines.Add($"⚠️ {name}: Missing {string.Join(", ", missingClasses)} prep");
-            }
+                lines.Add($"{(lacks.Length > 0 ? "⚠️" : "✓")} {name}: Prepared{lacks}");
         }
 
         return lines;
@@ -1955,6 +1963,7 @@ public partial class GameManager : MonoBehaviour
                 CombatUI.SetPCIcon(i + 1, classIcon);
 
             EnterPartyMember(pcSlots[i]);
+            GiveStartingGold(pcSlots[i], data);
         }
 
         // ===== NPCs (Multiple Enemies) =====
@@ -2016,7 +2025,7 @@ public partial class GameManager : MonoBehaviour
     /// <summary>
     /// What a created character starts with, by the kit on his record (gameplay loop step 19): the class's own kit by
     /// default, or a PHB starting package of his class (R31; one of another class is an error). With rolled gold he starts
-    /// with nothing and buys it all (PHB p.111; R33). The gold of either (CharacterCreationData.StartingGold) is not given here.
+    /// with nothing and buys it all (PHB p.111; R33). The gold of either comes with <see cref="GiveStartingGold"/>.
     /// </summary>
     private void GiveStartingKit(InventoryComponent inv, CharacterCreationData data)
     {

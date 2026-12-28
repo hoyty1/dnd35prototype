@@ -14,17 +14,17 @@ public partial class GameManager
 
     /// <summary>
     /// The one place that starts over: at game start, with a choice in the start menu, for a new party after a defeat, and at
-    /// the start and end of a harness campaign. The purse holds the starting gold, the stash is new
-    /// (<see cref="EnsurePartyStashInitialized"/> gives it its default items), the clock shows day 1, 7:00, the numbers are
-    /// zero, nobody belongs to the party yet, and no use of a ring, rest or crafting day of the last party counts any more
-    /// (CORE-043). The new party is of <see cref="CampaignState.StartingLevel"/>; gold and stash are the same in both modes
-    /// until step 20 of the gameplay loop.
+    /// the start and end of a harness campaign. The clock shows day 1, 7:00, the numbers are zero, nobody belongs to the
+    /// party yet, and no use of a ring, rest or crafting day of the last party counts any more (CORE-043). The new party is
+    /// of <see cref="CampaignState.StartingLevel"/>. A campaign begins with an empty purse and a stash that stays empty until
+    /// the party fills it; the skirmish has <see cref="CampaignState.StartingGold"/> and the default items, which
+    /// <see cref="EnsurePartyStashInitialized"/> puts in the stash (gameplay loop step 20).
     /// </summary>
     public void BeginSession(SessionMode mode)
     {
         Campaign.Mode = mode;
         PartyGold = Campaign.StartingGold;
-        Campaign.NewStash();
+        Campaign.NewStash(stayEmpty: mode == SessionMode.Campaign);
         Campaign.ClearHistory();
         RingUseTracker.Instance.Reset();
         CraftingTimeTracker.Reset();
@@ -85,6 +85,20 @@ public partial class GameManager
             return;
         int slot = System.Array.IndexOf(new[] { PC1, PC2, PC3, PC4 }, pc);
         Campaign.Join(pc.Stats.CharacterName, slot, pc);
+    }
+
+    /// <summary>
+    /// The gold of a new member's starting kit goes into the party's one purse (delegated RAW reading 2026-12-28, R32): what
+    /// he rolled in place of a package, or a package's own gold, which is rolled here. The class's own kit has none.
+    /// </summary>
+    private void GiveStartingGold(CharacterController pc, CharacterCreationData data)
+    {
+        if (data.Kit == KitKind.Legacy)
+            return;
+        if (data.Kit == KitKind.Package)
+            data.StartingGold = StartingKits.RollPackageGold(data.PackageId);
+        Campaign.Purse.Add(data.StartingGold * (long)Purse.CpPerGp);
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("💰", $"{PartyLog.Who(pc)} brings {data.StartingGold} gp to the party's purse ({Purse.Format(Campaign.Purse.Copper)})."));
     }
 
     /// <summary>

@@ -95,10 +95,9 @@ public static class SessionModeTests
 
     // ── Tests ───────────────────────────────────────────────────────────
 
-    /// <summary>Both modes clear what was, and until step 20 both start with the same gold and stash.</summary>
+    /// <summary>Both modes clear what was; what each starts with is in CampaignStartTests.</summary>
     private static void TestBeginSession(GameManager gm)
     {
-        var items = new Dictionary<SessionMode, int>();
         foreach (SessionMode mode in new[] { SessionMode.Campaign, SessionMode.Skirmish })
         {
             gm.PartyGold = 7;
@@ -107,13 +106,9 @@ public static class SessionModeTests
             gm.Campaign.Join("Old Hero", 0, null);
             PartyStash old = gm.PartyStash;
             gm.BeginSession(mode);
-            Assert(gm.Mode == mode && gm.PartyGold == 1000 && gm.PartyStash != old && gm.CompletedCombatCount == 0 && gm.Campaign.Clock.Now == 0 && gm.Campaign.Members.Count == 0,
+            Assert(gm.Mode == mode && gm.PartyGold == gm.Campaign.StartingGold && gm.PartyStash != old && gm.CompletedCombatCount == 0 && gm.Campaign.Clock.Now == 0 && gm.Campaign.Members.Count == 0,
                 $"A new session ({mode}) has its mode and nothing of the old one", $"({gm.Mode}, {gm.PartyGold} gp, {gm.CompletedCombatCount} fights, {Names(gm)})");
-            gm.Campaign.EnsureStash();
-            items[mode] = gm.PartyStash.Count;
         }
-        Assert(items[SessionMode.Skirmish] > 0 && items[SessionMode.Campaign] == items[SessionMode.Skirmish], "Both modes have the default stash (until step 20)",
-            string.Join(", ", items));
     }
 
     /// <summary>What the scenario harness does: a party is handed over while the start menu lies over the screen.</summary>
@@ -180,7 +175,7 @@ public static class SessionModeTests
         gm.StartMenuUI.Show();
         gm.PartyGold = 5;
         Press(gm, "NewCampaign");
-        Assert(gm.Mode == SessionMode.Campaign && !gm.StartMenuUI.IsOpen && gm.PartyGold == 1000 && gm.WaitingForCharacterCreation, "\"New campaign\" begins a campaign, and creation follows");
+        Assert(gm.Mode == SessionMode.Campaign && !gm.StartMenuUI.IsOpen && gm.PartyGold == 0 && gm.WaitingForCharacterCreation, "\"New campaign\" begins a campaign, and creation follows");
         Assert(!EndCampaignOffered(gm), "During creation the campaign cannot be ended");
         CreateParty(gm, Four);
         Assert(gm.Mode == SessionMode.Campaign && gm.Campaign.Members.Count == 4, "The new party plays the campaign", $"({gm.Mode}, {Names(gm)})");

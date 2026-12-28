@@ -79,12 +79,21 @@ public class CharacterCreationData
     /// Empty string means the slot is empty. Used to initialize SpellcastingComponent slots.</summary>
     public List<string> PreparedSpellSlotIds = new List<string>();
 
-    // Step 5e: Starting equipment (StartingKits, PHB p.24-58, p.111; gameplay loop step 19). No screen offers it yet.
+    // Step 5e: Starting equipment (StartingKits, PHB p.24-58, p.111; gameplay loop steps 19 and 20), chosen in a campaign only.
     public KitKind Kit = KitKind.Legacy;
     /// <summary>The starting package taken (StartingPackage.Id), for <see cref="KitKind.Package"/>.</summary>
     public string PackageId;
-    /// <summary>The gold (gp) rolled with the package or in its place. Nothing puts it in the purse yet.</summary>
+    /// <summary>
+    /// The gold (gp) that goes into the party's purse with the kit (GameManager.GiveStartingGold). In place of a package it is
+    /// <see cref="RolledGold"/>; a package's own is rolled when the campaign begins.
+    /// </summary>
     public int StartingGold;
+    private readonly Dictionary<string, int> _rolledGoldByClass = new Dictionary<string, int>();
+    /// <summary>
+    /// What the dice gave this character as <see cref="ClassName"/> when he first asked for gold, 0 before that. It stays the
+    /// same however often the player changes his mind, by way of another class too.
+    /// </summary>
+    public int RolledGold => ClassName != null && _rolledGoldByClass.TryGetValue(ClassName, out int gold) ? gold : 0;
 
     // Step 6: Name
     public string CharacterName = "";
@@ -103,6 +112,31 @@ public class CharacterCreationData
     public int BAB;
     public int HitDie;
     public int BaseSpeed;
+
+    /// <summary>He takes the class's starting package <paramref name="id"/>.</summary>
+    public void TakePackage(string id)
+    {
+        Kit = KitKind.Package;
+        PackageId = id;
+    }
+
+    /// <summary>He takes gold in place of a package (PHB p.111). The dice of a class are rolled once.</summary>
+    public void TakeRolledGold()
+    {
+        Kit = KitKind.RolledGold;
+        PackageId = null;
+        if (RolledGold == 0)
+            _rolledGoldByClass[ClassName] = StartingKits.RollGold(ClassName);
+        StartingGold = RolledGold;
+    }
+
+    /// <summary>No kit is chosen: he takes another class. What he rolled as the old one is kept, should he come back to it.</summary>
+    public void ForgetKit()
+    {
+        Kit = KitKind.Legacy;
+        PackageId = null;
+        StartingGold = 0;
+    }
 
     /// <summary>Apply racial modifiers to compute final ability scores.</summary>
     public void ComputeFinalStats()
