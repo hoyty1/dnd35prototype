@@ -23,6 +23,10 @@ public static class ExperienceCalculatorTests
         TestAwardTableEdges();
         TestEqualLevelParty();
         TestDmgMixedLevelExample();
+        TestOneLevelPerAward();
+        TestAwardWithALevelPending();
+        TestAwardResultAndWindowLine();
+        TestCreatedCharactersXp();
 
         Debug.Log($"====== Experience Calculator Results: {_passed} passed, {_failed} failed ======");
     }
@@ -156,6 +160,133 @@ public static class ExperienceCalculatorTests
             CleanupCharacter(party[i]);
         for (int i = 0; i < enemies.Count; i++)
             CleanupCharacter(enemies[i]);
+    }
+
+    // PHB p.58: one award, one level at most; it stops 1 XP short of the level after (CHR-080).
+    private static void TestOneLevelPerAward()
+    {
+        void Case(int level, int xp, int award, int wantLevel, int wantXp, string what)
+        {
+            CharacterController c = BuildCharacter("Award", level);
+            c.Stats.ExperiencePoints = xp;
+            bool up = c.Stats.AddExperience(award);
+            Assert(c.Stats.Level == wantLevel && c.Stats.ExperiencePoints == wantXp && c.Stats.PendingLevelUps == wantLevel - level && up == wantLevel > level,
+                $"Level {level}, {xp} XP, award {award}: {what}",
+                $"got level {c.Stats.Level}, {c.Stats.ExperiencePoints} XP, {c.Stats.PendingLevelUps} pending, returned {up}");
+            CleanupCharacter(c);
+        }
+
+        Case(1, 0, 5000, 2, 2999, "2nd level with 2,999");
+        Case(1, 999, 3000, 2, 2999, "2nd level with 2,999");
+        Case(1, 0, 2999, 2, 2999, "exactly 1 XP short of 3rd, nothing lost");
+        Case(1, 0, 3000, 2, 2999, "1 XP lost");
+        Case(1, 0, 999, 1, 999, "no level");
+        Case(3, 5000, 6000, 4, 9999, "4th level with 9,999, the book's example");
+        Case(3, 0, 300, 3, 3300, "a total below the level's floor is lifted first");
+        Case(3, 0, 50000, 4, 9999, "lifted first, then capped");
+
+        // The next award goes on from there: nothing is held back for it.
+        CharacterController hero = BuildCharacter("Twice", 1);
+        hero.Stats.AddExperience(5000);
+        hero.Stats.ApplyPendingLevelUp("Fighter");
+        bool again = hero.Stats.AddExperience(1);
+        Assert(again && hero.Stats.Level == 3 && hero.Stats.ExperiencePoints == 3000 && hero.Stats.PendingLevelUps == 1,
+            "1 XP more is 3rd level with 3,000", $"got level {hero.Stats.Level}, {hero.Stats.ExperiencePoints} XP, {hero.Stats.PendingLevelUps} pending");
+        CleanupCharacter(hero);
+    }
+
+    // No path in play leaves a level waiting when the next award comes; the cap would count it as reached.
+    private static void TestAwardWithALevelPending()
+    {
+        CharacterController c = BuildCharacter("Waiting", 1);
+        c.Stats.AddExperience(5000);
+        c.Stats.AddExperience(50000);
+        Assert(c.Stats.Level == 3 && c.Stats.PendingLevelUps == 2 && c.Stats.ExperiencePoints == 5999,
+            "A second award with a level still waiting gives one more: 3rd, 2 pending, 5,999 XP",
+            $"got level {c.Stats.Level}, {c.Stats.PendingLevelUps} pending, {c.Stats.ExperiencePoints} XP");
+        c.Stats.ApplyPendingLevelUp("Fighter");
+        c.Stats.ApplyPendingLevelUp("Fighter");
+        Assert(c.Stats.Level == 3 && c.Stats.PendingLevelUps == 0 && c.Stats.GetClassLevel("Fighter") == 3, "Both levels are then taken",
+            $"got level {c.Stats.Level}, {c.Stats.PendingLevelUps} pending");
+        CleanupCharacter(c);
+    }
+
+    // The result and the XP window's line name what was really added, and what was lost.
+    private static void TestAwardResultAndWindowLine()
+    {
+        var go = new GameObject("XPTestCalcCap");
+        var calc = go.AddComponent<ExperienceCalculator>();
+        CharacterController low = BuildCharacter("Low", 1), high = BuildCharacter("High", 4);
+        CharacterController enemy = BuildCharacter("CR10 Enemy", 1, challengeRating: "10");
+        low.Stats.ExperiencePoints = 500;
+
+        ExperienceCalculator.CombatXPResult r = calc.CalculateXPForCombat(new List<CharacterController> { low, high }, new List<CharacterController> { enemy });
+        int share = r.CharacterXPAward[low], highShare = r.CharacterXPAward[high];
+        Assert(share == 5400 && r.CharacterXPGained[low] == 2499 && r.CharacterXPLost[low] == 2901 && r.CharacterLeveledUp[low] && low.Stats.ExperiencePoints == 2999,
+            "A share of 5,400 XP at 1st level: 2,499 gained, 2,901 lost", $"got share {share}, gained {r.CharacterXPGained[low]}, lost {r.CharacterXPLost[low]}, total {low.Stats.ExperiencePoints}");
+        Assert(r.CharacterXPGained[high] == highShare && r.CharacterXPLost[high] == 0,
+            "The 4th-level character keeps the whole share", $"got share {highShare}, gained {r.CharacterXPGained[high]}, lost {r.CharacterXPLost[high]}");
+
+        string line = CombatEndXPUI.AwardLine(r, low), other = CombatEndXPUI.AwardLine(r, high);
+        Assert(line.Contains("= 5400 XP: +2499 XP (2901 XP lost: one level at a time)") && line.Contains("LEVEL UP") && !line.Contains("penalty"),
+            "The XP window names the loss and no multiclass penalty", line);
+        Assert(other.Contains($"= {highShare} XP: +{highShare} XP") && !other.Contains("lost") && !other.Contains("penalty"), "Without a loss the line is as before", other);
+
+        // A multiclass penalty is still named, beside the loss or alone.
+        r.CharacterXPGained[high] = highShare - 100;
+        Assert(CombatEndXPUI.AwardLine(r, high).Contains($"XP, multiclass XP penalty: +{highShare - 100} XP"), "The multiclass penalty is named", CombatEndXPUI.AwardLine(r, high));
+
+        // An award of 0 below the level's floor (the level 20 spell test presets against a dummy) is no gain and no loss.
+        CharacterController veteran = BuildCharacter("Veteran", 20), dummy = BuildCharacter("Dummy", 1, challengeRating: "1");
+        veteran.Stats.ExperiencePoints = 0;
+        r = calc.CalculateXPForCombat(new List<CharacterController> { veteran }, new List<CharacterController> { dummy });
+        line = CombatEndXPUI.AwardLine(r, veteran);
+        Assert(r.CharacterXPAward[veteran] == 0 && r.CharacterXPGained[veteran] == 0 && r.CharacterXPLost[veteran] == 0 && !r.CharacterLeveledUp[veteran],
+            "An award of 0 to a character below his level's floor: 0 gained, 0 lost", $"got share {r.CharacterXPAward[veteran]}, gained {r.CharacterXPGained[veteran]}, lost {r.CharacterXPLost[veteran]}");
+        Assert(line.EndsWith("= 0 XP: +0 XP"), "Its line names no loss and no penalty", line);
+
+        CleanupCharacter(low);
+        CleanupCharacter(high);
+        CleanupCharacter(enemy);
+        CleanupCharacter(veteran);
+        CleanupCharacter(dummy);
+        Object.DestroyImmediate(go);
+    }
+
+    // PHB p.22, Table 3-2: a new character stands at the start of his level (CHR-199). Play mode only: it needs the scene's GameManager.
+    private static void TestCreatedCharactersXp()
+    {
+        GameManager gm = GameManager.Instance;
+        if (!Application.isPlaying || gm == null)
+        {
+            Debug.Log("  SKIP: the XP of created characters needs Play mode");
+            return;
+        }
+
+        void Case(CharacterCreationData data, int level, int pending, int xp, string what)
+        {
+            var go = new GameObject("XPTest_Created");
+            try
+            {
+                CharacterController c = go.AddComponent<CharacterController>();
+                gm.Harness_BuildCreatedCharacter(c, data);
+                CharacterStats s = c.Stats;
+                Assert(s.GetClassLevel(data.ClassName) + s.PendingLevelUps == level && s.PendingLevelUps == pending && s.ExperiencePoints == xp, what,
+                    $"got {s.GetClassLevel(data.ClassName)} levels, {s.PendingLevelUps} pending, {s.ExperiencePoints} XP");
+                s.AddExperience(300);
+                Assert(s.ExperiencePoints == xp + 300 && s.PendingLevelUps == pending, what + ", and 300 XP more after an award of 300", $"got {s.ExperiencePoints} XP");
+            }
+            finally
+            {
+                Tests.Utilities.TestHelpers.Cleanup(go);
+            }
+        }
+
+        Case(ReadyMadeCharacters.Get("Fighter", 3), 3, 0, 3000, "A new 3rd-level hero has 3,000 XP");
+        Case(ReadyMadeCharacters.Get("Fighter", 1), 1, 0, 0, "A new 1st-level hero has 0 XP");
+        CharacterCreationData custom = ReadyMadeCharacters.Get("Fighter", 1);
+        custom.TargetLevel = 3;
+        Case(custom, 3, 2, 3000, "A hero built at 1st level with two levels queued has 3,000 XP");
     }
 
     private static CharacterController BuildCharacter(string name, int level, string challengeRating = null)

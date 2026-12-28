@@ -337,6 +337,23 @@ public class CombatEndXPUI : MonoBehaviour
         Debug.Log("[XP UI] === BUTTON CREATION COMPLETE ===");
     }
 
+    /// <summary>A character's line: how his share comes about, what he gains of it, and why it is less.</summary>
+    internal static string AwardLine(ExperienceCalculator.CombatXPResult xpResult, CharacterController character)
+    {
+        int gained = xpResult.CharacterXPGained.TryGetValue(character, out int g) ? g : 0;
+        int lost = xpResult.CharacterXPLost.TryGetValue(character, out int l) ? l : 0;
+        int level = xpResult.CharacterLevel.TryGetValue(character, out int lv) ? lv : 0;
+        int baseXp = xpResult.CharacterBaseXP.TryGetValue(character, out int bx) ? bx : 0;
+        int share = xpResult.CharacterXPAward.TryGetValue(character, out int sh) ? sh : gained + lost;
+        bool leveledUp = xpResult.CharacterLeveledUp.TryGetValue(character, out bool up) && up;
+
+        string charName = character != null && character.Stats != null ? character.Stats.CharacterName : "Unknown";
+        string penalty = gained + lost != share ? ", multiclass XP penalty" : string.Empty;
+        string lostText = lost > 0 ? $" ({lost} XP lost: one level at a time)" : string.Empty;
+        string levelUpTag = leveledUp ? " ⭐ LEVEL UP! ⭐" : string.Empty;
+        return $"• {charName} (level {level}): {baseXp} / {Mathf.Max(1, xpResult.PartySize)} = {share} XP{penalty}: +{gained} XP{lostText}{levelUpTag}";
+    }
+
     private void BuildContent(ExperienceCalculator.CombatXPResult xpResult)
     {
         Debug.Log("[XP UI] BuildContent started");
@@ -380,17 +397,9 @@ public class CombatEndXPUI : MonoBehaviour
             foreach (KeyValuePair<CharacterController, int> kvp in xpResult.CharacterXPGained)
             {
                 CharacterController character = kvp.Key;
-                int gained = kvp.Value;
                 bool leveledUp = xpResult.CharacterLeveledUp.ContainsKey(character) && xpResult.CharacterLeveledUp[character];
-                int level = xpResult.CharacterLevel.TryGetValue(character, out int lv) ? lv : 0;
-                int baseXp = xpResult.CharacterBaseXP.TryGetValue(character, out int bx) ? bx : 0;
-                int share = xpResult.CharacterXPAward.TryGetValue(character, out int sh) ? sh : gained;
-
-                string charName = character != null && character.Stats != null ? character.Stats.CharacterName : "Unknown";
-                string gainText = gained != share ? $", multiclass XP penalty: +{gained} XP" : $": +{gained} XP";
-                string levelUpTag = leveledUp ? " ⭐ LEVEL UP! ⭐" : string.Empty;
                 Color textColor = leveledUp ? new Color(0.58f, 1f, 0.58f) : Color.white;
-                CreateText(_contentParent, $"• {charName} (level {level}): {baseXp} / {partySize} = {share} XP{gainText}{levelUpTag}", 16, FontStyle.Normal, textColor);
+                CreateText(_contentParent, AwardLine(xpResult, character), 16, FontStyle.Normal, textColor);
             }
         }
 

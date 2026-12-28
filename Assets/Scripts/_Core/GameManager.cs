@@ -1795,6 +1795,9 @@ public partial class GameManager : MonoBehaviour
                 raceName: data.RaceName
             );
 
+            // A new character has just reached his level (PHB p.22, Table 3-2, CHR-199); level-ups queued below count.
+            stats.ExperiencePoints = ExperienceCalculator.GetXPForLevel(targetLevel);
+
             // The dice after 1st level were averaged (ClassProgression.CreationHitPoints); later Average level-ups
             // continue that pool (owner interpretation 2026-10-11, CRE-041).
             stats.AveragedHalfPointHitDice = ClassProgression.CreationHalfPointDice(data.HitDie, baseCreationLevel);

@@ -478,13 +478,13 @@ public static class RangerClassRulesTests
 
         // Fighter 2 / Ranger 1: Endurance comes at ranger level 3, not character level 3.
         CharacterStats multi = Build(2, "Fighter");
-        multi.AddExperience(ExperienceCalculator.GetXPForLevel(5));
-        AssertEq(multi.PendingLevelUps, 3, "Fighter 2 with 5th-level XP has three level-ups pending");
+        multi.PendingLevelUps = 3; // as character creation queues them; an award gives one level at most (PHB p.58)
         multi.ApplyPendingLevelUp("Ranger");
         Assert(multi.HasOwnFeat("Track") && !multi.HasOwnFeat("Endurance"), "Fighter 2/Ranger 1 gains Track, not Endurance");
         multi.ApplyPendingLevelUp("Ranger");
         multi.ApplyPendingLevelUp("Ranger");
         Assert(multi.HasOwnFeat("Endurance") && multi.RangerLevel == 3, "Endurance at ranger level 3 after the level-ups");
+        Assert(multi.PendingLevelUps == 0 && multi.Level == 5, "All three levels are taken: 5th character level", $"got {multi.PendingLevelUps} pending, level {multi.Level}");
     }
 
     private static void TestCompanionEffectiveDruidLevel()

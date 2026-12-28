@@ -2,7 +2,7 @@
 
 ## 1. Status
 
-> Status (2026-12-27): **being built. Launched by the owner on 2026-12-27; re-anchored on 15a8ba42 the same day; steps 1 to 10 are built (2026-12-27), the others are not.** The code was read on master 92865c31, and since then only documents changed (this plan and the lines that point to it), so the line numbers still hold: every file, line, member and issue named here was looked up again at 15a8ba42 (that it is there, not every statement about it). Corrected in the re-anchoring: the reflection list and the input pin (8.0), the counter list of step 29, the callers in step 36, the death sites of step 45, and the launch baseline (section 10). The compile check gives 0 errors and 464 warnings. Nothing here is verified in Play mode until its step is built. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
+> Status (2026-12-27): **being built. Launched by the owner on 2026-12-27; re-anchored on 15a8ba42 the same day; steps 1 to 11 are built (2026-12-27), the others are not.** The code was read on master 92865c31, and since then only documents changed (this plan and the lines that point to it), so the line numbers still hold: every file, line, member and issue named here was looked up again at 15a8ba42 (that it is there, not every statement about it). Corrected in the re-anchoring: the reflection list and the input pin (8.0), the counter list of step 29, the callers in step 36, the death sites of step 45, and the launch baseline (section 10). The compile check gives 0 errors and 464 warnings. Nothing here is verified in Play mode until its step is built. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
 
 58 steps in six blocks. When they are built, the loop can be played as the owner defined it: a 1st-level party of four, days of three or four hidden fights with two hours between them, and a day off in town where everything costs what the books say.
 
@@ -1112,6 +1112,13 @@ The start-of-leg party line also goes into the leg's trace as one "party" event,
 **Risks.** Until step 18 custom characters are levelled from 1st to 3rd by the same code (GM:2143-2147), so creation changes too: a custom fighter picks his feat on reaching 2nd, not 3rd; the number of feats at 3rd is the same. In a skirmish that stays so. From step 18 on nobody is levelled at the creation of a campaign, and this code runs first after a fight. So this step must stand **before** Step 18, or every new fighter misses his feat at 2nd in play.
 
 ### 11. One level for each award (`gl-chr080`)
+
+> **Built 2026-12-27,** whole; the runs are in `docs/TESTING.md` 3.2. What to know:
+>
+> - *What was lost* stands in the new `CombatXPResult.CharacterXPLost`, and the XP window names it (`CombatEndXPUI.AwardLine`); without that the window would have called the difference a multiclass penalty. **Step 12 changes the penalty and keeps the two apart.**
+> - *`CharacterXPGained` counts from the level's floor,* not from the total before: a hero below the floor (a test party made without `SetupCreatedCharacters`) is lifted first, which is no gain. An award of 0 gains 0.
+> - *Each fight is one award* (delegated RAW reading, 2026-12-27, `docs/systems/RULES_COVERAGE.md` 4.1): PHB p.58 speaks of the reward of one adventure, DMG p.36 lets the DM choose when to award. So a hero can gain a level after each fight of a day.
+> - *The campaigns:* the first leg of A3 moved in all 20 seeds, only by the XP in the `party` event. No award of the runs is cut.
 
 **Goal.** An award raises a character by one level at most; what goes beyond is lost.
 

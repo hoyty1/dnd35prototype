@@ -561,11 +561,11 @@
       "needs": "either",
       "skip": "",
       "expectThrow": "",
-      "passed": 38,
+      "passed": 62,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "CHR-004: PHB level thresholds, DMG Table 2-6 at each character's level, the DMG p.37 worked example; the blank cells by the delegated RAW reading of 2026-10-14 (* gives 0 with no floor, ** capped at CR level + 7, no encounter clamp, the 1st-3rd row read as 3rd)"
+      "notes": "Gameplay loop step 11 (2026-12-27; PHB p.22, p.58): one level for each award, also with a level still waiting, what is gained and lost in the result and in the XP window's line, and the XP of a new character through GameManager.SetupCreatedCharacters (6 assertions, Play mode only). CHR-004: PHB level thresholds, DMG Table 2-6 at each character's level, the DMG p.37 worked example; the blank cells by the delegated RAW reading of 2026-10-14 (* gives 0 with no floor, ** capped at CR level + 7, no encounter clamp, the 1st-3rd row read as 3rd)"
     },
     {
       "type": "Tests.Character.FatigueExhaustionTests",

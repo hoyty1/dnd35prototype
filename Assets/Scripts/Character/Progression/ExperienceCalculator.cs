@@ -80,8 +80,10 @@ public class ExperienceCalculator : MonoBehaviour
         public Dictionary<CharacterController, int> CharacterBaseXP = new Dictionary<CharacterController, int>();
         /// <summary>The character's share (base total / party size), before the multiclass XP penalty.</summary>
         public Dictionary<CharacterController, int> CharacterXPAward = new Dictionary<CharacterController, int>();
-        /// <summary>The XP the character actually gained (after the multiclass XP penalty).</summary>
+        /// <summary>The XP the character actually gained: after the multiclass XP penalty, and without <see cref="CharacterXPLost"/>.</summary>
         public Dictionary<CharacterController, int> CharacterXPGained = new Dictionary<CharacterController, int>();
+        /// <summary>The XP lost because an award raises a character by one level at most (PHB p.58); mostly 0.</summary>
+        public Dictionary<CharacterController, int> CharacterXPLost = new Dictionary<CharacterController, int>();
         public Dictionary<CharacterController, bool> CharacterLeveledUp = new Dictionary<CharacterController, bool>();
     }
 
@@ -110,7 +112,11 @@ public class ExperienceCalculator : MonoBehaviour
                 Debug.LogWarning($"[XP] Level-up mismatch for {charName}: AddExperience={addExperienceReportedLevelUp}, computed={leveledUp}");
             }
 
-            result.CharacterXPGained[character] = effectiveXpGain;
+            // Counted from the floor of his level: AddExperience lifts a total below it first, which is no gain. An award of 0
+            // adds nothing and lifts nothing.
+            int gained = effectiveXpGain > 0 ? newXp - Mathf.Max(oldXp, GetXPForLevel(oldLevel)) : 0;
+            result.CharacterXPGained[character] = gained;
+            result.CharacterXPLost[character] = Mathf.Max(0, effectiveXpGain - gained);
             result.CharacterLeveledUp[character] = leveledUp;
 
             Debug.Log($"[XP] {charName}: Level {oldLevel} → {newLevel}, LeveledUp={leveledUp}, XP {oldXp} → {newXp}");
@@ -128,7 +134,7 @@ public class ExperienceCalculator : MonoBehaviour
     /// Computes the encounter's XP without awarding it (DMG p.37 steps 1-6): for each character, look up every
     /// defeated monster's base award at that character's own level on Table 2-6, add them up and divide by the
     /// number of characters in the party, rounding down once (PHB p.304), as the DMG p.37 example does. Fills
-    /// everything in the result except CharacterXPGained and CharacterLeveledUp.
+    /// everything in the result except CharacterXPGained, CharacterXPLost and CharacterLeveledUp.
     /// </summary>
     public static CombatXPResult PreviewXPForCombat(List<CharacterController> party, List<CharacterController> defeatedEnemies)
     {

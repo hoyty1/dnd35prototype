@@ -5027,6 +5027,11 @@ public class CharacterStats
         return true;
     }
 
+    /// <summary>
+    /// Adds an award, less the multiclass penalty. One award raises a character by one level at most: what would carry him
+    /// past the next level stops 1 XP short of the one after it, and the rest is lost (PHB p.58, CHR-080). A level still
+    /// waiting (<see cref="PendingLevelUps"/>) counts as reached: <see cref="Level"/> holds it already. True when he gains a level.
+    /// </summary>
     public bool AddExperience(int xp)
     {
         int gain = Mathf.Max(0, xp);
@@ -5047,8 +5052,12 @@ public class CharacterStats
             ExperiencePoints = minimumXpForCurrentLevel;
         }
 
-        ExperiencePoints += adjustedGain;
-        Debug.Log($"[XP] {CharacterName} gained {adjustedGain} XP (raw {gain}, penalty active: {HasXPPenalty}) (Total: {ExperiencePoints})");
+        int most = ExperienceCalculator.GetXPForLevel(oldLevel + 2) - 1;
+        int lost = Mathf.Max(0, ExperiencePoints + adjustedGain - most);
+        ExperiencePoints += adjustedGain - lost;
+        Debug.Log($"[XP] {CharacterName} gained {adjustedGain - lost} XP (raw {gain}, penalty active: {HasXPPenalty}) (Total: {ExperiencePoints})");
+        if (lost > 0)
+            Debug.Log($"[XP] {CharacterName} loses {lost} XP: one level at a time (PHB p.58)");
 
         int newLevel = CalculateLevelFromXP(ExperiencePoints);
         bool leveledUp = newLevel > oldLevel;

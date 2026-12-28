@@ -194,7 +194,7 @@ namespace Tests.Scenarios
         public int Enemies, DungeonLevel, TableLevel, ComputedLevel;
         /// <summary>The list value of the items taken, and the value of the treasure roll alone, in gp; the game objects in the scene before the fight.</summary>
         public int LootedListGp, TreasureGp, SceneObjects;
-        /// <summary>A hero's share of the fight's XP, the average over the party; 0 before it is credited. Not <see cref="XpOf"/>, which holds what a hero below his level's floor is lifted by first (CHR-199).</summary>
+        /// <summary>A hero's share of the fight's XP, the average over the party; 0 before it is credited. Not <see cref="XpOf"/>, what a hero really gained: less by the multiclass penalty or by what one award may give (PHB p.58).</summary>
         public double XpEach;
         /// <summary>The hash of the fight's trace.</summary>
         public string TraceHash;
