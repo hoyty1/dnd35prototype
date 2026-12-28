@@ -32,7 +32,9 @@ namespace Tests.Scenarios
         /// "levelUpCon": heroes whose level-up counted another Constitution modifier than they have after the rest (CHR-195).
         /// "maxLegs": the most fights the campaign may play. "hash", "recordHash": of the fight's trace and of its leg.txt; equal
         /// in two runs of the same call, they say that nothing moved. "statsErrors": numbers of this line that could not be read
-        /// and stand at 0.
+        /// and stand at 0. The last six since step 25: "gameDay", "gameFight", "fightsPlanned", "levelAtRoll" and "daysOff" are
+        /// the game's own count in campaign mode, empty in the skirmish, where "day" and "fightOfDay" are labels of the
+        /// harness; "clockStart": the campaign's clock when the fight begins.
         /// </summary>
         public static readonly string[] LegColumns =
         {
@@ -40,7 +42,8 @@ namespace Tests.Scenarios
             "hpLostPct", "spellLevelsPct", "dailyUsesSpent", "heroesDown", "heroesDead", "xpEach", "levelsGained", "coins",
             "itemsTaken", "itemsListGp", "goldAfter", "legCheck", "errorsBetween", "restsSoFar", "clock", "day", "fightOfDay",
             "fightsToday", "startLevel", "scenario", "stop", "heroes", "treasureGp", "objects", "levelUpCon",
-            "maxLegs", "hash", "recordHash", "statsErrors"
+            "maxLegs", "hash", "recordHash", "statsErrors",
+            "gameDay", "gameFight", "fightsPlanned", "levelAtRoll", "clockStart", "daysOff"
         };
 
         /// <summary>
@@ -125,7 +128,9 @@ namespace Tests.Scenarios
                 .Set("levelUpCon", string.Join("; ", leg.AfterRest.Where(h => (leg.Hero(leg.AfterLoot, h.Key)?.PendingLevelUps ?? 0) > 0 && h.LastLevelUpCon != h.ConMod)
                     .Select(h => h.Key + " " + Signed(h.LastLevelUpCon) + " for " + Signed(h.ConMod))))
                 .Set("maxLegs", run.MaxLegs).Set("hash", leg.TraceHash).Set("recordHash", leg.RecordHash)
-                .Set("statsErrors", string.Join("; ", leg.StatsErrors));
+                .Set("statsErrors", string.Join("; ", leg.StatsErrors))
+                .Set("gameDay", leg.GameDay).Set("gameFight", leg.GameFight).Set("fightsPlanned", leg.FightsPlanned)
+                .Set("levelAtRoll", leg.LevelAtRoll).Set("clockStart", leg.ClockStart).Set("daysOff", leg.DaysOff);
             return Line(LegColumns, row);
         }
 
@@ -236,7 +241,7 @@ namespace Tests.Scenarios
         {
             List<LegRow> all = rows.ToList();
             return new JsonObj().Set("fights", all.Count).Set("won", all.Count(r => r.Won)).Set("campaignsLost", all.Count(r => r.Lost))
-                .Set("stalemates", all.Count(r => r.Drawn)).Set("heroesDown", all.Sum(r => r.Int("heroesDown"))).Set("heroesDead", all.Sum(r => r.Int("heroesDead")));
+                .Set("stalemates", all.Count(r => r.Drawn)).Set("heroesDown", all.Sum(r => r.Int("heroesDown"))).Set("heroesDownPerFight", Mean(all, r => r.Num("heroesDown"))).Set("heroesDead", all.Sum(r => r.Int("heroesDead")));
         }
 
         /// <summary>
@@ -273,6 +278,15 @@ namespace Tests.Scenarios
             foreach (IGrouping<int, LegRow> g in done.GroupBy(r => r.Int("fightOfDay")).OrderBy(g => g.Key))
                 byFight.Set(g.Key.ToString(CultureInfo.InvariantCulture), Count(g));
 
+            // A day is one of a campaign; its last may have been cut short by a defeat or by the cap.
+            List<List<LegRow>> days = campaigns.SelectMany(c => c.Where(r => r.Finished).GroupBy(r => r.Int("day")).Select(d => d.ToList())).ToList();
+            var perDay = new JsonObj().Set("begun", days.Count).Set("allFightsWon", days.Count(d => d.Count(r => r.Won) == d[0].Int("fightsToday")))
+                .Set("wonPerDay", days.Count > 0 ? (object)Math.Round(days.Average(d => d.Count(r => r.Won)), 1) : null);
+            // The rows of the DMG tables that ended a campaign at 1st level, the deadliest first.
+            var deadlyRows = done.Where(r => r.Int("partyLevel") == 1).GroupBy(r => r.Str("encounter") + " (table " + r.Str("elTable") + ")")
+                .Select(g => (row: g.Key, lost: g.Count(r => r.Lost), met: g.Count())).Where(r => r.lost > 0)
+                .OrderByDescending(r => r.lost).ThenBy(r => r.row, StringComparer.Ordinal).Select(r => r.row + ": " + r.lost + " of " + r.met).ToList();
+
             double levels = won.Sum(LevelsEach);
             var treasure = new JsonObj();
             foreach (IGrouping<int, LegRow> g in won.Where(r => r.Int("elTable") > 0).GroupBy(r => r.Int("elTable")).OrderBy(g => g.Key))
@@ -307,7 +321,7 @@ namespace Tests.Scenarios
                 .Set("errorsBetween", rows.Sum(r => r.Int("errorsBetween"))).Set("legsWithCheckNotes", rows.Count(r => r.Str("legCheck").Length > 0))
                 .Set("legsWithStatsErrors", rows.Count(r => r.Str("statsErrors").Length > 0))
                 .Set("objectsAtStart", campaigns.Count > 0 ? rows.Min(r => r.Int("objects")) + " to " + rows.Max(r => r.Int("objects")) : null)
-                .Set("byPartyLevel", byLevel).Set("byFightOfDay", byFight)
+                .Set("byPartyLevel", byLevel).Set("byFightOfDay", byFight).Set("fightDays", perDay).Set("lostAtFirstLevelTo", deadlyRows)
                 .Set("fightsPerLevel", new JsonObj().Set("wonFights", won.Count).Set("levelsPerHero", Math.Round(levels, 2))
                     .Set("wonFightsPerLevel", levels > 0 ? (object)Math.Round(won.Count / levels, 1) : null).Set("book", FightsPerLevelBook))
                 .Set("treasureByTableLevel", treasure).Set("wealthOnReachingLevel", wealthAt)

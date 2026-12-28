@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
+using Random = UnityEngine.Random;
 
 namespace Tests.Scenarios
 {
@@ -22,6 +23,7 @@ namespace Tests.Scenarios
             Debug.Log("====== CAMPAIGN RUN TESTS (gameplay loop step 4) ======");
             TestDays();
             TestSeedsAndIds();
+            TestDayDice();
             TestValidation();
             TestOption();
             TestEnds();
@@ -90,6 +92,32 @@ namespace Tests.Scenarios
             Assert(!ScenarioRunner.CanPairInformation(run.Def), "info=pair leaves a campaign out");
         }
 
+        /// <summary>A fight day has dice of its own (step 25), and who waits out the breaks.</summary>
+        private static void TestDayDice()
+        {
+            Assert(CampaignRun.DaySeed(7, 2) == 7000523 && Enumerable.Range(1, 20).All(day => CampaignRun.DaySeed(7, day) > CampaignRun.LegSeed(7, 99)),
+                "The days' seeds are apart from those of the legs, of which there are at most 99");
+            CampaignSpec Days(bool waits = false) => new CampaignSpec { Mode = SessionMode.Campaign, WaitsOutBreaks = waits };
+            DayPolicy policy = new CampaignRun(Def(Days()), 7, 1, null).Days;
+            string Rolled(int before, int day)
+            {
+                Random.InitState(before); // what the fight before left of the dice
+                float next = Random.value;
+                Random.InitState(before);
+                FightDay rolled = null;
+                policy.WithDayDice(day, () => rolled = FightDayRoller.Roll(day, 1));
+                return string.Join("; ", rolled.Fights.Select(f => f.Definition.Name + " " + f.SpawnSeed)) + (Random.value == next ? "" : "; the dice moved on");
+            }
+            Random.State outside = Random.state;
+            string first = Rolled(1, 2), second = Rolled(2, 2), other = Rolled(1, 3);
+            Random.state = outside;
+            Assert(first == second && first != other && !first.Contains("the dice moved on"),
+                "Whatever was rolled before, a day is the same, the next day is another, and the dice outside go on where they were", first + " / " + second + " / " + other);
+            Assert(!policy.WaitsOutBreaks && new CampaignRun(Def(Days(true)), 7, 1, null).Days.WaitsOutBreaks && new CampaignRun(Def(Days()), 7, 1, null, fullBreaks: true).Days.WaitsOutBreaks
+                   && new CampaignRun(Def(new CampaignSpec()), 7, 1, null, fullBreaks: true).Days == null,
+                "A party waits out its breaks by its scenario or by break=full, and the skirmish has no breaks");
+        }
+
         private static void TestValidation()
         {
             Assert(Def(new CampaignSpec()).Validate().Count == 0, "A campaign with a party of its start level is valid");
@@ -121,6 +149,10 @@ namespace Tests.Scenarios
             Assert(o != null && error == null && o.Multiclass == "Wizard" && o.ToString().EndsWith(";multiclass=Wizard")
                    && RunOptions.Parse("", out _).Multiclass == null && RunOptions.Parse("multiclass=adept", out _) == null,
                 "multiclass= takes a class a hero may have, by its own name, and nobody multiclasses without it", error);
+            o = RunOptions.Parse("break=full", out error);
+            Assert(o != null && error == null && o.FullBreaks && o.ToString().EndsWith(";break=full") && !RunOptions.Parse("break=none", out _).FullBreaks
+                   && !RunOptions.Parse("", out _).FullBreaks && RunOptions.Parse("break=half", out _) == null,
+                "break=full is read and written, without it or with break=none the party sets out at once, and anything else is refused", error);
             string hint = ScenarioCatalog.NoMatch("campaign/test/leg-07");
             Assert(hint.Contains("'campaign/test' ") && hint.Contains("legs=7,") && !ScenarioCatalog.NoMatch("rules/x").Contains("legs="), "A leg's id as a filter names the campaign and legs= to run in its place", hint);
         }

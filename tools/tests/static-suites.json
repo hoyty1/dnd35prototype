@@ -2755,22 +2755,22 @@
       "needs": "either",
       "skip": "",
       "expectThrow": "",
-      "passed": 24,
+      "passed": 28,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "Gameplay loop step 4 (2026-12-27): the bookkeeping of the harness's campaigns (CampaignRun, CampaignSpec) without a fight: days and fights of the day, the legs' seeds and ids, a job of no campaign keeping its own seed, the validation, the legs= and postfight= options (the second since step 5), the skipped checks, the won fights and which ends leave a campaign to be played again. The legs themselves are played by campaign/smoke. Since step 7: the multiclass= option. Since step 8: after which legs the party rests (LegCarry), and Day and CarryOn are valid; 24 assertions."
+      "notes": "Gameplay loop step 4 (2026-12-27): the bookkeeping of the harness's campaigns (CampaignRun, CampaignSpec) without a fight: days and fights of the day, the legs' seeds and ids, a job of no campaign keeping its own seed, the validation, the legs= and postfight= options (the second since step 5), the skipped checks, the won fights and which ends leave a campaign to be played again. The legs themselves are played by campaign/smoke. Since step 7: the multiclass= option. Since step 8: after which legs the party rests (LegCarry), and Day and CarryOn are valid. Since step 25 (2026-12-28): the seed of a fight day, that a day is the same whatever was rolled before it and leaves the dice outside alone, who waits out the breaks, and the break= option; 28 assertions."
     },
     {
       "type": "Tests.Scenarios.CampaignStatsTests",
       "needs": "either",
       "skip": "",
       "expectThrow": "",
-      "passed": 30,
+      "passed": 34,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "Gameplay loop step 9 (2026-12-27): the numbers of the campaign soak (CampaignStats) on records made by hand: the columns of campaign-legs.tsv and campaign-party.tsv keep their places, what a leg's line counts (hit points and spell levels lost, daily uses, down and dead, loot, rests, a Constitution modifier of a spell in a level-up, CHR-195), the party's lines and the trace's party event, the report over a campaign lost in its first fight, one lost to poison after its victory, one that was cut off, one with a fault after its fight, one that plays all its fights and one played again, and the merge of several runs (in a temporary folder); 30 assertions."
+      "notes": "Gameplay loop step 9 (2026-12-27): the numbers of the campaign soak (CampaignStats) on records made by hand: the columns of campaign-legs.tsv and campaign-party.tsv keep their places, what a leg's line counts (hit points and spell levels lost, daily uses, down and dead, loot, rests, a Constitution modifier of a spell in a level-up, CHR-195), the party's lines and the trace's party event, the report over a campaign lost in its first fight, one lost to poison after its victory, one that was cut off, one with a fault after its fight, one that plays all its fights and one played again, and the merge of several runs (in a temporary folder). Since step 25 (2026-12-28): the six columns of the game's own days, empty in the skirmish and in no hash, the fights won a day, and the table rows that ended a campaign at 1st level; 34 assertions."
     },
     {
       "type": "Tests.Scenarios.SoakStatsColumnsTests",

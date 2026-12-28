@@ -269,7 +269,7 @@ namespace Tests.Scenarios
         /// <see cref="DayPolicy"/> answers between the fights, and everybody stands where the game puts him.
         /// </summary>
         public SessionMode Mode = SessionMode.Skirmish;
-        /// <summary>In campaign mode: the party waits all but the last minute of each break; else it sets out at once.</summary>
+        /// <summary>In campaign mode: the party waits all but the last minute of each break; else it sets out at once. The run's break=full wins.</summary>
         public bool WaitsOutBreaks;
         /// <summary>The level the party starts at, 1 or 3 (the old ready-made party); its Quick Start actors must be of it.</summary>
         public int StartLevel = 1;

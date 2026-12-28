@@ -8,16 +8,20 @@ namespace Tests.Scenarios
     /// every job. In a job of one fight the gate says no: the loot window opens at once, as in play, and the job ends there.
     /// In a campaign's leg the gate waits until the runner has taken the leg's last snapshot (<see cref="OpenGate"/>), so
     /// that neither the aftermath nor a policy touches the party before it. What comes after the reset is the game's own
-    /// (GameManager.GoOnAfterFight): the encounter list, or in campaign mode the day, which <see cref="DayPolicy"/> answers. A leg's decider also says whether the party rests
-    /// after it (<see cref="CampaignRun.RestsAfter"/>; gameplay loop step 8).
+    /// (GameManager.GoOnAfterFight): the encounter list, or in campaign mode the day, which <see cref="DayPolicy"/> answers,
+    /// with dice of its own for a day that is rolled there; a break between two fights of a day keeps the leg's. A leg's decider also says whether the party rests after it
+    /// (<see cref="CampaignRun.RestsAfter"/>; gameplay loop step 8).
     /// </summary>
     internal class HarnessPostFightDecider : IPostFightDecider
     {
         private readonly bool _waits, _fullRest;
+        private readonly DayPolicy _days;
         private Action<bool> _gate;
 
-        public HarnessPostFightDecider(bool campaign, bool fullRest = true)
+        /// <param name="days">Null in the skirmish.</param>
+        public HarnessPostFightDecider(bool campaign, bool fullRest = true, DayPolicy days = null)
         {
+            _days = days;
             _waits = campaign;
             _fullRest = fullRest;
         }
@@ -53,7 +57,15 @@ namespace Tests.Scenarios
         /// <summary>The job's CampaignPolicy answers it (ScenarioHooks.LevelUpDecider), whoever answers the rest.</summary>
         public void RunLevelUps(GameManager gm, PostFightContext ctx, Action done) => UiPostFightDecider.Instance.RunLevelUps(gm, ctx, done);
 
-        public void OnFinished(GameManager gm, PostFightContext ctx) => UiPostFightDecider.Instance.OnFinished(gm, ctx);
+        public void OnFinished(GameManager gm, PostFightContext ctx)
+        {
+            FightDay day = _days != null ? gm.Campaign.NextDay : null;
+            // The next day is rolled only after a day's last fight. GoOnAfterFight counts this one, so it is not in Fought yet.
+            if (day == null || day.Fought + 1 < day.Fights.Count)
+                UiPostFightDecider.Instance.OnFinished(gm, ctx);
+            else
+                _days.WithDayDice(day.Number + 1, () => UiPostFightDecider.Instance.OnFinished(gm, ctx));
+        }
     }
 
     /// <summary>
@@ -65,7 +77,7 @@ namespace Tests.Scenarios
         private readonly Action _afterExperience;
 
         /// <param name="afterExperience">Runs once the loot is taken and the XP credited, before the level-ups and the rest.</param>
-        public PolicyPostFightDecider(Action afterExperience, bool fullRest = true) : base(campaign: true, fullRest) => _afterExperience = afterExperience;
+        public PolicyPostFightDecider(Action afterExperience, bool fullRest = true, DayPolicy days = null) : base(campaign: true, fullRest, days) => _afterExperience = afterExperience;
 
         public override void ChooseLoot(GameManager gm, PostFightContext ctx, Action done)
         {

@@ -25,6 +25,8 @@ namespace Tests.Scenarios
             yield return ScenarioCatalog.Safe("CampaignScenarios campaign/chain-smoke-wait", () => ChainSmoke("campaign/chain-smoke-wait", waits: true));
             yield return ScenarioCatalog.Safe("CampaignScenarios campaign/dmg-dungeon", () => DmgDungeon("campaign/dmg-dungeon", 1));
             yield return ScenarioCatalog.Safe("CampaignScenarios campaign/dmg-dungeon-3rd", () => DmgDungeon("campaign/dmg-dungeon-3rd", 3));
+            yield return ScenarioCatalog.Safe("CampaignScenarios campaign/owner-day", () => OwnerDay("campaign/owner-day", 1, 15));
+            yield return ScenarioCatalog.Safe("CampaignScenarios campaign/owner-day-3", () => OwnerDay("campaign/owner-day-3", 3, 8));
         }
 
         // ── campaign/smoke ──────────────────────────────────────────────
@@ -294,7 +296,7 @@ namespace Tests.Scenarios
         /// </summary>
         private static ScenarioDef ChainSmoke(string id, bool waits)
         {
-            long pause = waits ? CampaignLoop.BreakRounds - SpellDurationRules.RoundsPerMinute : 0;
+            long Pause(CampaignRun run) => run.Days.WaitsOutBreaks ? CampaignLoop.BreakRounds - SpellDurationRules.RoundsPerMinute : 0; // break=full waits too
             const long firstFight = SpellDurationRules.RoundsPerHour, dayOne = 2 * SpellDurationRules.RoundsPerDay; // from 7:00 on day 1
             var spec = new CampaignSpec { Mode = SessionMode.Campaign, WaitsOutBreaks = waits, MaxLegs = 6, KeepStartingStash = false }
             .Check("Six won fights, three a day", run => First(run, l =>
@@ -303,8 +305,8 @@ namespace Tests.Scenarios
                 l => run.Legs.Count + " legs, " + run.StopReason + "; day " + l.Leg.Day + ", fight " + l.Leg.FightOfDay + " of " + l.Leg.FightsToday + ", " + l.Outcome))
             .Check("The first fight of a day begins at 8:00, that of day 2 after two nights and a whole free day (R3, R10)", run => First(run, l =>
                 l.Leg.FightOfDay > 1 || l.ClockStart == firstFight + (l.Leg.Day - 1) * dayOne, l => "at " + l.ClockStart))
-            .Check(waits ? "A party that waits starts the next fight a minute before the two hours are over (W10)" : "A party that sets out at once starts the next fight in the round after the last one's end (W10)",
-                run => First(run, l => l.Leg.FightOfDay == 1 || l.ClockStart == run.Legs[l.Leg.Number - 2].ClockEnd + pause,
+            .Check("A party that sets out at once starts the next fight in the round after the last one's end, one that waits a minute before the two hours are over (W10)",
+                run => First(run, l => l.Leg.FightOfDay == 1 || l.ClockStart == run.Legs[l.Leg.Number - 2].ClockEnd + Pause(run),
                     l => run.Legs[l.Leg.Number - 2].ClockEnd + " -> " + l.ClockStart))
             .Check("The player is asked once for each stage, and the second day is rolled before the day off is shown", run =>
             {
@@ -358,12 +360,8 @@ namespace Tests.Scenarios
         /// stay "one leg, one roll": later steps of the loop are compared with its first runs.
         /// </summary>
         private static ScenarioDef DmgDungeon(string id, int startLevel)
-            => Scenario.Define(id, "AI-vs-AI campaign: the Quick Start party, from level " + startLevel + ", through one DMG dungeon random encounter after another")
-                .Tags("campaign")
+            => AiFights(Scenario.Define(id, "AI-vs-AI campaign: the Quick Start party, from level " + startLevel + ", through one DMG dungeon random encounter after another")
                 .Covers("DMG p.78 Random Dungeon Encounters", "ITM-042")
-                .MaxRounds(30)
-                .WallCap(600f)
-                .Awareness(AwarenessMode.Rule)
                 .Campaign(new CampaignSpec
                 {
                     StartLevel = startLevel,
@@ -372,7 +370,33 @@ namespace Tests.Scenarios
                 .Pc("fighter", ActorSource.QuickStart("Fighter", startLevel), 6, 9)
                 .Pc("rogue", ActorSource.QuickStart("Rogue", startLevel), 6, 11)
                 .Pc("cleric", ActorSource.QuickStart("Cleric", startLevel), 4, 9)
-                .Pc("wizard", ActorSource.QuickStart("Wizard", startLevel), 4, 11)
+                .Pc("wizard", ActorSource.QuickStart("Wizard", startLevel), 4, 11));
+
+        // ── campaign/owner-day, campaign/owner-day-3 ────────────────────
+
+        /// <summary>
+        /// The loop as the owner defined it, played by the AI (gameplay loop step 25; docs/TESTING.md 3.5): the game rolls and
+        /// holds the days, three fights each and four from 3rd level on, and leads from fight to fight; the party buys nothing
+        /// and sets out at once, or with break=full at the end of each break. From 1st level the party begins as Play Now!
+        /// begins a campaign. What the runner fails a leg for is in <see cref="DayPolicy.ProblemsAtTheStart"/> and
+        /// <see cref="DayPolicy.ShownBetweenFights"/>; how the party fares is a finding.
+        /// </summary>
+        private static ScenarioDef OwnerDay(string id, int startLevel, int maxLegs)
+            => AiFights(Scenario.Define(id, "AI-vs-AI campaign: the Quick Start party, from level " + startLevel + ", through the fight days that the game rolls, with breaks and days off")
+                .Covers("DMG p.41", "DMG p.49")
+                .Campaign(new CampaignSpec { Mode = SessionMode.Campaign, StartLevel = startLevel, MaxLegs = maxLegs, KeepStartingStash = false })
+                .PcPlacedByGame("fighter", ActorSource.QuickStart("Fighter", startLevel))
+                .PcPlacedByGame("rogue", ActorSource.QuickStart("Rogue", startLevel))
+                .PcPlacedByGame("cleric", ActorSource.QuickStart("Cleric", startLevel))
+                .PcPlacedByGame("wizard", ActorSource.QuickStart("Wizard", startLevel)));
+
+        /// <summary>What the AI-vs-AI campaigns share: awareness by the rule, the round cap of the soaks, and any end the game declares.</summary>
+        private static ScenarioDef AiFights(ScenarioBuilder campaign)
+            => campaign
+                .Tags("campaign")
+                .MaxRounds(30)
+                .WallCap(600f)
+                .Awareness(AwarenessMode.Rule)
                 .Expect("The fight runs to an end the game declares itself, or to the round cap (CORE-011, CORE-037)",
                     Expect.Outcome(Outcome.Victory, Outcome.Defeat, Outcome.Stalemate))
                 .Expect("The generated encounter is on the field and somebody acts", v =>

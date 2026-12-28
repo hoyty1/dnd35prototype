@@ -86,6 +86,12 @@ namespace Tests.Scenarios
         /// his own (CampaignPolicy; gameplay loop step 7). Null: nobody multiclasses. Other jobs ignore it.
         /// </summary>
         public string Multiclass;
+        /// <summary>
+        /// break=full: the party of a campaign in campaign mode waits all but the last minute of every break; break=none, the
+        /// default: it sets out at once, unless its scenario waits (the two ends of what the player may choose, the owner's
+        /// decision W10; gameplay loop step 25). Other jobs ignore it.
+        /// </summary>
+        public bool FullBreaks;
 
         public const float DefaultWallCapSeconds = 120f;
 
@@ -135,6 +141,10 @@ namespace Tests.Scenarios
                     case "multiclass":
                         o.Multiclass = ReadyMadeCharacters.Classes.FirstOrDefault(c => string.Equals(c, val, StringComparison.OrdinalIgnoreCase));
                         if (o.Multiclass == null) { error = "multiclass must be one of " + string.Join(", ", ReadyMadeCharacters.Classes); return null; }
+                        break;
+                    case "break":
+                        if (val != "full" && val != "none") { error = "break must be full or none"; return null; }
+                        o.FullBreaks = val == "full";
                         break;
                     case "sweep":
                         if (!int.TryParse(val, out int sw) || sw < 1 || sw > 200) { error = "sweep must be 1-200"; return null; }
@@ -244,7 +254,8 @@ namespace Tests.Scenarios
                + (Probe ? ";probe=on" : "")
                + (Legs.HasValue ? ";legs=" + Legs : "")
                + (PostFight != PostFightMode.Windows ? ";postfight=policy" : "")
-               + (Multiclass != null ? ";multiclass=" + Multiclass : "");
+               + (Multiclass != null ? ";multiclass=" + Multiclass : "")
+               + (FullBreaks ? ";break=full" : "");
 
         /// <summary>The playback a job runs with: the playback= option, else timed in watch mode and instant otherwise.</summary>
         public PlaybackMode PlaybackFor(string mode) => Playback ?? (mode == "watch" ? PlaybackMode.Timed : PlaybackMode.Instant);
@@ -889,7 +900,7 @@ namespace Tests.Scenarios
                         };
                         if (def.Campaign != null)
                         {
-                            var campaign = new CampaignRun(def, seed, rep, options.Legs);
+                            var campaign = new CampaignRun(def, seed, rep, options.Legs, options.FullBreaks);
                             campaign.Enter(job, campaign.NextLeg(null, def.Campaign.StartLevel));
                         }
                         Jobs.Add(job);
@@ -1562,6 +1573,15 @@ namespace Tests.Scenarios
             record.GoldStart = gm.PartyGold;
             record.StashStart = gm.PartyStash != null ? gm.PartyStash.Count : 0;
             record.ClockStart = gm.Campaign.Clock.Now;
+            if (job.Campaign.Days != null)
+            {
+                FightDay day = gm.Campaign.NextDay;
+                record.GameDay = day.Number;
+                record.GameFight = day.Fought + 1;
+                record.FightsPlanned = day.Fights.Count;
+                record.LevelAtRoll = day.PartyLevelAtRoll;
+                record.DaysOff = job.Campaign.Days.DaysOff;
+            }
             record.Members = gm.Campaign.Members.Select(m => m.Id).ToList();
             List<CharacterController> party = job.Def.Actors.Where(a => a.Source.IsPcSlot).Select(a => job.Ctx.Actors[a.Key]).ToList();
             if (gm.Campaign.Members.Count != party.Count || party.Any(c => gm.Campaign.MemberOf(c) == null))
@@ -2052,10 +2072,16 @@ namespace Tests.Scenarios
             if (!job.PartyCarriedOver)
             {
                 gm.Harness_CloseScreensBetweenFights(); // the harness boots in the skirmish
-                string reason = gm.Harness_SetupPartyFromCreation(BuildCreationParty(job.Def, false));
+                CharacterCreationData[] party = BuildCreationParty(job.Def, false);
+                // As Play Now! begins a campaign: the PHB package of each class and its gold. A party of 3rd level, which no
+                // campaign begins with, has the classes' own kits, as in the old soaks, and an empty purse.
+                if (campaign.Spec.StartLevel == 1)
+                    foreach (CharacterCreationData hero in party)
+                        hero.TakePackage(StartingKits.For(hero.ClassName)[0].Id);
+                string reason = gm.Harness_SetupPartyFromCreation(party);
                 if (reason != null)
                     throw new InvalidOperationException("party setup: " + reason);
-                gm.Harness_RunCreationLevelUps(); // nobody has one: the first day is rolled and its morning begins
+                campaign.Days.WithDayDice(1, gm.Harness_RunCreationLevelUps); // nobody has one: the first day is rolled and its morning begins
             }
             GeneratedActors foes = campaign.Days.SetOut(gm);
             job.LegRecord.Errors.AddRange(campaign.Days.ProblemsAtTheStart(gm, job.Leg, job.PartyCarriedOver ? campaign.Legs[job.Leg.Number - 2] : null));
@@ -2281,8 +2307,8 @@ namespace Tests.Scenarios
             ScenarioHooks.ScriptedTurn = ScenarioHooks.SafeTurn(job.GetScriptedTurn);
             // After the fight (gameplay loop step 5): nothing new touches a creature before the job's last snapshot.
             job.PostFight = job.Campaign == null ? new HarnessPostFightDecider(campaign: false)
-                : job.Options.PostFight == PostFightMode.Policy ? new PolicyPostFightDecider(() => RecordAfterLoot(job, gm), job.Campaign.RestsAfter(job.Leg))
-                : new HarnessPostFightDecider(campaign: true, fullRest: job.Campaign.RestsAfter(job.Leg));
+                : job.Options.PostFight == PostFightMode.Policy ? new PolicyPostFightDecider(() => RecordAfterLoot(job, gm), job.Campaign.RestsAfter(job.Leg), job.Campaign.Days)
+                : new HarnessPostFightDecider(campaign: true, fullRest: job.Campaign.RestsAfter(job.Leg), days: job.Campaign.Days);
             ScenarioHooks.PostFightDecider = job.PostFight;
             if (job.Campaign != null)
                 ScenarioHooks.LevelUpDecider = new CampaignPolicy(job.Options.Multiclass, line => job.LegRecord.LevelUps.Add(line));

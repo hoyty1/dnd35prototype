@@ -191,6 +191,12 @@ namespace Tests.Scenarios
         public int GoldStart, GoldEnd, Coins, StashStart, StashEnd;
         /// <summary>The campaign's clock before and after the fight, in rounds. It stays out of the record's lines (gameplay loop step 14).</summary>
         public long ClockStart, ClockEnd;
+        /// <summary>
+        /// In campaign mode, as the game itself has it (the leg's own day is the harness's count): the fight day, the fight of
+        /// it, the fights rolled for it, the party's level at that roll, and the days off so far. Null in the skirmish. Outside
+        /// the record's lines too.
+        /// </summary>
+        public int? GameDay, GameFight, FightsPlanned, LevelAtRoll, DaysOff;
         /// <summary>The ids of the party's members at the start. They are random, so they stay out of the record's lines.</summary>
         public List<string> Members = new List<string>();
         public readonly List<string> Looted = new List<string>();
@@ -296,18 +302,22 @@ namespace Tests.Scenarios
         /// <summary>True for an end that is a result of the campaign, false for a fault, an abort or a leg that ended as an error.</summary>
         public static bool IsResult(string stop) => stop == Lost || stop == LostAfterVictory || stop == Stalemate || stop == AllPlayed;
 
-        public CampaignRun(ScenarioDef def, int seed, int rep, int? maxLegs)
+        /// <param name="fullBreaks">The run's break=full.</param>
+        public CampaignRun(ScenarioDef def, int seed, int rep, int? maxLegs, bool fullBreaks = false)
         {
             Def = def;
             Seed = seed;
             Rep = rep;
             MaxLegs = maxLegs ?? def.Campaign.MaxLegs;
             if (def.Campaign.Mode == SessionMode.Campaign)
-                Days = new DayPolicy(def.Campaign.WaitsOutBreaks);
+                Days = new DayPolicy(seed, fullBreaks || def.Campaign.WaitsOutBreaks);
         }
 
         /// <summary>The seed of one leg's dice.</summary>
         public static int LegSeed(int campaignSeed, int leg) => unchecked(campaignSeed * 1000003 + leg);
+
+        /// <summary>The seed of the dice a fight day is rolled with in campaign mode (step 25), apart from the legs' (at most 99).</summary>
+        public static int DaySeed(int campaignSeed, int day) => unchecked(campaignSeed * 1000003 + 500 + day);
 
         /// <summary>The first leg, or the one after <paramref name="before"/>: the same day while it has fights left, else the next.</summary>
         public CampaignLeg NextLeg(CampaignLeg before, int partyLevel)

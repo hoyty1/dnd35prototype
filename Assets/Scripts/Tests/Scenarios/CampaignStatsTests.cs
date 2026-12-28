@@ -106,7 +106,7 @@ namespace Tests.Scenarios
             string legs = string.Join(" ", CampaignStats.LegColumns);
             Assert(legs.StartsWith("seed rep leg partyLevel dungeonLevel encounter enemies elTable elCode outcome rounds hpLostPct spellLevelsPct dailyUsesSpent heroesDown "
                     + "heroesDead xpEach levelsGained coins itemsTaken itemsListGp goldAfter legCheck errorsBetween restsSoFar clock day fightOfDay fightsToday startLevel "
-                    + "scenario stop heroes treasureGp objects levelUpCon maxLegs hash recordHash statsErrors", StringComparison.Ordinal), "The columns of campaign-legs.tsv keep their places", legs);
+                    + "scenario stop heroes treasureGp objects levelUpCon maxLegs hash recordHash statsErrors gameDay gameFight fightsPlanned levelAtRoll clockStart daysOff", StringComparison.Ordinal), "The columns of campaign-legs.tsv keep their places", legs);
             string party = string.Join(" ", CampaignStats.PartyColumns);
             Assert(party.StartsWith("seed rep leg moment hero hp maxHp nonlethal slotsLeft usesLeft conditions spells abilityHarm diseases poisons xp classLevels consumables "
                     + "scenario state conMod levelUpCon", StringComparison.Ordinal), "The columns of campaign-party.tsv keep their places", party);
@@ -144,6 +144,12 @@ namespace Tests.Scenarios
             Assert(Field(line, "levelUpCon") == "a +3 for +1", "A hero whose new level counted a spell's Constitution is named (CHR-195)", Field(line, "levelUpCon"));
             got = Fields(line, "maxLegs", "hash", "statsErrors");
             Assert(got == "12 abc the loot's value: x" && Field(line, "recordHash") == ScenarioTrace.Hash(leg.Lines()), "The cap, the hashes of trace and record, and a number that could not be read", got);
+            string record = Field(line, "recordHash");
+            string[] game = { "gameDay", "gameFight", "fightsPlanned", "levelAtRoll", "clockStart", "daysOff" };
+            Assert(Fields(line, game) == "    0 ", "In the skirmish the game counts no days", "'" + Fields(line, game) + "'");
+            leg.GameDay = 2; leg.GameFight = 1; leg.FightsPlanned = 3; leg.LevelAtRoll = 1; leg.ClockStart = 29400; leg.DaysOff = 1;
+            line = CampaignStats.LegLine(run, leg);
+            Assert(Fields(line, game) == "2 1 3 1 29400 1" && Field(line, "recordHash") == record, "In campaign mode its days are in the line, and not in the record's hash", Fields(line, game));
         }
 
         private static void TestPartyLines()
@@ -174,6 +180,13 @@ namespace Tests.Scenarios
             string got = string.Join(" ", new[] { "campaigns", "fights", "unfinished" }.Select(k => At(report, Group(), k))) + " " + At(report, Group(), "stops", "lost") + " "
                 + At(report, Group(), "byPartyLevel", "1", "campaignsLost") + " " + At(report, Group(), "byFightOfDay", "1", "campaignsLost") + " " + At(report, Group(), "byFightOfDay", "1", "heroesDead");
             Assert(got == "1 1 0 1 1 1 1", "A campaign lost in its first fight is one lost campaign, by level and by fight of the day", got);
+            CampaignRun later = Run(5);
+            Add(later, Outcome.Victory, 1, 0, 25);
+            Add(later, Outcome.Defeat, 1, 25, 0, stop: CampaignRun.Lost);
+            CampaignRun higher = Run(6);
+            Add(higher, Outcome.Defeat, 2, 25, 0, stop: CampaignRun.Lost);
+            var lostTo = (CampaignStats.Aggregate("r", new[] { run, later, higher }).Get(Group()) as JsonObj)?.Get("lostAtFirstLevelTo") as List<string>;
+            Assert(lostTo != null && lostTo.SequenceEqual(new[] { "1d4 rats (table 1): 2 of 3" }), "The rows that ended a campaign at 1st level, with how often they were met there", lostTo != null ? string.Join(", ", lostTo) : "none");
             got = At(report, Group(), "fightsPerLevel", "wonFightsPerLevel") + " " + At(report, Group(), "byPartyLevel", "1", "xpEach") + " " + At(report, Group(), "byPartyLevel", "1", "atPar", "meansUsedPct");
             Assert(got == "none none 50", "Without a won fight there is no XP and no number of fights per level", got);
 
@@ -208,6 +221,8 @@ namespace Tests.Scenarios
             string got = At(report, Group(4), "stops", CampaignRun.AllPlayed) + " " + At(report, Group(4), "byPartyLevel", "1", "won") + " " + At(report, Group(4), "byPartyLevel", "2", "won") + " "
                 + At(report, Group(4), "byFightOfDay", "1", "fights") + " " + At(report, Group(4), "levelsReached");
             Assert(got == "1 2 2 2 2:1", "A campaign that plays all its fights ends by the cap, its fights counted by level and by fight of the day", got);
+            got = string.Join(" ", new[] { "begun", "allFightsWon", "wonPerDay" }.Select(k => At(report, Group(4), "fightDays", k))) + " " + At(report, Group(4), "byPartyLevel", "1", "heroesDownPerFight");
+            Assert(got == "2 1 2 0", "Two days begun, the second cut off by the cap: two fights won a day", got);
             CampaignRun last = Run(2, 1);
             Add(last, Outcome.Victory, 1, 0, 75, levelsEach: 1, stop: CampaignRun.AllPlayed);
             Assert(At(CampaignStats.Aggregate("r", new[] { last }), Group(1), "levelsReached") == "2:1", "A level gained by the campaign's last fight is reached too");

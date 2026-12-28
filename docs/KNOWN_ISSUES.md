@@ -37,10 +37,10 @@ Entries per section:
 | [Creatures, templates and summoning](issues/CRE.md) | CRE | 0 | 224 | 168 | 392 | CRE-487 |
 | [Encounters](issues/ENC.md) | ENC | 0 | 16 | 40 | 56 | ENC-068 |
 | [Items, store, crafting and treasure](issues/ITM.md) | ITM | 0 | 110 | 332 | 442 | ITM-562 |
-| [AI](issues/AI.md) | AI | 0 | 5 | 75 | 80 | AI-134 |
+| [AI](issues/AI.md) | AI | 0 | 6 | 74 | 80 | AI-134 |
 | [UI](issues/UI.md) | UI | 0 | 3 | 68 | 71 | UI-079 |
-| [Tests](issues/TST.md) | TST | 0 | 1 | 39 | 40 | TST-064 |
-| **All** | | 0 | 621 | 1464 | 2085 | |
+| [Tests](issues/TST.md) | TST | 0 | 1 | 40 | 41 | TST-065 |
+| **All** | | 0 | 622 | 1464 | 2086 | |
 
 ## Top issues
 
@@ -51,6 +51,7 @@ The entries that matter most in fights of levels 1-8, at most 25: the High ones 
 | [CORE-015](issues/CORE.md) | Med | CORE | Every victory gives a free full rest that revives the dead and renews every spell | Yes |
 | [ENC-061](issues/ENC.md) | Med | ENC | No marching order: every fight starts with the party in the same four squares, the wizard as exposed as the fighter | Yes |
 | [AI-124](issues/AI.md) | Med | AI | AI-run creatures never wake a comrade put to sleep | Yes |
+| [AI-059](issues/AI.md) | Med | AI | AI-run creatures neither leave a swarm that weapons cannot hurt nor take up a torch: the campaign soaks lost all 21 such fights | Yes |
 | [CRE-051](issues/CRE.md) | Med | CRE | Undead, constructs and swarms are not destroyed at 0 hit points | Yes |
 | [CRE-009](issues/CRE.md) | Med | CRE | Undead of 3 or more Hit Dice attack 1 to 3 points too well | Yes |
 | [CMB-250](issues/CMB.md) | Med | CMB | Incorporeal creatures are not immune to nonmagical attacks | Yes |
