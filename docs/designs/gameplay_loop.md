@@ -2,7 +2,7 @@
 
 ## 1. Status
 
-> Status (2026-12-27): **being built. Launched by the owner on 2026-12-27; re-anchored on 15a8ba42 the same day; steps 1 to 8 are built (2026-12-27), the others are not.** The code was read on master 92865c31, and since then only documents changed (this plan and the lines that point to it), so the line numbers still hold: every file, line, member and issue named here was looked up again at 15a8ba42 (that it is there, not every statement about it). Corrected in the re-anchoring: the reflection list and the input pin (8.0), the counter list of step 29, the callers in step 36, the death sites of step 45, and the launch baseline (section 10). The compile check gives 0 errors and 464 warnings. Nothing here is verified in Play mode until its step is built. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
+> Status (2026-12-27): **being built. Launched by the owner on 2026-12-27; re-anchored on 15a8ba42 the same day; steps 1 to 9 are built (2026-12-27), the others are not.** The code was read on master 92865c31, and since then only documents changed (this plan and the lines that point to it), so the line numbers still hold: every file, line, member and issue named here was looked up again at 15a8ba42 (that it is there, not every statement about it). Corrected in the re-anchoring: the reflection list and the input pin (8.0), the counter list of step 29, the callers in step 36, the death sites of step 45, and the launch baseline (section 10). The compile check gives 0 errors and 464 warnings. Nothing here is verified in Play mode until its step is built. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
 
 58 steps in six blocks. When they are built, the loop can be played as the owner defined it: a 1st-level party of four, days of three or four hidden fights with two hours between them, and a day off in town where everything costs what the books say.
 
@@ -1007,6 +1007,15 @@ The lines are interleaved today: slots (951) sit inside the block that ends effe
 **Risks.** `WildShapeRules.RefreshForRest` must run before the effects are removed (comment at GM:938), and hit points last.
 
 ### 9. The campaign soak and baseline A (`gl-soak`)
+
+> **Built 2026-12-27,** whole. Baseline A, its numbers and its weaknesses are in `docs/TESTING.md` 3.2, how to run and read the soak in 3.5. What to know:
+>
+> - *A3 is a scenario of its own,* `campaign/dmg-dungeon-3rd`; A1 and A-long are `campaign/dmg-dungeon`, the second with `legs=40`. **Later steps repeat the three calls of 3.5** and compare the hashes of trace and record of every leg (command in 3.5). The event `party` moved every campaign hash once, the records are equal to step 8's.
+> - *The three runs take about 12 minutes.* No seed was cut.
+> - *A-long does not cross the change from three to four fights:* no campaign from 1st level reaches 3rd, one of the four reaches 2nd. A long run from 3rd level (`campaign/dmg-dungeon-3rd` 1-4, `legs=40`) reaches 4th; it is recorded beside the baseline and is not part of it.
+> - *The treasure is above the DMG's at 1st level and below it at 3rd.* The table below expected it higher everywhere.
+> - *XP each* is the share of the fight: a hero from 3rd level is lifted from 0 to 3,000 XP by his first award (step 11 ends that), which would have stood in the number.
+> - Columns beyond the list below, at the end: scenario, stop, heroes, the treasure roll alone, objects in the scene, a level-up with another Constitution modifier, the most fights, the hashes of trace and record, numbers that could not be read; in the party file scenario, state, Constitution modifier now and at each level-up. `EventColumns` keeps the trace's event apart from later columns of the file.
 
 **Goal.** The many-fights test at full size, in days of three and four fights, with the numbers to hold against the DMG. Its first run is the baseline of today's rules.
 
@@ -3033,7 +3042,7 @@ They are the builder's, not the owner's, except that the first would change a re
 - That every offered spell works outside a fight (step 30's sweep), and that every handler accepts a caster who is destroyed afterwards (step 53).
 - That the list of round counters is complete (step 29). The boots, the armor of speed and the two shields were traced in the re-anchoring: nothing in play ticks them.
 - Whether a grapple link really survives into the next fight in play (CMB-038); `LegCheck` will show it.
-- Whether the encounter list can be opened and closed 12 times in one session without piling up objects.
+- *Answered in step 9:* the encounter list can be opened and closed 60 times in one session. The objects in the scene go from 2,278 to at most 3,021, in single jumps of 100 to 450 that also come late in a session, and no fight gets slower. What they are was not looked up: step 58 checks for a leak.
 - That specific magic weapons and armor never enter play (ITM-025, from the docs).
 - How many soak seeds steps 16, 21, 27, 28, 38 and 39 move, and which jobs pay for components (step 16). The jobs named are the ones whose creatures or spells fit.
 - That the list of suites that read source files is complete: it comes from a search for `ReadAllText`; a pin written in another way could be missing.

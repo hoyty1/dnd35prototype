@@ -1561,6 +1561,15 @@ namespace Tests.Scenarios
             record.Start = PartyNow(job);
             record.GoldStart = gm.PartyGold;
             record.StashStart = gm.PartyStash != null ? gm.PartyStash.Count : 0;
+            ReadStats(job, "the start", () =>
+            {
+                List<CharacterController> enemies = job.Def.Actors.Where(a => a.Team == CharacterTeam.Enemy && job.Ctx.Actors.ContainsKey(a.Key)).Select(a => job.Ctx.Actors[a.Key]).ToList();
+                record.Enemies = enemies.Count;
+                record.ComputedLevel = EncounterService.CalculateEncounterLevel(enemies);
+                record.DungeonLevel = job.Generated?.Info.Get("dungeonLevel") as int? ?? 0;
+                record.TableLevel = job.Generated?.Info.Get("targetEL") as int? ?? 0;
+                record.SceneObjects = Object.FindObjectsByType<Transform>(FindObjectsInactive.Include).Length;
+            });
             if (!job.PartyCarriedOver)
                 return;
             LegRecord last = job.Campaign.Legs[job.Leg.Number - 2];
@@ -1607,11 +1616,35 @@ namespace Tests.Scenarios
             _watched = null;
         }
 
+        /// <summary>Reads numbers that only CampaignStats uses: a fault in them is noted on the leg and its line, and ends neither the fight nor the campaign.</summary>
+        private static void ReadStats(ScenarioJob job, string what, Action read)
+        {
+            try { read(); }
+            catch (Exception ex)
+            {
+                string error = what + ": " + ex.GetType().Name + ": " + ex.Message;
+                job.LegRecord.StatsErrors.Add(error);
+                (job.Result != null ? job.Result.Notes : job.Notes).Add("campaign stats: " + error);
+            }
+        }
+
         /// <summary>The leg's record with the loot taken and the XP credited, before the level-ups and the rest.</summary>
         private static void RecordAfterLoot(ScenarioJob job, GameManager gm)
         {
             LegRecord record = job.LegRecord;
-            record.Looted.AddRange(gm.PartyStash.GetItems().Skip(record.StashStart).Select(i => i.Name));
+            List<ItemData> looted = gm.PartyStash.GetItems().Skip(record.StashStart).ToList();
+            record.Looted.AddRange(looted.Select(i => i.Name));
+            ReadStats(job, "the XP share", () =>
+            {
+                ExperienceCalculator.CombatXPResult xp = job.PostFight?.Context?.Experience;
+                record.XpEach = xp != null ? xp.CharacterXPAward.Values.DefaultIfEmpty(0).Average() : 0;
+            });
+            // The store pays half the listed price (PHB p.112; a wand's by its charges, a gem's by its appraisal): twice that is the list value.
+            ReadStats(job, "the loot's value", () =>
+            {
+                StoreInventory store = gm.Economy != null ? gm.Economy.EnsureStoreInventoryInitialized() : null;
+                record.LootedListGp = store != null ? (int)looted.Sum(i => 2m * store.GetSellValue(i) * StoreSelling.UnitsIn(i)) : 0;
+            });
             record.AfterLoot = PartyNow(job);
         }
 
@@ -1629,6 +1662,7 @@ namespace Tests.Scenarios
             string stop = null;
             record.Outcome = job.Outcome;
             record.Rounds = result.Rounds;
+            record.TraceHash = result.Hash;
             record.Encounter = job.Generated != null ? job.Generated.Info.Get("name") as string : string.Join(", ",
                 job.Def.Actors.Where(a => a.Team == CharacterTeam.Enemy).Select(a => a.Source.ToString()));
             record.FightEnd = PartyNow(job);
@@ -1661,6 +1695,7 @@ namespace Tests.Scenarios
             else
             {
                 record.Coins = gm.LastGeneratedTreasure != null ? gm.LastGeneratedTreasure.CoinsGPValue : 0;
+                record.TreasureGp = gm.LastGeneratedTreasure != null ? (int)gm.LastGeneratedTreasure.TotalGPValue : 0;
                 bool goesOn = false; // to the rest and the encounter list
                 bool opened = Press("the gate", () =>
                 {
@@ -2279,8 +2314,12 @@ namespace Tests.Scenarios
             if (job.Generated != null)
                 job.Trace.Emit("generated").Set("info", job.Generated.Info);
             if (job.Campaign != null)
+            {
                 job.Trace.Emit("leg").Set("number", job.Leg.Number).Set("day", job.Leg.Day).Set("fight", job.Leg.FightOfDay).Set("fightsToday", job.Leg.FightsToday)
                     .Set("partyLevel", job.Leg.PartyLevel).Set("gold", job.LegRecord.GoldStart).Set("stash", job.LegRecord.StashStart);
+                // The party as the leg gets it (gameplay loop step 9), so that a change between two fights moves the next leg's hash.
+                job.Trace.Emit("party").Set("heroes", job.LegRecord.Start.Select(CampaignStats.EventLine).ToList());
+            }
             foreach (ActorSpec spec in def.Actors)
                 if (!spec.Source.IsAdopted)
                     job.Trace.EmitActor(spec.Key, job.Ctx.Actors[spec.Key], spec);
@@ -3289,7 +3328,22 @@ namespace Tests.Scenarios
                 catch (Exception ex) { Debug.LogWarning("[ScenarioHarness] foe squares: " + ex.Message); }
             }
             if (campaigns.Count > 0)
+            {
                 s.Set("campaigns", campaigns.Select(c => c.ToJson()).ToList());
+                // A failed report or file is a warning of the run (summary.json, batch.json): the merged report lacks this run then.
+                void Try(string what, Action act)
+                {
+                    try { act(); }
+                    catch (Exception ex)
+                    {
+                        RunWarnings.Add("campaign " + what + ": " + ex.GetType().Name + ": " + ex.Message);
+                        s.Set("warnings", RunWarnings);
+                        Debug.LogWarning("[ScenarioHarness] campaign " + what + ": " + ex.Message);
+                    }
+                }
+                Try("report", () => s.Set("campaign", CampaignStats.Aggregate(RunId, campaigns)));
+                Try("files", () => CampaignStats.WriteRows(RunDir, campaigns));
+            }
             WriteNamesLeft(s);
             s.Set("actionSet", ActionSetSummary());
             // The AI decision time over the run (batch 14 step 1): the whole-run summary without the warm-up job, and

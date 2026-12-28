@@ -15,10 +15,23 @@ namespace Tests.Scenarios
         /// <summary>Spell slots of every level, cantrips too, that are spent.</summary>
         public int SlotsSpent;
         public bool Dead;
+        /// <summary>Below 0 hit points, unconscious or dead.</summary>
+        public bool Down;
+        /// <summary>For campaign-party.tsv (CampaignStats), a list as text where it is one: empty where there is nothing.</summary>
+        public string State = "", Conditions = "", Spells = "", AbilityHarm = "", Diseases = "", Poisons = "", ClassLevels = "", LevelUpCon = "";
+        /// <summary>The Constitution modifier now, and the one his last level's hit points were counted with.</summary>
+        public int ConMod, LastLevelUpCon;
+        /// <summary>The spell slots of each level, those of all his classes together: not yet spent, and all.</summary>
+        public readonly SortedDictionary<int, (int left, int max)> Slots = new SortedDictionary<int, (int left, int max)>();
+        /// <summary>What is left today of each ability of his with uses by the day. Not the uses of rings and wondrous items.</summary>
+        public readonly SortedDictionary<string, int> Uses = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        /// <summary>Of <see cref="Items"/>, the ones that are used up: potions, scrolls, charges, ammunition.</summary>
+        public readonly SortedDictionary<string, int> Consumables = new SortedDictionary<string, int>(StringComparer.Ordinal);
         /// <summary>Units of each item worn or carried, by item id.</summary>
         public readonly SortedDictionary<string, int> Items = new SortedDictionary<string, int>(StringComparer.Ordinal);
         /// <summary>The sections beside the dump's: hit point state, nonlethal damage, conditions, running spells, items.</summary>
         private readonly List<KeyValuePair<string, string>> _now = new List<KeyValuePair<string, string>>();
+        /// <summary>Null in a record made by hand (CampaignStatsTests).</summary>
         private CharacterDump _dump;
 
         public static HeroRecord Of(string key, CharacterController c)
@@ -35,15 +48,31 @@ namespace Tests.Scenarios
             r.Nonlethal = s.NonlethalDamage;
             r.Xp = s.ExperiencePoints;
             r.Dead = c.IsDead;
-            r.SlotsSpent = SpentSlots(c.Spellcasting);
+            r.CountSlots(c.Spellcasting);
+            r.SlotsSpent = r.Slots.Values.Sum(x => x.max - x.left);
+            r.CountUses(s);
             r.CountItems(c.InventoryComp != null ? c.InventoryComp.CharacterInventory : null);
 
-            r.Add("state", c.CurrentHPState.ToString());
-            r.Add("nonlethal", r.Nonlethal > 0 ? r.Nonlethal.ToString() : "");
-            r.Add("conditions", string.Join(", ", ScenarioTrace.ConditionNames(c)));
-            r.Add("spells", c.StatusEffectManager != null
+            r.State = c.CurrentHPState.ToString();
+            r.Down = r.Dead || c.CurrentHPState == HPState.Unconscious || c.CurrentHPState == HPState.Dying || c.CurrentHPState == HPState.Stable;
+            r.Conditions = string.Join(", ", ScenarioTrace.ConditionNames(c));
+            r.Spells = c.StatusEffectManager != null
                 ? string.Join(", ", c.StatusEffectManager.ActiveEffects.Where(e => e != null).Select(e => e.SpellId + " " + e.RemainingRounds).OrderBy(x => x, StringComparer.Ordinal))
-                : "");
+                : "";
+            r.AbilityHarm = string.Join(", ", ((AbilityType[])Enum.GetValues(typeof(AbilityType))).Where(a => s.GetAbilityDamage(a) > 0 || s.GetAbilityDrain(a) > 0)
+                .Select(a => a + " " + s.GetAbilityDamage(a) + " damage " + s.GetAbilityDrain(a) + " drain"));
+            r.Diseases = string.Join(", ", c.ActiveDiseases.Where(d => d != null).Select(d => d.GetStatusSummary()));
+            r.Poisons = string.Join(", ", c.ActivePoisons.Where(p => p != null && p.PoisonData != null).Select(p => p.PoisonData.Name + " " + p.RoundsUntilSecondary));
+            r.ClassLevels = string.Join("/", s.ClassLevels.Where(e => e != null).Select(e => e.ClassName + " " + e.Level));
+            r.ConMod = s.CONMod;
+            List<ClassHitPointEntry> levels = s.HitPointGainsByClassLevel ?? new List<ClassHitPointEntry>();
+            r.LevelUpCon = string.Join(",", levels.Where(e => e != null).Select(e => e.CharacterLevel + ":" + e.ConstitutionBonus));
+            r.LastLevelUpCon = levels.Count > 0 ? levels[levels.Count - 1].ConstitutionBonus : r.ConMod;
+
+            r.Add("state", r.State);
+            r.Add("nonlethal", r.Nonlethal > 0 ? r.Nonlethal.ToString() : "");
+            r.Add("conditions", r.Conditions);
+            r.Add("spells", r.Spells);
             r.Add("items", string.Join(", ", r.Items.Select(i => i.Value > 1 ? i.Key + " x" + i.Value : i.Key)));
             return r;
         }
@@ -51,7 +80,7 @@ namespace Tests.Scenarios
         /// <summary>The units of <paramref name="itemId"/> he has.</summary>
         public int Count(string itemId) => Items.TryGetValue(itemId, out int n) ? n : 0;
 
-        public string Line() => Key + ": " + _dump.Line() + string.Concat(_now.Where(p => p.Value.Length > 0).Select(p => " | " + p.Key + ": " + p.Value));
+        public string Line() => Key + ": " + _dump?.Line() + string.Concat(_now.Where(p => p.Value.Length > 0).Select(p => " | " + p.Key + ": " + p.Value));
 
         /// <summary>What differs in <paramref name="after"/>, or an empty text.</summary>
         public static string Changes(HeroRecord before, HeroRecord after)
@@ -92,20 +121,59 @@ namespace Tests.Scenarios
             int units = item.IsWand ? item.CurrentCharges : item.IsStaff ? item.StaffCharges : item.Quantity > 1 ? item.Quantity : StoreSelling.UnitsIn(item);
             Items.TryGetValue(id, out int n);
             Items[id] = n + units;
+            if (item.IsConsumable || item.Type == ItemType.Ammunition || item.IsPotion || item.IsScroll || item.IsWand || item.IsStaff)
+                Consumables[id] = n + units;
         }
 
-        private static int SpentSlots(SpellcastingComponent sc)
+        private void CountSlots(SpellcastingComponent sc)
         {
+            void Add(int level, int left, int max)
+            {
+                if (max <= 0)
+                    return;
+                Slots.TryGetValue(level, out (int left, int max) had);
+                Slots[level] = (had.left + Mathf.Clamp(left, 0, max), had.max + max);
+            }
+
             if (sc == null)
-                return 0;
-            int n = sc.SpellSlots.Count(x => x != null && x.IsUsed);
+                return;
+            foreach (SpellSlot slot in sc.SpellSlots)
+                if (slot != null)
+                    Add(slot.Level, slot.IsUsed ? 0 : 1, 1);
             foreach (SpontaneousCastingData data in sc.SpontaneousClasses)
                 for (int level = 0; level <= 9 && data != null; level++)
-                    n += Math.Max(0, data.GetMaxSlots(level) - data.GetSlotsRemaining(level));
+                    Add(level, data.GetSlotsRemaining(level), data.GetMaxSlots(level));
             if (sc.IsPartialCaster)
                 for (int level = 1; level < sc.PartialData.SlotsMax.Length; level++)
-                    n += Math.Max(0, sc.PartialData.SlotsMax[level] - sc.PartialData.SlotsRemaining[level]);
-            return n;
+                    Add(level, sc.PartialData.SlotsRemaining[level], sc.PartialData.SlotsMax[level]);
+        }
+
+        /// <summary>Reads the counters themselves: the rules' own readers set some of them up on the first call, and a record changes nothing.</summary>
+        private void CountUses(CharacterStats s)
+        {
+            void Add(string use, int perDay, int left)
+            {
+                if (perDay > 0)
+                    Uses[use] = Mathf.Max(0, left);
+            }
+
+            Add("rage", s.MaxRagesPerDay, s.MaxRagesPerDay - s.RagesUsedToday);
+            Add("turning", s.MaxTurnUndeadAttemptsPerDay, s.MaxTurnUndeadAttemptsPerDay - s.TurnUndeadAttemptsUsedToday);
+            Add("smite", s.SmitesPerDay, s.PaladinSmiteEvil != null ? s.PaladinSmiteEvil.RemainingUses : s.SmitesPerDay);
+            Add("template smite", s.HasTemplateSmiteEvil || s.HasTemplateSmiteGood ? 1 : 0, s.TemplateSmiteUsed ? 0 : 1);
+            Add("lay on hands", s.LayOnHandsTotalPool, s.PaladinLayOnHands != null ? s.PaladinLayOnHands.RemainingPool : s.LayOnHandsTotalPool);
+            Add("stunning fist", s.StunningFistUsesPerDay, s.StunningFistUsesRemaining >= 0 ? s.StunningFistUsesRemaining : s.StunningFistUsesPerDay);
+            Add("bardic music", s.BardicMusicUsesPerDay, s.BardBardicMusic != null ? s.BardicMusicUsesPerDay - s.BardBardicMusic.UsesExpended : s.BardicMusicUsesPerDay);
+            Add("wild shape", s.WildShapeUsesPerDay, s.WildShapeUsesPerDay - s.WildShapeUsesToday);
+            Add("strength domain", s.HasDomain("Strength") ? 1 : 0, 1 - s.StrengthDomainUsesToday);
+            Add("destruction domain", s.HasDomain("Destruction") ? 1 : 0, 1 - s.DestructionDomainUsesToday);
+            Add("death domain", s.HasDomain("Death") ? 1 : 0, 1 - s.DeathDomainUsesToday);
+            Add("sun domain", s.HasDomain("Sun") ? 1 : 0, 1 - s.SunDomainUsesToday);
+            Add("travel domain", s.HasDomain("Travel") ? 1 : 0, 1 - s.TravelDomainUsesToday);
+            Add("luck domain", s.HasDomain("Luck") ? 1 : 0, 1 - s.LuckDomainUsesToday);
+            foreach (SpellLikeAbility ability in s.SpellLikeAbilities.Abilities)
+                if (!ability.IsAtWill)
+                    Add(ability.SpellId, ability.UsesPerDay, s.SpellLikeAbilities.UsesLeft(ability.SpellId));
         }
     }
 
@@ -122,6 +190,18 @@ namespace Tests.Scenarios
         public List<HeroRecord> HandedOver = new List<HeroRecord>();
         public int GoldStart, GoldEnd, Coins, StashStart, StashEnd;
         public readonly List<string> Looted = new List<string>();
+        /// <summary>For campaign-legs.tsv (CampaignStats), beside the record: the enemies, the encounter level the table gives and the one the game computes from them.</summary>
+        public int Enemies, DungeonLevel, TableLevel, ComputedLevel;
+        /// <summary>The list value of the items taken, and the value of the treasure roll alone, in gp; the game objects in the scene before the fight.</summary>
+        public int LootedListGp, TreasureGp, SceneObjects;
+        /// <summary>A hero's share of the fight's XP, the average over the party; 0 before it is credited. Not <see cref="XpOf"/>, which holds what a hero below his level's floor is lifted by first (CHR-199).</summary>
+        public double XpEach;
+        /// <summary>The hash of the fight's trace.</summary>
+        public string TraceHash;
+        /// <summary>The numbers for CampaignStats that could not be read: they stand at 0, and the campaign goes on.</summary>
+        public readonly List<string> StatsErrors = new List<string>();
+        /// <summary>The hash of the record: two runs with the same options are compared by it, as by the trace hash.</summary>
+        public string RecordHash => ScenarioTrace.Hash(Lines());
         /// <summary>The choices of the level-ups after the fight, one line each (<see cref="CampaignPolicy"/>).</summary>
         public readonly List<string> LevelUps = new List<string>();
         /// <summary>The fight was won and nobody's death afterwards turned it into a defeat.</summary>
@@ -178,7 +258,7 @@ namespace Tests.Scenarios
                 .Set("stashStart", StashStart).Set("stashEnd", StashEnd).Set("looted", Looted)
                 .Set("xpEach", FightEnd.Select(h => h.Key + " +" + XpOf(h.Key)).ToList())
                 .Set("levelsGained", AfterLoot.Sum(h => h.PendingLevelUps)).Set("heroesDead", FightEnd.Count(h => h.Dead)).Set("legCheck", CheckNotes).Set("betweenErrors", Errors).Set("stop", StopReason)
-                .Set("recordHash", ScenarioTrace.Hash(Lines())); // two runs with the same options are compared by it, as by the trace hash
+                .Set("recordHash", RecordHash);
     }
 
     /// <summary>

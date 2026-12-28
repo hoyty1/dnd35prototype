@@ -23,8 +23,12 @@ namespace Tests.Scenarios
 
         public bool IsSynchronous => false;
 
+        /// <summary>What the fight left, once it is won; null before that and after a lost one.</summary>
+        public PostFightContext Context { get; private set; }
+
         public void AskAftermath(GameManager gm, PostFightContext ctx, Action<bool> run)
         {
+            Context = ctx;
             ctx.FullRest = _fullRest;
             if (_waits)
                 _gate = run;

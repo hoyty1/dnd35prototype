@@ -736,6 +736,8 @@ A campaign takes one party through several fights and through what the game does
 5. **Run it** as a batch of its own with `repeat=2`: both repetitions must give the same hashes and the same records. With `postfight=policy` no window opens between the fights; hashes and records must be the same as with the windows.
 6. **A new level** is taken by the harness's `CampaignPolicy` in both cases (TESTING.md 3.4, "The policy"). A new choice of a level-up is a new question of `ILevelUpDecider`: `LevelUpFlow` asks it in its place, `UiLevelUpDecider` answers with a window, `CampaignPolicy` with a fixed rule, and `CampaignPolicyTests` tests that the answer was on offer. A changed entry of the policy's lists moves every campaign leg after that level, so change none without a reason and record the move.
 
+7. **Numbers over many fights** come from `CampaignStats` (TESTING.md 3.5, "The campaign soak"). A new column goes to the end of `LegColumns` or `PartyColumns` and into `LegLine` or `HeroFields`, never into `EventColumns`; what it counts is read in `HeroRecord.Of` or kept on `LegRecord`, outside `Lines()`, so that hashes and records stay equal.
+
 Pitfalls:
 - The trace closes when the fight is decided, so its hash does not see the loot, the XP or the rest. Compare `leg.txt`, or `leg.recordHash` in `summary.json`.
 - A failed leg (`campaign/<name>/leg-07`) cannot be run alone: run `campaign/<name>` with the same seed and `legs=7`.

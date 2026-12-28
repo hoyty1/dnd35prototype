@@ -36,6 +36,7 @@ namespace Tests.Scenarios
         private const string PausedKey = "ScenarioBatch.Paused";
         private const string BatchIdKey = "ScenarioBatch.Id";
         private const string SoakReportKey = "ScenarioBatch.SoakReport";
+        private const string CampaignReportKey = "ScenarioBatch.CampaignReport";
         private const char Sep = '|';
 
         private static double _waitStart;
@@ -84,7 +85,7 @@ namespace Tests.Scenarios
             }
         }
 
-        /// <summary>Records the current entry as interrupted, drops it, pauses when entries remain (otherwise merges the soak report) and writes batch.json.</summary>
+        /// <summary>Records the current entry as interrupted, drops it, pauses when entries remain (otherwise merges the reports) and writes batch.json.</summary>
         private static void RecordInterrupted(string current, string reason)
         {
             string[] f = current.Split('\t');
@@ -96,7 +97,7 @@ namespace Tests.Scenarios
             if (Queue().Count > 0)
                 SessionState.SetString(PausedKey, "a run was interrupted (" + entry + "): " + reason + "; call ScenarioHarness.ResumeQueue() or ClearQueue()");
             else
-                WriteSoakReport();
+                WriteReports();
             WriteBatchFile();
         }
 
@@ -190,6 +191,7 @@ namespace Tests.Scenarios
                 SessionState.SetString(BatchIdKey, DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture));
                 SessionState.EraseString(ResultsKey);
                 SessionState.EraseString(SoakReportKey);
+                SessionState.EraseString(CampaignReportKey);
             }
             queue.AddRange(added);
             SetQueue(queue);
@@ -206,7 +208,7 @@ namespace Tests.Scenarios
 
         /// <summary>
         /// Empties the queue and clears a pause; a run in progress finishes and Play mode then exits (its end merges the
-        /// soak report). With no run going, the batch's soak report is merged now. Results stay until the next batch.
+        /// soak and campaign reports). With no run going, the batch's reports are merged now. Results stay until the next batch.
         /// </summary>
         public static string ClearQueue()
         {
@@ -216,13 +218,11 @@ namespace Tests.Scenarios
             if (!Application.isPlaying)
                 SessionState.EraseString(CurrentKey); // no run can be going in edit mode
             if (SessionState.GetString(CurrentKey, "").Length == 0 && Results().Count > 0)
-                WriteSoakReport();
+                WriteReports();
             WriteBatchFile();
             var o = new JsonObj();
             o.Set("cleared", n);
-            string soak = SessionState.GetString(SoakReportKey, "");
-            if (soak.Length > 0)
-                o.Set("soakReport", soak);
+            SetReports(o);
             return Json.Serialize(o);
         }
 
@@ -260,30 +260,48 @@ namespace Tests.Scenarios
             if (paused.Length > 0)
                 o.Set("paused", paused);
             o.Set("results", Results().Select(ResultJson).ToList());
-            string soak = SessionState.GetString(SoakReportKey, "");
-            if (soak.Length > 0)
-                o.Set("soakReport", soak);
+            SetReports(o);
             return o;
         }
 
-        /// <summary>When the batch's runs wrote soak rows, merges them into Logs/Scenarios/soak-&lt;batchId&gt;.json.</summary>
-        private static void WriteSoakReport()
+        /// <summary>
+        /// Merges what the batch's runs wrote: soak rows into Logs/Scenarios/soak-&lt;batchId&gt;.json, campaign legs into
+        /// campaign-&lt;batchId&gt;.json.
+        /// </summary>
+        private static void WriteReports()
+        {
+            WriteReport("soak", SoakStats.RowsFile, SoakStats.MergeRuns, SoakReportKey);
+            // With every session of the batch, so that one without campaigns, cut off or never started shows, with its seeds and options.
+            WriteReport("campaign", CampaignStats.LegsFile, ids => CampaignStats.MergeRuns(ids).Set("sessions", Results().Select(ResultJson).ToList()), CampaignReportKey);
+        }
+
+        private static void WriteReport(string name, string rowsFile, Func<IEnumerable<string>, JsonObj> merge, string key)
         {
             try
             {
                 List<string> runIds = Results().Where(f => f.Length > 1 && f[1].Length > 0).Select(f => f[1]).Distinct().ToList();
-                if (!runIds.Any(id => File.Exists(Path.Combine(ScenarioRunner.ScenariosDir, id, SoakStats.RowsFile))))
+                if (!runIds.Any(id => File.Exists(Path.Combine(ScenarioRunner.ScenariosDir, id, rowsFile))))
                     return;
-                JsonObj report = SoakStats.MergeRuns(runIds);
-                string path = Path.Combine(ScenarioRunner.ScenariosDir, "soak-" + SessionState.GetString(BatchIdKey, "batch") + ".json");
+                JsonObj report = merge(runIds);
+                string path = Path.Combine(ScenarioRunner.ScenariosDir, name + "-" + SessionState.GetString(BatchIdKey, "batch") + ".json");
                 report.Set("batchId", SessionState.GetString(BatchIdKey, ""));
                 Json.WriteFileAtomic(path, Json.Serialize(report));
-                SessionState.SetString(SoakReportKey, path.Replace('\\', '/'));
+                SessionState.SetString(key, path.Replace('\\', '/'));
             }
             catch (Exception ex)
             {
-                Debug.LogWarning("[ScenarioBatch] soak report: " + ex.Message);
+                Debug.LogWarning("[ScenarioBatch] " + name + " report: " + ex.Message);
             }
+        }
+
+        /// <summary>The paths of the batch's merged reports, where there are any.</summary>
+        private static void SetReports(JsonObj o)
+        {
+            string soak = SessionState.GetString(SoakReportKey, ""), campaign = SessionState.GetString(CampaignReportKey, "");
+            if (soak.Length > 0)
+                o.Set("soakReport", soak);
+            if (campaign.Length > 0)
+                o.Set("campaignReport", campaign);
         }
 
         /// <summary>True when the batch has anything to report (a queue, a current run or results).</summary>
@@ -308,9 +326,7 @@ namespace Tests.Scenarios
              .Set("verdicts", counts)
              .Set("warnings", WarningTotal(results) > 0 ? (object)WarningTotal(results) : null)
              .Set("batchPath", BatchFilePath.Replace('\\', '/'));
-            string soak = SessionState.GetString(SoakReportKey, "");
-            if (soak.Length > 0)
-                o.Set("soakReport", soak);
+            SetReports(o);
             return o;
         }
 
@@ -341,8 +357,8 @@ namespace Tests.Scenarios
                         if (current.Length > 0)
                         {
                             // The run did not reach RunEnded: Play mode was left by hand or by a crash. ExitingPlayMode
-                            // comes before the runner's OnApplicationQuit, so have it write its summary and soak rows
-                            // now, before the soak report merges them.
+                            // comes before the runner's OnApplicationQuit, so have it write its summary and its rows
+                            // now, before the reports merge them.
                             try { ScenarioRunner.Instance?.InterruptNow("Play mode ended"); }
                             catch (Exception ex) { Debug.LogWarning("[ScenarioBatch] interrupt: " + ex.Message); }
                             RecordInterrupted(current, "Play mode ended before the run finished");
@@ -451,7 +467,7 @@ namespace Tests.Scenarios
             PopHead(entry);
             SessionState.EraseString(CurrentKey);
             if (Queue().Count == 0)
-                WriteSoakReport();
+                WriteReports();
             WriteBatchFile();
             ExitPlayModeSoon();
         }

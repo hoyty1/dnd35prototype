@@ -20,7 +20,8 @@ namespace Tests.Scenarios
             yield return ScenarioCatalog.Safe("CampaignScenarios campaign/smoke", Smoke);
             yield return ScenarioCatalog.Safe("CampaignScenarios campaign/smoke-levelup", SmokeLevelUp);
             yield return ScenarioCatalog.Safe("CampaignScenarios campaign/smoke-day", SmokeDay);
-            yield return ScenarioCatalog.Safe("CampaignScenarios campaign/dmg-dungeon", DmgDungeon);
+            yield return ScenarioCatalog.Safe("CampaignScenarios campaign/dmg-dungeon", () => DmgDungeon("campaign/dmg-dungeon", 1));
+            yield return ScenarioCatalog.Safe("CampaignScenarios campaign/dmg-dungeon-3rd", () => DmgDungeon("campaign/dmg-dungeon-3rd", 3));
         }
 
         // ── campaign/smoke ──────────────────────────────────────────────
@@ -221,16 +222,16 @@ namespace Tests.Scenarios
             return null;
         }
 
-        // ── campaign/dmg-dungeon ────────────────────────────────────────
+        // ── campaign/dmg-dungeon, campaign/dmg-dungeon-3rd ──────────────
 
         /// <summary>
-        /// The Quick Start fighter, rogue, cleric and wizard of 1st level, AI-run, against one roll of the DMG dungeon table of
-        /// their average level for each fight, until they lose, draw or have played every leg; a new level is
-        /// taken by the campaign's policy. Its
-        /// encounters stay "one leg, one roll": later steps of the loop are compared with its first runs.
+        /// The campaign soak (gameplay loop step 9; docs/TESTING.md 3.5): the Quick Start fighter, rogue, cleric and wizard of 1st
+        /// level, or of 3rd as in the old soaks, AI-run, against one roll of the DMG dungeon table of their average level for each
+        /// fight, until they lose, draw or have played every leg; a new level is taken by the campaign's policy. Its encounters
+        /// stay "one leg, one roll": later steps of the loop are compared with its first runs.
         /// </summary>
-        private static ScenarioDef DmgDungeon()
-            => Scenario.Define("campaign/dmg-dungeon", "AI-vs-AI campaign: the 1st-level Quick Start party through one DMG dungeon random encounter after another")
+        private static ScenarioDef DmgDungeon(string id, int startLevel)
+            => Scenario.Define(id, "AI-vs-AI campaign: the Quick Start party, from level " + startLevel + ", through one DMG dungeon random encounter after another")
                 .Tags("campaign")
                 .Covers("DMG p.78 Random Dungeon Encounters", "ITM-042")
                 .MaxRounds(30)
@@ -238,12 +239,13 @@ namespace Tests.Scenarios
                 .Awareness(AwarenessMode.Rule)
                 .Campaign(new CampaignSpec
                 {
+                    StartLevel = startLevel,
                     Encounter = leg => SoakScenarios.RollDungeonEncounter(Mathf.Clamp(leg.PartyLevel, 1, 8), leg.PartyLevel)
                 })
-                .Pc("fighter", ActorSource.QuickStart("Fighter", 1), 6, 9)
-                .Pc("rogue", ActorSource.QuickStart("Rogue", 1), 6, 11)
-                .Pc("cleric", ActorSource.QuickStart("Cleric", 1), 4, 9)
-                .Pc("wizard", ActorSource.QuickStart("Wizard", 1), 4, 11)
+                .Pc("fighter", ActorSource.QuickStart("Fighter", startLevel), 6, 9)
+                .Pc("rogue", ActorSource.QuickStart("Rogue", startLevel), 6, 11)
+                .Pc("cleric", ActorSource.QuickStart("Cleric", startLevel), 4, 9)
+                .Pc("wizard", ActorSource.QuickStart("Wizard", startLevel), 4, 11)
                 .Expect("The fight runs to an end the game declares itself, or to the round cap (CORE-011, CORE-037)",
                     Expect.Outcome(Outcome.Victory, Outcome.Defeat, Outcome.Stalemate))
                 .Expect("The generated encounter is on the field and somebody acts", v =>
