@@ -2,7 +2,7 @@
 
 ## 1. Status
 
-> Status (2026-12-27): **being built. Launched by the owner on 2026-12-27; re-anchored on 15a8ba42 the same day; steps 1 to 11 are built (2026-12-27), the others are not.** The code was read on master 92865c31, and since then only documents changed (this plan and the lines that point to it), so the line numbers still hold: every file, line, member and issue named here was looked up again at 15a8ba42 (that it is there, not every statement about it). Corrected in the re-anchoring: the reflection list and the input pin (8.0), the counter list of step 29, the callers in step 36, the death sites of step 45, and the launch baseline (section 10). The compile check gives 0 errors and 464 warnings. Nothing here is verified in Play mode until its step is built. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
+> Status (2026-12-27): **being built. Launched by the owner on 2026-12-27; re-anchored on 15a8ba42 the same day; steps 1 to 12 are built (2026-12-28), the others are not.** The code was read on master 92865c31, and since then only documents changed (this plan and the lines that point to it), so the line numbers still hold: every file, line, member and issue named here was looked up again at 15a8ba42 (that it is there, not every statement about it). Corrected in the re-anchoring: the reflection list and the input pin (8.0), the counter list of step 29, the callers in step 36, the death sites of step 45, and the launch baseline (section 10). The compile check gives 0 errors and 464 warnings. Nothing here is verified in Play mode until its step is built. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
 
 58 steps in six blocks. When they are built, the loop can be played as the owner defined it: a 1st-level party of four, days of three or four hidden fights with two hours between them, and a day off in town where everything costs what the books say.
 
@@ -1145,6 +1145,14 @@ The start-of-leg party line also goes into the leg's trace as one "party" event,
 **Risks.** Low.
 
 ### 12. The multiclass penalty, and baseline B (`gl-chr058`)
+
+> **Built 2026-12-28,** whole; baseline B and the runs are in `docs/TESTING.md` 3.2. What to know:
+>
+> - *Baseline B:* batches 20261228-002826 (A1), -003458 (A3) and -004009 (A-long). Its legs are those of step 11, hash and record; **later steps compare with these.**
+> - *Nothing is stored:* `CharacterStats.XpPenaltyPercent` counts from the present class levels at each read, and `HasXPPenalty` is "above 0". `RecalculateXPPenaltyStatus` is gone. So step 40 (losing a level) has nothing to update for it.
+> - *The two details:* of two classes tied for highest, a human leaves out one, whichever; NPC classes count like any other (delegated RAW reading, 2026-12-28, `docs/systems/RULES_COVERAGE.md` 4.1).
+> - *No class levels:* the levels that stand for racial Hit Dice (MM p.309) and an innate caster level.
+> - *`multiclass=cleric` from 3rd level shows the penalty* on the elven rogue alone. With `wizard` nobody of the four pays one: it is the elves' favored class, the fighter is a dwarf, the cleric a human.
 
 **Goal.** 20% less XP for each class that is two or more levels below the highest, without the favored class. Then record the baseline that the rest of the plan is measured against.
 

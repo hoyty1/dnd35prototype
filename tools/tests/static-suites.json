@@ -678,6 +678,17 @@
       "notes": ""
     },
     {
+      "type": "Tests.Character.MulticlassXpRulesTests",
+      "needs": "either",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 49,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Gameplay loop step 12 (2026-12-28; PHB p.60, MM p.309, CHR-058): 20% less XP for each class two or more levels below the highest without the favored class, added up; the book's examples, a human's highest class, ties, a character whose classes drift apart and even out again, racial Hit Dice and innate caster levels left out, an award with penalty and level limit in the result and the XP window's line"
+    },
+    {
       "type": "Tests.Character.ProficiencyAndAcpTests",
       "needs": "either",
       "skip": "",

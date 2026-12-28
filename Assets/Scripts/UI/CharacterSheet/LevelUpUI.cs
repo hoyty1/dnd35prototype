@@ -76,7 +76,7 @@ public class LevelUpUI : MonoBehaviour
         if (stats != null)
         {
             string favored = string.IsNullOrWhiteSpace(stats.FavoredClass) ? "None" : stats.FavoredClass;
-            string penalty = stats.HasXPPenalty ? "-20% XP penalty ACTIVE" : "No XP penalty";
+            string penalty = MulticlassXpRules.Label(stats.XpPenaltyPercent);
             Color penaltyColor = stats.HasXPPenalty ? new Color(1f, 0.6f, 0.35f) : new Color(0.6f, 1f, 0.6f);
             CreateInfoText($"Favored Class: {favored} | {penalty}", true, penaltyColor);
         }

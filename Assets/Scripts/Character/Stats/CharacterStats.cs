@@ -315,7 +315,12 @@ public class CharacterStats
     private Dictionary<string, int> _classLevelCache;
 
     public string FavoredClass;
-    public bool HasXPPenalty;
+    /// <summary>
+    /// The part of every XP award an uneven multiclass character loses, in percent (PHB p.60; <see cref="MulticlassXpRules"/>), by
+    /// the classes he has now. Racial Hit Dice and an innate caster level are no classes (MM p.309).
+    /// </summary>
+    public int XpPenaltyPercent => MulticlassXpRules.PenaltyPercent(ClassLevels?.Where(c => !IsRacialHitDiceStandInEntry(c)), FavoredClass);
+    public bool HasXPPenalty => XpPenaltyPercent > 0;
     public int PendingLevelUps;
 
     /// <summary>
@@ -4959,23 +4964,19 @@ public class CharacterStats
         CurrentHP = MaxHP;
 
         EnsureMulticlassDataInitialized();
-        RecalculateXPPenaltyStatus();
 
         // Auto-grant feats based on class
         InitFeats();
     }
 
+    /// <summary>What is left of an award after the multiclass penalty (<see cref="XpPenaltyPercent"/>).</summary>
     public int GetEffectiveXpGain(int rawGain)
     {
-        int safeRaw = Mathf.Max(0, rawGain);
-        if (safeRaw <= 0)
+        if (rawGain <= 0)
             return 0;
 
-        RecalculateXPPenaltyStatus();
-        if (!HasXPPenalty)
-            return safeRaw;
-
-        return Mathf.FloorToInt(safeRaw * 0.8f);
+        EnsureMulticlassDataInitialized();
+        return MulticlassXpRules.Reduce(rawGain, XpPenaltyPercent);
     }
 
     // ========== CRAFTING XP SPENDING (D&D 3.5e Item Creation Feats) ==========
@@ -5055,7 +5056,7 @@ public class CharacterStats
         int most = ExperienceCalculator.GetXPForLevel(oldLevel + 2) - 1;
         int lost = Mathf.Max(0, ExperiencePoints + adjustedGain - most);
         ExperiencePoints += adjustedGain - lost;
-        Debug.Log($"[XP] {CharacterName} gained {adjustedGain - lost} XP (raw {gain}, penalty active: {HasXPPenalty}) (Total: {ExperiencePoints})");
+        Debug.Log($"[XP] {CharacterName} gained {adjustedGain - lost} XP (raw {gain}, multiclass penalty {XpPenaltyPercent}%) (Total: {ExperiencePoints})");
         if (lost > 0)
             Debug.Log($"[XP] {CharacterName} loses {lost} XP: one level at a time (PHB p.58)");
 
@@ -5140,7 +5141,7 @@ public class CharacterStats
         });
 
         RefreshSkillClassFlags();
-        RecalculateXPPenaltyStatus();
+        EnsureMulticlassDataInitialized();
         // Class bonus feats by class level (PHB p.47-48: a ranger's Track at 1st and Endurance at 3rd ranger level).
         RangerRules.GrantAutomaticFeats(this);
         Debug.Log($"[LevelUp] Applied level-up for {CharacterName}: +1 {selectedClass} (class level now {classEntry.Level}), HP +{hpGain}, pending {PendingLevelUps}");
@@ -5153,44 +5154,6 @@ public class CharacterStats
         }
 
         return true;
-    }
-
-    public void RecalculateXPPenaltyStatus()
-    {
-        EnsureMulticlassDataInitialized();
-
-        var relevant = ClassLevels
-            .Where(c => c != null && c.Level > 0)
-            .Select(c => new ClassLevelEntry(c.ClassName, c.Level))
-            .ToList();
-
-        if (relevant.Count <= 1)
-        {
-            HasXPPenalty = false;
-            return;
-        }
-
-        int highest = relevant.Max(c => c.Level);
-        relevant = relevant.Where(c => c.Level != highest).ToList();
-
-        if (string.Equals(FavoredClass, "Any", StringComparison.OrdinalIgnoreCase))
-        {
-            HasXPPenalty = false;
-            return;
-        }
-
-        if (!string.IsNullOrWhiteSpace(FavoredClass))
-            relevant = relevant.Where(c => !string.Equals(c.ClassName, FavoredClass, StringComparison.OrdinalIgnoreCase)).ToList();
-
-        if (relevant.Count <= 1)
-        {
-            HasXPPenalty = false;
-            return;
-        }
-
-        int min = relevant.Min(c => c.Level);
-        int max = relevant.Max(c => c.Level);
-        HasXPPenalty = (max - min) > 1;
     }
 
     public int CalculateLevelFromXP(int xp)

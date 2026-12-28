@@ -738,7 +738,7 @@ public class CharacterSheetUI : MonoBehaviour
 
         AddExperienceSection(content, stats);
         string favoredClassLabel = string.IsNullOrWhiteSpace(stats.FavoredClass) ? "None" : stats.FavoredClass;
-        string xpPenaltyLabel = stats.HasXPPenalty ? "-20% XP penalty active" : "No XP penalty";
+        string xpPenaltyLabel = MulticlassXpRules.Label(stats.XpPenaltyPercent);
         AddLine(content, $"Favored Class: {favoredClassLabel} | {xpPenaltyLabel}", 10, stats.HasXPPenalty ? new Color(1f, 0.65f, 0.4f) : new Color(0.6f, 1f, 0.6f), FontStyle.Normal, 13);
         AddSeparator(content);
 
