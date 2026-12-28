@@ -7,6 +7,7 @@ using DND35e.Treasure;
 using Tests.Scenarios;
 using Tests.Utilities;
 using UnityEngine;
+using UnityEngine.UI;
 using Object = UnityEngine.Object;
 using Random = UnityEngine.Random;
 
@@ -46,6 +47,7 @@ public static class PostFightFlowTests
                 TestStagesInOrder(gm);
                 TestAnswersThatComeLater(gm);
                 TestGateAnsweredNo(gm);
+                TestWithoutRest(gm);
                 TestNoDefeatedEnemy(gm);
                 TestWhoSharesTheXP(gm);
                 TestOrderOfDice(gm);
@@ -254,6 +256,47 @@ public static class PostFightFlowTests
         });
     }
 
+    /// <summary>
+    /// FullRest false (gameplay loop step 8): the same stages, but the party carries on as the fight left it. It still leaves
+    /// the field: each member on it stands on his start square with a fresh turn, without a started action or a poison.
+    /// </summary>
+    private static void TestWithoutRest(GameManager gm)
+    {
+        WithFight(gm, (party, enemies) =>
+        {
+            CharacterController first = party[0], second = party[1];
+            first.Stats.TurnUndeadAttemptsUsedToday = 1;
+            first.Stats.TempHP = 4;
+            gm.ApplyCondition(first, CombatConditionType.Shaken, 10, enemies[1]);
+            first.StatusEffectManager.AddEffect(SpellDatabase.GetSpell(SpellNames.SHIELD_OF_FAITH).Clone(), "Wizard", 5);
+            first.CommitStandardAction();
+            second.StartedFullRound = new StartedFullRoundAction { Kind = StartedFullRoundKind.Reload, CompletionTurnReached = true };
+            second.ActivePoisons.Add(new ActivePoison(PoisonDatabase.GetPoison("medium_spider_venom")));
+            int rests = RingUseTracker.Instance.RestsSinceWeeklyReset;
+            PostFightContext ctx = Context(party);
+            ctx.FullRest = false;
+            var logged = new List<string>();
+            Text panel = gm.CombatUI != null ? gm.CombatUI.PC1HPText : null;
+            var decider = new Recorder { OnLevelUps = c => { if (panel != null) panel.text = "not refreshed"; } };
+            Action<string> before = ScenarioHooks.CombatLog;
+            ScenarioHooks.CombatLog = logged.Add;
+            try { gm.Harness_RunPostFight(ctx, decider); }
+            finally { ScenarioHooks.CombatLog = before; }
+            Assert(decider.Stages == AllStages && !enemies[1].gameObject.activeSelf && gm.CurrentPhase == GameManager.TurnPhase.CombatOver,
+                "Without a rest the stages are the same, and the reset runs", decider.Stages);
+            Assert(party.All(Wounded) && first.Stats.TempHP == 4 && first.Stats.TurnUndeadAttemptsUsedToday == 1
+                   && first.HasCondition(CombatConditionType.Shaken) && first.StatusEffectManager.HasEffect(SpellNames.SHIELD_OF_FAITH)
+                   && RingUseTracker.Instance.RestsSinceWeeklyReset == rests,
+                "Without a rest wounds, temporary hit points, spent uses, conditions and spells stay, and no rest is counted",
+                $"({first.Stats.CurrentHP} and {second.Stats.CurrentHP} hp, {first.Stats.TempHP} temporary, {first.Stats.TurnUndeadAttemptsUsedToday} used)");
+            Assert(first.GridPosition == new Vector2Int(3, 6) && second.GridPosition == new Vector2Int(3, 9) && first.Actions.HasStandardAction,
+                "Without a rest each stands on his start square all the same, with a fresh turn", $"({first.GridPosition}, {second.GridPosition})");
+            Assert(second.StartedFullRound == null && !logged.Any(l => l.Contains("lapses")) && second.ActivePoisons.Count == 0,
+                "Without a rest a started action is dropped, not lost, and a poison ends all the same", string.Join(" / ", logged));
+            Assert(panel != null && panel.text != "not refreshed", "Without a rest the panels are refreshed all the same", panel != null ? panel.text : "no panel");
+        });
+    }
+
     private static void TestNoDefeatedEnemy(GameManager gm)
     {
         WithFight(gm, (party, enemies) =>
@@ -398,14 +441,21 @@ public static class PostFightFlowTests
     {
         var answers = new List<bool>();
         UiPostFightDecider.Instance.AskAftermath(null, null, answers.Add);
-        new HarnessPostFightDecider(campaign: false).AskAftermath(null, null, answers.Add);
-        Assert(answers.SequenceEqual(new[] { true, false }), "In play the aftermath runs at once; after a job of one fight it does not run");
+        var ctx = new PostFightContext();
+        new HarnessPostFightDecider(campaign: false).AskAftermath(null, ctx, answers.Add);
+        Assert(answers.SequenceEqual(new[] { true, false }) && ctx.FullRest, "In play the aftermath runs at once; after a job of one fight it does not run");
 
         var leg = new HarnessPostFightDecider(campaign: true);
         bool early = leg.OpenGate();
-        leg.AskAftermath(null, null, answers.Add);
-        bool waited = answers.Count == 2, opened = leg.OpenGate(), again = leg.OpenGate();
+        leg.AskAftermath(null, ctx, answers.Add);
+        bool rests = ctx.FullRest, waited = answers.Count == 2, opened = leg.OpenGate(), again = leg.OpenGate();
         Assert(!early && waited && opened && !again && answers.Count == 3 && answers[2], "A campaign's leg waits until the runner opens the gate, once");
+
+        var onward = new PostFightContext();
+        new HarnessPostFightDecider(campaign: true, fullRest: false).AskAftermath(null, onward, answers.Add);
+        var policy = new PostFightContext();
+        new PolicyPostFightDecider(null, fullRest: false).AskAftermath(null, policy, answers.Add);
+        Assert(rests && !onward.FullRest && !policy.FullRest, "A leg's decider says whether the party rests, with the windows and with the policy");
     }
 }
 }

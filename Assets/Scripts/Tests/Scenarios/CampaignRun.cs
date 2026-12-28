@@ -237,6 +237,10 @@ namespace Tests.Scenarios
             };
         }
 
+        /// <summary>Whether the game's full rest follows the leg: always in a Fresh campaign, after the last fight of a day in a Day one, never in CarryOn.</summary>
+        public bool RestsAfter(CampaignLeg leg)
+            => Spec.Carry == LegCarry.Fresh || (Spec.Carry == LegCarry.Day && leg.FightOfDay >= leg.FightsToday);
+
         /// <summary>Makes <paramref name="job"/> the job of <paramref name="leg"/>.</summary>
         public void Enter(ScenarioJob job, CampaignLeg leg)
         {

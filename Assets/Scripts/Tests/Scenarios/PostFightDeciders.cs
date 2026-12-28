@@ -7,19 +7,25 @@ namespace Tests.Scenarios
     /// The player's windows after a won fight, with the harness at the gate (gameplay loop step 5). The runner sets one for
     /// every job. In a job of one fight the gate says no: the loot window opens at once, as in play, and the job ends there.
     /// In a campaign's leg the gate waits until the runner has taken the leg's last snapshot (<see cref="OpenGate"/>), so
-    /// that neither the aftermath nor a policy touches the party before it.
+    /// that neither the aftermath nor a policy touches the party before it. A leg's decider also says whether the party rests
+    /// after it (<see cref="CampaignRun.RestsAfter"/>; gameplay loop step 8).
     /// </summary>
     internal class HarnessPostFightDecider : IPostFightDecider
     {
-        private readonly bool _waits;
+        private readonly bool _waits, _fullRest;
         private Action<bool> _gate;
 
-        public HarnessPostFightDecider(bool campaign) => _waits = campaign;
+        public HarnessPostFightDecider(bool campaign, bool fullRest = true)
+        {
+            _waits = campaign;
+            _fullRest = fullRest;
+        }
 
         public bool IsSynchronous => false;
 
         public void AskAftermath(GameManager gm, PostFightContext ctx, Action<bool> run)
         {
+            ctx.FullRest = _fullRest;
             if (_waits)
                 _gate = run;
             else
@@ -54,7 +60,7 @@ namespace Tests.Scenarios
         private readonly Action _afterExperience;
 
         /// <param name="afterExperience">Runs once the loot is taken and the XP credited, before the level-ups and the rest.</param>
-        public PolicyPostFightDecider(Action afterExperience) : base(campaign: true) => _afterExperience = afterExperience;
+        public PolicyPostFightDecider(Action afterExperience, bool fullRest = true) : base(campaign: true, fullRest) => _afterExperience = afterExperience;
 
         public override void ChooseLoot(GameManager gm, PostFightContext ctx, Action done)
         {

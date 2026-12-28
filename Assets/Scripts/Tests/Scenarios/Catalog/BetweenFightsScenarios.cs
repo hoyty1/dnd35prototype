@@ -9,8 +9,9 @@ namespace Tests.Scenarios
 {
     /// <summary>
     /// What the rest after a fight, the reset before the next one and the end of a fight do, in a real fight (gameplay loop
-    /// step 2; docs/designs/gameplay_loop.md). They say in behaviour what the text pins on GameManager.RestorePartyAfterCombat,
-    /// ResetCombatStateForNextEncounter and HandleCombatVictoryDetected say in source text, so those methods can be cut up.
+    /// step 2; docs/designs/gameplay_loop.md). They say in behaviour what text pins say in source text, so that those methods can be
+    /// cut up: rules/gl-rest-started-casting and rules/gl-rest-summon-links replaced the two pins on the rest (gone since step
+    /// 8); the pins on GameManager.ResetCombatStateForNextEncounter and HandleCombatVictoryDetected still stand.
     /// The rest's single counters and records are Tests.Encounters.BetweenFightsTests.
     /// Each calls the method in one step with its readings, so no combat-end check runs in between. A reading is a row: a
     /// value before and after, noted as facts and checked by one expectation each. An ExpectKnown row pins what today's rest
@@ -25,6 +26,7 @@ namespace Tests.Scenarios
             yield return S("gl-rest-summon-links", RestSummonLinks);
             yield return S("gl-reset-party", ResetParty);
             yield return S("gl-rest-restores", RestRestores);
+            yield return S("gl-rest-summon-lists", RestSummonLists);
             yield return S("gl-poison-turns-victory", PoisonTurnsVictory);
         }
 
@@ -234,6 +236,58 @@ namespace Tests.Scenarios
                     ctx.Gm.Harness_DespawnSummon(ctx.Get("feinter"));
                     ctx.Get("orc").Stats.CurrentHP = -3;
                     return true;
+                }))
+                .Expect("The steps ran", Expect.AssertsPass())
+                .ExpectRows(rows)
+                .Expect("The game declares the victory itself", Expect.Outcome(Outcome.Victory))
+                .Build();
+        }
+
+        /// <summary>
+        /// A dog the hero summoned and a rat the orc summoned: after the rest no list of the game holds either any more and their
+        /// squares are free, in the same frame (gameplay loop step 8). Their AI profiles wait for a later reset, since NPCs holds
+        /// the destroyed creatures until the next spawn; the profile of a rat that left during the fight goes with the rest (AI-017).
+        /// </summary>
+        private static ScenarioDef RestSummonLists()
+        {
+            var profiles = new Dictionary<string, DND35.AI.AIProfile>();
+            string Lists(ScenarioContext ctx, string key) => ctx.Gm.Harness_SummonLists(key == "early" ? null : ctx.Get(key), profiles[key]);
+            Row[] rows =
+            {
+                R("dog", "No list holds the hero's dog", ctx => Lists(ctx, "dog"), "active, allies, profile", "profile"),
+                R("rat", "No list holds the orc's rat", ctx => Lists(ctx, "rat"), "active, enemies, profile", "profile"),
+                R("early", "The AI profile of a rat that left during the fight goes", ctx => Lists(ctx, "early"), "profile", "none"),
+                R("squares", "Their squares are free", ctx => YesNo(ctx.Gm.Grid.GetCell(new Vector2Int(9, 12)).IsOccupied) + "/" + YesNo(ctx.Gm.Grid.GetCell(new Vector2Int(17, 12)).IsOccupied), "yes/yes", "no/no"),
+            };
+            CharacterController Summon(ScenarioContext ctx, string caster, string key, int x, SummonMonsterOption option)
+            {
+                CharacterController summon = ctx.Gm.Harness_SummonIntoFight(ctx.Get(caster), new Vector2Int(x, 12), option, 10);
+                profiles[key] = summon != null ? summon.aiProfile : null;
+                return summon;
+            }
+            return Rules("rules/gl-rest-summon-lists", "The rest after a fight takes the summons of both sides out of the game's lists and off their squares (PHB p.173; AI-017)")
+                .Covers("AI-017", "PHB p.173")
+                .MaxRounds(2)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Summoning Hero", 4)), 8, 12, Control.Scripted)
+                .Npc("orc", "orc_warrior", 18, 12, Control.Idle)
+                .Adopted("dog", Control.Idle, CharacterTeam.Player)
+                .Adopted("rat", Control.Idle, CharacterTeam.Enemy)
+                .Initiative("hero", "orc")
+                .Turn("hero", 1, Step.Assert("Both summon, the party rests, then the orc drops", ctx =>
+                {
+                    bool here = ctx.Adopt("dog", Summon(ctx, "hero", "dog", 9, new SummonMonsterOption
+                        { DisplayName = "Dog", NpcDefinitionId = "dog", TemplateId = "celestial", SummonedCreatureAlignment = Alignment.LawfulGood }));
+                    here &= ctx.Adopt("rat", Summon(ctx, "orc", "rat", 17, FiendishRat()));
+                    CharacterController early = Summon(ctx, "orc", "early", 15, FiendishRat());
+                    here &= early != null;
+                    ctx.Gm.Harness_DespawnSummon(early);
+                    Note(ctx, rows, "before");
+                    ctx.Gm.Harness_RestorePartyAfterCombat();
+                    Note(ctx, rows, "after");
+                    ctx.Gm.Harness_DespawnSummon(ctx.Get("dog"));
+                    ctx.Gm.Harness_DespawnSummon(ctx.Get("rat"));
+                    ctx.Get("orc").Stats.CurrentHP = -3;
+                    return here;
                 }))
                 .Expect("The steps ran", Expect.AssertsPass())
                 .ExpectRows(rows)

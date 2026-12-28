@@ -722,10 +722,7 @@ public static class SummonDespawnTimingTests
         int harnessRelease = harness.IndexOf("summon.ReleaseLinksOnLeavingPlay(", StringComparison.Ordinal);
         int harnessRemove = harness.IndexOf("Harness_RemoveSpawnedController(", StringComparison.Ordinal);
         Assert(harnessRelease >= 0 && harnessRemove > harnessRelease, "CRE-311: the harness's summon removal ends the links before it destroys the summon");
-        string rest = Regex.Replace(Body(Source("_Core/GameManager.cs"), "public void RestorePartyAfterCombat(") ?? "", @"//[^\n]*", "");
-        int restRelease = rest.IndexOf("activeSummon.Controller.ReleaseLinksOnLeavingPlay(", StringComparison.Ordinal);
-        int restDestroy = rest.IndexOf("Destroy(activeSummon.Controller.gameObject)", StringComparison.Ordinal);
-        Assert(restRelease >= 0 && restDestroy > restRelease, "CRE-311: the post-combat summon dismissal ends the links before the Destroy");
+        // The rest after a fight (GameManager.DismissSummons) is played: rules/gl-rest-summon-links.
         string evict = Regex.Replace(Body(Source("_Core/GameManager.NPCSetup.cs"), "private void EvictNonPoolNPC(") ?? "", @"//[^\n]*", "");
         int evictRelease = evict.IndexOf("npc.ReleaseLinksOnLeavingPlay(", StringComparison.Ordinal);
         int evictDestroy = evict.IndexOf("Destroy(npc.gameObject)", StringComparison.Ordinal);

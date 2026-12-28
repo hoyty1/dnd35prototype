@@ -178,9 +178,9 @@ public static class ActionLimitRulesTests
     /// <summary>
     /// The step 22 review's rules (CMB-278; StartedFullRoundRules): only a creature limited to a single action may start
     /// one (delegated RAW reading 2026-12-20); a condition that denies every action loses a started action and one that
-    /// does not keeps it; a slot prepared with metamagic is never a started casting; the victory rest clears a started
-    /// action before it restores the slots and starts the PC's turn (source pin of GameManager.RestorePartyAfterCombat);
-    /// a started casting's start ends concentration and dissipates a held charge (source pin of ActionCore_StartFullRound).
+    /// does not keeps it; a slot prepared with metamagic is never a started casting; a started casting's start ends
+    /// concentration and dissipates a held charge (source pin of ActionCore_StartFullRound). That the rest after a fight
+    /// drops a started casting without its slot is rules/gl-rest-started-casting.
     /// </summary>
     private static void TestStartedFullRoundReviewRules()
     {
@@ -219,13 +219,6 @@ public static class ActionLimitRulesTests
                && StartedFullRoundRules.FromVariant(slowed, StartedFullRoundRules.CastVariant, null, metamagicSlot) == null,
             $"Started casting: a slot prepared with metamagic is never started (CMB-278) ({mm.Reason})");
 
-        string gm = System.IO.File.ReadAllText(System.IO.Path.Combine(Application.dataPath, "Scripts", "_Core", "GameManager.cs"));
-        int rest = gm.IndexOf("public void RestorePartyAfterCombat(", System.StringComparison.Ordinal);
-        int clear = rest >= 0 ? gm.IndexOf("pc.StartedFullRound = null;", rest, System.StringComparison.Ordinal) : -1;
-        int restore = rest >= 0 ? gm.IndexOf("spellComp.RestoreAllSlots();", rest, System.StringComparison.Ordinal) : -1;
-        int turn = rest >= 0 ? gm.IndexOf("pc.StartNewTurn();", rest, System.StringComparison.Ordinal) : -1;
-        Assert(clear > rest && restore > clear && turn > clear,
-            "Victory rest: the started action is cleared before the slots are restored and the PC's turn starts (no slot spent after the fight)");
         string core = System.IO.File.ReadAllText(System.IO.Path.Combine(Application.dataPath, "Scripts", "Combat", "Actions", "Executors", "GameManager.StartFullRound.cs"));
         Assert(core.Contains("HandleConcentrationOnCasting(actor, started.Spell, source)") && core.Contains("DissipateHeldChargeForCasting(actor, started.Spell, source)"),
             "Started casting: its start ends a maintained spell and dissipates a held charge (PHB p.176, p.141)");

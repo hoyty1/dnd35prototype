@@ -12,10 +12,11 @@ public partial class GameManager
     private readonly List<CharacterController> _fightersThisCombat = new List<CharacterController>();
 
     /// <summary>
-    /// The stages after a won fight, in order: spoils, the gate and the aftermath, loot, XP, level-ups, rest, the reset and
-    /// what comes next. Each question goes to <paramref name="decider"/>, whose answer runs the next stage, at once or
-    /// later. The stages from the gate on may touch creatures, the spoils stage may not: a scenario job takes its last
-    /// snapshot between the two. A lost fight never gets here (HandleCombatDefeatDetected).
+    /// The stages after a won fight, in order: spoils, the gate and the aftermath, loot, XP, level-ups, the rest (or without
+    /// one only the way off the field, <see cref="PostFightContext.FullRest"/>), the reset and what comes next. Each question
+    /// goes to <paramref name="decider"/>, whose answer runs the next stage, at once or later. The stages from the gate on may
+    /// touch creatures, the spoils stage may not: a scenario job takes its last snapshot between the two. A lost fight never
+    /// gets here (HandleCombatDefeatDetected).
     /// </summary>
     private void RunPostFight(PostFightContext ctx, IPostFightDecider decider)
     {
@@ -56,8 +57,16 @@ public partial class GameManager
 
     private void FinishPostFight(PostFightContext ctx, IPostFightDecider decider)
     {
-        Debug.Log("[LootFlow] Continuing to rest");
-        RestorePartyAfterCombat();
+        if (ctx.FullRest)
+        {
+            Debug.Log("[LootFlow] Continuing to rest");
+            RestorePartyAfterCombat();
+        }
+        else
+        {
+            Debug.Log("[LootFlow] Continuing without a rest");
+            LeaveFieldWithoutRest();
+        }
         EndPostFight();
         decider.OnFinished(this, ctx);
     }

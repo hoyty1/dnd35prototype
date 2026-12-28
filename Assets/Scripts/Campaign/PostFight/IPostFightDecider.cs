@@ -26,6 +26,6 @@ public interface IPostFightDecider
     /// <summary>Takes <see cref="PostFightContext.LevelledUp"/> through their new levels. Not asked when nobody gained one.</summary>
     void RunLevelUps(GameManager gm, PostFightContext ctx, Action done);
 
-    /// <summary>The party has rested and the battlefield is cleared: what comes next.</summary>
+    /// <summary>The party has rested (<see cref="PostFightContext.FullRest"/>) and the battlefield is cleared: what comes next.</summary>
     void OnFinished(GameManager gm, PostFightContext ctx);
 }

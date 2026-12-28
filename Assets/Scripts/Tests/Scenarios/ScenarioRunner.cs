@@ -2206,8 +2206,8 @@ namespace Tests.Scenarios
             ScenarioHooks.ScriptedTurn = ScenarioHooks.SafeTurn(job.GetScriptedTurn);
             // After the fight (gameplay loop step 5): nothing new touches a creature before the job's last snapshot.
             job.PostFight = job.Campaign == null ? new HarnessPostFightDecider(campaign: false)
-                : job.Options.PostFight == PostFightMode.Policy ? new PolicyPostFightDecider(() => RecordAfterLoot(job, gm))
-                : new HarnessPostFightDecider(campaign: true);
+                : job.Options.PostFight == PostFightMode.Policy ? new PolicyPostFightDecider(() => RecordAfterLoot(job, gm), job.Campaign.RestsAfter(job.Leg))
+                : new HarnessPostFightDecider(campaign: true, fullRest: job.Campaign.RestsAfter(job.Leg));
             ScenarioHooks.PostFightDecider = job.PostFight;
             if (job.Campaign != null)
                 ScenarioHooks.LevelUpDecider = new CampaignPolicy(job.Options.Multiclass, line => job.LegRecord.LevelUps.Add(line));

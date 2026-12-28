@@ -1129,6 +1129,17 @@ public partial class GameManager
     internal bool Harness_IsActiveSummon(CharacterController summon)
         => !ReferenceEquals(summon, null) && _activeSummons.Exists(s => s != null && ReferenceEquals(s.Controller, summon));
 
+    /// <summary>Which of the game's lists of summons still hold <paramref name="summon"/> or its AI profile: "active, allies, enemies, profile", or "none" (gameplay loop step 8).</summary>
+    internal string Harness_SummonLists(CharacterController summon, DND35.AI.AIProfile profile)
+    {
+        var held = new List<string>();
+        if (Harness_IsActiveSummon(summon)) held.Add("active");
+        if (_summonedAllies.Contains(summon)) held.Add("allies");
+        if (_summonedEnemies.Contains(summon)) held.Add("enemies");
+        if (_runtimeSummonAIProfiles.Contains(profile)) held.Add("profile");
+        return held.Count > 0 ? string.Join(", ", held) : "none";
+    }
+
     /// <summary>
     /// Takes a summon made by <see cref="Harness_SpawnSummonedCreature"/> out of play at once: off the grid, out of the
     /// summon trackers, the initiative order, <see cref="NPCs"/> and the parallel AI behaviour list (AI-015), then a

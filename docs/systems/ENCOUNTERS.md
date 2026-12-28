@@ -301,7 +301,7 @@ What a feature that interrupts a rest or a journey with an encounter would call 
 
 Things that are wrong for an interrupted rest and need changing, not just calling:
 
-- The rest itself is `RestorePartyAfterCombat` (GameManager.cs:844): an all-at-once full rest (CORE-015) that also moves the PCs back to the start squares (3,6), (3,9), (3,12), (3,15). It runs before the next encounter is chosen, so there is no partly rested state to interrupt. A wandering-monster check needs the rest split into time steps, with the check between steps and the PCs left where they are.
+- The rest itself is `RestorePartyAfterCombat` (`_Core/GameManager.Rest.cs`): an all-at-once full rest (CORE-015) that also moves the PCs back to the start squares (3,6), (3,9), (3,12), (3,15). It runs before the next encounter is chosen, so there is no partly rested state to interrupt. A wandering-monster check needs the rest split into time steps, with the check between steps and the PCs left where they are.
 - Enemies use the fixed default layout of `EncounterSpawnPlacement` (section 5), so there is no encounter distance; awareness is decided by hearing at that layout (combat basics step 22b) and shared within each side (step 22d, 2026-12-21), and a battle with some but not all aware, in practice one side heard by the other and not hearing it, opens with a surprise round (step 22c); scent, tremorsense and creatures that wait count since batch 17 step 10 (2026-12-25), and in cover or dim light Hide against Spot decides who is seen when the fight begins.
 - `ApplyRandomEncounter` re-activates all four PCs, which overrides any party layout set before it.
 

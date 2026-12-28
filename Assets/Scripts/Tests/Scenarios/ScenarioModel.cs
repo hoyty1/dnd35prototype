@@ -249,8 +249,9 @@ namespace Tests.Scenarios
     /// <summary>
     /// What a campaign's party keeps between two fights (<see cref="CampaignSpec.Carry"/>). Fresh: the game's full rest after
     /// every fight (today's game). Day: the party carries on between the fights of one day and the full rest stands in for
-    /// the day off. CarryOn: nothing is given; breaks and days off run the real rules. Day and CarryOn are refused until the
-    /// rest is a stage that can be left out (gameplay loop step 8).
+    /// the day off. CarryOn: nothing is given; breaks and days off run the real rules. No time passes between two fights before
+    /// gameplay loop step 29, so until then a spell or a rage goes on in the next fight where it stopped: a measurement in Day
+    /// or CarryOn means nothing yet.
     /// </summary>
     public enum LegCarry { Fresh, Day, CarryOn }
 
@@ -427,8 +428,6 @@ namespace Tests.Scenarios
                 problems.Add("campaign: MaxLegs must be 1-99");
             if (Campaign.FightsPerDay == null)
                 problems.Add("campaign: no FightsPerDay");
-            if (Campaign.Carry != LegCarry.Fresh)
-                problems.Add("campaign: Carry " + Campaign.Carry + " needs a rest that can be left out (gameplay loop step 8); only Fresh works today");
             if (GenerateActors != null)
                 problems.Add("campaign: use Encounter in place of GenerateActors");
             if (!Actors.Exists(a => a != null && a.Source != null && a.Source.IsPcSlot))

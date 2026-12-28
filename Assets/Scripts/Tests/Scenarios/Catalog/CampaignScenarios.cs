@@ -19,6 +19,7 @@ namespace Tests.Scenarios
         {
             yield return ScenarioCatalog.Safe("CampaignScenarios campaign/smoke", Smoke);
             yield return ScenarioCatalog.Safe("CampaignScenarios campaign/smoke-levelup", SmokeLevelUp);
+            yield return ScenarioCatalog.Safe("CampaignScenarios campaign/smoke-day", SmokeDay);
             yield return ScenarioCatalog.Safe("CampaignScenarios campaign/dmg-dungeon", DmgDungeon);
         }
 
@@ -152,6 +153,62 @@ namespace Tests.Scenarios
                 scenario.Tweak(hero, c => c.Stats.ExperiencePoints = xp);
             return scenario
                 .Expect("The game detects the victory", Expect.All(Expect.GameDetectedEnd(), Expect.Outcome(Outcome.Victory)))
+                .Build();
+        }
+
+        // ── campaign/smoke-day ──────────────────────────────────────────
+
+        /// <summary>
+        /// Three fights against one goblin of 1 hit point, two to a day, in Day mode (gameplay loop step 8): between the fights
+        /// of a day nobody rests, after the day's last one everybody does. In each fight the fighter loses 2 hit points and a
+        /// dog is summoned, which goes with or without a rest. The cleric has one Shield of Faith a day: in the second fight she
+        /// has none left. Until time passes (step 29) the first one still runs then; the check on it changes there.
+        /// </summary>
+        private static ScenarioDef SmokeDay()
+        {
+            const int lost = 2;
+            var spec = new CampaignSpec { MaxLegs = 3, FightsPerDay = level => 2, Carry = LegCarry.Day }
+            .Check("Three won fights, the third on day 2", run => First(run, l =>
+                run.Legs.Count == 3 && run.StopReason == CampaignRun.AllPlayed && l.Outcome == Outcome.Victory && l.Leg.Day == (l.Leg.Number <= 2 ? 1 : 2),
+                l => run.Legs.Count + " legs, " + run.StopReason + "; day " + l.Leg.Day + ", " + l.Outcome))
+            .Check("The fighter's wounds add up over the day and are gone after its last fight", run => First(run, l =>
+            {
+                HeroRecord start = l.Hero(l.Start, "fighter"), end = l.Hero(l.FightEnd, "fighter"), after = l.Hero(l.AfterRest, "fighter");
+                int before = l.Leg.FightOfDay == 2 ? lost : 0;
+                return start.Hp == start.MaxHp - before && end.Hp == start.Hp - lost && after.Hp == (l.Leg.FightOfDay == 2 ? after.MaxHp : end.Hp);
+            }, l => l.Hero(l.Start, "fighter").Hp + ", " + l.Hero(l.FightEnd, "fighter").Hp + ", " + l.Hero(l.AfterRest, "fighter").Hp + " hp"))
+            .Check("The cleric's one casting of the day is spent in the first fight, still spent in the second and back after the day", run => First(run, l =>
+                l.Hero(l.Start, "cleric").SlotsSpent == (l.Leg.FightOfDay == 2 ? 1 : 0) && l.Hero(l.FightEnd, "cleric").SlotsSpent == 1
+                && l.Hero(l.AfterRest, "cleric").SlotsSpent == (l.Leg.FightOfDay == 2 ? 0 : 1), l => l.Hero(l.Start, "cleric").SlotsSpent + ", " + l.Hero(l.FightEnd, "cleric").SlotsSpent + ", " + l.Hero(l.AfterRest, "cleric").SlotsSpent + " spent"))
+            .Check("The spell on the wizard runs on without a rest and ends with one", run => First(run, l =>
+                l.Hero(l.FightEnd, "wizard").Line().Contains("| spells: " + SpellNames.SHIELD_OF_FAITH + " ")
+                && l.Hero(l.AfterRest, "wizard").Line().Contains("| spells: ") == (l.Leg.FightOfDay == 1),
+                l => l.Hero(l.AfterRest, "wizard").Line()))
+            .Check("The next fight starts in a clean world: no enemy, summon, loose item or grapple is left", run => First(run, l =>
+                l.CheckNotes.Count == 0, l => string.Join("; ", l.CheckNotes)));
+
+            return Scenario.Define("campaign/smoke-day", "Three fights against one goblin each, two to a day: no rest between the fights of a day, a full one after its last")
+                .Tags("campaign")
+                .Covers("ITM-042")
+                .MaxRounds(3)
+                .Campaign(spec)
+                .Pc("fighter", ActorSource.QuickStart("Fighter", 1), 6, 9, Control.Scripted)
+                .Pc("rogue", ActorSource.QuickStart("Rogue", 1), 6, 11, Control.Scripted)
+                .Pc("cleric", ActorSource.QuickStart("Cleric", 1), 5, 10, Control.Scripted)
+                .Pc("wizard", ActorSource.QuickStart("Wizard", 1), 4, 11, Control.Idle)
+                .Npc("goblin", "goblin", 9, 9, Control.Idle)
+                .Hp("goblin", 1)
+                .Initiative("fighter", "cleric", "rogue", "wizard", "goblin")
+                .Force(20, 19, null, -1)
+                .Turn("fighter", 1, Step.Assert("the fighter is wounded and a dog is summoned", ctx =>
+                {
+                    ctx.Get("fighter").Stats.CurrentHP -= lost;
+                    return ctx.Gm.Harness_SummonIntoFight(ctx.Get("wizard"), new Vector2Int(3, 9),
+                        new SummonMonsterOption { DisplayName = "Dog", NpcDefinitionId = "dog", TemplateId = "celestial", SummonedCreatureAlignment = Alignment.LawfulGood }, 10) != null;
+                }))
+                .Turn("cleric", 1, Step.Cast(SpellNames.SHIELD_OF_FAITH, "wizard"))
+                .Turn("rogue", 1, Step.Move(8, 10), Step.Attack("goblin"))
+                .Expect("The game detects the victory", Expect.All(Expect.GameDetectedEnd(), Expect.Outcome(Outcome.Victory), Expect.AssertsPass()))
                 .Build();
         }
 

@@ -2,7 +2,7 @@
 
 ## 1. Status
 
-> Status (2026-12-27): **being built. Launched by the owner on 2026-12-27; re-anchored on 15a8ba42 the same day; steps 1 to 7 are built (2026-12-27), the others are not.** The code was read on master 92865c31, and since then only documents changed (this plan and the lines that point to it), so the line numbers still hold: every file, line, member and issue named here was looked up again at 15a8ba42 (that it is there, not every statement about it). Corrected in the re-anchoring: the reflection list and the input pin (8.0), the counter list of step 29, the callers in step 36, the death sites of step 45, and the launch baseline (section 10). The compile check gives 0 errors and 464 warnings. Nothing here is verified in Play mode until its step is built. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
+> Status (2026-12-27): **being built. Launched by the owner on 2026-12-27; re-anchored on 15a8ba42 the same day; steps 1 to 8 are built (2026-12-27), the others are not.** The code was read on master 92865c31, and since then only documents changed (this plan and the lines that point to it), so the line numbers still hold: every file, line, member and issue named here was looked up again at 15a8ba42 (that it is there, not every statement about it). Corrected in the re-anchoring: the reflection list and the input pin (8.0), the counter list of step 29, the callers in step 36, the death sites of step 45, and the launch baseline (section 10). The compile check gives 0 errors and 464 warnings. Nothing here is verified in Play mode until its step is built. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
 
 58 steps in six blocks. When they are built, the loop can be played as the owner defined it: a 1st-level party of four, days of three or four hidden fights with two hours between them, and a day off in town where everything costs what the books say.
 
@@ -397,9 +397,8 @@ In each split step, break one line on purpose and see a net turn red.
 
 | Suite, line | What it pins | Plan |
 |---|---|---|
-| `Tests/Combat/ActionLimitRulesTests.cs:222-228` | Text order in `RestorePartyAfterCombat`: `pc.StartedFullRound = null;`, then `spellComp.RestoreAllSlots();`, then `pc.StartNewTurn();` | Step 2 writes the behaviour test; step 8 deletes the pin |
-| `Tests/Magic/SummonDespawnTimingTests.cs:725-728` | In the rest, links are released before a summon's `Destroy` | The same |
-| `SummonDespawnTimingTests.cs:733-736`, `:737-740` | The same order in `StartNewPartyAfterDefeat` and `Harness_ResetWorld` | Kept true: both methods stay. If step 8 gives the three one helper, the pin moves to the helper |
+| *Gone since step 8:* the pins of `ActionLimitRulesTests` and `SummonDespawnTimingTests` on the text of `RestorePartyAfterCombat` | `rules/gl-rest-started-casting`, `rules/gl-rest-summon-links` | |
+| `SummonDespawnTimingTests.cs:730-733`, `:734-737` | The same order in `StartNewPartyAfterDefeat` and `Harness_ResetWorld` | Kept true: both methods stay, each with its own loop |
 | `Tests/Character/NpcSlotReuseTests.cs:676-680`, `:750-754`, `:790-794` | `ResetCombatStateForNextEncounter` contains `c?.Memory.Clear()`, `PCs[i].Memory.Clear()`, `PCs[i].SetElevation(0,` and `PCs[i].AerialFlight.Clear()` | Step 2 writes the behaviour test; a pin goes only with the step that moves its code |
 | `Tests/Combat/PoisonTimingTests.cs:374-398` | Order in `HandleCombatVictoryDetected`, `HandleCombatDefeatDetected` and `OnCombatEnded`: phase, poison, recheck, then `BeginPostCombatLootCollection();` | Kept true for the whole plan |
 | `Tests/Encounters/PostCombatTreasureTests.cs:235-241` | `OnCombatEnded` captures the enemies before the cleanup, then calls `BeginPostCombatLootCollection();` | Kept true |
@@ -644,7 +643,7 @@ The dump goes into `Tests/Utilities/CharacterDump.cs`; step 4 uses it for the pa
 > - *An equal hash is half the proof.* Each leg writes `leg.txt` (gold, stash, loot, each hero at five moments). **Steps 5 to 8 compare the hash and the `leg.txt` of every campaign job** with batch 20261227-115551, run with the same options (the calls and a compare command are in `docs/TESTING.md` 3.2 and 3.4); `repeat=N` compares both by itself.
 > - *The trace has a new event, `leg`,* in campaign jobs only: number, day, fight, party level, gold and stash at the start. So a change of loot or coins between two fights already moves the next leg's hash; XP and slots are only in `leg.txt` until step 9 adds its "party" event, which moves every campaign hash once.
 > - *A new option, `legs=N`,* in place of a trial scenario. With another number than `MaxLegs` it skips the campaign's own checks (`CampaignSpec.Check`, new too: checks of the whole record, run at its end).
-> - *`Day` and `CarryOn` are refused* by the validation until step 8 honors them, so that nobody measures a Fresh run under another name.
+> - *`Day` and `CarryOn` were refused* by the validation until step 8, which honors them.
 > - *The harness checks itself:* the party, the purse and the stash at the start of a leg must be what the last leg handed over (after `Break` or `DayOff`), or the leg fails.
 > - *Errors count from the decision of the fight to the start of the next one,* the treasure roll in the frame of the last blow and the next leg's setup included. A step that takes a window away changes `RunBetweenLegs` too: a missing loot or XP window is an error there.
 > - *The leg check found nothing* in 23 dungeon campaigns: no loose items stay on the map, because Loot All takes them. Step 28 has none to close.
@@ -912,6 +911,16 @@ public static class LevelUpRules {
 
 ### 8. The rest in named parts (`gl-rest`)
 
+> **Built 2026-12-27,** whole. The runs are in `docs/TESTING.md` 3.2: no hash and no leg record moved. A comparison of the statements before and after shows the same lines in the same order. What to know:
+>
+> - *The parts are finer than the table below,* because its rows would have changed the order, or because step 26 takes half of one: `ReleasePartySquares` (the whole party, before the members), `DropStartedAction`, `EndEffects` and `EndSpellRecords` with `RenewSpellSlots` between them, `ClearPoisons` and `EndItemSpells`. The list, in order, is in `docs/systems/PARTY_MANAGEMENT.md` 2.7. The lines "GM:nnn" of this section are those before the step.
+> - *Without a rest* (`ctx.FullRest` false) `LeaveFieldWithoutRest` runs the parts that are no rest: field effects, summons, squares, started action, poisons, start square and fresh turn. They are the parts of step 26's `EndBattlefield` and `ReadyForNextFight`; step 26 can take its groups from there. Images, melee reactions and curse records stay without a rest.
+> - *The harness:* `CampaignRun.RestsAfter` answers for each leg, its decider writes `FullRest` at the gate. `campaign/smoke-day` plays the `Day` mode. The rage of a fight is not ended without a rest; that is step 28's.
+> - *Two cells of the reset table were wrong and are corrected:* the reset before the next fight and `OnCombatEnded` clear areas, winds and difficult terrain too (`ClearAllActiveGreaseEffects`).
+> - *Every line was broken once* (127, by a temporary switch). What no net can see, because another line does the same: one of the two condition clears, Stunning Fist's two flags and the last look at the hit points' state (`StartNewTurn` does them again), and without a rest the field effects and the hidden members' squares (the reset that follows does them again). Step 26 must know this when it moves `StartNewTurn` or the reset.
+> - *The rest does not destroy the AI profiles of the summons it sends away:* `NPCs` still holds them in that frame. They go with a later reset; only those of summons that left during the fight go at once. Harmless, and pinned in `rules/gl-rest-summon-lists`.
+> - *Filed:* ITM-561 (loose items), SPL-581 (Remove Curse after the rest), CORE-042 (the false log line).
+
 **Goal.** Cut `RestorePartyAfterCombat` into named parts that the rules of the day (blocks 3 and 4) can call one at a time. The parts run in the same order, so the result is the same.
 
 **Rule.** None.
@@ -967,8 +976,9 @@ The lines are interleaved today: slots (951) sit inside the block that ends effe
 
 | State | R: rest GM:869 | N: next encounter GM:1116 | H: `Harness_ResetWorld` Harn:259 | P: new party End:435 | E: `OnCombatEnded` GM:4012 (not run after an ordinary victory) |
 |---|---|---|---|---|---|
-| Areas, winds, holy areas, spheres | yes | yes | by N | by N | no |
-| Difficult terrain of areas | yes | no | no | no | no |
+| Areas, winds | yes | yes | by N | by N | yes |
+| Holy areas, spheres | yes | yes | by N | by N | no |
+| Difficult terrain of areas | yes | yes | by N | by N | yes |
 | Grease | no | yes | yes | by N | yes |
 | Summons | destroyed, still listed in `NPCs` | no | removed from the list too | destroyed, still listed | no |
 | Grapple links | only those of summons | no | all released | all released | no |
@@ -1664,7 +1674,7 @@ public interface IDayDecider {                                 // the pattern of
 
 **Docs.** `PARTY_MANAGEMENT.md` 2.7, `docs/ARCHITECTURE.md`.
 
-**Issues.** Closes the curse record fault filed at step 8.
+**Issues.** Closes the curse record fault filed at step 8 (SPL-581).
 
 **Risks.** Low. Step 8 already owns the pins.
 
@@ -1746,7 +1756,7 @@ public interface IDayDecider {                                 // the pattern of
 
 **Docs.** RULES_COVERAGE 4.1 (R12, R13, R14, R23), `docs/architecture/combat-and-grid.md`.
 
-**Issues.** Closes CMB-343, CHR-236, CRE-291 and the loose items filed at step 8. Narrows CMB-417 (its between-fights half), CMB-038 (mounts stay), CORE-015, CMB-024, SPL-473.
+**Issues.** Closes CMB-343, CHR-236, CRE-291 and the loose items filed at step 8 (ITM-561). Narrows CMB-417 (its between-fights half), CMB-038 (mounts stay), CORE-015, CMB-024, SPL-473.
 
 **Risks.** A condition set by an odd source with -1 that nobody meant to last; the test's table is the net.
 
@@ -2771,7 +2781,7 @@ public static class LodgingRules {
 
 **Docs.** `PARTY_MANAGEMENT.md` section 1, 2.1 and 2.7; CLAUDE.md "Current state"; `README.md`; RULES_COVERAGE.
 
-**Issues.** Closes CORE-015 and the false log line filed at step 8.
+**Issues.** Closes CORE-015 and the false log line filed at step 8 (CORE-042).
 
 **Risks.** Balance. 1st-level heroes have 4 to 15 hit points and three fights a day, and a night gives them one back. Give the owner the numbers of the Day and CarryOn runs before the game is played by hand. Never let this step land before steps 37, 42, 48 and 53: daily powers would never return, there would be no night's rest, and a death would have no answer.
 

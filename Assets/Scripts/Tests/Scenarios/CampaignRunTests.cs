@@ -65,6 +65,14 @@ namespace Tests.Scenarios
             string got = string.Join(" ", days);
             Assert(got == "1:1.1/3 2:1.2/3 3:1.3/3 4:2.1/4 5:2.2/4 6:2.3/4 7:2.4/4 8:3.1/4",
                 "Three fights a day below 3rd level, four from 3rd; a level gained at noon adds no fight to the day", got);
+            string Rests(LegCarry carry)
+            {
+                var r = new CampaignRun(Def(new CampaignSpec { Carry = carry }), 1, 1, null);
+                CampaignLeg l = null;
+                return string.Concat(Enumerable.Range(0, 6).Select(i => r.RestsAfter(l = r.NextLeg(l, 1)) ? "R" : "-"));
+            }
+            got = Rests(LegCarry.Fresh) + " " + Rests(LegCarry.Day) + " " + Rests(LegCarry.CarryOn);
+            Assert(got == "RRRRRR --R--R ------", "The party rests after every fight (Fresh), after a day's last (Day) or never (CarryOn)", got);
             Assert(run.MaxLegs == 12 && new CampaignRun(Def(new CampaignSpec()), 1, 1, 6).MaxLegs == 6, "legs= wins over MaxLegs");
         }
 
@@ -87,8 +95,8 @@ namespace Tests.Scenarios
             Assert(Def(new CampaignSpec()).Validate().Count == 0, "A campaign with a party of its start level is valid");
             Assert(Def(new CampaignSpec { StartLevel = 3 }).Validate().Count == 1, "A 1st-level hero in a campaign from 3rd level is refused");
             Assert(Def(new CampaignSpec { StartLevel = 3 }, 3).Validate().Count == 0, "A 3rd-level one is not");
-            Assert(Def(new CampaignSpec { Carry = LegCarry.Day }).Validate().Count == 1 && Def(new CampaignSpec { Carry = LegCarry.CarryOn }).Validate().Count == 1,
-                "Day and CarryOn are refused while the rest cannot be left out");
+            Assert(Def(new CampaignSpec { Carry = LegCarry.Day }).Validate().Count == 0 && Def(new CampaignSpec { Carry = LegCarry.CarryOn }).Validate().Count == 0,
+                "Day and CarryOn are valid since the rest can be left out (step 8)");
             ScenarioDef two = Def(new CampaignSpec());
             two.GenerateActors = ctx => null;
             Assert(two.Validate().Count == 1, "GenerateActors and a campaign exclude each other");

@@ -10,13 +10,12 @@ namespace Tests.Encounters
 {
 /// <summary>
 /// What the rest after a fight (GameManager.RestorePartyAfterCombat) does to each value it touches, one assertion for each:
-/// spent or set first, then rested. It says in behaviour what the rest's text pins say in source text, so the method can be
-/// cut into parts (gameplay loop steps 2 and 8). The rest in a running fight, its field effects and summons, and the reset
-/// before the next encounter are the rules/gl-* scenarios (Tests/Scenarios/Catalog/BetweenFightsScenarios.cs).
-/// Known lines of the rest that neither these tests nor the scenarios see: the stash's first filling, the summons' side lists
-/// and AI profiles, one of the two condition clears without the other, the refresh of the visual size, the recalculation of
-/// the gear's bonuses, the ring of regeneration's healing (everybody has all his hit points by then), the log lines and the
-/// refresh of the panels.
+/// spent or set first, then rested (gameplay loop steps 2 and 8; the parts of the rest are in GameManager.Rest.cs). The rest
+/// in a running fight, its field effects and summons, and the reset before the next encounter are the rules/gl-* scenarios
+/// (Tests/Scenarios/Catalog/BetweenFightsScenarios.cs); the way to the next fight without a rest is in PostFightFlowTests.
+/// Known lines of the rest that no test can see alone, because another one does the same: one of the two condition clears
+/// (both end in ConditionService.RemoveAllConditions), Stunning Fist's two flags and the last look at the hit points' state
+/// (StartNewTurn does both again), and the ring of regeneration's healing (everybody has all his hit points by then).
 /// Where today's rest is not the rule, the assertion names the issue: it pins what the game does, not a ruling.
 /// Play only (a scene GameManager and grid). The party list holds the suite's own characters while it runs.
 /// </summary>
@@ -46,6 +45,7 @@ public static class BetweenFightsTests
             TestSpellStateEnds(gm);
             TestWhatTheRestKeeps(gm);
             TestWhoRests(gm);
+            gm.Harness_KeepSession(() => TestWhatThePlayerSees(gm)); // it empties the stash
         }
 
         Debug.Log($"========== RESULTS: {_passed} passed, {_failed} failed ==========");
@@ -143,9 +143,10 @@ public static class BetweenFightsTests
             CharacterStats barb = barbarian.Stats, pal = paladin.Stats, cler = cleric.Stats, monk = gnome.Stats;
             BardicMusicData music = BardicMusicRules.Data(bard.Stats);
             SpellLikeAbility racial = monk.SpellLikeAbilities != null ? monk.SpellLikeAbilities.Abilities.FirstOrDefault(a => !a.IsAtWill) : null;
-            Assert(music != null && pal.GetPaladinSmiteEvil() != null && pal.GetPaladinLayOnHands() != null && racial != null && bare.Stats.SpellLikeAbilities != null,
+            barb.SpellLikeAbilities?.Grant(new SpellLikeAbility { SpellId = SpellNames.DAZE, UsesPerDay = 1, Source = "test" });
+            Assert(barb.SpellLikeAbilities != null && music != null && pal.GetPaladinSmiteEvil() != null && pal.GetPaladinLayOnHands() != null && racial != null && bare.Stats.SpellLikeAbilities != null,
                 "Control: the bard has bardic music, the paladin smites and lay on hands, each gnome a spell-like ability by the day");
-            if (music == null || pal.PaladinSmiteEvil == null || pal.PaladinLayOnHands == null || racial == null || bare.Stats.SpellLikeAbilities == null)
+            if (barb.SpellLikeAbilities == null || music == null || pal.PaladinSmiteEvil == null || pal.PaladinLayOnHands == null || racial == null || bare.Stats.SpellLikeAbilities == null)
                 return;
 
             var wondrous = new ItemData { Id = "between_fights_wondrous", Name = "Test Wondrous Item", Type = ItemType.Wondrous, IsWondrous = true, WondrousUsesPerDay = 1 };
@@ -198,6 +199,7 @@ public static class BetweenFightsTests
                     new Spent("the round's stunning fist attempt", () => monk.StunningFistAttemptedThisRound = true, () => monk.StunningFistAttemptedThisRound),
                     new Spent("a race's spell-like ability", () => monk.SpellLikeAbilities.Spend(racial.SpellId),
                         () => monk.SpellLikeAbilities.UsesLeft(racial.SpellId) < racial.UsesPerDay),
+                    new Spent("a spell-like ability that is not the race's", () => barb.SpellLikeAbilities.Spend(SpellNames.DAZE), () => barb.SpellLikeAbilities.UsesLeft(SpellNames.DAZE) == 0),
                     new Spent("a race's spell-like abilities that were lost (granted again)", () => bare.Stats.SpellLikeAbilities.Clear(),
                         () => bare.Stats.SpellLikeAbilities.UsesLeft(racial.SpellId) < racial.UsesPerDay),
                     new Spent("a wondrous item's daily use", () => wondrous.WondrousUsesToday = 1, () => wondrous.WondrousUsesToday > 0),
@@ -229,6 +231,8 @@ public static class BetweenFightsTests
             SpellData Clone(string id) => SpellDatabase.GetSpell(id).Clone();
             var sword = new ItemData { Id = "between_fights_sword", Name = "Test Sword", Type = ItemType.Weapon };
             fighter.InventoryComp.CharacterInventory.AddItem(sword);
+            var keen = new ItemData { Id = "between_fights_keen", Name = "Test Keen Sword", Type = ItemType.Weapon, WeaponCat = WeaponCategory.Melee, CritThreatMin = 20, CritMultiplier = 2 };
+            wizard.InventoryComp.CharacterInventory.RightHandSlot = keen;
             Assert(spells != null && spells.SpellSlots.Count > 1, "Control: the wizard has spell slots");
             if (spells == null || spells.SpellSlots.Count < 2)
                 return;
@@ -270,6 +274,10 @@ public static class BetweenFightsTests
                 new Spent("Ray of Enfeeblement", () => fighter.ApplyEnfeeblementEffect(4, 10, wizard), () => fighter.ActiveEnfeeblementEffect != null || s.EnfeeblementStrengthPenalty != 0),
                 new Spent("Touch of Idiocy, with the Wisdom it took", () => fighter.ApplyTouchOfIdiocyEffect(0, 2, 0, 10, wizard),
                     () => fighter.ActiveTouchOfIdiocyEffect != null || s.AbilityScoreDamage.GetDamage(AbilityType.WIS) != 0),
+                new Spent("the token's scale of a changed size", () => fighter.transform.localScale = new Vector3(3f, 3f, 1f), () => fighter.transform.localScale.x > 2f),
+                new Spent("Keen Edge's threat range, which the weapon gives its wielder (the gear is counted anew after its spells end)",
+                    () => { keen.ActiveSpellEffects.Add(new ItemSpellEffect(SpellNames.KEEN_EDGE, "Keen Edge", "Wizard", 5, 50) { CritThreatRangeModifier = -1 }); wizard.InventoryComp.CharacterInventory.RecalculateStats(); },
+                    () => wizard.Stats.CritThreatMin != 20),
                 new Spent("a changed size", () => s.CurrentSizeCategory = global::SizeCategory.Large, () => s.CurrentSizeCategory != s.BaseSizeCategory),
                 new Spent("Resist Energy", () => s.ActiveResistEnergyEffects.Add(new ResistEnergyEffectData()), () => s.ActiveResistEnergyEffects.Count > 0),
                 new Spent("Protection from Energy", () => s.ActiveProtectionFromEnergyEffects.Add(new ProtectionFromEnergyEffectData()), () => s.ActiveProtectionFromEnergyEffects.Count > 0),
@@ -326,6 +334,43 @@ public static class BetweenFightsTests
         });
     }
 
+    /// <summary>A stash nobody has filled yet gets its default items, the turn indicator and the log say that the party has rested, and the panels show it.</summary>
+    private static void TestWhatThePlayerSees(GameManager gm)
+    {
+        CharacterController first = Make("Seen", "Fighter");
+        WithParty(gm, new[] { first }, () =>
+        {
+            CombatUI ui = gm.CombatUI;
+            EconomyService economy = gm.GetComponent<EconomyService>();
+            Assert(ui != null && ui.PC1HPText != null && ui.TurnIndicatorText != null && economy != null, "Control: the scene has its combat UI and its economy service");
+            if (ui == null || ui.PC1HPText == null || ui.TurnIndicatorText == null || economy == null)
+                return;
+            first.Stats.CurrentHP -= 3;
+            economy.ResetForNewParty(gm.PartyGold);
+            bool empty = economy.PartyStash.Count == 0;
+            ui.PC1HPText.text = "not refreshed";
+            ui.TurnIndicatorText.text = "not set";
+            var logged = new List<string>();
+            Action<string> before = ScenarioHooks.CombatLog;
+            ScenarioHooks.CombatLog = line => logged.Add(PartyLog.Plain(line));
+            try { gm.Harness_RestorePartyAfterCombat(); }
+            finally { ScenarioHooks.CombatLog = before; }
+            Assert(empty && economy.PartyStash.Count > 0 && gm.PartyStash == economy.PartyStash, "The rest fills a stash that nobody has filled yet", $"({economy.PartyStash.Count} items)");
+            Assert(ui.TurnIndicatorText.text == "Party Rested and Restored!", "The turn indicator says that the party has rested", ui.TurnIndicatorText.text);
+            int at = -1, inOrder = 0;
+            foreach (string line in new[] { "Party Rested and Restored!", "HP and abilities fully recovered.", "Ready for next encounter." })
+            {
+                int next = logged.FindIndex(at + 1, l => l.Contains(line));
+                if (next < 0)
+                    break;
+                at = next;
+                inOrder++;
+            }
+            Assert(inOrder == 3, "Today the log says so in three lines, the second false for ability damage (CORE-042; the damage itself: CORE-035)", string.Join(" / ", logged));
+            Assert(ui.PC1HPText.text != "not refreshed", "The panels are refreshed", ui.PC1HPText.text);
+        });
+    }
+
     /// <summary>Everybody in the party who is on the field rests, on his own start square; a hidden member does not.</summary>
     private static void TestWhoRests(GameManager gm)
     {
@@ -336,12 +381,17 @@ public static class BetweenFightsTests
             hidden.Stats.CurrentHP -= 3;
             third.Stats.CurrentHP = -10;
             Assert(third.IsDead, "Control: the third member is dead");
+            var hiddenAt = new Vector2Int(12, 12);
+            SquareCell left = gm.Grid.GetCell(hiddenAt);
+            gm.Grid.SetCreatureOccupancy(hidden, hiddenAt, 1);
+            Assert(left != null && left.ContainsOccupant(hidden), "Control: the member who leaves the field stands on a square");
             hidden.gameObject.SetActive(false);
             gm.Harness_RestorePartyAfterCombat();
             Assert(first.Stats.CurrentHP == first.Stats.TotalMaxHP, "A member on the field is healed");
             Assert(!third.IsDead && third.CurrentHPState == HPState.Healthy && third.Stats.CurrentHP == third.Stats.TotalMaxHP,
                 "Today the rest raises a dead member, with all his hit points (CORE-015)");
             Assert(hidden.Stats.CurrentHP == hidden.Stats.TotalMaxHP - 3, "A member who is not on the field is left as he was");
+            Assert(left != null && !left.ContainsOccupant(hidden), "But his square is free");
             Assert(first.GridPosition == new Vector2Int(3, 6) && third.GridPosition == new Vector2Int(3, 12),
                 "Each stands on the start square of his place in the party", $"({first.GridPosition}, {third.GridPosition})");
         });

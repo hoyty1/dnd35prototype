@@ -34,6 +34,9 @@ public sealed class PostFightContext
     /// <summary>The gate was answered with yes and the aftermath stage ran.</summary>
     public bool AftermathRan;
 
-    /// <summary>The party gets the full rest. Nothing sets or reads it before gameplay loop step 8.</summary>
+    /// <summary>
+    /// The party gets the full rest (GameManager.RestorePartyAfterCombat). False: it only leaves the field and carries on as it
+    /// is. A decider may set it until the rest stage; in play it is always true until gameplay loop step 33.
+    /// </summary>
     public bool FullRest = true;
 }

@@ -37,7 +37,7 @@ victory (EvaluateCombatEnd -> HandleCombatVictoryDetected)
 | 3 | Loot window | `LootCollectionUI` lists the equipment and inventory of the enemies defeated in this fight (dead, dying, knocked out, asleep, charmed or controlled; not a petrified one, whose gear is stone, PHB p.232), ground items and the treasure items. Each item taken goes to `PartyStash` (`TakeLoot`); there is no option to hand it to a character. Closing the window starts the XP stage; a window that cannot be built is skipped, with nothing looted. Its exit button calls `ExitCombatLoopToMenu`, which quits the game (CORE-006). | `UiPostFightDecider.ChooseLoot`; `GatherPostCombatLootEntries`, `_Core/GameManager.LootCollection.cs` |
 | 4 | XP | `AwardExperience` records loop statistics (`RegisterCombatLoopCompletion`) and looks for defeated enemies once more. It takes the fight's `Fighters` (`GetPartyForXP` at the fight's start: every PC whose GameObject is active, so a PC that died in the fight is included), then calls `ExperienceCalculator.CalculateXPForCombat` (DMG Table 2-6 at each PC's own level, divided by the party size; CHR-004 fixed 2026-10-14) and shows `CombatEndXPUI`. `CharacterStats.AddExperience` applies the multiclass penalty, raises `Level` at once and adds to `PendingLevelUps`. | `_Core/GameManager.PostFight.cs`; `UiPostFightDecider.ShowExperience`; `CharacterStats.AddExperience` |
 | 5 | Level-up | `LevelUpFlow.Run` takes each PC that levelled up through his levels and asks `UiLevelUpDecider` for each choice (gameplay loop step 7). Each pending level calls `ApplyPendingLevelUp(class)` (class level, HP roll, skill flags, XP penalty, slot refresh), then the ability increase on every 4th level, then come the ranger's choices, feats, skills, wizard choices, domains and spells in the panels of `CharacterCreationManager`. | `Character/Progression/LevelUpFlow.cs`; `UI/CharacterSheet/UiLevelUpDecider.cs`; `CharacterStats.ApplyPendingLevelUp` |
-| 6 | Rest | `RestorePartyAfterCombat` clears area, wind, summon, Mirror Image, melee-reaction and curse state. For each active PC it removes all effects and conditions, restores every spell slot, resets the daily counters listed in section 2.2, clears poisons, sets HP to `TotalMaxHP` and moves the PC to its start cell. It then calls `RingActivationManager.OnRest` and `WondrousItemActivation.OnRest`. It runs after every victory, with no choice and no time cost (CORE-015). | `GameManager.cs:868-1043` |
+| 6 | Rest | `RestorePartyAfterCombat` clears area, wind, summon, Mirror Image, melee-reaction and curse state. For each active PC it removes all effects and conditions, restores every spell slot, resets the daily counters listed in section 2.2, clears poisons, sets HP to `TotalMaxHP` and moves the PC to its start cell. It then calls `RingActivationManager.OnRest` and `WondrousItemActivation.OnRest`. It runs after every victory, with no choice and no time cost (CORE-015). The stage reads `PostFightContext.FullRest`, which is always true in play; without it (`LeaveFieldWithoutRest`; the harness's `Day` and `CarryOn` campaigns) the party only leaves the field (section 2.7). | `_Core/GameManager.Rest.cs` |
 | 7 | Reset | `EndPostFight` unlocks the stash and calls `ResetCombatStateForNextEncounter`, which stops every coroutine (CORE-013), clears the battlefield, deactivates the NPC slots and resets `TurnService`. The `OnCombatEnded` cleanup does not run (CORE-002). | `GameManager.cs` |
 | 8 | Encounter selection | `PromptEncounterSelection` seeds the stash on first use and opens `EncounterSelectionUI` with the party's levels. A preset leads to `ApplyEncounterPreset`, a generated or custom encounter to `ApplyRandomEncounter`, and Cancel to the `goblin_raiders` preset. The player chooses each fight; nothing is rolled for them. A test preset replaces the created party for the rest of the session (CORE-004). | `GameManager.cs:785, 1690, 1769` |
 | 9 | Pre-combat hub | `OpenPreCombatHubPhase` opens `PreCombatHubUI` for the living PCs, with spell-preparation status lines. Store: `OpenStoreFromPreCombat` (`StoreUI.ShowStore`). Inventory and stash: `OpenInventoryFromPreCombat` (`PreCombatInventoryUI`). Spell Prep: `OpenSpellPreparationFromPreCombat` (`SpellPreparationUI`). Crafting: `OpenCraftingWorkshopFromPreCombat`, which opens for the first PC with an item creation feat, or silently does nothing (UI-008). Back returns to encounter selection. | `GameManager.cs:1403-1545` |
@@ -148,7 +148,26 @@ Every rule of a level-up is in `LevelUpRules` (`Character/Progression/LevelUpRul
 
 ### 2.7 What the rest clears and what it keeps
 
-`RestorePartyAfterCombat` is the only out-of-combat state transition, so its exact effect is the party-management model.
+`RestorePartyAfterCombat` is the only out-of-combat state transition, so its exact effect is the party-management model. Since gameplay loop step 8 (2026-12-27) it is a list of named parts in `_Core/GameManager.Rest.cs`, run in this order; the order, and that of the lines in each part, is behaviour.
+
+| Part | What it does | Also without a rest |
+|---|---|---|
+| `ClearFieldEffects` | Areas, winds, holy ground, flaming spheres and difficult terrain go | Yes |
+| `DismissSummons` | The summons leave, their grapple and feint links first (CRE-311) | Yes |
+| `ClearFightRecords` | Mirror images, melee reactions, curse records (SPL-581), everybody's | No |
+| `ReleasePartySquares` | The whole party gives up its squares, hidden members too | Yes |
+| *then for each member on the field:* `DropStartedAction` | A started full-round action goes without its slot | Yes |
+| `EndEffects` | Rage, wild shape (and its uses), tracked spell effects, a held charge | No |
+| `RenewSpellSlots` | Every slot | No |
+| `EndSpellRecords` | `ActiveBuffs`, Mage Armor's fields, conditions, a hostile domination, the records of single spells, size | No |
+| `RenewDailyUses` | The daily counters of classes, domains, races and templates, with what was declared or performed | No |
+| `ClearPoisons` | `ActivePoisons` | Yes |
+| `EndItemSpells` | Spells on worn and carried items; the gear is counted anew | No |
+| `RestoreHitPoints` | All hit points; nonlethal, temporary and bonus ones go; the dead stand up (CORE-015) | No |
+| `PlaceForNextFight` | The start square of his place in the party, then `StartNewTurn` | Yes |
+| *after the members:* `RenewItemUses` | Rings and wondrous items; counts one rest | No |
+
+What all of it together changes:
 
 | Cleared or restored | Kept |
 |---|---|
@@ -203,8 +222,8 @@ Where to hook each kind of change today. Unqualified names are methods on `GameM
 
 | Change | Hook | Notes |
 |---|---|---|
-| Insert a step between two of the after-fight stages | `RunPostFight` and the stage methods it calls, `_Core/GameManager.PostFight.cs` (gameplay loop step 5) | A rule goes into the stage, a question to the player into `IPostFightDecider` and its three deciders (`UiPostFightDecider`; the harness's `HarnessPostFightDecider` and `PolicyPostFightDecider`). Ask through `AskPostFight`: the next stage runs from the answer. Nothing new may touch a creature before the gate (a scenario job takes its last snapshot there). |
-| Change what a rest does | `RestorePartyAfterCombat` (`GameManager.cs:844`) | This is the only rest. The PC start cells are duplicated in `SetupCreatedCharacters` (`:1878-1881`). New per-day counters must be reset here; grep `UsesToday`/`UsedToday` to find them. |
+| Insert a step between two of the after-fight stages | `RunPostFight` and the stage methods it calls, `_Core/GameManager.PostFight.cs` (gameplay loop step 5; the rest is a stage since step 8) | A rule goes into the stage, a question to the player into `IPostFightDecider` and its three deciders (`UiPostFightDecider`; the harness's `HarnessPostFightDecider` and `PolicyPostFightDecider`). Ask through `AskPostFight`: the next stage runs from the answer. Nothing new may touch a creature before the gate (a scenario job takes its last snapshot there). |
+| Change what a rest does | The parts of `RestorePartyAfterCombat`, `_Core/GameManager.Rest.cs` (table in 2.7) | This is the only rest. The start squares are `PartyStartSquares` there and once more in `SetupCreatedCharacters`. A new per-day counter is reset in `RenewDailyUses`, with a `Spent` line in `BetweenFightsTests`; grep `UsesToday`/`UsedToday` to find them. |
 | Add a hub button or window | `PreCombatHubUI.Open(...)` callbacks in `OpenPreCombatHubPhase` | Return through `ReturnToPreCombatHubFromSubWindow` so the stash is unlocked and the spell-preparation status is refreshed. Set `WaitingForPreCombatInventory` while a modal is open, or world input leaks through `Update`. |
 | Change XP | `ExperienceCalculator.PreviewXPForCombat` (the award per character), `CalculateXPForCombat` (applies it) and `GetBaseXPAward` (DMG Table 2-6); `CharacterStats.AddExperience` and `GetEffectiveXpGain` | `CombatXPResult.CharacterLeveledUp` drives which PCs see `LevelUpUI`. |
 | Change level-up | `LevelUpRules` (every offer and every choice, over `CharacterStats.ApplyPendingLevelUp` and `LevelUpCalculator`); `LevelUpFlow` (the order) and `ILevelUpDecider` (a new choice is a new question there, answered by `UiLevelUpDecider` and by the harness's `CampaignPolicy`); `LevelUpUI` and `CharacterCreationManager` hold only the texts and the panels | Never assign `Stats.Level` directly: `EnsureMulticlassDataInitialized` rewrites it from `ClassLevels + PendingLevelUps` (CHR-034). |

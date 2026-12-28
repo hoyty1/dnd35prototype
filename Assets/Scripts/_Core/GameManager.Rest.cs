@@ -1,0 +1,350 @@
+using UnityEngine;
+
+// The rest after a won fight, in named parts (gameplay loop step 8), so that the rules of the day can take them over one at a
+// time (docs/designs/gameplay_loop.md, steps 26 to 57). RestorePartyAfterCombat runs all of them, LeaveFieldWithoutRest only
+// those that are no rest. The order of the parts, and of the lines in them, is behaviour.
+public partial class GameManager
+{
+    /// <summary>Where the party stands at the start of a fight, by place in the party.</summary>
+    private static readonly Vector2Int[] PartyStartSquares =
+    {
+        new Vector2Int(3, 6),
+        new Vector2Int(3, 9),
+        new Vector2Int(3, 12),
+        new Vector2Int(3, 15)
+    };
+
+    /// <summary>
+    /// The full rest after a fight (CORE-015): the field is cleared, every member on it loses all effects and conditions, has
+    /// all hit points, slots and daily uses again and stands on his start square.
+    /// </summary>
+    public void RestorePartyAfterCombat()
+    {
+        EnsurePartyStashInitialized();
+
+        ClearFieldEffects();
+        DismissSummons();
+        ClearFightRecords();
+
+        if (PCs == null || PCs.Count == 0)
+            return;
+
+        ReleasePartySquares();
+
+        for (int i = 0; i < PCs.Count; i++)
+        {
+            CharacterController pc = PCs[i];
+            if (!IsMemberOnField(pc))
+                continue;
+
+            DropStartedAction(pc);
+            EndEffects(pc);
+            RenewSpellSlots(pc);
+            EndSpellRecords(pc);
+            RenewDailyUses(pc);
+            ClearPoisons(pc);
+            EndItemSpells(pc);
+            RestoreHitPoints(pc);
+            PlaceForNextFight(pc, i);
+        }
+
+        RenewItemUses();
+
+        CombatUI?.SetTurnIndicator("Party Rested and Restored!");
+        CombatUI?.ShowCombatLog(CombatLogHelper.Success("✅", "Party Rested and Restored!"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Success("💖", "HP and abilities fully recovered."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Buff("⚔", "Ready for next encounter."));
+
+        UpdateAllStatsUI();
+    }
+
+    /// <summary>
+    /// The way to the next fight when the party does not rest (<see cref="PostFightContext.FullRest"/> false): the field is
+    /// cleared and everybody stands on his start square with a fresh turn; hit points, slots, uses, effects and conditions
+    /// stay as the fight left them. Only the scenario harness asks for it until step 33.
+    /// </summary>
+    private void LeaveFieldWithoutRest()
+    {
+        ClearFieldEffects();
+        DismissSummons();
+
+        if (PCs == null || PCs.Count == 0)
+            return;
+
+        ReleasePartySquares();
+
+        for (int i = 0; i < PCs.Count; i++)
+        {
+            CharacterController pc = PCs[i];
+            if (!IsMemberOnField(pc))
+                continue;
+
+            DropStartedAction(pc);
+            ClearPoisons(pc);
+            PlaceForNextFight(pc, i);
+        }
+
+        UpdateAllStatsUI();
+    }
+
+    private static bool IsMemberOnField(CharacterController pc)
+        => pc != null && pc.Stats != null && pc.gameObject != null && pc.gameObject.activeInHierarchy;
+
+    /// <summary>What spells left on the field goes: areas, winds, holy ground, spheres and difficult terrain.</summary>
+    private void ClearFieldEffects()
+    {
+        if (AreaEffectManager.HasInstance)
+            AreaEffectManager.Instance.ClearAllEffects();
+        if (WindEffectManager.HasInstance)
+            WindEffectManager.Instance.ClearAllWindEffects();
+        ClearAllHolyAreas(); // Consecrate and Desecrate (batch 11 step 23, SPL-042)
+        ClearAllFlamingSpheres(); // no sphere outlives its encounter (batch 15 step 14)
+        ClearAreaDifficultTerrain(); // the cleared areas' difficult squares (batch 11 step 25)
+    }
+
+    /// <summary>The summoned creatures of the fight leave, each one's grapple and feint links first (CRE-311).</summary>
+    private void DismissSummons()
+    {
+        for (int i = _activeSummons.Count - 1; i >= 0; i--)
+        {
+            ActiveSummonInstance activeSummon = _activeSummons[i];
+            if (activeSummon?.Controller == null)
+                continue;
+
+            // Its grapple and feint links end now, before the parts that read the party, not at the end-of-frame
+            // OnDestroy (CRE-311).
+            activeSummon.Controller.ReleaseLinksOnLeavingPlay("summon dismissed after combat");
+            Grid?.ClearCreatureOccupancy(activeSummon.Controller);
+            Destroy(activeSummon.Controller.gameObject);
+        }
+        _activeSummons.Clear();
+        _summonedAllies.Clear();
+        _summonedEnemies.Clear();
+        DestroyUnusedSummonAIProfiles(); // the despawned summons' AI profiles (AI-017)
+    }
+
+    /// <summary>Mirror images, melee reactions and the records of curses go, everybody's.</summary>
+    private void ClearFightRecords()
+    {
+        ClearAllMirrorImageEffects("combat reset");
+        MeleeReactionService.ClearAll();
+        CurseTracker.ClearAll();
+    }
+
+    /// <summary>The whole party gives up its squares, members off the field too, before the first one is put back.</summary>
+    private void ReleasePartySquares()
+    {
+        if (Grid == null)
+            return;
+
+        for (int i = 0; i < PCs.Count; i++)
+        {
+            CharacterController pc = PCs[i];
+            if (pc != null)
+                Grid.ClearCreatureOccupancy(pc);
+        }
+    }
+
+    /// <summary>
+    /// A full-round action started in the fight is dropped without loss (combat basics step 22 review), before the slots come
+    /// back and <see cref="PlaceForNextFight"/> starts a turn, whose rule would otherwise spend the restored slot.
+    /// </summary>
+    private static void DropStartedAction(CharacterController pc)
+    {
+        pc.StartedFullRound = null;
+    }
+
+    /// <summary>Rage, a wild shape (its day's uses come back with it), every tracked spell effect and a held touch charge end.</summary>
+    private static void EndEffects(CharacterController pc)
+    {
+        CharacterStats stats = pc.Stats;
+        if (stats.IsRaging)
+            stats.DeactivateRage();
+
+        // The rest outlasts a wild shape (1 hour per druid level): the druid is in her own form, her gear back on,
+        // before the effects here and the size and gear in later parts are reset; the day's uses return (PHB p.37; CHR-020).
+        WildShapeRules.RefreshForRest(pc);
+
+        StatusEffectManager statusMgr = pc.StatusEffectManager;
+        statusMgr?.RemoveAllEffects();
+        // Death Knell, Silence and Align Weapon flags with no tracked effect left (SPL-003).
+        EffectService.ClearAllClericSpell2Flags(stats);
+
+        SpellcastingComponent spellComp = pc.Spellcasting;
+        if (spellComp != null)
+            spellComp.ClearHeldTouchCharge("full rest");
+    }
+
+    /// <summary>Every spell slot is full again.</summary>
+    private static void RenewSpellSlots(CharacterController pc)
+    {
+        SpellcastingComponent spellComp = pc.Spellcasting;
+        if (spellComp != null)
+            spellComp.RestoreAllSlots();
+    }
+
+    /// <summary>
+    /// The second half of <see cref="EndEffects"/>, after the slots: what spells keep outside the tracked effects, every
+    /// condition, a hostile domination and a changed size end.
+    /// </summary>
+    private void EndSpellRecords(CharacterController pc)
+    {
+        CharacterStats stats = pc.Stats;
+        SpellcastingComponent spellComp = pc.Spellcasting;
+        if (spellComp != null)
+        {
+            spellComp.ActiveBuffs?.Clear();
+            spellComp.MageArmorActive = false;
+            spellComp.MageArmorACBonus = 0;
+        }
+
+        RemoveAllConditions(pc);
+        pc.ClearAllConditions();
+        // A hostile Dominate Person (stored as a Command Undead effect) ends with the other conditions under the
+        // CORE-015 full-rest stand-in; left in place it would keep the PC out of the party side in the next fight
+        // (CombatEndRules.IsControlledByTeam, CORE-038): its 1 day per level outlasts the encounter (PHB p.224;
+        // the link's clock, SPL-140, runs only in combat rounds).
+        pc.RemoveCommandUndeadEffect();
+
+        pc.ClearDisguiseSelfEffect();
+        pc.ClearExpeditiousRetreatEffect();
+        pc.ClearInvisibilityEffect();
+        pc.ClearSeeInvisibilityEffect();
+        pc.ClearGlitterdustEffect();
+        pc.ClearMelfsAcidArrowEffect();
+        pc.ClearEnfeeblementEffects();
+        pc.ClearTouchOfIdiocyEffect();
+        stats.ResetCurrentSizeToBase();
+        pc.UpdateVisualSize(false);
+
+        stats.ActiveResistEnergyEffects?.Clear();
+        stats.ActiveProtectionFromEnergyEffects?.Clear();
+        stats.ActiveProtectionFromArrowsEffect = null;
+        stats.ActiveStoneskinEffect = null;
+        stats.ActiveDimensionalAnchorEffect = null;
+    }
+
+    /// <summary>The uses that count by the day come back, and what was declared or performed with them ends.</summary>
+    private static void RenewDailyUses(CharacterController pc)
+    {
+        CharacterStats stats = pc.Stats;
+        stats.TemplateSmiteUsed = false;
+        // Paladin smites and Lay on Hands pool, and any declared smite (CHR-020).
+        stats.RefreshPaladinDailyUses();
+        stats.RagesUsedToday = 0;
+        stats.RagedThisEncounter = false;
+        stats.TurnUndeadAttemptsUsedToday = 0;
+        // Stunning Fist: the day's attempts return with the rest, as the other per-day uses do (PHB p.101; CHR-057).
+        // Unset (-1), so the first check counts them at the creature's level then (a level gained after this counts).
+        stats.StunningFistUsesRemaining = -1;
+        stats.StunningFistDeclared = false;
+        stats.StunningFistAttemptedThisRound = false;
+        // Bardic music: the day's uses return and every song ends; after an ordinary victory OnCombatEnded does not
+        // run (CORE-002), so this is where the party's songs end (BardicMusicRules, CHR-026).
+        stats.BardBardicMusic?.RefreshUses();
+        stats.HasInspireCourageBonus = false;
+        stats.AppliedInspireCourageValue = 0;
+        // Inspire Courage, Inspire Competence and a pounce's charge bonus are ledger entries of their own (CharacterStats.Bonuses).
+        stats.Bonuses.RemoveOwner(CharacterStats.InspireCourageBonusSource);
+        stats.Bonuses.RemoveOwner(BardicMusicRules.CompetenceBonusSource);
+        stats.Bonuses.RemoveOwner(CharacterStats.ChargeBonusSource);
+        // The race's spell-like abilities are granted again and every spell-like ability gets its day's uses back
+        // (a full rest; batch 16 step 15, DR1).
+        RacialTraitRules.GrantSpellLikeAbilities(stats);
+        SpellLikeAbilityRules.ResetForRest(stats);
+        // Reset domain power daily uses
+        stats.StrengthDomainUsesToday = 0;
+        stats.DestructionDomainUsesToday = 0;
+        stats.DeathDomainUsesToday = 0;
+        stats.SunDomainUsesToday = 0;
+        stats.TravelDomainUsesToday = 0;
+        stats.LuckDomainUsesToday = 0;
+        stats.LuckRerollPending = false;
+        stats.DestructionSmiteActive = false;
+        stats.StrengthDomainBonusRounds = 0;
+        stats.TravelDomainFreedomRounds = 0;
+        stats.GreaterTurningActive = false;
+        stats.TemporarySTRBonus = 0;
+        stats.IsFatigued = false;
+    }
+
+    /// <summary>Poisons still in the blood go: their second saves were made at the fight's end.</summary>
+    private static void ClearPoisons(CharacterController pc)
+    {
+        if (pc.ActivePoisons != null)
+            pc.ActivePoisons.Clear();
+    }
+
+    /// <summary>Spells on worn and carried items end, and the gear's bonuses are counted anew.</summary>
+    private static void EndItemSpells(CharacterController pc)
+    {
+        Inventory inventory = pc.InventoryComp?.CharacterInventory;
+        if (inventory == null)
+            return;
+
+        ClearTemporaryItemSpellEffects(inventory.RightHandSlot);
+        ClearTemporaryItemSpellEffects(inventory.LeftHandSlot);
+        ClearTemporaryItemSpellEffects(inventory.HandsSlot);
+        ClearTemporaryItemSpellEffects(inventory.HeadSlot);
+        ClearTemporaryItemSpellEffects(inventory.FaceEyesSlot);
+        ClearTemporaryItemSpellEffects(inventory.NeckSlot);
+        ClearTemporaryItemSpellEffects(inventory.TorsoSlot);
+        ClearTemporaryItemSpellEffects(inventory.ArmorRobeSlot);
+        ClearTemporaryItemSpellEffects(inventory.WaistSlot);
+        ClearTemporaryItemSpellEffects(inventory.BackSlot);
+        ClearTemporaryItemSpellEffects(inventory.WristsSlot);
+        ClearTemporaryItemSpellEffects(inventory.LeftRingSlot);
+        ClearTemporaryItemSpellEffects(inventory.RightRingSlot);
+        ClearTemporaryItemSpellEffects(inventory.FeetSlot);
+
+        if (inventory.GeneralSlots != null)
+        {
+            for (int slotIndex = 0; slotIndex < inventory.GeneralSlots.Length; slotIndex++)
+                ClearTemporaryItemSpellEffects(inventory.GeneralSlots[slotIndex]);
+        }
+
+        inventory.RecalculateStats();
+    }
+
+    /// <summary>All hit points, no nonlethal damage and nothing temporary. The dead stand up again too (CORE-015).</summary>
+    private static void RestoreHitPoints(CharacterController pc)
+    {
+        CharacterStats stats = pc.Stats;
+        stats.ClearNonlethalDamage();
+        stats.TempHP = 0;
+        stats.BonusMaxHP = 0;
+        stats.CurrentHP = stats.TotalMaxHP;
+        pc.SyncHPStateFromCurrentHP(emitLog: false);
+    }
+
+    /// <summary>
+    /// The member stands on the start square of his place in the party, with a fresh turn. Nothing else puts him back: without
+    /// it the next fight would begin where the last one ended. The turn's start reads hit points and conditions, so it is last.
+    /// </summary>
+    private void PlaceForNextFight(CharacterController pc, int partyIndex)
+    {
+        if (Grid != null && partyIndex < PartyStartSquares.Length)
+        {
+            SquareCell restCell = Grid.GetCell(PartyStartSquares[partyIndex]);
+            if (restCell != null)
+                pc.MoveToCell(restCell, markAsMoved: false);
+        }
+
+        pc.StartNewTurn();
+    }
+
+    /// <summary>The uses of rings and wondrous items come back, for the whole party at once; a rest counts once (rings' weekly uses).</summary>
+    private void RenewItemUses()
+    {
+        RingActivationManager.OnRest(PCs);
+        WondrousItemActivation.OnRest(PCs);
+    }
+
+    private static void ClearTemporaryItemSpellEffects(ItemData item)
+    {
+        if (item == null || item.ActiveSpellEffects == null || item.ActiveSpellEffects.Count == 0)
+            return;
+
+        item.ActiveSpellEffects.Clear();
+    }
+}
