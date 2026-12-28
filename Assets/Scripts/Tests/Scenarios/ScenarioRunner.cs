@@ -1561,6 +1561,10 @@ namespace Tests.Scenarios
             record.Start = PartyNow(job);
             record.GoldStart = gm.PartyGold;
             record.StashStart = gm.PartyStash != null ? gm.PartyStash.Count : 0;
+            record.Members = gm.Campaign.Members.Select(m => m.Id).ToList();
+            List<CharacterController> party = job.Def.Actors.Where(a => a.Source.IsPcSlot).Select(a => job.Ctx.Actors[a.Key]).ToList();
+            if (gm.Campaign.Members.Count != party.Count || party.Any(c => gm.Campaign.MemberOf(c) == null))
+                record.Errors.Add("the campaign's members are not the party: " + string.Join(", ", gm.Campaign.Members.Select(m => m.Name)));
             ReadStats(job, "the start", () =>
             {
                 List<CharacterController> enemies = job.Def.Actors.Where(a => a.Team == CharacterTeam.Enemy && job.Ctx.Actors.ContainsKey(a.Key)).Select(a => job.Ctx.Actors[a.Key]).ToList();
@@ -1580,6 +1584,8 @@ namespace Tests.Scenarios
                 if (changes.Length > 0)
                     record.Errors.Add("the harness changed " + hero.Key + " between the legs: " + changes);
             }
+            if (!record.Members.SequenceEqual(last.Members))
+                record.Errors.Add("the party's members are not those of the last leg");
             if (record.GoldStart != last.GoldEnd || record.StashStart != last.StashEnd)
                 record.Errors.Add("gold or stash changed between the legs: " + last.GoldEnd + " gp and " + last.StashEnd + " items -> "
                     + record.GoldStart + " gp and " + record.StashStart + " items");

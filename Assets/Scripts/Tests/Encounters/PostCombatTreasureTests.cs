@@ -128,9 +128,9 @@ public static class PostCombatTreasureTests
         Assert(looted.Count == 1 && looted.Contains(ogre), "Only the ogre's gear is offered, not gear left on the first fight's orcs",
             $"got {looted.Count} creatures");
 
-        int before = gm.TotalEncounterXPDefeated;
+        long before = gm.TotalEncounterXPDefeated;
         gm.RegisterCombatLoopCompletion(0);
-        int added = gm.TotalEncounterXPDefeated - before;
+        long added = gm.TotalEncounterXPDefeated - before;
         Assert(added == ChallengeRatingUtils.GetXpForCr(3f), "The session statistic adds only the ogre", $"added {added}");
     }
 

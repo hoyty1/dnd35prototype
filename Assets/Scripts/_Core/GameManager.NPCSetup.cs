@@ -795,10 +795,12 @@ public partial class GameManager
     /// Prepares party slot <paramref name="pc"/> for a different character: runs
     /// <see cref="ResetCharacterSlotForSpawn"/> when the slot already held one (Stats set), and does nothing for a slot
     /// that was never initialised. Call it right before <c>Init</c> wherever a party slot gets a new character
-    /// (character creation, the test-party presets, the scenario harness); never for a continuing party member.
+    /// (character creation, the test-party presets, the scenario harness); never for a continuing party member. The old
+    /// character leaves the party for good; the new one joins through <see cref="EnterPartyMember"/>.
     /// </summary>
     internal void ResetPCSlotForNewCharacter(CharacterController pc)
     {
+        Campaign.Leave(pc);
         if (pc != null && pc.Stats != null)
             ResetCharacterSlotForSpawn(pc);
     }

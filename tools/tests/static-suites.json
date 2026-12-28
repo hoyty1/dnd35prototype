@@ -755,6 +755,17 @@
       "notes": "Gameplay loop step 7 (2026-12-27): the level-up without a window: LevelUpFlow (the order of the questions for a new wizard, a ranger, a new cleric and two levels at once; answers that come late, twice or not at all; a level that is not applied, an error instead of an endless loop; characters in turn with the harness's hook) and the harness's CampaignPolicy: its fixed lists name feats and spells the game has; the eleven ready-made classes from 1st to 8th level, twice with the same result, every answer on offer (tested by a Judge between flow and policy), no choice, skill point, spell known or slot left open; the ranger's style by the weapon in hand and his kept favored enemy; the weapon a feat names; prepared and spent slots kept; the multiclass= option for a new wizard and a new cleric. The windows go through the same flow in Tests.UI.LevelUpGoldenTests. Average hit points, no dice."
     },
     {
+      "type": "Tests.Campaign.CampaignStateTests",
+      "needs": "play",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 38,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Gameplay loop step 13 (2026-12-28): the campaign's state (CampaignState, GameManager.Campaign): gold and stash are one thing from GameManager, EconomyService and the state, each change told once; the default stash is filled once; GameManager.BeginNewCampaign starts clean, the ring and crafting counters included (CORE-043), and a ring still worn has its uses; the party's members by object and by id, with a hidden slot, a fifth without a place, dead, replaced by new characters or by a test preset (CORE-004); a won fight with its rest keeps gold, stash, members and counters; New Party after a defeat; a smaller party after one, whose empty places bring no hero of the lost party back; who listens for crafting days stays. Needs a scene GameManager and grid: the party slots hold the suite's own characters (Harness_OnPartySlots), and the session is put back afterwards (Harness_KeepSession)."
+    },
+    {
       "type": "Tests.Campaign.LevelUpRulesTests",
       "needs": "play",
       "skip": "",

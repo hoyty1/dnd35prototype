@@ -10,7 +10,7 @@ using UnityEngine;
 /// PATTERN NOTES (for future service extractions):
 /// 1. The service is a MonoBehaviour attached to the GameManager GameObject.
 /// 2. Initialize() is called by GameManager after Awake(), passing required dependencies.
-/// 3. The service owns its own state (gold, stash) and exposes it via properties.
+/// 3. The gold and the stash are the campaign's (GameManager.Campaign); the service is the way to change them.
 /// 4. GameManager delegates economy operations to this service but retains coordination logic.
 /// 5. Events (OnGoldChanged) allow UI and other systems to react without tight coupling.
 /// </summary>
@@ -18,9 +18,8 @@ public class EconomyService : MonoBehaviour
 {
     // ==================== STATE ====================
 
-    private int _partyGold = 1000;
-    private bool _partyStashSeeded;
-    private PartyStash _partyStash;
+    /// <summary>GameManager.Campaign since <see cref="Initialize"/>; a service without a GameManager (unit tests) keeps its own.</summary>
+    private CampaignState _campaign = new CampaignState();
 
     // Cached references set during Initialize().
     private GameManager _gameManager;
@@ -36,24 +35,24 @@ public class EconomyService : MonoBehaviour
     /// <summary>Current party gold. Clamped to >= 0.</summary>
     public int PartyGold
     {
-        get => _partyGold;
+        get => _campaign.Gold;
         set
         {
             int clamped = Mathf.Max(0, value);
-            if (_partyGold == clamped)
+            if (_campaign.Gold == clamped)
                 return;
 
-            _partyGold = clamped;
-            Debug.Log($"[Economy][Gold] Party gold is now {_partyGold} gp");
-            OnGoldChanged?.Invoke(_partyGold);
+            _campaign.Gold = clamped;
+            Debug.Log($"[Economy][Gold] Party gold is now {clamped} gp");
+            OnGoldChanged?.Invoke(clamped);
         }
     }
 
     /// <summary>Shared party stash (session-only for now).</summary>
     public PartyStash PartyStash
     {
-        get => _partyStash;
-        set => _partyStash = value;
+        get => _campaign.Stash;
+        set => _campaign.Stash = value;
     }
 
     // ==================== LIFECYCLE ====================
@@ -66,33 +65,12 @@ public class EconomyService : MonoBehaviour
     {
         _gameManager = gameManager;
         _combatUIProvider = combatUIProvider;
-        _partyGold = startingGold;
-        _partyStash = new PartyStash();
-        _partyStashSeeded = false;
+        _campaign = gameManager != null ? gameManager.Campaign : new CampaignState();
+        _campaign.StartingGold = _campaign.Gold = startingGold;
+        _campaign.NewStash();
 
         Debug.Log($"[Economy] EconomyService initialized | startingGold={startingGold}");
     }
-
-    /// <summary>
-    /// A new party after a defeat (CORE-001): the starting gold and a new stash, seeded again on the next
-    /// <see cref="EnsurePartyStashInitialized"/>.
-    /// </summary>
-    public void ResetForNewParty(int startingGold)
-    {
-        PartyGold = startingGold;
-        _partyStash = new PartyStash();
-        _partyStashSeeded = false;
-        Debug.Log($"[Economy] Reset for a new party | startingGold={startingGold}");
-    }
-
-#if UNITY_EDITOR
-    /// <summary>A new, empty stash that is not filled with the default items (scenario harness campaigns, gameplay loop step 4).</summary>
-    internal void Harness_UseEmptyStash()
-    {
-        _partyStash = new PartyStash();
-        _partyStashSeeded = true;
-    }
-#endif
 
     /// <summary>Clean up on destruction or combat end.</summary>
     public void Cleanup()
@@ -111,14 +89,14 @@ public class EconomyService : MonoBehaviour
         if (amount <= 0)
             return true;
 
-        if (_partyGold >= amount)
+        if (PartyGold >= amount)
         {
             PartyGold -= amount;
-            Debug.Log($"[Economy][Gold] Spent {amount} gp. Remaining: {_partyGold} gp");
+            Debug.Log($"[Economy][Gold] Spent {amount} gp. Remaining: {PartyGold} gp");
             return true;
         }
 
-        Debug.LogWarning($"[Economy][Gold] Not enough gold! Need {amount} gp, have {_partyGold} gp");
+        Debug.LogWarning($"[Economy][Gold] Not enough gold! Need {amount} gp, have {PartyGold} gp");
         return false;
     }
 
@@ -131,7 +109,7 @@ public class EconomyService : MonoBehaviour
             return;
 
         PartyGold += amount;
-        Debug.Log($"[Economy][Gold] Gained {amount} gp. Total: {_partyGold} gp");
+        Debug.Log($"[Economy][Gold] Gained {amount} gp. Total: {PartyGold} gp");
     }
 
     /// <summary>
@@ -139,7 +117,7 @@ public class EconomyService : MonoBehaviour
     /// </summary>
     public bool CanAfford(int amount)
     {
-        return amount <= 0 || _partyGold >= amount;
+        return amount <= 0 || PartyGold >= amount;
     }
 
     // ==================== PARTY STASH ====================
@@ -149,13 +127,7 @@ public class EconomyService : MonoBehaviour
     /// </summary>
     public void EnsurePartyStashInitialized()
     {
-        _partyStash ??= new PartyStash();
-
-        if (!_partyStashSeeded)
-        {
-            _partyStash.SeedDefaultItemsIfEmpty();
-            _partyStashSeeded = true;
-        }
+        _campaign.EnsureStash();
     }
 
     /// <summary>
@@ -164,7 +136,7 @@ public class EconomyService : MonoBehaviour
     public void UnlockStash()
     {
         EnsurePartyStashInitialized();
-        _partyStash?.Unlock();
+        PartyStash?.Unlock();
     }
 
     /// <summary>
@@ -172,7 +144,7 @@ public class EconomyService : MonoBehaviour
     /// </summary>
     public void LockStash()
     {
-        _partyStash?.Lock();
+        PartyStash?.Lock();
     }
 
     // ==================== STORE / MERCHANT ====================
@@ -250,7 +222,7 @@ public class EconomyService : MonoBehaviour
         }
 
         int sellPrice = GetSellPrice(item);
-        bool removed = _partyStash != null && _partyStash.RemoveUnits(item, 1) == 1;
+        bool removed = PartyStash != null && PartyStash.RemoveUnits(item, 1) == 1;
 
         if (!removed)
         {
@@ -283,7 +255,7 @@ public class EconomyService : MonoBehaviour
 
         if (!CanAfford(buyPrice))
         {
-            Debug.LogWarning($"[Economy] Cannot afford '{item.Name}' ({buyPrice} gp). Have {_partyGold} gp.");
+            Debug.LogWarning($"[Economy] Cannot afford '{item.Name}' ({buyPrice} gp). Have {PartyGold} gp.");
             CombatUI ui = _combatUIProvider?.Invoke();
             ui?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"Not enough gold to buy {item.Name} ({buyPrice} gp)"));
             return false;
@@ -298,7 +270,7 @@ public class EconomyService : MonoBehaviour
             : item; // Fallback: use item directly if no ID.
         if (purchased == null)
             purchased = item;
-        bool added = _partyStash != null && _partyStash.AddItem(purchased);
+        bool added = PartyStash != null && PartyStash.AddItem(purchased);
 
         if (!added)
         {
@@ -308,7 +280,7 @@ public class EconomyService : MonoBehaviour
             return false;
         }
 
-        Debug.Log($"[Economy] Bought '{item.Name}' for {buyPrice} gp. Remaining: {_partyGold} gp");
+        Debug.Log($"[Economy] Bought '{item.Name}' for {buyPrice} gp. Remaining: {PartyGold} gp");
 
         CombatUI ui2 = _combatUIProvider?.Invoke();
         ui2?.ShowCombatLog(CombatLogHelper.Info("", $"🛒 Bought {item.Name} for {buyPrice} gp"));

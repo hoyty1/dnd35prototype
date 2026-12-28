@@ -2,7 +2,7 @@
 
 ## 1. Status
 
-> Status (2026-12-27): **being built. Launched by the owner on 2026-12-27; re-anchored on 15a8ba42 the same day; steps 1 to 12 are built (2026-12-28), the others are not.** The code was read on master 92865c31, and since then only documents changed (this plan and the lines that point to it), so the line numbers still hold: every file, line, member and issue named here was looked up again at 15a8ba42 (that it is there, not every statement about it). Corrected in the re-anchoring: the reflection list and the input pin (8.0), the counter list of step 29, the callers in step 36, the death sites of step 45, and the launch baseline (section 10). The compile check gives 0 errors and 464 warnings. Nothing here is verified in Play mode until its step is built. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
+> Status (2026-12-27): **being built. Launched by the owner on 2026-12-27; re-anchored on 15a8ba42 the same day; steps 1 to 13 are built (2026-12-28), the others are not.** The code was read on master 92865c31, and since then only documents changed (this plan and the lines that point to it), so the line numbers still hold: every file, line, member and issue named here was looked up again at 15a8ba42 (that it is there, not every statement about it). Corrected in the re-anchoring: the reflection list and the input pin (8.0), the counter list of step 29, the callers in step 36, the death sites of step 45, and the launch baseline (section 10). The compile check gives 0 errors and 464 warnings. Nothing here is verified in Play mode until its step is built. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
 
 58 steps in six blocks. When they are built, the loop can be played as the owner defined it: a 1st-level party of four, days of three or four hidden fights with two hours between them, and a day off in town where everything costs what the books say.
 
@@ -1248,6 +1248,18 @@ The first save step can use the dump of step 3 as its test: load, dump, compare.
 
 **Risks.** `GameManager.Awake` runs before the scene's references are set (CORE-009). Create the state in the field initializer.
 
+> **Built 2026-12-28,** whole; the runs are in `docs/TESTING.md` 3.2: no hash moved, baseline B is equal. What to know:
+>
+> - *Where:* `Campaign/CampaignState.cs` (`CampaignState`, `CampaignMember`, `Fallen`) and `_Core/GameManager.Campaign.cs` (`Campaign`, `BeginNewCampaign`, `EnterPartyMember`, `EnterTestPartyMembers`). The state is one object for the whole session: `BeginNewCampaign` empties it and does not replace it, so `EconomyService` may hold it.
+> - *Not there yet:* `Clock` (step 14 adds the field, starts it over in `BeginNewCampaign`, and gives ordinary jobs a fresh one in `Harness_ResetWorld`). `LastDawn`, `PrayerHour` and `Fallen` exist and nothing fills them.
+> - *Joining and leaving:* `EnterPartyMember` runs when a party slot has got its new character, and `ResetPCSlotForNewCharacter`, which wipes a slot before that, takes the old member off the list. Hiding a slot changes nothing. A slot's object is the member's object today; steps 46 and 47 change that, and then `Leave(controller)` must not run for a member who only gives up his place. A slot that a harness job does not use has no member.
+> - *An empty stash that stays empty* is `Campaign.NewStash(stayEmpty: true)` (fact S3; steps 17 and 18). `EconomyService.ResetForNewParty` and `Harness_UseEmptyStash` are gone.
+> - *The leak:* CORE-043, filed and closed here. `RingUseTracker.Reset` gives every use back and keeps the powers registered, because a ring registers only when it is put on: cleared, a worn ring would have no uses at all. Step 37 must keep that in mind.
+> - *Left-over heroes are no members:* a party smaller than four, made after a defeat, leaves heroes of the lost party in the other slots, and the next preset shows them again (step 17 ends that). Of the presets only a test preset adds members, and only the characters it has just made (`EnterTestPartyMembers`).
+> - *`CraftingTimeTracker.Reset`* clears the two counters only; whoever listens to `OnDaysAdvanced` stays (nobody does today).
+> - *`RestsTaken`* counts every full rest (`RestorePartyAfterCombat`); nothing shows it.
+> - *For tests:* `Harness_OnPartySlots` lends a suite the four party slots and an empty enemy pool. Every campaign leg checks that the members are its heroes and the same as in the leg before.
+
 ### 14. One clock (`gl-clock`)
 
 **Goal.** One count of time: rounds, minutes, hours, days. Fights add their rounds. Nothing asks it yet, so no rule changes.
@@ -1317,7 +1329,7 @@ public sealed class CampaignClock {
 **Rule.** 10 cp to the sp, 10 sp to the gp (PHB p.112). A costly component must be owned (PHB p.174). The shared purse itself is a convenience: PHB p.167-168 suggests a party fund and even shares.
 
 **Code today.**
-- Purse: `EconomyService._partyGold` (`Services/EconomyService.cs:21`), whole gp, with a fallback copy (GM:152-194). Paid in at Loot:62 and `StoreUI.cs:2293`, out at `StoreUI.cs:2059`.
+- Purse: `CampaignState.Gold` (since step 13 the one place), whole gp, changed through `EconomyService.PartyGold`. Paid in at Loot:62 and `StoreUI.cs:2293`, out at `StoreUI.cs:2059`.
 - `CharacterStats.ComponentGold = 1000` for everyone (CS:344), 0 for NPCs (Setup:1082). Read and written by Comp:177, :306-307, :325; `Crafting/CraftingExecutor.cs:60`, :76, :84, :112; `Crafting/CraftingValidator.cs:280`; `UI/Crafting/CraftingWorkshopUI.cs:1037`, :1040, :1281, :1300; `SpendComponentGold` (CS:5004); the refund at Cast:7309.
 
 **Change.**
@@ -1459,7 +1471,7 @@ public static class StartingKits {
 
 **Rule.** PHB p.111. R32, R34.
 
-**Code today.** `partyGold = 1000` (GM:152), one purse since step 16 (which also took the 1,000 gp of component gold for each hero, CS:344, away); the seeded stash (`Equipment/Inventory/PartyStash.cs:125-144`). The creation steps end with spells, then review (CCUI:16).
+**Code today.** `CampaignState.StartingGold = 1000` (since step 13; `partyGold` in GM before), one purse since step 16 (which also took the 1,000 gp of component gold for each hero, CS:344, away); the seeded stash (`Equipment/Inventory/PartyStash.cs:125-144`). The creation steps end with spells, then review (CCUI:16).
 
 **Change.**
 

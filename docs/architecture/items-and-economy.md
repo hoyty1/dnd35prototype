@@ -127,7 +127,7 @@ Three similarly named types are easy to confuse:
 
 Several `Ring*`/`Wondrous*` flags on `CharacterStats` are written here but never read by gameplay: feather fall, water walking, sustenance, mind shielding, flight, spider climb, levitation, caster-level bonus, see invisible and others. Grep for a reader before relying on one.
 
-**PartyStash** (`Equipment/Inventory/PartyStash.cs`) is a plain `List<ItemData>` with no stacking, owned by `Services/EconomyService.cs`; an entry can still carry `StackCount` > 1 when a character's merged stack is moved in. When it is locked, `AddItem`, `RemoveItem` and `RemoveUnits` fail; `RemoveUnits` takes part of a stack as `Inventory.RemoveUnits` does. `GameManager` locks it when combat starts (`ForceStartEncounterFromPreCombat`, GameManager.cs:1611) and unlocks it in the pre-combat menus and during post-combat loot collection. `SeedDefaultItemsIfEmpty` adds starter gear, including 30 separate Cure Light Wounds potions.
+**PartyStash** (`Equipment/Inventory/PartyStash.cs`) is a plain `List<ItemData>` with no stacking; the party's is `GameManager.Campaign.Stash`, which `GameManager.PartyStash` and `EconomyService.PartyStash` return (gameplay loop step 13); an entry can still carry `StackCount` > 1 when a character's merged stack is moved in. When it is locked, `AddItem`, `RemoveItem` and `RemoveUnits` fail; `RemoveUnits` takes part of a stack as `Inventory.RemoveUnits` does. `GameManager` locks it when combat starts (`ForceStartEncounterFromPreCombat`, GameManager.cs:1611) and unlocks it in the pre-combat menus and during post-combat loot collection. `SeedDefaultItemsIfEmpty` adds starter gear, including 30 separate Cure Light Wounds potions.
 
 ## Consumables: potions, scrolls, wands, staves
 
@@ -218,7 +218,7 @@ Several combat defects are tracked in [KNOWN_ISSUES.md](../KNOWN_ISSUES.md): enc
 | Staves (`Equipment/Staves/`) | 20 `StaffDefinition`s (status labels: 2 Full, 13 Partial, 5 Stub) | No | `StaffValidator`, `StaffSpellSelectionPanel` and `TryUseStaff` exist | No code creates an ItemData with `IsStaff = true`. The only writes are the clone copy and the expiry (`ConvertStaffToMundane`, GameManager.cs:6673). Craft Staff lists nothing |
 | Specific items (`Equipment/SpecificItems/`) | 60 definitions, 28 `SpecificItemBehavior` subclasses in `Equipment/Weapons` and `Equipment/Armor` | No | `CharacterController.cs:8083-9115` invokes `OnPreAttackRoll`, `OnDamageRoll`, `OnCriticalHit`, `OnHitApplied`, `OnKill` and defender `OnAttackedBy` | `CreateSpecificItem` has no callers. `OnEquip`, `Activate`, `OnLongRest` and other hooks are never called, so `IsEquipped`/`Wielder` guards stay false. The store "Specific" filter is always empty |
 
-Rest resets happen in `GameManager.RenewItemUses` (`_Core/GameManager.Rest.cs`), a part of `RestorePartyAfterCombat`, which calls `RingActivationManager.OnRest` and `WondrousItemActivation.OnRest`. Nothing resets rods, weekly or monthly wondrous uses, or `CraftingTimeTracker`.
+Rest resets happen in `GameManager.RenewItemUses` (`_Core/GameManager.Rest.cs`), a part of `RestorePartyAfterCombat`, which calls `RingActivationManager.OnRest` and `WondrousItemActivation.OnRest`. Nothing resets rods or weekly or monthly wondrous uses. A new campaign (`GameManager.BeginNewCampaign`) resets `RingUseTracker` and `CraftingTimeTracker`.
 
 Despite its name, `Equipment/SpellStorage/` holds the Ring of Spell Storing and Ring of Counterspells code. It has nothing to do with scrolls or wands, which live in `Equipment/Items` (data) and `Equipment/Inventory` (factories and validators).
 
@@ -261,7 +261,7 @@ Store quirks (tracked in [KNOWN_ISSUES.md](../KNOWN_ISSUES.md)):
 
 | Pool | Field | Used by |
 |---|---|---|
-| Party gold | `EconomyService.PartyGold`; `GameManager.PartyGold/SpendGold/AddGold` delegate to it; starts at 1000 | Store buy and sell, treasure coins |
+| Party gold | `CampaignState.Gold` (`GameManager.Campaign`), changed through `EconomyService.PartyGold`; `GameManager.PartyGold/SpendGold/AddGold` go there; starts at 1000 | Store buy and sell, treasure coins |
 | Per-character | `CharacterStats.ComponentGold` (default 1000, CharacterStats.cs:301) | Crafting (`SpendComponentGold`), the priced material components no item stands for (`SpellComponentRules.SpendCostlyComponents`, every caster since batch 11 step 17; an NPC starts with 0) |
 
 ## Crafting

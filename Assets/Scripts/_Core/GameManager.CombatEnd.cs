@@ -475,11 +475,8 @@ public partial class GameManager
         DestroyUnusedSummonAIProfiles(); // the despawned summons' AI profiles (AI-017)
 
         // A new party starts with the starting gold, the default stash and empty loop statistics.
-        _economyService?.ResetForNewParty(partyGold);
+        BeginNewCampaign(Campaign.StartingGold);
         EnsurePartyStashInitialized();
-        CompletedCombatCount = 0;
-        TotalLootItemsCollected = 0;
-        TotalEncounterXPDefeated = 0;
 
         // All four slots are active at game start; a test preset may have deactivated some.
         CharacterController[] slots = { PC1, PC2, PC3, PC4 };
@@ -492,6 +489,7 @@ public partial class GameManager
         if (CharacterCreationUI == null)
         {
             Debug.LogWarning("[CombatEnd] No character creation UI; keeping the current characters and opening encounter selection.");
+            EnterPartyMembers();
             PromptEncounterSelection();
             return;
         }

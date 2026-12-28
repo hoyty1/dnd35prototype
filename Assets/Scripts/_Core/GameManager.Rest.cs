@@ -49,6 +49,7 @@ public partial class GameManager
         }
 
         RenewItemUses();
+        Campaign.RestsTaken++;
 
         CombatUI?.SetTurnIndicator("Party Rested and Restored!");
         CombatUI?.ShowCombatLog(CombatLogHelper.Success("✅", "Party Rested and Restored!"));

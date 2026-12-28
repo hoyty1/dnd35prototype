@@ -346,7 +346,7 @@ public static class BetweenFightsTests
             if (ui == null || ui.PC1HPText == null || ui.TurnIndicatorText == null || economy == null)
                 return;
             first.Stats.CurrentHP -= 3;
-            economy.ResetForNewParty(gm.PartyGold);
+            gm.Campaign.NewStash();
             bool empty = economy.PartyStash.Count == 0;
             ui.PC1HPText.text = "not refreshed";
             ui.TurnIndicatorText.text = "not set";

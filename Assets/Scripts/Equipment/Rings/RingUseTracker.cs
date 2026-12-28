@@ -212,13 +212,16 @@ public class RingUseTracker
         _xrayUsesThisRest.Remove(ringInstanceId);
     }
 
-    /// <summary>Full reset — clear all tracking data.</summary>
+    /// <summary>
+    /// A new campaign: no use is spent and no rest is counted. The powers stay registered: that happens only when a ring
+    /// is put on, so a ring still worn would otherwise have no uses at all.
+    /// </summary>
     public void Reset()
     {
-        _dailyUsesConsumed.Clear();
-        _weeklyUsesConsumed.Clear();
-        _dailyMaxUses.Clear();
-        _weeklyMaxUses.Clear();
+        foreach (string key in new List<string>(_dailyUsesConsumed.Keys))
+            _dailyUsesConsumed[key] = 0;
+        foreach (string key in new List<string>(_weeklyUsesConsumed.Keys))
+            _weeklyUsesConsumed[key] = 0;
         _xrayUsesThisRest.Clear();
         RestsSinceWeeklyReset = 0;
     }

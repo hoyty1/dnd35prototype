@@ -29,7 +29,7 @@ Entries per section:
 | Section | Prefix | High | Med | Low | Total | Next ID |
 |---|---|---|---|---|---|---|
 | [Build, repo and tooling](issues/REPO.md) | REPO | 0 | 4 | 8 | 12 | REPO-019 |
-| [Runtime loop and core](issues/CORE.md) | CORE | 0 | 5 | 28 | 33 | CORE-043 |
+| [Runtime loop and core](issues/CORE.md) | CORE | 0 | 5 | 28 | 33 | CORE-044 |
 | [Combat](issues/CMB.md) | CMB | 0 | 52 | 218 | 270 | CMB-451 |
 | [Grid and movement](issues/GRID.md) | GRID | 0 | 12 | 30 | 42 | GRID-063 |
 | [Spells and metamagic](issues/SPL.md) | SPL | 0 | 132 | 318 | 450 | SPL-582 |

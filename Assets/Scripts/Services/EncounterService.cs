@@ -15,7 +15,7 @@ using UnityEngine;
 /// PATTERN NOTES:
 /// 1. MonoBehaviour attached to the GameManager GameObject.
 /// 2. Initialize() called by GameManager after Awake().
-/// 3. Owns encounter-tracking state (defeated enemies, combat count, XP totals).
+/// 3. Owns encounter-tracking state (defeated enemies). The session's numbers are GameManager.Campaign's.
 /// 4. GameManager delegates encounter queries here but retains spawn/UI coordination.
 /// </summary>
 public class EncounterService : MonoBehaviour
@@ -24,15 +24,6 @@ public class EncounterService : MonoBehaviour
 
     /// <summary>Enemies defeated in the current combat for XP calculation.</summary>
     private readonly HashSet<CharacterController> _defeatedEnemiesThisCombat = new HashSet<CharacterController>();
-
-    /// <summary>Total number of completed combat encounters in this session.</summary>
-    public int CompletedCombatCount { get; private set; }
-
-    /// <summary>Total loot items collected across all encounters.</summary>
-    public int TotalLootItemsCollected { get; private set; }
-
-    /// <summary>Total XP from defeated enemies across all encounters.</summary>
-    public int TotalEncounterXPDefeated { get; private set; }
 
     // Cached references set during Initialize().
     private GameManager _gameManager;
@@ -57,9 +48,6 @@ public class EncounterService : MonoBehaviour
     {
         _gameManager = gameManager;
         _combatUIProvider = combatUIProvider;
-        CompletedCombatCount = 0;
-        TotalLootItemsCollected = 0;
-        TotalEncounterXPDefeated = 0;
         Debug.Log("[EncounterService] Initialized");
     }
 
@@ -208,21 +196,6 @@ public class EncounterService : MonoBehaviour
         return xpPerMember;
     }
 
-    /// <summary>
-    /// Register completion of a combat loop iteration. Updates running totals.
-    /// </summary>
-    /// <param name="lootedCount">Number of items looted this encounter.</param>
-    public void RegisterCombatCompletion(int lootedCount)
-    {
-        CompletedCombatCount++;
-        TotalLootItemsCollected += Mathf.Max(0, lootedCount);
-
-        int encounterXp = CalculateEncounterXP();
-        TotalEncounterXPDefeated += Mathf.Max(0, encounterXp);
-
-        Debug.Log($"[EncounterService] Combat #{CompletedCombatCount} completed | loot={lootedCount} | xp={encounterXp} | totalXP={TotalEncounterXPDefeated}");
-    }
-
     // ==================== ENCOUNTER DIFFICULTY ====================
 
     /// <summary>
@@ -278,15 +251,5 @@ public class EncounterService : MonoBehaviour
         }
 
         return count > 0 ? totalLevels / count : 1;
-    }
-
-    // ==================== COMBAT STATS SUMMARY ====================
-
-    /// <summary>
-    /// Get a formatted summary of the session's combat statistics.
-    /// </summary>
-    public string GetSessionSummary()
-    {
-        return $"📊 Combat Loop Stats — Fights: {CompletedCombatCount} | Loot Items: {TotalLootItemsCollected} | XP Defeated: {TotalEncounterXPDefeated}";
     }
 }

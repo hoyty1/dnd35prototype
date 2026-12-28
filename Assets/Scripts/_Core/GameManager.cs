@@ -89,8 +89,8 @@ public partial class GameManager : MonoBehaviour
 
     public WishUI WishUI;
 
-    /// <summary>Shared party stash (session-only for now).</summary>
-    public PartyStash PartyStash = new PartyStash();
+    /// <summary>Shared party stash: <see cref="CampaignState.Stash"/>.</summary>
+    public PartyStash PartyStash { get => Campaign.Stash; set => Campaign.Stash = value; }
 
     /// <summary>Whether combat setup is waiting on encounter selection.</summary>
     public bool WaitingForEncounterSelection { get; private set; }
@@ -146,10 +146,8 @@ public partial class GameManager : MonoBehaviour
     private bool _isCustomEncounter;
     private Vector2Int[] _customEncounterSpawnPositions;
     private readonly List<string> _activeEncounterEnemyIds = new List<string>();
-    private bool _partyStashSeeded;
 
-    // Party resources — delegated to EconomyService (legacy accessors kept for backward compatibility).
-    private int partyGold = 1000;
+    // Party resources: kept in Campaign, changed through EconomyService (legacy accessors kept for backward compatibility).
     public event Action<int> OnGoldChanged;
 
     /// <summary>Public accessor to the EconomyService for systems that need direct access.</summary>
@@ -157,7 +155,7 @@ public partial class GameManager : MonoBehaviour
 
     public int PartyGold
     {
-        get => _economyService != null ? _economyService.PartyGold : partyGold;
+        get => Campaign.Gold;
         set
         {
             if (_economyService != null)
@@ -165,11 +163,11 @@ public partial class GameManager : MonoBehaviour
             else
             {
                 int clamped = Mathf.Max(0, value);
-                if (partyGold == clamped)
+                if (Campaign.Gold == clamped)
                     return;
-                partyGold = clamped;
-                Debug.Log($"[Gold] Party gold is now {partyGold} gp");
-                OnGoldChanged?.Invoke(partyGold);
+                Campaign.Gold = clamped;
+                Debug.Log($"[Gold] Party gold is now {clamped} gp");
+                OnGoldChanged?.Invoke(clamped);
             }
         }
     }
@@ -181,7 +179,7 @@ public partial class GameManager : MonoBehaviour
 
         // Fallback (before service init)
         if (amount <= 0) return true;
-        if (partyGold >= amount) { PartyGold -= amount; return true; }
+        if (PartyGold >= amount) { PartyGold -= amount; return true; }
         return false;
     }
 
@@ -193,10 +191,10 @@ public partial class GameManager : MonoBehaviour
             PartyGold += amount;
     }
 
-    // Endless combat-loop session stats (persist while the session is running).
-    public int CompletedCombatCount { get; private set; }
-    public int TotalLootItemsCollected { get; private set; }
-    public int TotalEncounterXPDefeated { get; private set; }
+    // Endless combat-loop session stats (the campaign's numbers).
+    public int CompletedCombatCount => Campaign.FightsWon;
+    public int TotalLootItemsCollected => Campaign.LootItems;
+    public long TotalEncounterXPDefeated => Campaign.XpDefeated;
 
     // Defeated enemy tracking for end-of-combat XP award display.
     private readonly List<CharacterController> _defeatedEnemiesThisCombat = new List<CharacterController>();
@@ -547,14 +545,10 @@ public partial class GameManager : MonoBehaviour
         _combatFlowService.Initialize(this);
 
         _economyService ??= gameObject.GetComponent<EconomyService>() ?? gameObject.AddComponent<EconomyService>();
-        _economyService.Initialize(this, () => CombatUI, partyGold);
-        // Sync: EconomyService now owns the gold state; wire the event back to GameManager's legacy event.
+        _economyService.Initialize(this, () => CombatUI, Campaign.StartingGold);
+        // EconomyService changes the campaign's gold; wire its event back to GameManager's legacy event.
         _economyService.OnGoldChanged += gold => OnGoldChanged?.Invoke(gold);
-        // Transfer stash ownership to EconomyService.
-        if (PartyStash != null)
-            _economyService.PartyStash = PartyStash;
-        else
-            PartyStash = _economyService.PartyStash;
+        BeginNewCampaign(Campaign.StartingGold); // game start
 
         // ── New extracted services ──
         _summoningService ??= gameObject.GetComponent<SummoningService>() ?? gameObject.AddComponent<SummoningService>();
@@ -847,20 +841,7 @@ public partial class GameManager : MonoBehaviour
 
     private void EnsurePartyStashInitialized()
     {
-        if (_economyService != null)
-        {
-            _economyService.EnsurePartyStashInitialized();
-            PartyStash = _economyService.PartyStash;
-        }
-        else
-        {
-            PartyStash ??= new PartyStash();
-            if (!_partyStashSeeded)
-            {
-                PartyStash.SeedDefaultItemsIfEmpty();
-                _partyStashSeeded = true;
-            }
-        }
+        Campaign.EnsureStash();
 
         if (CurrentPhase != TurnPhase.PCTurn && CurrentPhase != TurnPhase.NPCTurn)
             PartyStash.Unlock();
@@ -1096,8 +1077,8 @@ public partial class GameManager : MonoBehaviour
 
     public void RegisterCombatLoopCompletion(int lootedCount)
     {
-        CompletedCombatCount++;
-        TotalLootItemsCollected += Mathf.Max(0, lootedCount);
+        Campaign.FightsWon++;
+        Campaign.LootItems += Mathf.Max(0, lootedCount);
 
         int encounterXp = 0;
         foreach (CharacterController enemy in GetDefeatedEnemiesForXP())
@@ -1108,7 +1089,7 @@ public partial class GameManager : MonoBehaviour
             encounterXp += ChallengeRatingUtils.GetXpForCr(ExperienceCalculator.GetChallengeRating(enemy));
         }
 
-        TotalEncounterXPDefeated += Mathf.Max(0, encounterXp);
+        Campaign.XpDefeated += Mathf.Max(0, encounterXp);
     }
 
     /// <summary>The last stage after a won fight (RunPostFight): resets the combat state and shows the session's numbers. The decider says what comes next.</summary>
@@ -1666,6 +1647,7 @@ public partial class GameManager : MonoBehaviour
             CombatUI?.ShowCombatLog(CombatLogHelper.Info("🧭", "Encounter fallback selected: Goblin Raiders"));
         }
 
+        bool testParty = true;
         if (_isGrappleTestEncounter)
             ConfigureGrappleTestParty();
         else if (_isGreaseTestEncounter)
@@ -1711,7 +1693,12 @@ public partial class GameManager : MonoBehaviour
         else if (_isMirrorImageTestEncounter)
             ConfigureMirrorImageTestParty();
         else
+        {
             RestoreStandardPartyLayout();
+            testParty = false;
+        }
+        if (testParty)
+            EnterTestPartyMembers();
 
         SetupEnemyEncounter(_activeEncounterEnemyIds);
         SetupNPCIcons();
@@ -1970,6 +1957,8 @@ public partial class GameManager : MonoBehaviour
             Sprite classIcon = IconManager.GetClassIcon(data.ClassName);
             if (classIcon != null && CombatUI != null)
                 CombatUI.SetPCIcon(i + 1, classIcon);
+
+            EnterPartyMember(pcSlots[i]);
         }
 
         // ===== NPCs (Multiple Enemies) =====
@@ -2647,6 +2636,8 @@ public partial class GameManager : MonoBehaviour
         // NPCs: Multiple enemies from NPCDatabase
         // ==========================================
         // Enemy encounter setup is deferred until the player selects a preset.
+
+        EnterPartyMembers();
 
         // Set PC icons
         SetupPCIcons();

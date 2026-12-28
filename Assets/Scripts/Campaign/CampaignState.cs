@@ -1,0 +1,111 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+/// <summary>
+/// What a campaign is (gameplay loop step 13): the purse, the stash, the session's numbers and who belongs to the party.
+/// GameManager.Campaign owns the one that is played, and GameManager.BeginNewCampaign starts it over; EconomyService, the
+/// screens and GameManager's own PartyGold and PartyStash read it and keep no copy. Plain data: a save would write this
+/// object out, without the parts marked NonSerialized.
+/// </summary>
+[Serializable]
+public sealed class CampaignState
+{
+    /// <summary>What a new campaign starts with, in gp.</summary>
+    public int StartingGold = 1000;
+    /// <summary>The party's gold in gp. Change it through GameManager.PartyGold or EconomyService, which tell the screens.</summary>
+    public int Gold = 1000;
+
+    public PartyStash Stash = new PartyStash();
+    /// <summary>The stash has had its default items, or is meant to stay without them.</summary>
+    public bool StashSeeded;
+
+    // The numbers of the campaign so far.
+    public int FightsWon, LootItems, RestsTaken;
+    public long XpDefeated;
+
+    /// <summary>The last dawn that was handled, as a time of the campaign's clock; -1 before the first (steps 29 and 37 fill it).</summary>
+    public long LastDawn = -1;
+
+    /// <summary>Everybody who belongs to the party, living and dead, in the order they joined. Any number: only four have a place.</summary>
+    public List<CampaignMember> Members = new List<CampaignMember>();
+
+    public IEnumerable<CampaignMember> Living() => Members.Where(m => m.Fallen == null);
+    /// <summary>The living members with one of the four places.</summary>
+    public IEnumerable<CampaignMember> Fighters() => Members.Where(m => m.Fallen == null && m.Slot >= 0);
+    public IEnumerable<CampaignMember> Dead() => Members.Where(m => m.Fallen != null);
+
+    /// <summary>The member whose object <paramref name="controller"/> is, shown or hidden, or null.</summary>
+    public CampaignMember MemberOf(CharacterController controller)
+        => controller is null ? null : Members.Find(m => ReferenceEquals(m.Controller, controller));
+
+    public CampaignMember MemberById(string id) => string.IsNullOrEmpty(id) ? null : Members.Find(m => m.Id == id);
+
+    /// <summary>A new member with an id of his own. <paramref name="slot"/> is his place (0-3), or -1 for one without a place.</summary>
+    public CampaignMember Join(string name, int slot, CharacterController controller)
+    {
+        var member = new CampaignMember { Id = Guid.NewGuid().ToString("N"), Name = name, Slot = slot, Controller = controller };
+        Members.Add(member);
+        return member;
+    }
+
+    /// <summary>The character that <paramref name="controller"/> held is gone for good, because the object gets another one.</summary>
+    public void Leave(CharacterController controller)
+    {
+        if (!(controller is null))
+            Members.RemoveAll(m => ReferenceEquals(m.Controller, controller));
+    }
+
+    /// <summary>An empty stash. <see cref="EnsureStash"/> gives it the default items, unless it is to stay empty.</summary>
+    public void NewStash(bool stayEmpty = false)
+    {
+        Stash = new PartyStash();
+        StashSeeded = stayEmpty;
+    }
+
+    /// <summary>There is a stash, and it has had its default items once.</summary>
+    public void EnsureStash()
+    {
+        Stash ??= new PartyStash();
+        if (StashSeeded)
+            return;
+        Stash.SeedDefaultItemsIfEmpty();
+        StashSeeded = true;
+    }
+
+    /// <summary>The numbers at zero, no dawn handled, nobody in the party. Gold and stash: GameManager.BeginNewCampaign.</summary>
+    public void ClearHistory()
+    {
+        FightsWon = LootItems = RestsTaken = 0;
+        XpDefeated = 0;
+        LastDawn = -1;
+        Members.Clear();
+    }
+}
+
+/// <summary>One who belongs to the party, by identity: the place and the object may change, <see cref="Id"/> does not.</summary>
+[Serializable]
+public sealed class CampaignMember
+{
+    /// <summary>Made once, when the member joins.</summary>
+    public string Id;
+    public string Name;
+    /// <summary>0-3 while the member has one of the four places, shown or hidden; -1 without one, or dead.</summary>
+    public int Slot = -1;
+    /// <summary>The hour of day at which each divine class prays (step 36 fills it).</summary>
+    public Dictionary<string, int> PrayerHour = new Dictionary<string, int>();
+    /// <summary>Null while alive (step 33 fills it).</summary>
+    public Fallen Fallen;
+    [NonSerialized] public CharacterController Controller;
+}
+
+/// <summary>How a member died.</summary>
+[Serializable]
+public sealed class Fallen
+{
+    /// <summary>The time of the campaign's clock.</summary>
+    public long DiedAt;
+    public string Cause;
+    public int HeldXp;
+    public int Level;
+}

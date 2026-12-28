@@ -65,7 +65,11 @@ public partial class GameManager
         SetupCreatedCharacters(data);
 
         for (int i = 0; i < slots.Length; i++)
+        {
             SetPCActiveState(slots[i], i < data.Length, Harness_GetPCPanel(i));
+            if (i >= data.Length)
+                Campaign.Leave(slots[i]); // an earlier job's character
+        }
 
         UpdateAllStatsUI();
 
@@ -104,6 +108,7 @@ public partial class GameManager
         finally
         {
             PC1 = first;
+            Campaign.Leave(slot);
             if (panelIcon != null)
             {
                 panelIcon.sprite = iconSprite;
@@ -111,6 +116,92 @@ public partial class GameManager
             }
         }
     }
+
+    /// <summary>
+    /// Runs <paramref name="test"/> with a suite's own four controllers in the party slots, nobody in the party and an empty
+    /// enemy pool, then puts back slots, lists, members and party panels. Enemies spawned meanwhile are destroyed; the
+    /// caller destroys its four (TestHelpers.DestroyCharacters). Call it inside <see cref="Harness_KeepSession"/>.
+    /// </summary>
+    internal void Harness_OnPartySlots(CharacterController[] four, Action test)
+    {
+        CharacterController[] slots = { PC1, PC2, PC3, PC4 };
+        CharacterController legacyNpc = NPC;
+        var pcs = new List<CharacterController>(PCs);
+        var npcs = new List<CharacterController>(NPCs);
+        var behaviors = new List<NPCAIBehavior>(_npcAIBehaviors);
+        var members = new List<CampaignMember>(Campaign.Members);
+        var shown = new List<KeyValuePair<GameObject, bool>>();
+        for (int i = 0; i < slots.Length; i++)
+            if (Harness_GetPCPanel(i) != null)
+                shown.Add(new KeyValuePair<GameObject, bool>(Harness_GetPCPanel(i), Harness_GetPCPanel(i).activeSelf));
+        UnityEngine.UI.Image[] icons = CombatUI != null
+            ? new[] { CombatUI.PC1Icon, CombatUI.PC2Icon, CombatUI.PC3Icon, CombatUI.PC4Icon }
+            : new UnityEngine.UI.Image[0];
+        var sprites = new List<Sprite>();
+        var enabledIcons = new List<bool>();
+        foreach (UnityEngine.UI.Image icon in icons)
+        {
+            sprites.Add(icon != null ? icon.sprite : null);
+            enabledIcons.Add(icon != null && icon.enabled);
+            if (icon != null)
+                shown.Add(new KeyValuePair<GameObject, bool>(icon.gameObject, icon.gameObject.activeSelf));
+        }
+        if (CombatUI != null)
+            foreach (NPCPanelUI npcPanel in CombatUI.NPCPanels)
+                if (npcPanel.Panel != null)
+                    shown.Add(new KeyValuePair<GameObject, bool>(npcPanel.Panel, npcPanel.Panel.activeSelf));
+
+        void Fill(CharacterController[] party, List<CharacterController> list)
+        {
+            PC1 = party[0];
+            PC2 = party[1];
+            PC3 = party[2];
+            PC4 = party[3];
+            PCs.Clear();
+            PCs.AddRange(list);
+        }
+
+        Fill(four, new List<CharacterController>(four));
+        NPCs.Clear();
+        _npcAIBehaviors.Clear();
+        Campaign.Members.Clear();
+        try
+        {
+            test();
+        }
+        finally
+        {
+            foreach (CharacterController npc in NPCs)
+            {
+                if (npc == null)
+                    continue; // a summon that a rest destroyed stays in the list until the next spawn
+                Grid?.ClearCreatureOccupancy(npc);
+                DestroyImmediate(npc.gameObject);
+            }
+            Fill(slots, pcs);
+            NPCs.Clear();
+            NPCs.AddRange(npcs);
+            _npcAIBehaviors.Clear();
+            _npcAIBehaviors.AddRange(behaviors);
+            NPC = legacyNpc;
+            Campaign.Members.Clear();
+            Campaign.Members.AddRange(members);
+            for (int i = 0; i < icons.Length; i++)
+                if (icons[i] != null)
+                {
+                    icons[i].sprite = sprites[i];
+                    icons[i].enabled = enabledIcons[i];
+                }
+            foreach (KeyValuePair<GameObject, bool> panel in shown)
+                panel.Key.SetActive(panel.Value);
+        }
+    }
+
+    /// <summary>Puts the flag back after a suite has pressed New Party.</summary>
+    internal void Harness_SetWaitingForCharacterCreation(bool waiting) => WaitingForCharacterCreation = waiting;
+
+    /// <summary>What a click on a preset in the encounter list does to the party and the enemies, without the hub (<see cref="ApplyEncounterPreset"/>).</summary>
+    internal void Harness_ApplyEncounterPreset(string presetId) => ApplyEncounterPreset(presetId);
 
     /// <summary>
     /// Puts an exactly built character into PC slot 0-3 at <paramref name="pos"/>, the way the
@@ -168,11 +259,12 @@ public partial class GameManager
         concMgr.Init(stats, pc);
 
         SetPCActiveState(pc, true, Harness_GetPCPanel(slot));
+        EnterPartyMember(pc);
         UpdateAllStatsUI();
         return pc;
     }
 
-    /// <summary>Deactivates PC slot 0-3 and its panel (an unused party slot).</summary>
+    /// <summary>Deactivates PC slot 0-3 and its panel (an unused party slot); an earlier job's character in it leaves the party.</summary>
     internal void Harness_DeactivatePartySlot(int slot)
     {
         CharacterController pc = Harness_GetPCSlot(slot);
@@ -181,6 +273,7 @@ public partial class GameManager
 
         Grid?.ClearCreatureOccupancy(pc);
         SetPCActiveState(pc, false, Harness_GetPCPanel(slot));
+        Campaign.Leave(pc);
     }
 
     /// <summary>
@@ -383,7 +476,7 @@ public partial class GameManager
                     cell.RemoveGroundItem(item);
             }
         });
-        Step("ResetPartyGold", () => PartyGold = partyGold); // partyGold keeps the starting gold the economy began with
+        Step("ResetPartyGold", () => PartyGold = Campaign.StartingGold);
 
         if (NPCs != null)
         {
@@ -446,13 +539,15 @@ public partial class GameManager
 
     /// <summary>
     /// Runs <paramref name="test"/>, then puts back what the after-fight stages change of the session: the phase, whether the
-    /// encounter list waits, the defeated enemies and the treasure; gold, stash and counters are a new game's.
+    /// encounter list waits, the defeated enemies, the treasure and who belongs to the party; gold, stash and counters are
+    /// a new game's.
     /// </summary>
     internal void Harness_KeepSession(Action test)
     {
         TurnPhase phase = CurrentPhase;
         PlayerSubPhase subPhase = CurrentSubPhase;
         bool waitingForEncounter = WaitingForEncounterSelection;
+        var members = new List<CampaignMember>(Campaign.Members);
         try
         {
             test();
@@ -463,6 +558,7 @@ public partial class GameManager
             LastGeneratedTreasure = null;
             ResetPostCombatLootCollectionState("Harness_KeepSession");
             Harness_BeginCampaign(true);
+            Campaign.Members.AddRange(members);
             CurrentPhase = phase;
             CurrentSubPhase = subPhase;
             WaitingForEncounterSelection = waitingForEncounter;
@@ -477,18 +573,15 @@ public partial class GameManager
     }
 
     /// <summary>
-    /// The start of a harness campaign (gameplay loop step 4), after <see cref="Harness_ResetWorld"/>: the starting gold, a
-    /// new stash (with the default items a new game puts in it, or empty) and the session's counters at zero.
+    /// The start of a harness campaign (gameplay loop step 4), after <see cref="Harness_ResetWorld"/>: a new campaign, its
+    /// stash with the default items a new game puts in it, or empty. The party joins in the job's setup.
     /// </summary>
     internal void Harness_BeginCampaign(bool keepStartingStash)
     {
-        _economyService.ResetForNewParty(partyGold);
+        BeginNewCampaign(Campaign.StartingGold);
         if (!keepStartingStash)
-            _economyService.Harness_UseEmptyStash();
+            Campaign.NewStash(stayEmpty: true);
         EnsurePartyStashInitialized();
-        CompletedCombatCount = 0;
-        TotalLootItemsCollected = 0;
-        TotalEncounterXPDefeated = 0;
     }
 
     /// <summary>

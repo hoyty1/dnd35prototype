@@ -189,6 +189,8 @@ namespace Tests.Scenarios
         /// <summary>The party as the next leg gets it: after the break or the day off.</summary>
         public List<HeroRecord> HandedOver = new List<HeroRecord>();
         public int GoldStart, GoldEnd, Coins, StashStart, StashEnd;
+        /// <summary>The ids of the party's members at the start. They are random, so they stay out of the record's lines.</summary>
+        public List<string> Members = new List<string>();
         public readonly List<string> Looted = new List<string>();
         /// <summary>For campaign-legs.tsv (CampaignStats), beside the record: the enemies, the encounter level the table gives and the one the game computes from them.</summary>
         public int Enemies, DungeonLevel, TableLevel, ComputedLevel;
