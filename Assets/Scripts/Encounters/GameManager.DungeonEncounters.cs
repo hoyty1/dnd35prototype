@@ -18,7 +18,7 @@ using UnityEngine;
 ///   GameManager.Instance.StartDungeonEncounterFromStrings("Raid", new List&lt;string&gt; {
 ///       "Lizardfolk Druid 5", "Lizardfolk", "Lizardfolk", "Lizardfolk"
 ///   });
-///   GameManager.Instance.OpenDungeonEncounterGenerator();  // Phase 4 UI
+///   GameManager.Instance.OpenDungeonEncounterGenerator(onBack);  // Phase 4 UI
 /// </summary>
 public partial class GameManager
 {
@@ -38,13 +38,14 @@ public partial class GameManager
     /// Start a dungeon encounter from a fully defined EncounterDefinition.
     /// Prepares all creatures (base + class levels + templates) and feeds
     /// the resulting NPC IDs into the standard combat pipeline.
+    /// False when nothing could be prepared: no enemy is placed (ENC-005).
     /// </summary>
-    public void StartDungeonEncounter(EncounterDefinition encounter)
+    public bool StartDungeonEncounter(EncounterDefinition encounter)
     {
         if (encounter == null)
         {
             Debug.LogError("[GameManager.DungeonEncounters] Cannot start null encounter.");
-            return;
+            return false;
         }
 
         // Clean up any previous dynamic spawn entries
@@ -66,7 +67,7 @@ public partial class GameManager
                 for (int i = 0; i < result.Warnings.Count; i++)
                     Debug.LogError($"  Warning: {result.Warnings[i]}");
             }
-            return;
+            return false;
         }
 
         Debug.Log($"[GameManager.DungeonEncounters] Starting encounter '{encounter.Name}' " +
@@ -74,10 +75,12 @@ public partial class GameManager
 
         // Feed into the existing encounter pipeline via ApplyRandomEncounter
         // (which sets _activeEncounterEnemyIds, calls SetupEnemyEncounter, etc.)
-        ApplyRandomEncounter(result.EnemyIds, null);
+        if (!ApplyRandomEncounter(result.EnemyIds, null))
+            return false;
 
         if (CombatUI != null)
             CombatUI.ShowCombatLog(CombatLogHelper.Buff("⚔", $"Dungeon encounter: {encounter.Name ?? "unnamed"} ({result.Count} creatures)"));
+        return true;
     }
 
     /// <summary>
@@ -92,22 +95,23 @@ public partial class GameManager
     ///       "Lizardfolk"
     ///   });
     /// </summary>
-    public void StartDungeonEncounterFromStrings(string name, List<string> creatureStrings)
+    public bool StartDungeonEncounterFromStrings(string name, List<string> creatureStrings)
     {
         EncounterDefinition encounter = DungeonEncounterSpawner.BuildFromStrings(name, creatureStrings);
-        StartDungeonEncounter(encounter);
+        return StartDungeonEncounter(encounter);
     }
 
     /// <summary>
     /// Start a dungeon encounter from a pre-prepared SpawnResult.
     /// Use this when you need to inspect/modify the result before starting combat.
+    /// False when the result holds no creature: no enemy is placed (ENC-005).
     /// </summary>
-    public void StartDungeonEncounterFromResult(DungeonEncounterSpawner.SpawnResult result)
+    public bool StartDungeonEncounterFromResult(DungeonEncounterSpawner.SpawnResult result)
     {
         if (result == null || !result.IsValid)
         {
             Debug.LogError("[GameManager.DungeonEncounters] Cannot start encounter from invalid SpawnResult.");
-            return;
+            return false;
         }
 
         // Clean up previous
@@ -119,13 +123,15 @@ public partial class GameManager
         Debug.Log($"[GameManager.DungeonEncounters] Starting encounter from SpawnResult " +
                   $"with {result.Count} creatures.");
 
-        ApplyRandomEncounter(result.EnemyIds, null);
+        if (!ApplyRandomEncounter(result.EnemyIds, null))
+            return false;
 
         if (CombatUI != null)
         {
             string name = result.Source != null ? result.Source.Name : "unnamed";
             CombatUI.ShowCombatLog(CombatLogHelper.Buff("⚔", $"Dungeon encounter: {name} ({result.Count} creatures)"));
         }
+        return true;
     }
 
     /// <summary>
@@ -166,7 +172,7 @@ public partial class GameManager
     ///
     /// Call from PreCombatHubUI, EncounterSelectionUI, or any menu context.
     /// </summary>
-    /// <param name="onBack">Optional callback when user clicks "Back" (e.g., return to encounter selection).</param>
+    /// <param name="onBack">Where the player goes on "Back" and when the encounter does not start (ENC-005), e.g. the encounter selection. Without it no screen is open then, so a caller passes it.</param>
     /// <param name="defaultDungeonLevel">Override the default dungeon level (0 = auto-detect from party level).</param>
     public void OpenDungeonEncounterGenerator(System.Action onBack = null, int defaultDungeonLevel = 0)
     {
@@ -197,7 +203,11 @@ public partial class GameManager
             onStartCombat: (encounter) =>
             {
                 Debug.Log($"[GameManager.DungeonEncounters] DMG encounter selected for combat: {encounter?.Name ?? "null"}");
-                StartDungeonEncounter(encounter);
+                if (!StartDungeonEncounter(encounter))
+                {
+                    onBack?.Invoke();
+                    return;
+                }
                 OpenPreCombatHubPhase();
             },
             onBack: () =>

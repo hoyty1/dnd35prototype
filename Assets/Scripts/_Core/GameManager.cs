@@ -819,7 +819,12 @@ public partial class GameManager : MonoBehaviour
                 WaitingForEncounterSelection = false;
                 int enemyCount = enemyIds != null ? enemyIds.Count : 0;
                 Debug.Log($"[PlayNow] Random encounter selected. enemies={enemyCount}, generated={(generated != null)}");
-                ApplyRandomEncounter(enemyIds, generated);
+                if (!ApplyRandomEncounter(enemyIds, generated))
+                {
+                    PromptEncounterSelection();
+                    EncounterSelectionUI.ShowNothingToFight();
+                    return;
+                }
                 OpenPreCombatHubPhase();
             },
             onCancel: () =>
@@ -1532,26 +1537,26 @@ public partial class GameManager : MonoBehaviour
         return levels;
     }
 
-    private void ApplyRandomEncounter(List<string> enemyIds, GeneratedRandomEncounter generated)
+    /// <summary>
+    /// Places the enemies of a rolled or built encounter. Without a single creature the game knows there is no fight: false,
+    /// an error in the console, and nothing on the field changes (ENC-005; other enemies used to be put in their place).
+    /// </summary>
+    private bool ApplyRandomEncounter(List<string> enemyIds, GeneratedRandomEncounter generated)
     {
+        if (enemyIds == null || !enemyIds.Exists(NPCDatabase.Contains))
+        {
+            Debug.LogError($"[GameManager] Encounter not started: no creature to fight (ids: {(enemyIds != null ? string.Join(", ", enemyIds) : "none")}).");
+            return false;
+        }
+
         _selectedEncounterPresetId = "random_encounter";
         _activeEncounterEnemyIds.Clear();
 
-        if (enemyIds != null)
+        for (int i = 0; i < enemyIds.Count; i++)
         {
-            for (int i = 0; i < enemyIds.Count; i++)
-            {
-                string id = enemyIds[i];
-                if (!string.IsNullOrWhiteSpace(id))
-                    _activeEncounterEnemyIds.Add(id);
-            }
-        }
-
-        if (_activeEncounterEnemyIds.Count == 0)
-        {
-            _activeEncounterEnemyIds.Add("goblin_warchief");
-            _activeEncounterEnemyIds.Add("hobgoblin_sergeant");
-            _activeEncounterEnemyIds.Add("skeleton_archer");
+            string id = enemyIds[i];
+            if (!string.IsNullOrWhiteSpace(id))
+                _activeEncounterEnemyIds.Add(id);
         }
 
         _isGrappleTestEncounter = false;
@@ -1609,6 +1614,7 @@ public partial class GameManager : MonoBehaviour
             CombatUI?.ShowCombatLog(CombatLogHelper.Info("⚔️", $"Custom encounter loaded with {_activeEncounterEnemyIds.Count} creatures."));
         else
             CombatUI?.ShowCombatLog(CombatLogHelper.Info("🎲", "Random encounter loaded."));
+        return true;
     }
 
     private void ApplyEncounterPreset(string presetId)

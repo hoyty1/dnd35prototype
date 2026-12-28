@@ -40,14 +40,14 @@ All four end in a `List<string>` of NPC IDs handed to `GameManager.ApplyEncounte
 |---|---|---|---|
 | Preset cards | `NPCDatabase.ListEncounterPresets` (Character/Creatures/NPCDatabase.cs:86) | Fixed ID list | `onSelect(presetId)` -> `ApplyEncounterPreset` |
 | Random CR/EL generator | Encounters/RandomEncounterSystem.cs, UI/Encounter/RandomEncounterGeneratorUI.cs | Party level, difficulty, CR bands | `onStartRandomEncounter(NpcIds, generated)` |
-| DMG dungeon tables | Encounters/DungeonEncounterTableManager.cs and friends, UI/Encounter/DungeonEncounterGeneratorUI.cs | d% roll on a dungeon-level table | `EncounterSelectionUI.OnDMGTablesPressed` runs `PrepareEncounter`, then `onStartRandomEncounter(result.EnemyIds, null)` |
+| DMG dungeon tables | Encounters/DungeonEncounterTableManager.cs and friends, UI/Encounter/DungeonEncounterGeneratorUI.cs | d% roll on a dungeon-level table | `EncounterSelectionUI.StartFromTables` runs `PrepareEncounter`, then `onStartRandomEncounter(result.EnemyIds, null)` |
 | Custom builder | UI/Encounter/CustomEncounterBuilderUI.cs | Player picks creatures | `onStartRandomEncounter(ids, new GeneratedRandomEncounter { IsCustomEncounter = true })` |
 
 ### 2.1 Presets, including test presets
 
 - `ListEncounterPresets` builds 55 presets inline and appends, in this order, `GetDragonEncounterPresets` (15), `GetSkeletonEncounterPresets` (5), `GetZombieEncounterPresets` (5) and `GetLycanthropeEncounterPresets` (7): 87 in total. The list is rebuilt on every call.
 - 22 test preset IDs are constants in _Core/GameManager.cs:100-121 (`grapple_test` through `mirror_image_test`). `ApplyEncounterPreset` sets one `_is*TestEncounter` flag per ID. The flags pick a `Configure*TestParty` party layout and, for many, a fixed spawn array in `SetupEnemyEncounter` (CORE-004, CORE-025). `test_2_goblins` and `xp_levelup_test` (one CR 15 `xp_pinata_goblin`) are test presets with no flag.
-- An unknown ID silently loads the first preset (ENC-012). Cancel, or an empty preset ID, loads `goblin_raiders`. An empty ID list from any source falls back to goblin_warchief, hobgoblin_sergeant and skeleton_archer (both `ApplyRandomEncounter` and `ApplyEncounterPreset` do this).
+- An unknown ID silently loads the first preset (ENC-012). Cancel, or an empty preset ID, loads `goblin_raiders`. A preset without creatures (there is none) would load goblin_warchief, hobgoblin_sergeant and skeleton_archer in `ApplyEncounterPreset`. A random, table or custom encounter without a creature the game knows does not start (section 8.2).
 - Preset cards show `ChallengeRatingUtils.CalculateEncounterDifficulty`: sum of per-creature XP values, converted back to an equivalent CR, and compared to APL. The tiers are Easy (<= -2), Moderate, Challenging (within 0.5), Hard and Deadly (> +2). These are not DMG labels.
 
 ### 2.2 RandomEncounterSystem (CR/EL generator)
@@ -172,7 +172,7 @@ For NPC groups, `EncounterCreatureEntry.TemplateClass` / `TemplateLevel` come fr
 
 ### 3.8 Preparing the spawn
 
-`DungeonEncounterSpawner.PrepareEncounter` (DungeonEncounterSpawner.cs:73) calls `NPCDatabase.Get(BaseCreatureId)` per entry. A missing ID adds a warning and skips the whole group. Each copy gets a temporary ID, `spawn_{baseId}_{counter}` or `spawn_{baseId}_{class}_{level}_{counter}`, "#n" appended to its name when there are several, and is registered with `NPCDatabase.RegisterExternal`. `SpawnResult.IsValid` needs at least one creature. If none resolves, `OnDMGTablesPressed` logs a warning and reopens the selection panel. A partly resolved row starts with fewer creatures and no message to the player. `CleanupSpawnEntries` is never called on this path, so `spawn_*` definitions accumulate for the session (ENC-004).
+`DungeonEncounterSpawner.PrepareEncounter` (DungeonEncounterSpawner.cs:73) calls `NPCDatabase.Get(BaseCreatureId)` per entry. A missing ID adds a warning and skips the whole group. Each copy gets a temporary ID, `spawn_{baseId}_{counter}` or `spawn_{baseId}_{class}_{level}_{counter}`, "#n" appended to its name when there are several, and is registered with `NPCDatabase.RegisterExternal`. `SpawnResult.IsValid` needs at least one creature. If none resolves, `EncounterSelectionUI.StartFromTables` logs an error and reopens the selection panel, which says that the game lacks that encounter's creature (level 6, d% 53-54, ENC-005). A partly resolved row starts with fewer creatures and no message to the player. `CleanupSpawnEntries` is never called on this path, so `spawn_*` definitions accumulate for the session (ENC-004).
 
 ## 4. CR, EL and difficulty
 
@@ -253,7 +253,7 @@ Counted by `Tests.Encounters.EncounterRowTests` (2026-12-23), which prepares eve
 | Rows that spawn nothing (selection panel reopens) | 1 |
 | Rows that spawn another variant than the row names | 4, all hydras (ENC-025, ENC-026, ENC-028, ENC-029) |
 
-The one row that spawns nothing is "1 half-dragon 4th-level fighter" (level 6, d% 53-54): the sample has no NPC entry (ENC-005, CRE-069). Until 2026-12-23 28 rows spawned nothing and 6 lost a group, nearly all because a plural name was missing from the map, and 6 vermin and zombie plurals gave a weaker or wrong creature.
+The one row that spawns nothing is "1 half-dragon 4th-level fighter" (level 6, d% 53-54): the sample has no NPC entry (ENC-005, CRE-069), so that fight does not start and the player chooses again. Until 2026-12-23 28 rows spawned nothing and 6 lost a group, nearly all because a plural name was missing from the map, and 6 vermin and zombie plurals gave a weaker or wrong creature.
 
 How many monsters the database holds is known only at runtime (CRE-025): read the "[NPCDatabase] Initialized with N NPC types." log line.
 
@@ -296,9 +296,9 @@ What a feature that interrupts a rest or a journey with an encounter would call 
 | Step | Code | Notes |
 |---|---|---|
 | Roll an encounter | `DungeonEncounterTableManager.GenerateRandomEncounter(dungeonLevel, partyLevel)` (static, returns `EncounterDefinition`), or `RandomEncounterSystem.Generate` | Same paths as the manual sources (section 2) |
-| Prepare and load it | `StartDungeonEncounter(EncounterDefinition)`, `StartDungeonEncounterFromResult(SpawnResult)` and `PrepareDungeonEncounter` in Encounters/GameManager.DungeonEncounters.cs (public, lines 42, 105, 136) | Unwired (ENC-015). `StartDungeonEncounter` first cleans up the previous encounter's `spawn_*` entries (`DungeonEncounterSpawner.CleanupSpawnEntries`), then runs `DungeonEncounterSpawner.PrepareEncounter`, then calls `ApplyRandomEncounter(ids, null)`; `StartDungeonEncounterFromResult` skips the prepare step. It does not open the pre-combat hub and does not start combat. The best candidate entry point |
-| Load enemies | `GameManager.ApplyRandomEncounter(ids, generated)` (private, GameManager.cs:1693) | Clears every test flag, calls `RestoreStandardPartyLayout` (GameManager.TestConfigs.cs:1889), then `SetupEnemyEncounter`, `SetupNPCIcons` and `UpdateAllStatsUI`. `RestoreStandardPartyLayout` shows the slots of PC1-PC4 that hold a member of the party, and their panels, and hides the others; it does not move them |
-| Pre-combat hub | `OpenPreCombatHubPhase` (private, GameManager.cs:1406) | Opened by the `onStartRandomEncounter` callback in `PromptEncounterSelection` right after `ApplyRandomEncounter`, not by `ApplyRandomEncounter` itself. It unlocks the stash and offers the store, spell preparation and crafting, which is wrong for an ambush during a rest |
+| Prepare and load it | `StartDungeonEncounter(EncounterDefinition)`, `StartDungeonEncounterFromResult(SpawnResult)` and `PrepareDungeonEncounter` in Encounters/GameManager.DungeonEncounters.cs (public, lines 43, 109, 142) | Unwired (ENC-015). `StartDungeonEncounter` first cleans up the previous encounter's `spawn_*` entries (`DungeonEncounterSpawner.CleanupSpawnEntries`), then runs `DungeonEncounterSpawner.PrepareEncounter`, then calls `ApplyRandomEncounter(ids, null)`; `StartDungeonEncounterFromResult` skips the prepare step. Both answer false, and place nobody, when there is no creature. It does not open the pre-combat hub and does not start combat. The best candidate entry point |
+| Load enemies | `GameManager.ApplyRandomEncounter(ids, generated)` (private, GameManager.cs:1544) | Answers false with an error, and changes nothing, when no ID is registered (ENC-005, since 2026-12-28; three goblinoids used to be put in their place). Else clears every test flag, calls `RestoreStandardPartyLayout` (GameManager.TestConfigs.cs:1893), then `SetupEnemyEncounter`, `SetupNPCIcons` and `UpdateAllStatsUI`. `RestoreStandardPartyLayout` shows the slots of PC1-PC4 that hold a member of the party, and their panels, and hides the others; it does not move them |
+| Pre-combat hub | `OpenPreCombatHubPhase` (private, GameManager.cs:1253) | Opened by the `onStartRandomEncounter` callback in `PromptEncounterSelection` right after `ApplyRandomEncounter`, not by `ApplyRandomEncounter` itself; when that answers false, the callback opens the encounter list again with the reason instead. It unlocks the stash and offers the store, spell preparation and crafting, which is wrong for an ambush during a rest |
 | Start combat | `ForceStartEncounterFromPreCombat` (private, GameManager.cs:1601; closes the hub UIs, locks the stash, calls `StartCombat`) or public `StartCombat()` (GameManager.cs:3550) | `StartEncounterFromPreCombat` adds the unprepared-caster warning |
 
 Things that are wrong for an interrupted rest and need changing, not just calling:

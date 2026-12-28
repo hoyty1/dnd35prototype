@@ -41,9 +41,24 @@ public class EncounterSelectionUI : MonoBehaviour
     private List<int> _partyLevels = new List<int>();
     private int _partySize = 4;
 
+    private const string NothingToFightText = "The game lacks that encounter's creature. Choose or roll another.";
+
 #if UNITY_EDITOR
     /// <summary>How many characters the list was opened for (tests).</summary>
     internal int Harness_PartySize => _partySize;
+
+    /// <summary>Whether the open list says that the chosen encounter did not start (tests).</summary>
+    internal bool Harness_SaysNothingToFight => _descriptionText != null && _descriptionText.text == NothingToFightText;
+
+    /// <summary>"Start Combat" on the DMG tables' screen with <paramref name="encounter"/> rolled (tests).</summary>
+    internal void Harness_StartFromTables(EncounterDefinition encounter) => StartFromTables(encounter);
+
+    /// <summary>A start of the random generator or the custom builder with these enemies (tests).</summary>
+    internal void Harness_StartWith(List<string> enemyIds)
+    {
+        Close();
+        _onStartRandomEncounter?.Invoke(enemyIds, null);
+    }
 #endif
 
     public void Open(
@@ -85,6 +100,13 @@ public class EncounterSelectionUI : MonoBehaviour
             _scrollRect.verticalNormalizedPosition = 1f;
 
         Debug.Log($"[PlayNow] EncounterSelectionUI visible={(_panel != null && _panel.activeInHierarchy)}");
+    }
+
+    /// <summary>Tells the player at the open list why the encounter just chosen did not start (ENC-005).</summary>
+    internal void ShowNothingToFight()
+    {
+        if (_descriptionText != null)
+            _descriptionText.text = NothingToFightText;
     }
 
     public void Close()
@@ -668,32 +690,36 @@ public class EncounterSelectionUI : MonoBehaviour
 
         _dungeonEncounterGeneratorUI.Open(
             partyLevel: partyLevel,
-            onStartCombat: (encounter) =>
-            {
-                // When user starts combat from DMG tables, feed through the
-                // existing random encounter pipeline for consistency
-                Close();
-                if (encounter != null)
-                {
-                    DungeonEncounterSpawner.SpawnResult result = DungeonEncounterSpawner.PrepareEncounter(encounter);
-                    if (result != null && result.IsValid)
-                    {
-                        _onStartRandomEncounter?.Invoke(
-                            new List<string>(result.EnemyIds), null);
-                    }
-                    else
-                    {
-                        Debug.LogWarning("[EncounterSelectionUI] DMG encounter preparation failed.");
-                        if (_panel != null) _panel.SetActive(true);
-                    }
-                }
-            },
+            onStartCombat: StartFromTables,
             onBack: () =>
             {
                 _dungeonEncounterGeneratorUI.Close();
                 if (_panel != null)
                     _panel.SetActive(true);
             });
+    }
+
+    /// <summary>
+    /// Starts an encounter rolled on the DMG tables through the callback of every random encounter. A row whose creature the
+    /// game lacks (ENC-005) starts nothing: the list opens again and says so.
+    /// </summary>
+    private void StartFromTables(EncounterDefinition encounter)
+    {
+        Close();
+        if (encounter == null)
+            return;
+
+        DungeonEncounterSpawner.SpawnResult result = DungeonEncounterSpawner.PrepareEncounter(encounter);
+        if (result.IsValid)
+        {
+            _onStartRandomEncounter?.Invoke(new List<string>(result.EnemyIds), null);
+            return;
+        }
+
+        Debug.LogError($"[EncounterSelectionUI] Encounter not started: no creature of \"{encounter.Name}\" could be prepared.");
+        if (_panel != null)
+            _panel.SetActive(true);
+        ShowNothingToFight();
     }
 
     private void EnsureDungeonEncounterGeneratorUI()
