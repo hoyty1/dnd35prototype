@@ -267,7 +267,7 @@ namespace Tests.Scenarios
         /// <summary>The most fights; the run's legs= option wins.</summary>
         public int MaxLegs = 12;
         /// <summary>The fights of a day for the party's level, asked at the day's first fight.</summary>
-        public Func<int, int> FightsPerDay = level => level >= 3 ? 4 : 3;
+        public Func<int, int> FightsPerDay = FightDayRoller.FightsFor;
         public LegCarry Carry = LegCarry.Fresh;
         /// <summary>False: the party starts with an empty stash in place of the default items.</summary>
         public bool KeepStartingStash = true;

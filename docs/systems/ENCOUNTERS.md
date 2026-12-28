@@ -175,6 +175,13 @@ For NPC groups, `EncounterCreatureEntry.TemplateClass` / `TemplateLevel` come fr
 
 `DungeonEncounterSpawner.PrepareEncounter` (DungeonEncounterSpawner.cs:73) calls `NPCDatabase.Get(BaseCreatureId)` per entry. A missing ID adds a warning and skips the whole group. Each copy gets a temporary ID, `spawn_{baseId}_{counter}` or `spawn_{baseId}_{class}_{level}_{counter}`, "#n" appended to its name when there are several, and is registered with `NPCDatabase.RegisterExternal`. `SpawnResult.IsValid` needs at least one creature. If none resolves, `EncounterSelectionUI.StartFromTables` logs an error and reopens the selection panel, which says that the game lacks that encounter's creature (level 6, d% 53-54, ENC-005). A partly resolved row starts with fewer creatures and no message to the player. `CleanupSpawnEntries` is never called on this path, so `spawn_*` definitions accumulate for the session (ENC-004).
 
+**Held encounters** (gameplay loop step 22, 2026-12-28; `Campaign/Day/`). A campaign's fight day is rolled whole and ahead of time: `FightDayRoller.Roll(number, partyLevel)` gives a `FightDay` (its place is `CampaignState.NextDay`) with three `HeldEncounter`s, four from party level 3 on, from the table of the party's level (`PartyLevel`: the average, rounded down). Nothing in play calls it before step 24.
+
+- A held encounter keeps the `EncounterDefinition` with its counts and kinds rolled and `CountExpression` removed, not the stat blocks. Preparing it rolls no die, so it gives the same creatures each time; `FightDayTests` prepares every row twice and compares field by field. **A change that lets `PrepareEncounter` roll something breaks this promise:** roll it in `ToEncounterDefinition` instead, as the mixed kinds are.
+- What is still rolled when the creatures are placed, a wand's charges, is fixed by `SpawnSeed`: place them inside `HeldEncounter.WithSpawnDice`.
+- `Roll` prepares each encounter once and rolls again when a creature is missing (the half-dragon row, ENC-005).
+- Who waits there is answered by `HeldEncounterTruth.Look` alone, which takes its spawn entries out of `NPCDatabase` at once. `Definition.Name` is the table row's text, with the row's dice in it, and naming a hydra of six heads where five come (ENC-025): never show it. A screen reads `Known`, which is empty so far.
+
 ## 4. CR, EL and difficulty
 
 ### 4.1 What the DMG does
