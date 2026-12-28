@@ -129,6 +129,7 @@ namespace Tests.Scenarios
             leg.Errors.Add("error: x");
             leg.AfterRest[0].ConMod = 1; leg.AfterRest[0].LastLevelUpCon = 3;
             leg.TraceHash = "abc";
+            leg.ClockEnd = 1234567;
             leg.StatsErrors.Add("the loot's value: x");
             string line = CampaignStats.LegLine(run, leg);
             Assert(line.Split('\t').Length == CampaignStats.LegColumns.Length && !line.Contains("\n"), "A line has every column, and no text breaks it", line);
@@ -139,7 +140,7 @@ namespace Tests.Scenarios
             got = Fields(line, "xpEach", "levelsGained", "coins", "itemsTaken", "itemsListGp", "goldAfter", "treasureGp");
             Assert(got == "75 2 100 2 100 1200 150", "XP, levels and loot", got);
             got = Fields(line, "legCheck", "errorsBetween", "restsSoFar", "day", "fightOfDay", "fightsToday", "startLevel", "heroes", "objects");
-            Assert(got == "1 loose items on the map; a b 1 1 1 2 3 1 2 501" && Field(line, "clock") == "", "What the leg check found, one rest before it, day and fight; no clock yet", got);
+            Assert(got == "1 loose items on the map; a b 1 1 1 2 3 1 2 501" && Field(line, "clock") == "1234567", "What the leg check found, one rest before it, day and fight, and the clock at the fight's end", got);
             Assert(Field(line, "levelUpCon") == "a +3 for +1", "A hero whose new level counted a spell's Constitution is named (CHR-195)", Field(line, "levelUpCon"));
             got = Fields(line, "maxLegs", "hash", "statsErrors");
             Assert(got == "12 abc the loot's value: x" && Field(line, "recordHash") == ScenarioTrace.Hash(leg.Lines()), "The cap, the hashes of trace and record, and a number that could not be read", got);

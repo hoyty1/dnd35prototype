@@ -2,7 +2,7 @@
 
 ## 1. Status
 
-> Status (2026-12-27): **being built. Launched by the owner on 2026-12-27; re-anchored on 15a8ba42 the same day; steps 1 to 13 are built (2026-12-28), the others are not.** The code was read on master 92865c31, and since then only documents changed (this plan and the lines that point to it), so the line numbers still hold: every file, line, member and issue named here was looked up again at 15a8ba42 (that it is there, not every statement about it). Corrected in the re-anchoring: the reflection list and the input pin (8.0), the counter list of step 29, the callers in step 36, the death sites of step 45, and the launch baseline (section 10). The compile check gives 0 errors and 464 warnings. Nothing here is verified in Play mode until its step is built. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
+> Status (2026-12-27): **being built. Launched by the owner on 2026-12-27; re-anchored on 15a8ba42 the same day; steps 1 to 14 are built (2026-12-28), the others are not.** The code was read on master 92865c31, and since then only documents changed (this plan and the lines that point to it), so the line numbers still hold: every file, line, member and issue named here was looked up again at 15a8ba42 (that it is there, not every statement about it). Corrected in the re-anchoring: the reflection list and the input pin (8.0), the counter list of step 29, the callers in step 36, the death sites of step 45, and the launch baseline (section 10). The compile check gives 0 errors and 464 warnings. Nothing here is verified in Play mode until its step is built. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
 
 58 steps in six blocks. When they are built, the loop can be played as the owner defined it: a 1st-level party of four, days of three or four hidden fights with two hours between them, and a day off in town where everything costs what the books say.
 
@@ -222,7 +222,7 @@ These are delegated RAW readings unless the row says that the words are the owne
 | # | Reading | Support | Step |
 |---|---|---|---|
 | R1 | Daily powers renew once each calendar day at a fixed hour, without rest | Uses are counted by the day and nothing ties them to sleep | 37 |
-| R2 | The day turns at dawn, 6:00, for powers, items' daily uses and prepared spells alike | DMG p.219 (an item's daily power), PHB p.32 (the usual prayer hour) | 14, 36, 37 |
+| R2 | The day turns at dawn, 6:00, for powers, items' daily uses and prepared spells alike | DMG p.281 (the rest of a day lasts until the next sunrise), DMG p.219 (an item's daily power), PHB p.179 (every divine caster prays at a chosen part of the day, dawn first among the common ones; a deity may set the time), PHB p.32 (a cleric's usual hours: dawn or noon for good ones, dusk or midnight for evil ones); looked up in step 14 | 14, 36, 37 |
 | R3 | A campaign starts at 7:00 of a fight day with spells prepared. Fights begin at 8:00; the night is 22:00 to 6:00 | None but R2; it leaves an hour to prepare, and gives day 1 the shape of every later fight day | 14, 24, 35 |
 | R4 | XP is credited after each encounter, as today | DMG p.36 allows any moment; the owner's loop shares the loot after each fight | unchanged |
 | R5 | A level gained between fights raises maximum and current hit points at once; its new spell slots open at the next main preparation, so at the next dawn | PHB p.58 (gained at once), p.178 (slots are filled by preparing) | 36 |
@@ -1310,6 +1310,15 @@ public sealed class CampaignClock {
 
 **Risks.** Low.
 
+> **Built 2026-12-28,** whole; the runs are in `docs/TESTING.md` 3.2: no hash moved, baseline B is equal. What to know:
+>
+> - *Where:* `Campaign/CampaignClock.cs` (`CampaignClock`, `TimeReason`), held by `GameManager.Campaign.Clock`; the one line in play is the first of `GameManager.OnNewRound`. The clock is started over (`StartOver`) and never replaced, so a listener subscribes once (step 29). `CampaignState.StartClockOver` starts it over together with `LastDawn`; `ClearHistory` and `Harness_ResetWorld` call it.
+> - *`AdvanceTo(hour)` and `RoundsUntil(hour)` always go forward:* at exactly 6:00 the next 6:00 is tomorrow's, 14,400 rounds away. Two dawns are therefore two calls of `AdvanceTo(6)`. A step that wants "until 8:00, if it is not 8:00 yet" (24, 32, 36) compares with a stored time, as `NextFightAt - Clock.Now` does, or it loses a day.
+> - *Fight time that nobody reported* is reported first when `Advance` is called, so no hour is lost, comes twice or comes late if a stage forgets `ReportFightTime`. Besides `Now` the clock keeps the number of hours it has reported; the two differ only between a fight and its report, so a field-based save writes both, and one that keeps `Now` alone must set the other to `Now / RoundsPerHour`, or every hour and dawn since day 1 is raised again. The events are not serialized: who listens subscribes again after a load.
+> - *A listener may advance the clock itself:* that time comes on top and passes as soon as everybody has heard the running stretch, its hour and its dawn, before the rest of the running advance. So hours and dawns stay in order for every listener, whoever subscribed first; but inside a listener `Advance` returns before the time has passed. It must not start the clock over: the rest of a running `Advance` would then count for the new campaign. Step 33, where a defeat may follow from passing time, begins the new campaign only after `Advance` has returned.
+> - *`Day` is the calendar day, from midnight;* daily powers and prayers follow `DawnPassed` (R2).
+> - *The column "clock"* of `campaign-legs.tsv` is `Now` at the fight's end, before anything of the aftermath; step 25 adds the clock at the start. It is in neither the trace nor `leg.txt`. Every won leg also fails if the clock did not count exactly the rounds its trace shows, the surprise round included.
+
 ### 15. Midpoint regression (`gl-close`)
 
 **Goal.** Show that block 1 changed only what steps 10 to 13 name. It blocks everything after it.
@@ -2130,7 +2139,7 @@ Readings: R9, R10, R28.
 
 | Class | Needs | Session |
 |---|---|---|
-| Wizard | 8 hours of rest (PHB p.177-178); nights in town are never disturbed | 1 hour for all, less for a part, at least 15 minutes |
+| Wizard | 8 hours of rest (PHB p.178); nights in town are never disturbed | 1 hour for all, less for a part, at least 15 minutes |
 | Sorcerer, bard | The same rest (PHB p.179) | 15 minutes |
 | Cleric, druid, adept (later paladin, ranger) | No rest. A fixed hour each day; kept from it, as soon as possible (PHB p.179-180) | 1 hour, shorter for a part as for a wizard |
 

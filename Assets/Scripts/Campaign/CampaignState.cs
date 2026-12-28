@@ -3,7 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 
 /// <summary>
-/// What a campaign is (gameplay loop step 13): the purse, the stash, the session's numbers and who belongs to the party.
+/// What a campaign is (gameplay loop step 13): the purse, the stash, the session's numbers, the time (step 14) and who belongs
+/// to the party.
 /// GameManager.Campaign owns the one that is played, and GameManager.BeginNewCampaign starts it over; EconomyService, the
 /// screens and GameManager's own PartyGold and PartyStash read it and keep no copy. Plain data: a save would write this
 /// object out, without the parts marked NonSerialized.
@@ -24,6 +25,8 @@ public sealed class CampaignState
     public int FightsWon, LootItems, RestsTaken;
     public long XpDefeated;
 
+    /// <summary>The time. It is started over with the campaign, never replaced, so whoever listens to it may stay.</summary>
+    public CampaignClock Clock = new CampaignClock();
     /// <summary>The last dawn that was handled, as a time of the campaign's clock; -1 before the first (steps 29 and 37 fill it).</summary>
     public long LastDawn = -1;
 
@@ -73,12 +76,21 @@ public sealed class CampaignState
         StashSeeded = true;
     }
 
-    /// <summary>The numbers at zero, no dawn handled, nobody in the party. Gold and stash: GameManager.BeginNewCampaign.</summary>
+    /// <summary>Day 1, 7:00, and no dawn handled.</summary>
+    public void StartClockOver()
+    {
+        Clock.StartOver();
+        LastDawn = -1;
+    }
+
+    /// <summary>
+    /// The numbers and the clock at zero, no dawn handled, nobody in the party. Gold and stash: GameManager.BeginNewCampaign.
+    /// </summary>
     public void ClearHistory()
     {
         FightsWon = LootItems = RestsTaken = 0;
         XpDefeated = 0;
-        LastDawn = -1;
+        StartClockOver();
         Members.Clear();
     }
 }

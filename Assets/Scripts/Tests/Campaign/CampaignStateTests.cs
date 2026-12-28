@@ -338,6 +338,7 @@ public static class CampaignStateTests
         gm.PartyStash.AddItem(kept);
         PartyStash stash = gm.PartyStash;
         gm.Campaign.LastDawn = 9;
+        gm.Campaign.Clock.Advance(7, TimeReason.Action);
         SpendCounters();
         int rests = RingUseTracker.Instance.RestsSinceWeeklyReset;
         var members = gm.Campaign.Members.ToList();
@@ -346,6 +347,7 @@ public static class CampaignStateTests
         Assert(decider.Finished && gm.CompletedCombatCount == 1 && gm.Campaign.RestsTaken == 1, "A won fight and the rest after it count", $"({gm.CompletedCombatCount}, {gm.Campaign.RestsTaken})");
         Assert(gm.PartyGold == 250 && gm.PartyStash == stash && stash.GetItems().Contains(kept), "Gold and stash stay after a won fight", $"({gm.PartyGold} gp, {stash.Count} items)");
         Assert(gm.Campaign.Members.SequenceEqual(members) && gm.Campaign.LastDawn == 9, "The members and the last dawn stay");
+        Assert(gm.Campaign.Clock.Now == 7, "The loot, the XP and the rest take no time on the campaign's clock (gameplay loop step 14, until step 29)", gm.Campaign.Clock.ToString());
         Assert(RingUseTracker.Instance.RestsSinceWeeklyReset == (rests + 1) % 7 && CraftingTimeTracker.TotalDaysElapsed == 3, "The rests and the crafting days go on counting", Counters());
     }
 

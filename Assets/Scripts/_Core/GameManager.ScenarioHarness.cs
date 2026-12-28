@@ -477,6 +477,7 @@ public partial class GameManager
             }
         });
         Step("ResetPartyGold", () => PartyGold = Campaign.StartingGold);
+        Step("ResetClock", Campaign.StartClockOver); // no job sees the time of the one before (gameplay loop step 14)
 
         if (NPCs != null)
         {

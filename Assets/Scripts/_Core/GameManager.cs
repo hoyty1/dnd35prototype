@@ -201,9 +201,6 @@ public partial class GameManager : MonoBehaviour
     /// <summary>The enemies that were petrified at their death cleanup or at the victory snapshot: their gear is no loot (PHB p.232).</summary>
     private readonly HashSet<CharacterController> _defeatedEnemiesTurnedToStone = new HashSet<CharacterController>();
 
-    // D&D timing: 1 in-game day = 14,400 rounds.
-    private const int RoundsPerDay = 14400;
-
     // Game state
     public enum TurnPhase { PCTurn, NPCTurn, CombatOver }
 
@@ -3696,6 +3693,7 @@ public partial class GameManager : MonoBehaviour
 
     private void OnNewRound(int round)
     {
+        Campaign.Clock.AddCombatRound(); // the surprise round, round 0, too
         Debug.Log($"[GameManager] ═══ ROUND {round} BEGINS ═══");
 
         // Publish new round event
@@ -3729,7 +3727,7 @@ public partial class GameManager : MonoBehaviour
         PruneTurnUndeadTrackers();
         LogOngoingTurnUndeadStatusAtRoundStart();
 
-        if (round > 0 && round % RoundsPerDay == 0)
+        if (round > 0 && round % SpellDurationRules.RoundsPerDay == 0)
             ProcessDailyEffects();
     }
 

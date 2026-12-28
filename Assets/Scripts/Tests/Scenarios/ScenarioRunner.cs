@@ -1561,6 +1561,7 @@ namespace Tests.Scenarios
             record.Start = PartyNow(job);
             record.GoldStart = gm.PartyGold;
             record.StashStart = gm.PartyStash != null ? gm.PartyStash.Count : 0;
+            record.ClockStart = gm.Campaign.Clock.Now;
             record.Members = gm.Campaign.Members.Select(m => m.Id).ToList();
             List<CharacterController> party = job.Def.Actors.Where(a => a.Source.IsPcSlot).Select(a => job.Ctx.Actors[a.Key]).ToList();
             if (gm.Campaign.Members.Count != party.Count || party.Any(c => gm.Campaign.MemberOf(c) == null))
@@ -1672,6 +1673,11 @@ namespace Tests.Scenarios
             record.Encounter = job.Generated != null ? job.Generated.Info.Get("name") as string : string.Join(", ",
                 job.Def.Actors.Where(a => a.Team == CharacterTeam.Enemy).Select(a => a.Source.ToString()));
             record.FightEnd = PartyNow(job);
+            record.ClockEnd = gm != null ? gm.Campaign.Clock.Now : 0;
+            // A fight that was halted may have begun rounds after its trace was closed; a won one has not.
+            int startedRounds = job.Trace.Events.Count(e => e.Ev == "round");
+            if (job.Outcome == Outcome.Victory && gm != null && record.ClockEnd - record.ClockStart != startedRounds)
+                record.Errors.Add("the clock counted " + (record.ClockEnd - record.ClockStart) + " rounds in a fight of " + startedRounds);
 
             bool Press(string what, Action press)
             {

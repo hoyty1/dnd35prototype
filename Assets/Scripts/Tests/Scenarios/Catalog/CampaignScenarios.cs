@@ -55,6 +55,9 @@ namespace Tests.Scenarios
                 int hook = l.Leg.Number <= 2 ? BreakGold : l.Leg.Number == 3 ? DayOffGold : 0;
                 return l.GoldStart == (l.Leg.Number == 1 ? 1000 : run.Legs[l.Leg.Number - 2].GoldEnd) && l.GoldEnd == l.GoldStart + l.Coins + hook;
             }, l => l.GoldStart + " gp + " + l.Coins + " in coins -> " + l.GoldEnd))
+            .Check("The clock counts the rounds of the fights and nothing else", run => First(run, l =>
+                l.ClockStart == (l.Leg.Number == 1 ? 0 : run.Legs[l.Leg.Number - 2].ClockEnd) && l.ClockEnd == l.ClockStart + l.Rounds && l.Rounds > 0,
+                l => "clock " + l.ClockStart + " + " + l.Rounds + " rounds -> " + l.ClockEnd))
             .Check("The goblin's gear goes into the stash and stays there", run => First(run, l =>
                 l.Looted.Count > 0 && l.StashEnd == l.StashStart + l.Looted.Count
                 && (l.Leg.Number == 1 || l.StashStart == run.Legs[l.Leg.Number - 2].StashEnd),

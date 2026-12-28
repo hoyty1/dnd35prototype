@@ -12,8 +12,8 @@ public partial class GameManager
     /// <summary>
     /// The one place that starts over: at game start, for a new party after a defeat, and at the start and end of a
     /// harness campaign. The gold is <paramref name="gold"/>, the stash is new (<see cref="EnsurePartyStashInitialized"/>
-    /// gives it its default items), the numbers are zero, nobody belongs to the party yet, and no use of a ring, rest or
-    /// crafting day of the last party counts any more (CORE-043).
+    /// gives it its default items), the clock shows day 1, 7:00, the numbers are zero, nobody belongs to the party yet, and
+    /// no use of a ring, rest or crafting day of the last party counts any more (CORE-043).
     /// </summary>
     public void BeginNewCampaign(int gold)
     {

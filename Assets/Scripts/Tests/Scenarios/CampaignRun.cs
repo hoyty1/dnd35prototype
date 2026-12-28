@@ -189,6 +189,8 @@ namespace Tests.Scenarios
         /// <summary>The party as the next leg gets it: after the break or the day off.</summary>
         public List<HeroRecord> HandedOver = new List<HeroRecord>();
         public int GoldStart, GoldEnd, Coins, StashStart, StashEnd;
+        /// <summary>The campaign's clock before and after the fight, in rounds. It stays out of the record's lines (gameplay loop step 14).</summary>
+        public long ClockStart, ClockEnd;
         /// <summary>The ids of the party's members at the start. They are random, so they stay out of the record's lines.</summary>
         public List<string> Members = new List<string>();
         public readonly List<string> Looted = new List<string>();

@@ -25,9 +25,9 @@ namespace Tests.Scenarios
         /// the level the game computes from the enemies (EncounterService.CalculateEncounterLevel, which the treasure uses). "hpLostPct":
         /// each hero's hit points at the start less those at the end, not below 0, over the party's maximum. "spellLevelsPct":
         /// the levels of the slots spent over those of all slots; cantrips count nothing. "heroesDown": below 0 hit points or
-        /// unconscious at the fight's end, the dead included. "restsSoFar": full rests before this fight. "clock": empty until
-        /// step 14. "stop": why the campaign ended with this fight. "treasureGp": the value of the DMG Table 3-5 roll alone, coins
-        /// included; the items taken hold the enemies' gear as well. "objects": game objects in the scene at the start, the
+        /// unconscious at the fight's end, the dead included. "restsSoFar": full rests before this fight. "clock": the campaign's
+        /// clock (CampaignClock.Now, in rounds) at the fight's end; empty in the files of before step 14. "stop": why the
+        /// campaign ended with this fight. "treasureGp": the value of the DMG Table 3-5 roll alone, coins included; the items taken hold the enemies' gear as well. "objects": game objects in the scene at the start, the
         /// enemies of this fight included, for leaks.
         /// "levelUpCon": heroes whose level-up counted another Constitution modifier than they have after the rest (CHR-195).
         /// "maxLegs": the most fights the campaign may play. "hash", "recordHash": of the fight's trace and of its leg.txt; equal
@@ -119,7 +119,7 @@ namespace Tests.Scenarios
                 .Set("itemsTaken", leg.Looted.Count).Set("itemsListGp", leg.LootedListGp).Set("goldAfter", leg.GoldEnd)
                 .Set("legCheck", string.Join("; ", leg.CheckNotes)).Set("errorsBetween", leg.Errors.Count)
                 .Set("restsSoFar", run.Legs.TakeWhile(l => l != leg).Count(l => l.AfterRest.Count > 0 && run.RestsAfter(l.Leg)))
-                .Set("day", leg.Leg.Day).Set("fightOfDay", leg.Leg.FightOfDay).Set("fightsToday", leg.Leg.FightsToday)
+                .Set("clock", leg.ClockEnd).Set("day", leg.Leg.Day).Set("fightOfDay", leg.Leg.FightOfDay).Set("fightsToday", leg.Leg.FightsToday)
                 .Set("startLevel", run.Spec.StartLevel).Set("scenario", run.Def.Id).Set("stop", leg.StopReason)
                 .Set("heroes", leg.Start.Count).Set("treasureGp", leg.TreasureGp).Set("objects", leg.SceneObjects)
                 .Set("levelUpCon", string.Join("; ", leg.AfterRest.Where(h => (leg.Hero(leg.AfterLoot, h.Key)?.PendingLevelUps ?? 0) > 0 && h.LastLevelUpCon != h.ConMod)
