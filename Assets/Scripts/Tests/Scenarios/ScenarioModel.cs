@@ -128,7 +128,8 @@ namespace Tests.Scenarios
         public Vector2Int Pos;
         /// <summary>
         /// Npc actors only: the game picks the square (GameManager.SetupEnemyEncounter's default layout through
-        /// EncounterSpawnPlacement, ENC-001) and the runner leaves the actor there; <see cref="Pos"/> is ignored.
+        /// EncounterSpawnPlacement, ENC-001) and the runner leaves the actor there; <see cref="Pos"/> is ignored. The heroes
+        /// of a job in campaign mode too: they stand on the party's start squares.
         /// </summary>
         public bool GamePlaced;
         public Control Control = Control.Ai;
@@ -262,6 +263,14 @@ namespace Tests.Scenarios
     /// </summary>
     public sealed class CampaignSpec
     {
+        /// <summary>
+        /// Skirmish: each leg's enemies come from <see cref="Encounter"/> or the definition, and the legs' days are labels.
+        /// Campaign: the game plays its own days (gameplay loop step 24); a leg is the next fight that it holds, a
+        /// <see cref="DayPolicy"/> answers between the fights, and everybody stands where the game puts him.
+        /// </summary>
+        public SessionMode Mode = SessionMode.Skirmish;
+        /// <summary>In campaign mode: the party waits all but the last minute of each break; else it sets out at once.</summary>
+        public bool WaitsOutBreaks;
         /// <summary>The level the party starts at, 1 or 3 (the old ready-made party); its Quick Start actors must be of it.</summary>
         public int StartLevel = 1;
         /// <summary>The most fights; the run's legs= option wins.</summary>
@@ -430,6 +439,10 @@ namespace Tests.Scenarios
                 problems.Add("campaign: no FightsPerDay");
             if (GenerateActors != null)
                 problems.Add("campaign: use Encounter in place of GenerateActors");
+            if (Campaign.Mode == SessionMode.Campaign && Campaign.Encounter != null)
+                problems.Add("campaign: in campaign mode the game rolls the enemies");
+            if (Campaign.Mode == SessionMode.Campaign && Actors.Exists(a => a != null && a.Source != null && (!a.GamePlaced || a.Source.Kind == ActorSourceKind.Stats)))
+                problems.Add("campaign: in campaign mode the heroes are Quick Start ones, and the game places everybody");
             if (!Actors.Exists(a => a != null && a.Source != null && a.Source.IsPcSlot))
                 problems.Add("campaign: no party");
             foreach (ActorSpec a in Actors)
@@ -532,7 +545,7 @@ namespace Tests.Scenarios
                     problems.Add(a.Key + ": PC-slot actors are on the Player team");
                 if (a.GamePlaced)
                 {
-                    if (a.Source.IsPcSlot)
+                    if (a.Source.IsPcSlot && (Campaign == null || Campaign.Mode != SessionMode.Campaign))
                         problems.Add(a.Key + ": only Npc actors can be placed by the game");
                 }
                 else if (a.Pos.x < 0 || a.Pos.y < 0 || a.Pos.x >= ScenarioLimits.GridWidth || a.Pos.y >= ScenarioLimits.GridHeight)
@@ -728,6 +741,13 @@ namespace Tests.Scenarios
         public ScenarioBuilder Pc(string key, ActorSource source, int x, int y, Control control = Control.Ai)
         {
             _def.Actors.Add(new ActorSpec { Key = key, Team = CharacterTeam.Player, Source = source, Pos = new Vector2Int(x, y), Control = control });
+            return this;
+        }
+
+        /// <summary>A hero of a campaign-mode job, who stands where the game puts him (<see cref="ActorSpec.GamePlaced"/>).</summary>
+        public ScenarioBuilder PcPlacedByGame(string key, ActorSource source, Control control = Control.Ai)
+        {
+            _def.Actors.Add(new ActorSpec { Key = key, Team = CharacterTeam.Player, Source = source, GamePlaced = true, Control = control });
             return this;
         }
 

@@ -18,7 +18,7 @@ public sealed class FightDay
     public List<HeldEncounter> Fights = new List<HeldEncounter>();
     /// <summary>How many have been fought, so the index of the next one.</summary>
     public int Fought;
-    /// <summary>The campaign clock's time at which the next fight begins at the latest. Whoever opens a morning or a break sets it (step 24).</summary>
+    /// <summary>The campaign clock's time at which the next fight begins at the latest. Each morning, break and day off sets it (GameManager.EnterStage).</summary>
     public long NextFightAt;
 }
 

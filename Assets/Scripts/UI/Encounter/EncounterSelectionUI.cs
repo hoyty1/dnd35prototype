@@ -716,6 +716,7 @@ public class EncounterSelectionUI : MonoBehaviour
         if (result.IsValid)
         {
             _onStartRandomEncounter?.Invoke(new List<string>(result.EnemyIds), null);
+            DungeonEncounterSpawner.CleanupSpawnEntries(result); // they stand on the field, and nothing asks for the entries again (ENC-004)
             return;
         }
 

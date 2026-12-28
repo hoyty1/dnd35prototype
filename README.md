@@ -2,7 +2,7 @@
 
 # D&D 3.5e Tactical Combat Prototype
 
-A Unity prototype of D&D 3.5e tactical combat on a square grid (5-ft squares, PHB alternating 1-2 diagonal cost). You build a party of four, pick an encounter, and fight it turn by turn under 3.5e rules. Then you collect loot and XP, level up, rest, shop, craft, and pick the next encounter. A start menu offers a campaign or a skirmish; both play alike until more of the gameplay loop is built. There is no exploration map and no save system: the loop runs until you quit, and all state is lost when Play mode stops. If the whole party dies, a defeat screen offers New Party, which returns to the start menu, or Quit; the lost fight cannot be tried again.
+A Unity prototype of D&D 3.5e tactical combat on a square grid (5-ft squares, PHB alternating 1-2 diagonal cost). You build a party of four, pick an encounter, and fight it turn by turn under 3.5e rules. Then you collect loot and XP, level up, rest, shop, craft, and go on to the next encounter. A start menu offers a campaign or a skirmish. In the skirmish you pick each encounter. A campaign goes by days: three fights a day, four from party level 3 on, rolled ahead on the DMG's dungeon tables and unknown until they begin, with up to two hours between them, then a day off. There is no exploration map and no save system: the loop runs until you quit, and all state is lost when Play mode stops. If the whole party dies, a defeat screen offers New Party, which returns to the start menu, or Quit; the lost fight cannot be tried again.
 
 ## Status
 
@@ -51,17 +51,17 @@ The 9 PHB metamagic feats work when applied at rest preparation, in the crafting
 | Staves (20), specific named items (60) | Defined, but nothing creates them. |
 | Magic items from treasure | Placeholders with a name, a guessed type and slot, a value and (for magic items) an enhancement bonus, but no mechanics. Sell them. |
 
-**Encounters and the meta loop.** Up to 15 enemies on a 20x20 grid (there are 15 preallocated enemy slots; extra enemy IDs are dropped). Encounter selection offers:
+**Encounters and the meta loop.** Up to 15 enemies on a 20x20 grid (there are 15 preallocated enemy slots; extra enemy IDs are dropped). In the skirmish, encounter selection offers:
 - 87 presets, about two dozen of them test setups.
 - A CR/EL random generator.
 - DMG dungeon tables for levels 1-8 (`Assets/StreamingAssets/dungeon_encounters.csv`).
 - A custom builder (up to 8 creatures).
 
-Cancelling selection loads the `goblin_raiders` preset. The pre-combat hub has:
+Cancelling selection loads the `goblin_raiders` preset. A campaign rolls its fights on the DMG dungeon tables instead. The pre-combat hub, and in a campaign the screen between fights, has:
 - A store: items sell at 50%. A campaign's party starts with the gold of its starting packages or its rolled gold, a skirmish party with 1000 gp and a stocked stash.
 - The party stash.
 - Spell preparation.
-- A crafting workshop with 8 item creation feats. Crafting and priced spell components are paid from the party's one purse, the same gold the store uses.
+- A crafting workshop with 8 item creation feats (in a campaign on the day off only). Crafting and priced spell components are paid from the party's one purse, the same gold the store uses.
 
 After a victory you get DMG treasure by EL (coins go straight to party gold; gems and art are valued with the party's best Appraise check), a loot window (treasure plus enemy equipment) into the stash, XP, any level-ups, and an automatic full rest. Planar travel, creature traps and the DMG NPC-by-level templates have code but no gameplay entry point.
 
@@ -78,7 +78,7 @@ After a victory you get DMG treasure by EL (coins go straight to party gold; gem
 2. In Unity Hub, choose Add, select the clone folder, and open it with 6000.4.0f1. The first import takes a while.
 3. Open `Assets/Scenes/MainScene.unity`. It contains only `Main Camera` and `GameBootstrap`.
 4. Press Play. `SceneBootstrap.Awake` (`Assets/Scripts/_Core/SceneBootstrap.cs`) builds the grid, characters, UI and `GameManager` at runtime.
-5. In the start menu, choose **New campaign** (four heroes of 1st level, from fight to fight) or **Skirmish** (practice and test fights, with a 3rd-level party). Until more of the gameplay loop is built, both play alike but for the level and the starting equipment.
+5. In the start menu, choose **New campaign** (four heroes of 1st level, from fight to fight) or **Skirmish** (practice and test fights, with a 3rd-level party). The campaign's rules of the day (wounds that last, time that counts, a town) are still being built: until then everybody is fully rested after each fight.
 6. On the character creation screen, do one of the following:
    - **Play Now!** gives an instant Fighter/Rogue/Cleric/Wizard party.
    - **Quick Start** lets you pick pre-made characters from all eleven classes: four in a campaign, one to four in a skirmish.
@@ -93,7 +93,8 @@ To update, run `git pull` and reopen Unity.
 | Input | Effect |
 |---|---|
 | Left click | Select actions, cells and targets |
-| **End campaign** button (encounter selection, campaign only) | After a question, ends the campaign for good (party, gold and stash) and opens the start menu, from which a skirmish can be started |
+| **To the fight**, **Wait** (campaign, between two fights) | Start the next fight now, or let 10 minutes, an hour or all but the last minute of the two hours pass |
+| **End campaign** button (screen between fights, campaign only) | After a question, ends the campaign for good (party, gold and stash) and opens the start menu, from which a skirmish can be started |
 | Right click or Esc | Cancel targeting, movement, area or summon placement (`InputService.HandleCancelInput`) |
 | C | Character sheet (stats, skills, feats, spells, and the inventory embedded in it) for the active PC on the player's turn |
 | K | Skills panel, same condition |

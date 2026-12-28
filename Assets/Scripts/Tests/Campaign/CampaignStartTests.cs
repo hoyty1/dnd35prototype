@@ -84,15 +84,16 @@ public static class CampaignStartTests
         Click(gm, mode == SessionMode.Campaign ? "NewCampaign" : "Skirmish");
     }
 
-    /// <summary>Runs <paramref name="act"/> with every die at its highest or lowest and returns how many of them were for starting gold.</summary>
+    /// <summary>Runs <paramref name="act"/> with every die for starting gold at its highest or lowest and returns how many there were.</summary>
     private static int WithDice(bool highest, Action act)
     {
         int gold = 0;
         Func<int, string, int, int> before = ScenarioHooks.RollFilter;
         ScenarioHooks.RollFilter = (sides, context, natural) =>
         {
-            if (context != null && context.StartsWith("Starting", StringComparison.Ordinal))
-                gold++;
+            if (context == null || !context.StartsWith("Starting", StringComparison.Ordinal))
+                return natural; // the first day's encounters are rolled too
+            gold++;
             return highest ? sides : 1;
         };
         try
@@ -106,15 +107,11 @@ public static class CampaignStartTests
         return gold;
     }
 
-    /// <summary>From the encounter list to the screen before the fight.</summary>
-    private static void OpenHub(GameManager gm)
-    {
-        Click(gm, "Preset_goblin_raiders");
-        Click(gm, "Footer_Select");
-    }
+    /// <summary>The party on the screen between fights: a line for each member, then those of the casters.</summary>
+    private static Text PartyBox(GameManager gm)
+        => gm.StartMenuUI.transform.GetComponentsInChildren<Text>(false).LastOrDefault(t => t.name == "CampParty");
 
-    private static string HubLines(GameManager gm)
-        => gm.StartMenuUI.transform.GetComponentsInChildren<Text>(false).LastOrDefault(t => t.name == "SpellStatusText")?.text ?? "(the screen is shut)";
+    private static string PartyLines(GameManager gm) => PartyBox(gm)?.text ?? "(the screen is shut)";
 
     private static bool Carries(CharacterController c, string itemId)
         => c.GetInventoryData().GeneralSlots.Any(i => i != null && i.Id == itemId);
@@ -178,20 +175,16 @@ public static class CampaignStartTests
                 filled.Add($"{where}: {gm.PartyStash.Count} items, {gm.Campaign.Purse.Copper} cp");
         }
 
-        Look("encounter list");
-        OpenHub(gm);
-        Look("hub");
-        Assert(HubLines(gm).Contains("Theron") && !HubLines(gm).Contains(": no "), "No caster with a package is said to lack something", HubLines(gm));
-        Click(gm, "InventoryButton");
+        Look("first morning");
+        Assert(PartyLines(gm).Contains("Theron:") && !PartyLines(gm).Contains(": no "), "No caster with a package is said to lack something", PartyLines(gm));
+        Click(gm, "Camp_inventory");
         Look("inventory");
         Click(gm, "Footer_Back to Hub");
-        Look("hub after the inventory");
-        Click(gm, "StoreButton");
+        Look("morning after the inventory");
+        Click(gm, "Camp_store");
         Look("store");
         Click(gm, "BackButton");
-        Click(gm, "BackButton");
-        Assert(gm.WaitingForEncounterSelection && !gm.WaitingForPreCombatInventory, "Back leads to the encounter list again");
-        Look("encounter list again");
+        Look("morning after the store");
 
         var decider = new CampaignStateTests.YesDecider();
         gm.Harness_RunPostFight(new PostFightContext { Fighters = party.ToList() }, decider);
@@ -219,35 +212,31 @@ public static class CampaignStartTests
         Assert(again == 0 && gm.Campaign.Purse.Copper == 640 * 100, "A changed mind rolls nothing again, and the purse holds the sum", $"({again} dice, {gm.PartyGold} gp)");
         Assert(gm.PartyStash.Count == 0 && party.All(c => c.GetInventoryData().GeneralSlots.All(i => i == null) && c.GetInventoryData().RightHandSlot == null), "and nobody has anything else");
 
-        OpenHub(gm);
-        string lines = HubLines(gm);
+        string lines = PartyLines(gm);
         string[] names = party.Select(c => c.Stats.CharacterName).ToArray();
         Assert(LineOf(lines, names[0]).Contains("no Spell Component Pouch, no Wooden Holy Symbol") && LineOf(lines, names[1]).Contains("no Spell Component Pouch, no Holly and Mistletoe")
                && LineOf(lines, names[2]).Contains("no Spell Component Pouch") && LineOf(lines, names[3]) == "", "The screen before the fight names what the cleric, the druid and the sorcerer lack (R33)", lines);
 
-        Click(gm, "StoreButton");
+        Click(gm, "Camp_store");
         foreach (string name in new[] { "Spell Component Pouch", "Holly and Mistletoe" })
             Click(gm, "BuyBtn", b => b.transform.parent.GetComponentsInChildren<Text>().Any(t => t.text.Trim() == name));
         Assert(gm.PartyGold == 635 && string.Join(", ", gm.PartyStash.GetItems().Select(i => i.Id)) == ItemIDs.COMPONENT_SPELL_POUCH + ", " + ItemIDs.HOLLY_AND_MISTLETOE,
             "What is bought lands in the stash: the pouch for 5 gp, the sprigs for nothing (PHB p.130)", $"({gm.PartyGold} gp; {string.Join(", ", gm.PartyStash.GetItems().Select(i => i.Id))})");
         Click(gm, "BackButton");
-        Assert(LineOf(HubLines(gm), names[1]).Contains("no Holly and Mistletoe"), "In the stash it serves nobody", HubLines(gm));
+        Assert(LineOf(PartyLines(gm), names[1]).Contains("no Holly and Mistletoe"), "In the stash it serves nobody", PartyLines(gm));
         foreach (string id in new[] { ItemIDs.COMPONENT_SPELL_POUCH, ItemIDs.HOLLY_AND_MISTLETOE })
             if (gm.PartyStash.TryRemoveFirstById(id, out ItemData item))
                 party[1].GetInventoryData().AddItem(item);
-        Click(gm, "StoreButton");
+        Click(gm, "Camp_store");
         Click(gm, "BackButton");
-        Assert(!LineOf(HubLines(gm), names[1]).Contains("no ") && LineOf(HubLines(gm), names[0]).Contains("no "), "The druid who carries both is no longer named", HubLines(gm));
-        Click(gm, "BackButton");
+        Assert(!LineOf(PartyLines(gm), names[1]).Contains("no ") && LineOf(PartyLines(gm), names[0]).Contains("no "), "The druid who carries both is no longer named", PartyLines(gm));
 
         Begin(gm, SessionMode.Campaign);
         gm.CharacterCreationUI.CompleteWithParty(new[] { "Cleric", "Druid", "Wizard", "Sorcerer" }.Select(Rolled).ToArray(), "CampaignStartTests");
-        OpenHub(gm);
         Canvas.ForceUpdateCanvases();
-        Text box = gm.StartMenuUI.transform.GetComponentsInChildren<Text>(false).Last(t => t.name == "SpellStatusText");
-        Assert(box.text.Split('\n').Length == 5 && box.cachedTextGenerator.characterCountVisible >= box.text.Length, "Four casters who all lack something fit into the box",
+        Text box = PartyBox(gm);
+        Assert(box.text.Split('\n').Length == 9 && box.cachedTextGenerator.characterCountVisible >= box.text.Length, "Four casters who all lack something fit into the box",
             $"({box.cachedTextGenerator.characterCountVisible} of {box.text.Length} characters, size {box.cachedTextGenerator.fontSizeUsedForBestFit}) {box.text}");
-        Click(gm, "BackButton");
 
         WithDice(true, () => gm.Harness_SetupPartyFromCreation(new[] { Rolled("Paladin"), Rolled("Ranger") }));
         Assert(party.Take(2).All(c => c.GetInventoryData().GeneralSlots.All(i => i == null) && SpellComponentKit.Missing(c.Stats, c.GetInventoryData()).Count == 0),

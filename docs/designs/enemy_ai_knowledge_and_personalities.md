@@ -436,7 +436,7 @@ That difference, shown in the trace, is the demonstration of fairness.
 | | **AI-036** | The Mirror Image override bypasses all scoring (fixed 2026-10-16: removed in batch 11 step 26). |
 | | **AI-011** (fixed 2026-12-26) | Its stores were deleted; `OutcomeRecorder` writes the outcomes into `CreatureMemory` (batch 17 steps 14 and 20). |
 | Before Phase 4 | NPC skills (no issue exists yet; file one) | `NPCDefinition` has no skills field and `InitializeSkills` never runs for NPCs, so trained-only checks always fail for monsters. |
-| | **ENC-015** | The DMG `SpawnResult` is dropped at `EncounterSelectionUI.cs:676`, so DMG encounters carry no intel context. |
+| | **ENC-015** (closed 2026-12-28, gameplay loop step 24; this part stands) | The DMG `SpawnResult` is dropped at `EncounterSelectionUI.cs:676`, so DMG encounters carry no intel context. |
 | | **CORE-002** | `OnCombatEnded` is skipped on victory. Combat end goes through `GameManager.EvaluateCombatEnd` (`_Core/GameManager.CombatEnd.cs`), which calls `HandleCombatVictoryDetected`. |
 | | **CMB-028** | Surprise and encounter distance, needed for the Alert/Watched levels and Ambusher. |
 
@@ -496,7 +496,7 @@ That difference, shown in the trace, is the demonstration of fairness.
 
 ### Later phases
 
-- **Phase 4. Knowing things.** NPC skill ranks (MM skill lines, starting with the preset creatures), `IdentificationService` (Knowledge, Spellcraft, Sense Motive, Spot vs Disguise for both sides), the Bestiary, the hub Intel panel (Study Foes, Scout, optional Gather Information) with a preparation budget, `EncounterContext` with intel levels (ENC-015), save and immunity outcome learning, and enemy encounter-preview name gating.
+- **Phase 4. Knowing things.** NPC skill ranks (MM skill lines, starting with the preset creatures), `IdentificationService` (Knowledge, Spellcraft, Sense Motive, Spot vs Disguise for both sides), the Bestiary, the hub Intel panel (Study Foes, Scout, optional Gather Information) with a preparation budget, `EncounterContext` with intel levels, save and immunity outcome learning, and enemy encounter-preview name gating.
 - **Phase 5.** Divination as fact sources (*deathwatch*, *detect magic/evil*), and faction memory carried home by fleeing survivors.
 - **Phase 5b. Demeanor tells.** A `Demeanor` fact, revealed by Sense Motive or by Knowledge for MM-iconic temperaments ("goblins are cowardly"). Opinion reasons become one-line log tells ("the goblin adept hangs back behind its allies").
 - **Phase 6.** Once AI-019 (A* per cell) is fixed (CMB-073 already is): a unified candidate evaluator in hit-point-equivalents, with the consideration library becoming its terms, quorum-veto trace lines, and the retirement of `TagPriorities` and the duplicated routines.

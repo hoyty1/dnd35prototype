@@ -7,7 +7,8 @@ namespace Tests.Scenarios
     /// The player's windows after a won fight, with the harness at the gate (gameplay loop step 5). The runner sets one for
     /// every job. In a job of one fight the gate says no: the loot window opens at once, as in play, and the job ends there.
     /// In a campaign's leg the gate waits until the runner has taken the leg's last snapshot (<see cref="OpenGate"/>), so
-    /// that neither the aftermath nor a policy touches the party before it. A leg's decider also says whether the party rests
+    /// that neither the aftermath nor a policy touches the party before it. What comes after the reset is the game's own
+    /// (GameManager.GoOnAfterFight): the encounter list, or in campaign mode the day, which <see cref="DayPolicy"/> answers. A leg's decider also says whether the party rests
     /// after it (<see cref="CampaignRun.RestsAfter"/>; gameplay loop step 8).
     /// </summary>
     internal class HarnessPostFightDecider : IPostFightDecider

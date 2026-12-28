@@ -406,6 +406,8 @@ public partial class GameManager
 
     private void ShowDefeatScreen()
     {
+        if (Mode == SessionMode.Campaign)
+            Campaign.Stage = LoopStage.Over;
         if (CombatUI == null)
         {
             Debug.LogWarning("[CombatEnd] CombatUI is null; the defeat screen cannot be shown.");
@@ -432,7 +434,7 @@ public partial class GameManager
     /// clears the last fight (combat state, enemies, summons, grapples, loot state), gives the new party fresh gold and a
     /// fresh stash, reactivates all four party slots as at game start and reopens character creation with the start menu
     /// over it. The choice made there begins its own session; the completion of the creation runs the normal path
-    /// (level-ups, then encounter selection).
+    /// (level-ups, then the encounter list or a campaign's first morning).
     /// </summary>
     public void StartNewPartyAfterDefeat()
     {

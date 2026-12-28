@@ -4,8 +4,8 @@ using UnityEngine;
 using Object = UnityEngine.Object;
 
 /// <summary>
-/// The player's answers after a won fight: the loot window, the XP window, the level-up windows, then the encounter list
-/// (gameplay loop step 5). A window that cannot be built is skipped, so that the game goes on.
+/// The player's answers after a won fight: the loot window, the XP window, the level-up windows, then the encounter list or
+/// the campaign's next stage (gameplay loop steps 5 and 24). A window that cannot be built is skipped, so that the game goes on.
 /// </summary>
 public sealed class UiPostFightDecider : IPostFightDecider
 {
@@ -169,5 +169,5 @@ public sealed class UiPostFightDecider : IPostFightDecider
 
     // ── What comes next ─────────────────────────────────────────────────
 
-    public void OnFinished(GameManager gm, PostFightContext ctx) => gm.PromptEncounterSelection();
+    public void OnFinished(GameManager gm, PostFightContext ctx) => gm.GoOnAfterFight();
 }

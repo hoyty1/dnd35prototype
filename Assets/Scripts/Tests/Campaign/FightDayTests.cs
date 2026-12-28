@@ -116,7 +116,7 @@ public static class FightDayTests
     }
 
     /// <summary>The stat blocks as text; a spawn's own id, new each time, is left out.</summary>
-    private static string Dump(DungeonEncounterSpawner.SpawnResult who)
+    internal static string Dump(DungeonEncounterSpawner.SpawnResult who)
         => string.Join("\n", who.Definitions.Select(d => Dump((object)d).Replace(d.Id, "ID")));
 
     private static HeldEncounter Held(int level, int roll, int seed = 0)
@@ -355,31 +355,24 @@ public static class FightDayTests
             return names;
         }
 
-        try
+        Quietly(() =>
         {
-            Quietly(() =>
+            held = Held(6, 89);
+            string look = string.Join(", ", HeldEncounterTruth.Look(held).Definitions.Select(d => d.Name));
+            string names = Place(77, 1, out bool kept1, out int one);
+            Place(77, 2, out bool kept2, out int two);
+            Assert(names == look && names.Contains("Druid"), "Who takes the field is who the look told", $"({names} / {look})");
+            Assert(one >= 1 && one <= 50 && one == two, "The same seed gives the wand the same charges, whatever the game rolled before", $"({one}, {two})");
+            Assert(kept1 && kept2, "Placing a held fight leaves the game's dice where they were");
+            var seen = new HashSet<int>();
+            for (int seed = 1; seed <= 6; seed++)
             {
-                held = Held(6, 89);
-                string look = string.Join(", ", HeldEncounterTruth.Look(held).Definitions.Select(d => d.Name));
-                string names = Place(77, 1, out bool kept1, out int one);
-                Place(77, 2, out bool kept2, out int two);
-                Assert(names == look && names.Contains("Druid"), "Who takes the field is who the look told", $"({names} / {look})");
-                Assert(one >= 1 && one <= 50 && one == two, "The same seed gives the wand the same charges, whatever the game rolled before", $"({one}, {two})");
-                Assert(kept1 && kept2, "Placing a held fight leaves the game's dice where they were");
-                var seen = new HashSet<int>();
-                for (int seed = 1; seed <= 6; seed++)
-                {
-                    Place(seed, 1, out _, out int charges);
-                    seen.Add(charges);
-                }
-                Assert(seen.Count > 1 && !seen.Contains(-1), "Control: other seeds give other charges", $"({string.Join(", ", seen)})");
-            });
-        }
-        finally
-        {
-            gm.PrepareDungeonEncounter(new EncounterDefinition("Nobody")); // the last druid's spawn entries go
-        }
-        Assert(NPCDatabase.AllNPCs.SequenceEqual(known), "No creature of a held fight is left in the list");
+                Place(seed, 1, out _, out int charges);
+                seen.Add(charges);
+            }
+            Assert(seen.Count > 1 && !seen.Contains(-1), "Control: other seeds give other charges", $"({string.Join(", ", seen)})");
+        });
+        Assert(NPCDatabase.AllNPCs.SequenceEqual(known), "No creature of a held fight is in the list once it is placed (ENC-004)");
     }
 }
 }

@@ -52,9 +52,12 @@ public sealed class CampaignState
     public long LastDawn = -1;
 
     /// <summary>
-    /// The fight day to come or under way, its fights rolled ahead (step 22); null until one is rolled, which step 24 does.
+    /// The fight day to come or under way, its fights rolled ahead (step 22): the first when a campaign's party is ready, each
+    /// later one when the day off before it begins (step 24). Null in the skirmish.
     /// </summary>
     public FightDay NextDay;
+    /// <summary>Where the campaign stands (step 24, GameManager.EnterStage). The skirmish does not use it.</summary>
+    public LoopStage Stage;
 
     /// <summary>Everybody who belongs to the party, living and dead, in the order they joined. Any number: only four have a place.</summary>
     public List<CampaignMember> Members = new List<CampaignMember>();
@@ -117,6 +120,7 @@ public sealed class CampaignState
         FightsWon = LootItems = RestsTaken = 0;
         XpDefeated = 0;
         NextDay = null;
+        Stage = LoopStage.Morning;
         StartClockOver();
         Members.Clear();
     }

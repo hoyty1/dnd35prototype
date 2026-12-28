@@ -180,16 +180,16 @@ public static class SessionModeTests
         CreateParty(gm, Four);
         Assert(gm.Mode == SessionMode.Campaign && gm.Campaign.Members.Count == 4, "The new party plays the campaign", $"({gm.Mode}, {Names(gm)})");
 
-        Assert(EndCampaignOffered(gm), "At the encounter list the campaign can be ended");
+        Assert(EndCampaignOffered(gm), "On its first morning the campaign can be ended");
         Press(gm, "EndCampaign");
         Assert(gm.Mode == SessionMode.Campaign && gm.Campaign.Members.Count == 4, "The button only asks");
         Press(gm, "Cancel", "ConfirmationPanel");
-        Assert(gm.Mode == SessionMode.Campaign && gm.Campaign.Members.Count == 4 && gm.WaitingForEncounterSelection && !gm.StartMenuUI.IsOpen, "\"Keep playing\" changes nothing");
+        Assert(gm.Mode == SessionMode.Campaign && gm.Campaign.Members.Count == 4 && gm.WaitingForCamp && !gm.StartMenuUI.IsOpen, "\"Keep playing\" changes nothing");
         gm.PartyGold = 5;
         Press(gm, "EndCampaign");
         Press(gm, "Confirm", "ConfirmationPanel");
         Assert(gm.StartMenuUI.IsOpen && gm.Mode == SessionMode.Skirmish && gm.Campaign.Members.Count == 0 && gm.PartyGold == 1000 && gm.WaitingForCharacterCreation
-               && !gm.WaitingForEncounterSelection && !gm.EncounterSelectionUI.IsOpen, "Ended, the campaign leaves nothing, and the start menu is open", $"({gm.Mode}, {Names(gm)})");
+               && !gm.WaitingForCamp && !gm.CampUI.IsOpen, "Ended, the campaign leaves nothing, and the start menu is open", $"({gm.Mode}, {Names(gm)})");
         Assert(!EndCampaignOffered(gm), "And the button is gone");
     }
 

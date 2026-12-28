@@ -714,7 +714,7 @@ public partial class GameManager : MonoBehaviour
         Debug.Log($"[GameManager] Character creation complete (2 PCs): {pc1Data.CharacterName}, {pc2Data.CharacterName}");
         SetupCreatedCharacters(new CharacterCreationData[] { pc1Data, pc2Data });
         EmptyPartySlotsBeyond(2);
-        ProcessCreationLevelUpsThenPromptEncounterSelection();
+        ProcessCreationLevelUpsThenBegin();
     }
 
     /// <summary>
@@ -735,11 +735,12 @@ public partial class GameManager : MonoBehaviour
         Debug.Log($"[GameManager] Character creation complete ({pcDataArray.Length} PCs)");
         SetupCreatedCharacters(pcDataArray);
         EmptyPartySlotsBeyond(pcDataArray.Length);
-        ProcessCreationLevelUpsThenPromptEncounterSelection();
+        ProcessCreationLevelUpsThenBegin();
     }
 
 
-    private void ProcessCreationLevelUpsThenPromptEncounterSelection()
+    /// <summary>The levels a new party still has to take, then the first screen of the way to play it was made for (<see cref="BeginPlay"/>).</summary>
+    private void ProcessCreationLevelUpsThenBegin()
     {
         UpdateAllStatsUI();
 
@@ -759,7 +760,7 @@ public partial class GameManager : MonoBehaviour
 
         if (charactersNeedingLevelUp.Count == 0)
         {
-            PromptEncounterSelection();
+            BeginPlay();
             return;
         }
 
@@ -767,7 +768,7 @@ public partial class GameManager : MonoBehaviour
         LevelUpFlow.Run(charactersNeedingLevelUp, () =>
         {
             UpdateAllStatsUI();
-            PromptEncounterSelection();
+            BeginPlay();
         });
     }
 
@@ -826,6 +827,9 @@ public partial class GameManager : MonoBehaviour
                     EncounterSelectionUI.ShowNothingToFight();
                     return;
                 }
+                CombatUI?.ShowCombatLog(CombatLogHelper.Info("🎲", generated != null
+                    ? $"Random encounter loaded: {generated.BuildHeaderLine()} • XP {generated.TotalXP}"
+                    : "Random encounter loaded."));
                 OpenPreCombatHubPhase();
             },
             onCancel: () =>
@@ -1611,13 +1615,6 @@ public partial class GameManager : MonoBehaviour
         SetupEnemyEncounter(_activeEncounterEnemyIds);
         SetupNPCIcons();
         UpdateAllStatsUI();
-
-        if (generated != null)
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🎲", $"Random encounter loaded: {generated.BuildHeaderLine()} • XP {generated.TotalXP}"));
-        else if (_isCustomEncounter)
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("⚔️", $"Custom encounter loaded with {_activeEncounterEnemyIds.Count} creatures."));
-        else
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🎲", "Random encounter loaded."));
         return true;
     }
 
@@ -2708,9 +2705,8 @@ public partial class GameManager : MonoBehaviour
         {
             if (i < _activeEncounterEnemyIds.Count)
             {
-                Sprite icon = IconManager.GetEnemyIcon(_activeEncounterEnemyIds[i]);
-                if (icon != null)
-                    CombatUI.SetNPCIcon(i, icon);
+                // Without one of its own a creature shows none, not that of the fight before.
+                CombatUI.SetNPCIcon(i, IconManager.GetEnemyIcon(_activeEncounterEnemyIds[i]));
             }
             else
             {
@@ -3497,6 +3493,7 @@ public partial class GameManager : MonoBehaviour
         Debug.Log($"[CombatPhase] Transitioning: {previousPhase} → {CurrentPhase} (combat bootstrap)");
 
         CombatUI.InitializeForCombat();
+        AnnounceHeldFight(); // here, because the line above empties the log
         RecordCombatSidesAtStart();
 
         ClearAllActiveGreaseEffects();

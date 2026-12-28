@@ -1278,7 +1278,7 @@ namespace Tests.Scenarios
                     }
                 }
                 if (!job.Decided && job.Campaign != null)
-                    TryRun(job, "campaign start", () => gm.Harness_BeginCampaign(job.Campaign.Spec.KeepStartingStash));
+                    TryRun(job, "campaign start", () => gm.Harness_BeginCampaign(job.Campaign.Spec.KeepStartingStash, job.Campaign.Spec.Mode));
             }
 
             // d-g. Seed, spawn, control, hooks (the legal set's shadow record starts empty for each job)
@@ -1307,7 +1307,7 @@ namespace Tests.Scenarios
                 job.Started = true;
                 StopWatchingBetweenFights(); // from here the job's own handler counts
                 JobsStartedThisDomain++;
-                TryRun(job, "start", gm.Harness_StartCombat, Outcome.Exception);
+                TryRun(job, "start", job.Campaign?.Days != null ? job.Campaign.Days.Begin : (Action)gm.Harness_StartCombat, Outcome.Exception);
             }
 
             // i. Monitor
@@ -1658,7 +1658,7 @@ namespace Tests.Scenarios
         /// <summary>
         /// Between two legs: records the party, and after a victory opens the gate (HarnessPostFightDecider) and presses what
         /// the player presses (Loot All, Continue), or lets the policy answer (postfight=policy). The choices of a new level are
-        /// always the CampaignPolicy's. Then it waits for the game to rest the party and open the encounter list, runs the
+        /// always the CampaignPolicy's. Then it waits for the game to rest the party and to be ready for the next fight, runs the
         /// scenario's break or day off and puts the next leg into the list. A lost fight, a stalemate and the last leg end the
         /// campaign: results, no failures. An error on the way fails the leg and ends it too.
         /// </summary>
@@ -1675,7 +1675,7 @@ namespace Tests.Scenarios
             record.FightEnd = PartyNow(job);
             record.ClockEnd = gm != null ? gm.Campaign.Clock.Now : 0;
             // A fight that was halted may have begun rounds after its trace was closed; a won one has not.
-            int startedRounds = job.Trace.Events.Count(e => e.Ev == "round");
+            int startedRounds = job.Trace != null ? job.Trace.Events.Count(e => e.Ev == "round") : 0; // no trace: the setup failed
             if (job.Outcome == Outcome.Victory && gm != null && record.ClockEnd - record.ClockStart != startedRounds)
                 record.Errors.Add("the clock counted " + (record.ClockEnd - record.ClockStart) + " rounds in a fight of " + startedRounds);
 
@@ -1708,7 +1708,7 @@ namespace Tests.Scenarios
             {
                 record.Coins = gm.LastGeneratedTreasure != null ? gm.LastGeneratedTreasure.CoinsGPValue : 0;
                 record.TreasureGp = gm.LastGeneratedTreasure != null ? (int)gm.LastGeneratedTreasure.TotalGPValue : 0;
-                bool goesOn = false; // to the rest and the encounter list
+                bool goesOn = false; // to the rest and what follows it
                 bool opened = Press("the gate", () =>
                 {
                     if (!job.PostFight.OpenGate())
@@ -1719,7 +1719,7 @@ namespace Tests.Scenarios
                     stop = CampaignRun.Fault;
                 else if (job.Options.PostFight == PostFightMode.Policy)
                 {
-                    // Its answers came at once: the game is at the encounter list already.
+                    // Its answers came at once: the game is at the encounter list, or in front of the next fight, already.
                     if (record.AfterLoot.Count == 0)
                         record.Errors.Add("no XP was awarded after the victory; " + gm.Harness_DumpState());
                     goesOn = true;
@@ -1750,6 +1750,8 @@ namespace Tests.Scenarios
                     IEnumerator wait = WaitForGameAfterFight(gm, job);
                     while (wait.MoveNext())
                         yield return wait.Current;
+                    if (campaign.Days != null)
+                        Press("the look between the fights", () => record.Errors.AddRange(campaign.Days.ShownBetweenFights(gm)));
                     record.AfterRest = PartyNow(job);
                     foreach (HeroRecord hero in record.AfterRest)
                         if (hero.PendingLevelUps > 0)
@@ -1816,15 +1818,15 @@ namespace Tests.Scenarios
         }
 
         /// <summary>
-        /// Waits until the game is ready for the next fight after the player pressed Continue: today, until the encounter list
-        /// waits for a choice. The one place that knows it (a job in campaign mode gets another answer here later).
+        /// Waits until the game is ready for the next fight after the player pressed Continue: until the encounter list waits for
+        /// a choice, or in campaign mode until the DayPolicy has been asked and stands in front of the next fight.
         /// </summary>
         private IEnumerator WaitForGameAfterFight(GameManager gm, ScenarioJob job)
         {
             for (int frames = 0; frames < PhaseFrameTimeout; frames++)
             {
                 yield return null; // one at least: what the rest destroys goes at the end of the frame
-                if (gm.WaitingForEncounterSelection)
+                if (job.Campaign.Days != null ? job.Campaign.Days.Waits : gm.WaitingForEncounterSelection)
                     yield break;
                 WriteStatus(false); // a run that waits here is alive
             }
@@ -2038,6 +2040,28 @@ namespace Tests.Scenarios
             return problems;
         }
 
+        /// <summary>
+        /// The enemies of a leg in campaign mode: the game itself goes on from where its last fight left it (the first time from
+        /// the finished party) and puts the next held fight on the field, which waits there for the job's start.
+        /// </summary>
+        private static GeneratedActors PlaceHeldFight(ScenarioJob job, GameManager gm)
+        {
+            CampaignRun campaign = job.Campaign;
+            ScenarioHooks.DayDecider = campaign.Days;
+            ScenarioHooks.HeldFightPlaced = campaign.Days.Hold;
+            if (!job.PartyCarriedOver)
+            {
+                gm.Harness_CloseScreensBetweenFights(); // the harness boots in the skirmish
+                string reason = gm.Harness_SetupPartyFromCreation(BuildCreationParty(job.Def, false));
+                if (reason != null)
+                    throw new InvalidOperationException("party setup: " + reason);
+                gm.Harness_RunCreationLevelUps(); // nobody has one: the first day is rolled and its morning begins
+            }
+            GeneratedActors foes = campaign.Days.SetOut(gm);
+            job.LegRecord.Errors.AddRange(campaign.Days.ProblemsAtTheStart(gm, job.Leg, job.PartyCarriedOver ? campaign.Legs[job.Leg.Number - 2] : null));
+            return foes;
+        }
+
         private void Setup(ScenarioJob job, GameManager gm)
         {
             ScenarioDef def = job.Def;
@@ -2083,6 +2107,9 @@ namespace Tests.Scenarios
             Func<ScenarioContext, GeneratedActors> generate = def.GenerateActors;
             if (job.Campaign != null && job.Campaign.Spec.Encounter != null)
                 generate = ctx => job.Campaign.Spec.Encounter(ctx.Leg);
+            bool placedByTheGame = job.Campaign?.Days != null;
+            if (placedByTheGame)
+                generate = ctx => PlaceHeldFight(job, gm);
             if (generate != null)
             {
                 GeneratedActors gen = generate(job.Ctx);
@@ -2110,7 +2137,7 @@ namespace Tests.Scenarios
             var npcs = def.Actors.Where(a => a.Source.Kind == ActorSourceKind.Npc).ToList();
 
             // A campaign builds its party for the first leg only.
-            if (quick.Count > 0 && !job.PartyCarriedOver)
+            if (quick.Count > 0 && !job.PartyCarriedOver && !placedByTheGame)
             {
                 string reason = gm.Harness_SetupPartyFromCreation(BuildCreationParty(def, false));
                 if (reason != null)
@@ -2132,7 +2159,8 @@ namespace Tests.Scenarios
                 gm.Harness_DeactivatePartySlot(slot);
 
             // A game-placed actor passes (-1,-1): the game's own layout places it (ENC-001), and it stays there.
-            gm.Harness_SpawnEnemies(npcs.Select(a => a.Source.NpcId).ToList(), npcs.Select(a => a.GamePlaced ? new Vector2Int(-1, -1) : a.Pos).ToArray());
+            if (!placedByTheGame)
+                gm.Harness_SpawnEnemies(npcs.Select(a => a.Source.NpcId).ToList(), npcs.Select(a => a.GamePlaced ? new Vector2Int(-1, -1) : a.Pos).ToArray());
             for (int i = 0; i < npcs.Count; i++)
             {
                 CharacterController npc = i < gm.NPCs.Count ? gm.NPCs[i] : null;

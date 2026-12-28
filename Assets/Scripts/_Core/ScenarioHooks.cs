@@ -124,6 +124,19 @@ public static class ScenarioHooks
     /// </summary>
     public static ILevelUpDecider LevelUpDecider;
 
+    /// <summary>
+    /// Who decides what the party does between the fights of a campaign in place of the player's screen (gameplay loop step
+    /// 24). The harness sets one for a campaign job that plays the campaign mode. Null everywhere else: UiDayDecider answers.
+    /// </summary>
+    public static IDayDecider DayDecider;
+
+    /// <summary>
+    /// The foes of a held fight stand on the field: who was prepared, and what begins the fight, which the handler must call
+    /// (GameManager.StartHeldFight; gameplay loop step 24). The harness registers its actors in between. Null in play, where
+    /// the fight begins in the same call.
+    /// </summary>
+    public static Action<DungeonEncounterSpawner.SpawnResult, Action> HeldFightPlaced;
+
     /// <summary>When true, GameManager.Update ignores mouse and keyboard world input.</summary>
     public static bool SuppressPlayerInput;
 
@@ -272,6 +285,8 @@ public static class ScenarioHooks
         if (AwarenessOverride != null) set.Add(nameof(AwarenessOverride));
         if (PostFightDecider != null) set.Add(nameof(PostFightDecider));
         if (LevelUpDecider != null) set.Add(nameof(LevelUpDecider));
+        if (DayDecider != null) set.Add(nameof(DayDecider));
+        if (HeldFightPlaced != null) set.Add(nameof(HeldFightPlaced));
         if (SuppressPlayerInput) set.Add(nameof(SuppressPlayerInput));
         if (HookErrors.Count > 0) set.Add(nameof(HookErrors) + "(" + HookErrors.Count + ")");
         return set.Count == 0 ? null : string.Join(", ", set);
@@ -298,6 +313,8 @@ public static class ScenarioHooks
         AwarenessOverride = null;
         PostFightDecider = null;
         LevelUpDecider = null;
+        DayDecider = null;
+        HeldFightPlaced = null;
         SuppressPlayerInput = false;
         HookErrors.Clear();
     }

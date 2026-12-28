@@ -17,7 +17,7 @@ using UnityEngine.UI;
 ///
 /// Integrates with:
 ///   - DungeonEncounterTableManager (Phase 3) for table rolling and cascade logic
-///   - GameManager.StartDungeonEncounter() (Phase 2) for combat initiation
+///   - EncounterSelectionUI.StartFromTables for combat initiation
 ///   - EncounterDefinition / DungeonEncounterSpawner (Phase 2) for creature prep
 ///
 /// Usage:

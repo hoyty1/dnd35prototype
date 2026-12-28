@@ -21,6 +21,8 @@ namespace Tests.Scenarios
             yield return ScenarioCatalog.Safe("CampaignScenarios campaign/smoke-levelup", SmokeLevelUp);
             yield return ScenarioCatalog.Safe("CampaignScenarios campaign/smoke-day", SmokeDay);
             yield return ScenarioCatalog.Safe("CampaignScenarios campaign/smoke-purse", SmokePurse);
+            yield return ScenarioCatalog.Safe("CampaignScenarios campaign/chain-smoke", () => ChainSmoke("campaign/chain-smoke", waits: false));
+            yield return ScenarioCatalog.Safe("CampaignScenarios campaign/chain-smoke-wait", () => ChainSmoke("campaign/chain-smoke-wait", waits: true));
             yield return ScenarioCatalog.Safe("CampaignScenarios campaign/dmg-dungeon", () => DmgDungeon("campaign/dmg-dungeon", 1));
             yield return ScenarioCatalog.Safe("CampaignScenarios campaign/dmg-dungeon-3rd", () => DmgDungeon("campaign/dmg-dungeon-3rd", 3));
         }
@@ -278,6 +280,62 @@ namespace Tests.Scenarios
                     int gold = int.Parse(note.Str("text").Substring("gold ".Length));
                     string detail = gold + " gp, the cast " + cast.Str("status") + ", " + (cast.Str("note") ?? "no note");
                     return cast.Str("status") == (gold >= ConsecrateGp ? "done" : "refused") ? ExpectResult.Pass(detail, cast.Seq) : ExpectResult.Fail(detail, cast.Seq);
+                })
+                .Build();
+        }
+
+        // ── campaign/chain-smoke, campaign/chain-smoke-wait ─────────────
+
+        /// <summary>
+        /// Two fight days in campaign mode (gameplay loop step 24): the game rolls the days, places each held fight, and goes
+        /// from the last fight of day 1 over the day off to the next morning. Every foe falls on the fighter's first turn, for
+        /// it is the way between the fights that is tested. The runner itself fails a leg when the field is not what the roll
+        /// had, when a break is too long, and when a foe can be seen between two fights (<see cref="DayPolicy"/>).
+        /// </summary>
+        private static ScenarioDef ChainSmoke(string id, bool waits)
+        {
+            long pause = waits ? CampaignLoop.BreakRounds - SpellDurationRules.RoundsPerMinute : 0;
+            const long firstFight = SpellDurationRules.RoundsPerHour, dayOne = 2 * SpellDurationRules.RoundsPerDay; // from 7:00 on day 1
+            var spec = new CampaignSpec { Mode = SessionMode.Campaign, WaitsOutBreaks = waits, MaxLegs = 6, KeepStartingStash = false }
+            .Check("Six won fights, three a day", run => First(run, l =>
+                run.Legs.Count == 6 && run.StopReason == CampaignRun.AllPlayed && l.Outcome == Outcome.Victory
+                && l.Leg.Day == (l.Leg.Number + 2) / 3 && l.Leg.FightOfDay == (l.Leg.Number - 1) % 3 + 1 && l.Leg.FightsToday == 3,
+                l => run.Legs.Count + " legs, " + run.StopReason + "; day " + l.Leg.Day + ", fight " + l.Leg.FightOfDay + " of " + l.Leg.FightsToday + ", " + l.Outcome))
+            .Check("The first fight of a day begins at 8:00, that of day 2 after two nights and a whole free day (R3, R10)", run => First(run, l =>
+                l.Leg.FightOfDay > 1 || l.ClockStart == firstFight + (l.Leg.Day - 1) * dayOne, l => "at " + l.ClockStart))
+            .Check(waits ? "A party that waits starts the next fight a minute before the two hours are over (W10)" : "A party that sets out at once starts the next fight in the round after the last one's end (W10)",
+                run => First(run, l => l.Leg.FightOfDay == 1 || l.ClockStart == run.Legs[l.Leg.Number - 2].ClockEnd + pause,
+                    l => run.Legs[l.Leg.Number - 2].ClockEnd + " -> " + l.ClockStart))
+            .Check("The player is asked once for each stage, and the second day is rolled before the day off is shown", run =>
+            {
+                string got = string.Join(", ", run.Days.Asked.Select(a => a.Substring(0, a.IndexOf(" at ", StringComparison.Ordinal))));
+                const string want = "Morning 1, Break 1, Break 1, DayOff 2, Morning 2, Break 2, Break 2, DayOff 3, Morning 3";
+                return got == want ? null : got;
+            });
+
+            return Scenario.Define(id, "Two fight days of a campaign and the day off between them, " + (waits ? "waiting almost to the end of every break" : "setting out at once after every fight"))
+                .Tags("campaign")
+                .Covers("ENC-004", "CORE-004", "DMG p.49")
+                .MaxRounds(3)
+                .Campaign(spec)
+                .PcPlacedByGame("fighter", ActorSource.QuickStart("Fighter", 1), Control.Scripted)
+                .PcPlacedByGame("rogue", ActorSource.QuickStart("Rogue", 1), Control.Idle)
+                .PcPlacedByGame("cleric", ActorSource.QuickStart("Cleric", 1), Control.Idle)
+                .PcPlacedByGame("wizard", ActorSource.QuickStart("Wizard", 1), Control.Idle)
+                .Initiative("fighter")
+                .Turn("fighter", 1, Step.Assert("every foe falls", ctx =>
+                {
+                    List<CharacterController> foes = ctx.Gm.NPCs.Where(n => n != null && n.gameObject.activeSelf).ToList();
+                    foreach (CharacterController foe in foes)
+                        foe.Stats.CurrentHP = -10;
+                    return foes.Count > 0;
+                }))
+                .Expect("The game detects the victory", Expect.All(Expect.GameDetectedEnd(), Expect.Outcome(Outcome.Victory), Expect.AssertsPass()))
+                .Expect("The log's first line says which fight of the day begins, and nothing of who comes", v =>
+                {
+                    int fight = v.Of("leg").First().Int("fight");
+                    string first = v.Of("log").First().Str("text") ?? "";
+                    return first.Contains("Fight " + fight + " of 3 of the day begins.") ? ExpectResult.Pass(first) : ExpectResult.Fail(first);
                 })
                 .Build();
         }

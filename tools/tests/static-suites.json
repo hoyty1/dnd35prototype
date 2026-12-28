@@ -803,11 +803,11 @@
       "needs": "play",
       "skip": "",
       "expectThrow": "",
-      "passed": 29,
+      "passed": 28,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "Gameplay loop step 20 (2026-12-28, ITM-489; PHB p.111, readings R32 and R33): what a campaign starts with. The purse holds the forced dice of the four packages, or of the rolled gold, and nothing else; nobody has money of his own; the stash stays empty at the encounter list, the hub, the inventory window, the store and after a won fight with its rest; a party of packages has weapon in hand and armor on. Rolled gold: a changed mind rolls nothing again; the hub names the cleric, druid and sorcerer without pouch, symbol or holly and mistletoe, no fighter and no 1st-level paladin or ranger; what the store sells lands in the stash, and the line goes when the druid carries it; the lines of four such casters fit into their box. The skirmish keeps 1,000 gp, the 47 items of its stash and the classes' own kits. Goes through the buttons. Needs a scene GameManager; it puts the session and the screens back."
+      "notes": "Gameplay loop step 20 (2026-12-28, ITM-489; PHB p.111, readings R32 and R33): what a campaign starts with. The purse holds the forced dice of the four packages, or of the rolled gold, and nothing else; nobody has money of his own; the stash stays empty on the first morning (the encounter list and the hub until step 24), in the inventory window, the store and after a won fight with its rest; a party of packages has weapon in hand and armor on. Rolled gold: a changed mind rolls nothing again; the screen before the fight names the cleric, druid and sorcerer without pouch, symbol or holly and mistletoe, no fighter and no 1st-level paladin or ranger; what the store sells lands in the stash, and the line goes when the druid carries it; the lines of four such casters fit into their box. The skirmish keeps 1,000 gp, the 47 items of its stash and the classes' own kits. Goes through the buttons. Needs a scene GameManager; it puts the session and the screens back."
     },
     {
       "type": "Tests.Campaign.SessionModeTests",
@@ -818,7 +818,7 @@
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "Gameplay loop step 17 (2026-12-28): campaign and skirmish (SessionMode, GameManager.BeginSession, StartMenuUI). The skirmish is the default and what a party plays that is made without a choice, as the scenario harness makes it; each button of the start menu begins its own clean session; New Party after a defeat ends at the menu; a campaign at the encounter list is ended only after a question, and a skirmish has no such button. A party of two after one of four has two members, by slot, by the average level and on the grid, also in the next encounter, after a won fight with its rest and after a test preset (CORE-044), and the encounter list is opened for two (CORE-046); the next party of four has all four places again. Quick Start offers sizes 1 to 4 (CORE-045). Goes through the buttons and CharacterCreationUI.CompleteWithParty. Needs the scene's GameManager, grid and canvas: the party slots hold the suite's own characters (CampaignStateTests.WithParty), and session, creation screen and start menu are put back."
+      "notes": "Gameplay loop step 17 (2026-12-28): campaign and skirmish (SessionMode, GameManager.BeginSession, StartMenuUI). The skirmish is the default and what a party plays that is made without a choice, as the scenario harness makes it; each button of the start menu begins its own clean session; New Party after a defeat ends at the menu; a campaign that waits on its first morning (at the encounter list until step 24) is ended only after a question, and a skirmish has no such button. A party of two after one of four has two members, by slot, by the average level and on the grid, also in the next encounter, after a won fight with its rest and after a test preset (CORE-044), and the encounter list is opened for two (CORE-046); the next party of four has all four places again. Quick Start offers sizes 1 to 4 (CORE-045). Goes through the buttons and CharacterCreationUI.CompleteWithParty. Needs the scene's GameManager, grid and canvas: the party slots hold the suite's own characters (CampaignStateTests.WithParty), and session, creation screen and start menu are put back."
     },
     {
       "type": "Tests.Campaign.FightDayTests",
@@ -830,6 +830,17 @@
       "flakyFailures": 0,
       "knownFailures": [],
       "notes": "Gameplay loop step 22 (2026-12-28): a fight day rolled ahead (FightDayRoller, HeldEncounter, HeldEncounterTruth). The party's level, rounded down (PHB p.304), and three or four fights on its table; 200 days at each level 1 to 8 without an empty or a short fight and with no dice left in the definitions; the row whose creature the game lacks (level 6, d% 53-54, ENC-005) rolled again, and an error after 20 such rolls; every one of the 238 rows prepared twice gives equal stat blocks, field by field, rolls no die and leaves NPCDatabase as it was: the guard of the promise that what is learned about a held fight is true when it begins; a level gained after the roll changes nothing; CampaignState.NextDay goes when a campaign starts over. With a scene GameManager: a held druid placed on the field is who the look told, his wand has the same charges for the same SpawnSeed, and the game's dice go on where they were. A skirmish party of levels 1, 1, 1 and 3 is of level 1 in GameManager and in the encounter list (part 2)."
+    },
+    {
+      "type": "Tests.Campaign.CampaignLoopTests",
+      "needs": "play",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 47,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Gameplay loop step 24 (2026-12-28, ENC-004, CORE-004): the campaign from fight to fight (CampaignLoop, IDayDecider, GameManager.CampaignLoop.cs). The order of the stages in a day of three and of four fights; how long the party can wait with so much time left. With a decider of the suite's own: the day is rolled once and before anybody is asked, the first fight is placed at 8:00 and is who the look told, nothing of a fight to come is on the map, in the creature list or in the log (with a control), a break ends at once or after a wait and never later than after two hours, four fights for a party that reached 3rd level on the day before, the day off lasts two nights and two dawns, a stage left twice is an error in the log (its one error line) and does nothing. Through the buttons: 'Go on', 'To the fight', 'Wait' with its three lengths, 'Rest until the next fight day'; a lost fight ends the campaign and leads to the start menu. Each fight is placed and not begun (ScenarioHooks.HeldFightPlaced); real ones are campaign/chain-smoke. Needs the scene's GameManager, grid and canvas: the party slots hold the suite's own characters, and session and screens are put back."
     },
     {
       "type": "Tests.Campaign.LevelUpRulesTests",
@@ -2209,11 +2220,11 @@
       "needs": "play",
       "skip": "",
       "expectThrow": "",
-      "passed": 16,
+      "passed": 20,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "Gameplay loop step 21 part 1 (2026-12-28), ENC-005: an encounter without a creature the game knows does not start. The DMG tables' row that spawns nothing (level 6, d% 53-54), an empty list and a list of unknown ids put no enemy on the field, leave a creature that stands there alone, and lead back to the encounter list, which says so; StartDungeonEncounter and its two sisters answer false. Controls: a goblin, another row of the same table and a prepared result start. Its error logs are the refusals. Needs the scene's GameManager, grid and canvas"
+      "notes": "Gameplay loop step 21 part 1 (2026-12-28), ENC-005: an encounter without a creature the game knows does not start. The DMG tables' row that spawns nothing (level 6, d% 53-54), an empty list and a list of unknown ids put no enemy on the field, leave a creature that stands there alone, and lead back to the encounter list, which says so; GameManager.StartDungeonEncounterFromResult answers false. An encounter that starts leaves no spawn_ entry in the creature list (ENC-004, step 24), nor its icon on a panel of the next. Controls: a goblin, another row of the same table and a prepared result start. Its error logs are the refusals. Needs the scene's GameManager, grid and canvas"
     },
     {
       "type": "Tests.Encounters.NpcSpellLoadoutTests",
@@ -2942,11 +2953,11 @@
       "needs": "play",
       "skip": "",
       "expectThrow": "",
-      "passed": 66,
+      "passed": 64,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "Gameplay loop step 23 (2026-12-28, UI-051, UI-078): the screen between the fights of a campaign (CampUI, GameManager.OpenCamp), which nothing in play opens before step 24. Its entries on a morning, in a break and on a day off (crafting there only); the time left read off the clock, also again on the way back from a window; an entry that is refused, for want of a caster, of an item creation feat or of time, says why on its button; the inventory, store, spell and crafting windows opened from it have no start button, and every button that shuts them, the inventory's X included, leads back to it; opened from the pre-combat hub the same windows have their start buttons and lead back to the hub, the X included (UI-078); \"Go on\" asks about unprepared casters and goes on once; a campaign can be ended from the screen but not from its windows (W15), and the button for it lies over a screen that opens within a frame of the last one or of the encounter list; world input waits. A gnome puts on a chain shirt and a shield from the stash by the window's drag events (UI-051). Needs the scene's GameManager, grid and canvas: the party slots hold the suite's own characters, and session and screens are put back."
+      "notes": "Gameplay loop step 23 (2026-12-28, UI-051, UI-078): the screen between the fights of a campaign (CampUI, GameManager.OpenCamp). Its entries on a morning, in a break and on a day off (crafting there only); the time left read off the clock, also again on the way back from a window; an entry that is refused, for want of a caster, of an item creation feat or of time, says why on its button; the inventory, store, spell and crafting windows opened from it have no start button, and every button that shuts them, the inventory's X included, leads back to it; opened from the pre-combat hub the same windows have their start buttons and lead back to the hub, the X included (UI-078); \"Go on\" asks about unprepared casters and goes on once; a campaign can be ended from the screen but not from its windows (W15), and the button for it lies over a screen that opens within a frame of the last one; world input waits. A gnome puts on a chain shirt and a shield from the stash by the window's drag events (UI-051). Needs the scene's GameManager, grid and canvas: the party slots hold the suite's own characters, and session and screens are put back."
     },
     {
       "type": "Tests.UI.CombatPresentationTests",

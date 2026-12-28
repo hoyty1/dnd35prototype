@@ -32,10 +32,9 @@ public partial class GameManager
     }
 
     /// <summary>
-    /// A campaign can be ended while it waits at the encounter list or at the screen between fights, and none of that
-    /// screen's windows lies over it.
+    /// A campaign can be ended while it waits at the screen between fights and none of that screen's windows lies over it.
     /// </summary>
-    public bool CanGiveUpCampaign => Mode == SessionMode.Campaign && (WaitingForEncounterSelection || (CampUI != null && CampUI.IsOpen));
+    public bool CanGiveUpCampaign => Mode == SessionMode.Campaign && CampUI != null && CampUI.IsOpen;
 
     /// <summary>
     /// The player ends the running campaign, after a warning (the owner's decision W15): the party and all it has are gone,
@@ -46,8 +45,6 @@ public partial class GameManager
         if (!CanGiveUpCampaign)
             return;
         Debug.Log("[Campaign] The player gave up the campaign.");
-        EncounterSelectionUI?.Close();
-        WaitingForEncounterSelection = false;
         StartNewPartyAfterDefeat();
     }
 

@@ -5,7 +5,7 @@ using UnityEngine.UI;
 /// The first screen (gameplay loop step 17): "New campaign", "Skirmish" and "Quit". It lies over character creation, which
 /// follows the choice. It opens at program start, after a defeat and when a campaign is given up, and is the only door from
 /// one way to play to the other. Whoever makes a party without a choice here (the scenario harness) plays the skirmish.
-/// While a campaign waits at the encounter list or the screen between fights it also shows the button that ends the
+/// While a campaign waits at the screen between fights it also shows the button that ends the
 /// campaign, with a question (the owner's decision W15: a practice fight ends the running campaign, after a warning).
 /// Everything is put on the scene's one canvas: a canvas of its own could be taken for that one by the screens that look
 /// for "the" canvas (EncounterSelectionUI).

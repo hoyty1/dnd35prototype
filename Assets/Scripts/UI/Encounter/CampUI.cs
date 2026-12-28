@@ -65,25 +65,30 @@ public interface ICampEntry
 
 /// <summary>
 /// The screen between the fights of a campaign (gameplay loop step 23): the time and what is left of it, the next fight as far
-/// as it is known, the party, a list of <see cref="ICampEntry"/> and one fixed button, "Go on". It has no rule and decides
-/// nothing: GameManager.OpenCamp gives it all it shows. The skirmish keeps PreCombatHubUI.
+/// as it is known, the party, a list of <see cref="ICampEntry"/> and one fixed button that goes on. In a break a second one,
+/// "Wait", offers the three lengths of <see cref="CampaignLoop.Waits"/>. It has no rule and decides nothing:
+/// GameManager.OpenCamp gives it all it shows. The skirmish keeps PreCombatHubUI.
 /// </summary>
 public sealed class CampUI : MonoBehaviour
 {
     private GameObject _root;
-    private Text _title, _clock, _nextFight, _party;
+    private Text _title, _clock, _nextFight, _party, _goOnText;
+    private Button _wait;
+    private readonly List<Button> _waits = new List<Button>();
     private Transform _list;
 
     private CampContext _context;
     private readonly List<(ICampEntry Entry, Button Button, Text Text)> _rows = new List<(ICampEntry Entry, Button Button, Text Text)>();
     private Func<string> _partyText;
     private Action _goOn;
+    private Action<long> _letPass;
 
     /// <summary>Shown now; not while a window opened from it covers it.</summary>
     public bool IsOpen => _root != null && _root.activeSelf;
 
     /// <summary>Opens the screen as the topmost child of <paramref name="parent"/>, which it fills.</summary>
-    public void Open(Transform parent, CampContext context, IEnumerable<ICampEntry> entries, Func<string> partyText, Action goOn)
+    /// <param name="letPass">Lets that many rounds pass; needed for a break only.</param>
+    public void Open(Transform parent, CampContext context, IEnumerable<ICampEntry> entries, Func<string> partyText, Action goOn, Action<long> letPass = null)
     {
         if (_root == null)
             Build(parent);
@@ -94,6 +99,7 @@ public sealed class CampUI : MonoBehaviour
         _context = context;
         _partyText = partyText;
         _goOn = goOn;
+        _letPass = letPass;
         foreach ((ICampEntry Entry, Button Button, Text Text) row in _rows)
         {
             row.Button.gameObject.SetActive(false); // Destroy waits for the frame's end
@@ -120,6 +126,10 @@ public sealed class CampUI : MonoBehaviour
             row.Button.interactable = refusal == null;
             row.Text.text = row.Entry.Label(_context) + (refusal == null ? "" : $"\n<size=14>{refusal}</size>");
         }
+        _goOnText.text = _context.Kind switch { CampKind.Morning => "Go on", CampKind.Break => "To the fight", _ => "Rest until the next fight day" };
+        _wait.gameObject.SetActive(_context.Kind == CampKind.Break);
+        _wait.interactable = CampaignLoop.Waits(_context.TimeLeft).Any(CanWait);
+        ShowWaits(false);
         _root.SetActive(true);
     }
 
@@ -134,6 +144,25 @@ public sealed class CampUI : MonoBehaviour
         Hide();
         _context = null;
         _goOn = null;
+        _letPass = null;
+    }
+
+    private bool CanWait((string Label, long Rounds) wait) => CampaignLoop.CanWait(wait.Rounds, _context.TimeLeft);
+
+    private void ShowWaits(bool shown)
+    {
+        IReadOnlyList<(string Label, long Rounds)> waits = CampaignLoop.Waits(_context.TimeLeft);
+        for (int i = 0; i < _waits.Count; i++)
+        {
+            _waits[i].gameObject.SetActive(shown);
+            _waits[i].interactable = CanWait(waits[i]);
+        }
+    }
+
+    private void Wait(int choice)
+    {
+        _letPass(CampaignLoop.Waits(_context.TimeLeft)[choice].Rounds);
+        Show();
     }
 
     private void Build(Transform parent)
@@ -160,9 +189,25 @@ public sealed class CampUI : MonoBehaviour
         layout.childForceExpandHeight = false;
         _list = list.transform;
 
-        Button goOn = UIFactory.CreateButton(_root.transform, "Go on", () => _goOn?.Invoke(), null, new Color(0.19f, 0.58f, 0.27f), "CampGoOn", null, 22);
-        goOn.image.color = Color.white; // the button's own tint gives the color
-        Place(goOn.gameObject, 0.35f, 0.05f, 0.65f, 0.12f);
+        Button goOn = AddButton("CampGoOn", "", () => _goOn?.Invoke(), new Color(0.19f, 0.58f, 0.27f), 22, 0.35f, 0.65f);
+        _goOnText = goOn.GetComponentInChildren<Text>();
+        _wait = AddButton("CampWait", "Wait", () => ShowWaits(!_waits[0].gameObject.activeSelf), new Color(0.23f, 0.38f, 0.63f), 20, 0.67f, 0.75f);
+        _waits.Clear();
+        foreach ((string label, long _) in CampaignLoop.Waits(0))
+        {
+            int choice = _waits.Count;
+            float left = 0.76f + 0.07f * choice;
+            _waits.Add(AddButton("CampWait" + choice, label, () => Wait(choice), new Color(0.23f, 0.38f, 0.63f), 15, left, left + 0.065f));
+        }
+    }
+
+    /// <summary>A button in the row at the bottom.</summary>
+    private Button AddButton(string name, string label, UnityEngine.Events.UnityAction onClick, Color color, int size, float left, float right)
+    {
+        Button button = UIFactory.CreateButton(_root.transform, label, onClick, null, color, name, null, size);
+        button.image.color = Color.white; // the button's own tint gives the color
+        Place(button.gameObject, left, 0.05f, right, 0.12f);
+        return button;
     }
 
     private void AddRow(ICampEntry entry)

@@ -532,9 +532,9 @@ public partial class GameManager
 
     /// <summary>
     /// What follows character creation (gameplay loop step 7): the level-ups waiting in <see cref="PCs"/>, then the encounter
-    /// list. Call it inside <see cref="Harness_KeepSession"/>.
+    /// list, or in a campaign its first morning (step 24). Call it inside <see cref="Harness_KeepSession"/>.
     /// </summary>
-    internal void Harness_RunCreationLevelUps() => ProcessCreationLevelUpsThenPromptEncounterSelection();
+    internal void Harness_RunCreationLevelUps() => ProcessCreationLevelUpsThenBegin();
 
     /// <summary>
     /// Runs <paramref name="test"/>, then puts back what the after-fight stages change of the session: the phase, whether the
@@ -599,12 +599,16 @@ public partial class GameManager
         }
     }
 
-    /// <summary>Shuts the encounter list without a choice, as a campaign finds it when the screen between fights opens (step 23).</summary>
-    internal void Harness_CloseEncounterSelection()
+    /// <summary>Shuts the encounter list or a campaign's screen between fights without a choice.</summary>
+    internal void Harness_CloseScreensBetweenFights()
     {
+        CloseCamp();
         EncounterSelectionUI?.Close();
         WaitingForEncounterSelection = false;
     }
+
+    /// <summary>What every lost fight ends with (gameplay loop step 24).</summary>
+    internal void Harness_ShowDefeatScreen() => ShowDefeatScreen();
 
     /// <summary>The XP window after a fight, or null when none was built yet (gameplay loop step 4).</summary>
     internal CombatEndXPUI Harness_XPWindow()
@@ -614,12 +618,13 @@ public partial class GameManager
     }
 
     /// <summary>
-    /// The start of a harness campaign (gameplay loop step 4), after <see cref="Harness_ResetWorld"/>: a new campaign, its
-    /// stash with the default items a new game puts in it, or empty. The party joins in the job's setup.
+    /// The start of a harness campaign (gameplay loop step 4), after <see cref="Harness_ResetWorld"/>: a new session of
+    /// <paramref name="mode"/>, its stash with what a new game of that mode puts in it (nothing in a campaign), or empty. The
+    /// party joins in the job's setup.
     /// </summary>
-    internal void Harness_BeginCampaign(bool keepStartingStash)
+    internal void Harness_BeginCampaign(bool keepStartingStash, SessionMode mode = SessionMode.Skirmish)
     {
-        BeginSession(SessionMode.Skirmish);
+        BeginSession(mode);
         if (!keepStartingStash)
             Campaign.NewStash(stayEmpty: true);
         EnsurePartyStashInitialized();
@@ -633,7 +638,7 @@ public partial class GameManager
     internal void Harness_EndCampaign()
     {
         Harness_XPWindow()?.Harness_Close();
-        Harness_CloseEncounterSelection();
+        Harness_CloseScreensBetweenFights();
         EnsureNPCPoolSize(0);
         Harness_BeginCampaign(true);
     }
@@ -652,6 +657,7 @@ public partial class GameManager
         sb.Append(" waitingEncounter=").Append(WaitingForEncounterSelection);
         sb.Append(" waitingPreCombat=").Append(WaitingForPreCombatInventory);
         sb.Append(" waitingCamp=").Append(WaitingForCamp);
+        sb.Append(" stage=").Append(Mode == SessionMode.Campaign ? Campaign.Stage.ToString() : "none");
         sb.Append(" waitingLoot=").Append(WaitingForLootCollection);
         sb.Append(" waitingAoO=").Append(_waitingForAoOConfirmation);
         sb.Append(" pendingAoO=").Append(_pendingAoOAction != null ? _pendingAoOAction.ActionName : "none");

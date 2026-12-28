@@ -11,8 +11,8 @@ namespace Tests.Encounters
 /// An encounter without a creature the game knows does not start (ENC-005, gameplay loop step 21): nobody else is put in its
 /// place, the field stays as it was, and the player is back at the encounter list, which says why. Every way into a random
 /// encounter: the DMG tables' screen (with the one row that spawns nothing, level 6, d% 53-54), the callback the random
-/// generator and the custom builder use, and the GameManager.StartDungeonEncounter calls. Play only (a scene GameManager,
-/// grid and canvas): the party slots hold the suite's own characters, and session and screens are put back.
+/// generator and the custom builder use, and GameManager.StartDungeonEncounterFromResult. Nor does an encounter leave its
+/// stat blocks in the creature list (ENC-004), or its icon on the panel of the next. Play only (a scene GameManager, grid and canvas): the party slots hold the suite's own characters, and session and screens are put back.
 /// </summary>
 public static class EncounterStartTests
 {
@@ -34,7 +34,8 @@ public static class EncounterStartTests
         else
         {
             Random.State dice = Random.state;
-            var known = new HashSet<string>(NPCDatabase.AllNPCs.Select(d => d.Id));
+            NPCDatabase.Init();
+            List<NPCDefinition> known = NPCDatabase.AllNPCs.ToList();
             gm.Harness_KeepScreens(() => gm.Harness_KeepSession(() => CampaignStateTests.WithParty(gm, party =>
             {
                 try
@@ -46,10 +47,10 @@ public static class EncounterStartTests
                 {
                     gm.PromptEncounterSelection(); // shuts the hub
                     ClearField(gm);
-                    foreach (string id in NPCDatabase.AllNPCs.Select(d => d.Id).Where(id => !known.Contains(id)).ToList())
-                        NPCDatabase.Unregister(id); // the list's own way leaves its spawn entries (ENC-004)
                 }
             })));
+            Assert(NPCDatabase.AllNPCs.SequenceEqual(known), "No encounter leaves a creature in the list (ENC-004)",
+                "(" + string.Join(", ", NPCDatabase.AllNPCs.Except(known).Select(d => d.Id)) + ")");
             Random.state = dice;
         }
 
@@ -115,6 +116,8 @@ public static class EncounterStartTests
 
         list.Harness_StartWith(new List<string> { "goblin" });
         Assert(Enemies(gm).Count == 1 && HubOpen(gm) && !list.IsOpen && !gm.WaitingForEncounterSelection, "Control: a goblin starts, and the hub opens", "(" + Names(gm) + ")");
+        UnityEngine.UI.Image icon = gm.CombatUI.NPCPanels[0].IconImage;
+        Assert(icon.enabled && icon.sprite != null, "Control: the goblin's panel shows its icon");
 
         // A refused encounter touches nothing: the goblin of the fight before still stands there.
         CharacterController goblin = Enemies(gm).FirstOrDefault();
@@ -128,24 +131,23 @@ public static class EncounterStartTests
         ClearField(gm);
         list.Harness_StartFromTables(DungeonEncounterTableManager.GenerateEncounterForRoll(6, 15));
         Assert(Enemies(gm).Count > 0 && HubOpen(gm), "Control: another row of the same table starts", "(" + Names(gm) + ")");
+        Assert(!NPCDatabase.AllNPCs.Any(d => d.Id.StartsWith("spawn_", System.StringComparison.Ordinal)), "Its creatures are on the field and not in the creature list (ENC-004)");
+        Assert(!icon.enabled && icon.sprite == null, "A creature without an icon does not show the goblin's");
     }
 
     private static void TestFromCode(GameManager gm)
     {
         ClearField(gm);
-        bool row = gm.StartDungeonEncounter(DungeonEncounterTableManager.GenerateEncounterForRoll(6, 53));
-        bool empty = gm.StartDungeonEncounterFromStrings("Nobody", new List<string>());
-        bool result = gm.StartDungeonEncounterFromResult(new DungeonEncounterSpawner.SpawnResult());
-        Assert(!row && !empty && !result && Enemies(gm).Count == 0, "StartDungeonEncounter and its two sisters answer no and place nobody",
-            $"({row}, {empty}, {result}; {Names(gm)})");
+        bool row = gm.StartDungeonEncounterFromResult(DungeonEncounterSpawner.PrepareEncounter(DungeonEncounterTableManager.GenerateEncounterForRoll(6, 53)));
+        bool empty = gm.StartDungeonEncounterFromResult(new DungeonEncounterSpawner.SpawnResult());
+        Assert(!row && !empty && Enemies(gm).Count == 0, "A prepared result without a creature gets a no and places nobody", $"({row}, {empty}; {Names(gm)})");
 
         DungeonEncounterSpawner.SpawnResult goblins = DungeonEncounterSpawner.PrepareEncounter(DungeonEncounterSpawner.BuildFromStrings("Goblins", new List<string> { "goblin", "goblin" }));
         bool started = gm.StartDungeonEncounterFromResult(goblins);
         Assert(started && Enemies(gm).Count == 2, "Control: a prepared result with two goblins starts", $"({started}; {Names(gm)})");
         gm.StartDungeonEncounterFromResult(null);
         Assert(Enemies(gm).Count == 2, "No result at all changes nothing");
-        gm.PrepareDungeonEncounter(new EncounterDefinition("Nobody")); // the goblins' spawn entries go
-        Assert(!NPCDatabase.AllNPCs.Any(d => goblins.EnemyIds.Contains(d.Id)), "The next one prepared takes the last one's spawn entries out of the creature list");
+        Assert(!NPCDatabase.AllNPCs.Any(d => goblins.EnemyIds.Contains(d.Id)), "The two goblins are on the field and not in the creature list");
     }
 }
 }

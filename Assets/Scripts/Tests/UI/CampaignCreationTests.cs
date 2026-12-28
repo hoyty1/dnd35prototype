@@ -150,8 +150,8 @@ public static class CampaignCreationTests
     private static void CheckParty(GameManager gm, CharacterController[] party, SessionMode mode, string how)
     {
         int level = LevelOf(mode), xp = mode == SessionMode.Campaign ? 0 : 3000;
-        Assert(gm.Mode == mode && gm.WaitingForEncounterSelection && gm.Campaign.Members.Count == 4 && party.All(c => c.Stats != null && gm.Campaign.MemberOf(c) != null),
-            $"{how}, {mode}: four members wait at the encounter list", $"({gm.Mode}, {Names(gm)})");
+        Assert(gm.Mode == mode && gm.WaitingForEncounterSelection == (mode == SessionMode.Skirmish) && gm.WaitingForCamp == (mode == SessionMode.Campaign) && gm.Campaign.Members.Count == 4 && party.All(c => c.Stats != null && gm.Campaign.MemberOf(c) != null),
+            $"{how}, {mode}: four members wait at the {(mode == SessionMode.Campaign ? "first morning's screen" : "encounter list")}", $"({gm.Mode}, {Names(gm)})");
         Assert(party.All(c => c.Stats != null && c.Stats.Level == level && c.Stats.GetHitDice() == level && c.Stats.PendingLevelUps == 0 && c.Stats.ExperiencePoints == xp),
             $"{how}, {mode}: all of level {level}, {xp} XP, no level waiting",
             string.Join(", ", party.Where(c => c.Stats != null).Select(c => $"{c.Stats.CharacterName} {c.Stats.Level} ({c.Stats.PendingLevelUps} waiting, {c.Stats.ExperiencePoints} XP)")));

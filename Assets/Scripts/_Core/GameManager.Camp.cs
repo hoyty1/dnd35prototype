@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 
 // The screen between the fights of a campaign (gameplay loop step 23): what CampUI shows, and the way into its windows and
-// back. Nothing in play opens it before step 24.
+// back. UiDayDecider opens it for each morning, break and day off (GameManager.CampaignLoop.cs).
 public partial class GameManager
 {
     /// <summary>The screen, or null until it is opened for the first time.</summary>
@@ -20,7 +20,7 @@ public partial class GameManager
 
     /// <summary>
     /// Opens the screen between fights. <paramref name="goOn"/> is called once, when the player goes on and has answered the
-    /// question about unprepared casters; the screen is shut by then.
+    /// question about unprepared casters (not asked on the day off, for the morning follows it); the screen is shut by then.
     /// </summary>
     internal void OpenCamp(CampContext context, Action goOn)
     {
@@ -33,15 +33,21 @@ public partial class GameManager
 
         WaitingForCamp = true;
         _inputService?.SetInputMode(InputService.InputMode.MenuOpen); // Update leaves the mode alone while this waits
+        void Leave()
+        {
+            CloseCamp();
+            goOn();
+        }
         CampUI.Open(CombatUI.GetComponentInParent<UnityEngine.Canvas>().transform, context, CampEntries(context.Kind), CampPartyText, () =>
         {
-            _subWindowHome = CampUI.Show; // for the spell window the question may lead to
-            ConfirmUnpreparedCasters(() =>
+            if (context.Kind == CampKind.DayOff)
             {
-                CloseCamp();
-                goOn();
-            }, "Go On Anyway");
-        });
+                Leave();
+                return;
+            }
+            _subWindowHome = CampUI.Show; // for the spell window the question may lead to
+            ConfirmUnpreparedCasters(Leave, "Go On Anyway");
+        }, rounds => WaitInBreak(context, rounds));
         StartMenuUI?.RaiseEndCampaignButton(); // the screen may follow the last one, or the encounter list, within a frame
     }
 

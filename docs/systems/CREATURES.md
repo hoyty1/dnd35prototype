@@ -335,7 +335,7 @@ Character/Templates/TemplateData.cs holds 70 `NPCTemplate` stat blocks: 11 PHB c
 | Path | Reachable | Notes |
 |---|---|---|
 | Hand-written class NPCs (human_monk_3/5/7, human_paladin_3/5/7, human_warrior, human_commoner, dwarf_warrior, ...) | Yes: presets, random generator, DMG table name map | Class BAB and saves since 2026-10-08 (CRE-004) |
-| DMG dungeon-table "Race Class N" rows -> `DungeonEncounterSpawner.BuildSpawnDefinition` -> `CreatureClassEngine` | Yes (DMG tables button) | The only production use of the class engine. Leaks `spawn_*` IDs (ENC-004) |
+| DMG dungeon-table "Race Class N" rows -> `DungeonEncounterSpawner.BuildSpawnDefinition` -> `CreatureClassEngine` | Yes (DMG tables button, a campaign's held fights) | The only production use of the class engine |
 | `QuickSpawnSystem`, `NPCTemplateDatabase`, `NPCTemplateAIConfigurator`, `EquipmentAssigner`, `ECLTracker` | No (tests only; `StatArrayApplier` is live since 2026-10-14 through `CreatureClassEngine`, CRE-058) | CRE-020 (template data audit), CRE-028 (its test-only helpers), CRE-029, AI-009 |
 
 `NPCTemplateSystemTests` has asserts that fail against the current code: feat counts, skill points x4, `GetStandardCR("Fighter", 10) == 10`, wealth at level 1, and the Fighter 20 template CR. In some of these the test, not the code, matches the DMG. Decide which side is right one assert at a time.

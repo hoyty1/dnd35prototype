@@ -285,6 +285,8 @@ namespace Tests.Scenarios
         public int ChecksSkipped => MaxLegs != Spec.MaxLegs ? Spec.Checks.Count : 0;
 
         public CampaignSpec Spec => Def.Campaign;
+        /// <summary>Who decides between the fights in campaign mode; null in the skirmish.</summary>
+        public readonly DayPolicy Days;
         public IEnumerable<string> Errors => Legs.SelectMany(l => l.Errors);
 
         public const string Lost = "lost", LostAfterVictory = "lost after the victory (poison)", Stalemate = "stalemate",
@@ -300,6 +302,8 @@ namespace Tests.Scenarios
             Seed = seed;
             Rep = rep;
             MaxLegs = maxLegs ?? def.Campaign.MaxLegs;
+            if (def.Campaign.Mode == SessionMode.Campaign)
+                Days = new DayPolicy(def.Campaign.WaitsOutBreaks);
         }
 
         /// <summary>The seed of one leg's dice.</summary>

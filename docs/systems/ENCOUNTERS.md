@@ -2,7 +2,7 @@
 
 # Encounters
 
-Random encounters are the core game mode: the party fights an encounter, collects treasure and XP, rests and picks the next encounter. This guide covers where encounters come from, how a DMG table row becomes creatures on the grid, the CR/EL/XP/treasure math, and how far the code is from the DMG random-encounter rules. The aim is to help you extend the system toward DMG fidelity. Known bugs are cited by issue ID (see [../issues/ENC.md](../issues/ENC.md) and [../issues/CRE.md](../issues/CRE.md)) rather than re-described.
+Random encounters are the core game mode: the party fights an encounter, collects treasure and XP, rests and goes on to the next one, which the player picks in the skirmish and the dice have chosen ahead in a campaign. This guide covers where encounters come from, how a DMG table row becomes creatures on the grid, the CR/EL/XP/treasure math, and how far the code is from the DMG random-encounter rules. The aim is to help you extend the system toward DMG fidelity. Known bugs are cited by issue ID (see [../issues/ENC.md](../issues/ENC.md) and [../issues/CRE.md](../issues/CRE.md)) rather than re-described.
 
 Everything here was checked by reading code. None of it was re-checked in Play mode. Counts marked "static" come from a script that re-implements the C# parsing and lookup rules against the ID literals in the source (see [Content coverage](#7-content-coverage)).
 
@@ -12,13 +12,15 @@ Related docs: [../architecture/ai-encounters-ui.md](../architecture/ai-encounter
 
 ```
 StartMenuUI: "New campaign" | "Skirmish"                   UI/Start/StartMenuUI.cs -> GameManager.BeginSession(mode)
-  character creation -> OnCharacterCreationComplete4
+  character creation -> OnCharacterCreationComplete4 -> level-ups -> BeginPlay
+    a campaign: FightDayRoller.Roll, then its own stages (below, "The campaign's days")
+    the skirmish:
 GameManager.PromptEncounterSelection                       _Core/GameManager.cs
   EncounterSelectionUI.Open(presets, onSelect, onStartRandomEncounter, onCancel, party levels)
     preset card        -> onSelect(presetId)       -> ApplyEncounterPreset       GameManager.cs:1772
     "Random Encounter" -> RandomEncounterGeneratorUI -> RandomEncounterSystem.Generate
     "DMG Tables"       -> DungeonEncounterGeneratorUI -> DungeonEncounterTableManager.GenerateRandomEncounter
-                          -> DungeonEncounterSpawner.PrepareEncounter (spawn_* ids)
+                          -> DungeonEncounterSpawner.PrepareEncounter (spawn_* ids, taken out again once the enemies stand)
     "Custom Encounter" -> CustomEncounterBuilderUI
                        (the last three) -> onStartRandomEncounter(ids, generated) -> ApplyRandomEncounter   GameManager.cs:1693
   SetupEnemyEncounter(ids)                                  _Core/GameManager.NPCSetup.cs:129
@@ -27,10 +29,27 @@ GameManager.PromptEncounterSelection                       _Core/GameManager.cs
   BeginPostCombatLootCollection -> RunPostFight             _Core/GameManager.PostFight.cs
     RollSpoils: GeneratePostCombatTreasure (EL -> DMG Table 3-5), coins auto-collected, loot list -> loot window
     AwardExperience -> ExperienceCalculator.CalculateXPForCombat -> XP window -> level-ups
-    RestorePartyAfterCombat (full rest, CORE-015) -> EndPostFight -> PromptEncounterSelection
+    RestorePartyAfterCombat (full rest, CORE-015) -> EndPostFight
+      -> IPostFightDecider.OnFinished -> GoOnAfterFight: the skirmish PromptEncounterSelection, a campaign its next stage
 ```
 
-The enemies are spawned when the encounter is chosen, before the pre-combat hub opens. Since gameplay loop step 17 (2026-12-28) a session is a *skirmish* (this loop, with the test presets; the default, and what the harness and the static suites play) or a *campaign* (`GameManager.Mode`). Until step 24 of [designs/gameplay_loop.md](../designs/gameplay_loop.md) the campaign runs through the same encounter list; it differs in the "End campaign" button there, which after a question gives the party up and opens the start menu, and since step 18 in the party: four characters of 1st level instead of one to four of 3rd (`CampaignState.StartingLevel`), since step 20 with their starting packages or rolled gold in place of the 1,000 gp and the stocked stash. There is no overworld, dungeon map, travel clock or wandering-monster check. The player picks the next encounter by hand every time.
+Since gameplay loop step 17 (2026-12-28) a session is a *skirmish* (the list above, with the test presets; the default, and what the harness and the static suites play) or a *campaign* (`GameManager.Mode`). In the skirmish the player picks each encounter by hand, and the enemies are spawned when it is chosen, before the pre-combat hub opens. A campaign starts with four characters of 1st level instead of one to four of 3rd (`CampaignState.StartingLevel`, step 18), with their starting packages or rolled gold in place of the 1,000 gp and the stocked stash (step 20). There is no overworld, dungeon map, travel clock or wandering-monster check.
+
+**The campaign's days** (gameplay loop step 24, 2026-12-28; [designs/gameplay_loop.md](../designs/gameplay_loop.md)). A campaign never sees the encounter list, the hub or a preset:
+
+```
+BeginPlay -> FightDayRoller.Roll(1, party level) -> EnterStage(Morning)     _Core/GameManager.CampaignLoop.cs
+  Morning  7:00; going on passes the rest of the hour             -> Fight at 8:00
+  Fight    StartHeldFight: prepare, place under its seed, StartCombat, all in one call
+           ... combat, RunPostFight, reset -> GoOnAfterFight      -> Break while the day has fights left, else DayOff
+  Break    two hours at most; "To the fight" at any moment, "Wait" 10 minutes, an hour or all but the last minute  -> Fight
+  DayOff   the next day is rolled first; two nights and the free day between them pass                             -> Morning
+```
+
+- `CampaignLoop.Next` (`Campaign/Day/CampaignLoop.cs`) says what follows a stage, `GameManager.EnterStage` carries it out and keeps it in `CampaignState.Stage`. An `IDayDecider` answers when the party goes on: `UiDayDecider` with the screen `CampUI` ([UI.md](UI.md)), or `ScenarioHooks.DayDecider`. Its `goOn` leads out of a stage once; a second call is an error in the log.
+- Until a held fight begins nothing of its foes is on the map, in `NPCDatabase` or in the combat log, whose first line then says only which fight of the day begins (`AnnounceHeldFight`). The fight's time runs from the end of the last one: a party that sets out at once fights again in the next round (the owner's decision W10).
+- A lost fight ends the campaign (`LoopStage.Over`): the defeat screen, then the start menu. "End campaign" on the screen between fights goes there after a question.
+- The full rest still follows every fight until step 33, and the time that passes does nothing to anybody until step 29.
 
 ## 2. The four encounter sources
 
@@ -55,7 +74,7 @@ All four end in a `List<string>` of NPC IDs handed to `GameManager.ApplyEncounte
 `RandomEncounterSystem.Generate(RandomEncounterRequest)`:
 
 1. APL = `ChallengeRatingUtils.CalculateAPL` and target EL = `GetTargetELForDifficulty` (see [section 4](#4-cr-el-and-difficulty)).
-2. Candidates (`BuildCandidates`) are every `NPCDatabase.AllNPCs` entry with a CR that `ChallengeRatingUtils.TryParse` accepts, minus summons (`SummonBase`, `SummonAlias` or `Summoned` tag, or "summon" in the ID). Test NPCs are not excluded, so `xp_pinata_goblin` (CR 15) and `mirror_image_test_goblin` (CR 1/3) are candidates (static), and so are the custom creatures that gained a CR on 2026-12-23 (orc_berserker, ogre_brute, human_cleric and others, CREATURES.md section 1). Leaked `spawn_*` definitions are candidates too (ENC-004).
+2. Candidates (`BuildCandidates`) are every `NPCDatabase.AllNPCs` entry with a CR that `ChallengeRatingUtils.TryParse` accepts, minus summons (`SummonBase`, `SummonAlias` or `Summoned` tag, or "summon" in the ID). Test NPCs are not excluded, so `xp_pinata_goblin` (CR 15) and `mirror_image_test_goblin` (CR 1/3) are candidates (static), and so are the custom creatures that gained a CR on 2026-12-23 (orc_berserker, ogre_brute, human_cleric and others, CREATURES.md section 1).
 3. The environment filter is a substring match (ENC-024). Environment (Any, Forest, Dungeon, Underground, Urban, Swamp, Desert, Mountain) is matched against `Description`, `CreatureTags`, `CreatureType` and `Name`, because `NPCDefinition` has no environment field. The creature type filter compares the MM creature type exactly since 2026-12-23, and the generator offers only types that a creature it may pick has (`RandomEncounterSystem.GetSelectableCreatureTypes`).
 4. The four strategies are shuffled and each gets up to 220 attempts (`MaxGenerationAttempts`). The first result within 0.75 EL of the target wins; otherwise the closest result overall.
 
@@ -74,11 +93,10 @@ The DMG-style random encounter path. Covered in detail in [section 3](#3-dmg-dun
 
 ### 2.4 Custom Encounter Builder
 
-Lists `NPCDatabase.AllNPCs` minus `IsTestCreature` matches ("_test", "test_", "_drill", "pinata", "target_dummy"), but not `spawn_*` (ENC-004). Total creatures are capped at `min(8, NPC slots)` (`MaxTotalCreatures = 8`). It shows a live EL from its own `CalculateEncounterLevel` ([section 4](#4-cr-el-and-difficulty)). It is the only source that gets computed spawn positions (`CustomEncounterBuilderUI.CalculateSpawnPositions`, [section 5](#5-spawning)).
+Lists `NPCDatabase.AllNPCs` minus `IsTestCreature` matches ("_test", "test_", "_drill", "pinata", "target_dummy"). Total creatures are capped at `min(8, NPC slots)` (`MaxTotalCreatures = 8`). It shows a live EL from its own `CalculateEncounterLevel` ([section 4](#4-cr-el-and-difficulty)). It is the only source that gets computed spawn positions (`CustomEncounterBuilderUI.CalculateSpawnPositions`, [section 5](#5-spawning)).
 
 ### 2.5 Unwired alternatives
 
-- Encounters/GameManager.DungeonEncounters.cs (`OpenDungeonEncounterGenerator`, `StartDungeonEncounter` and 5 more) is a complete second DMG entry path with spawn cleanup, and nothing calls it (ENC-015).
 - `QuickSpawnSystem` and `NPCTemplateDatabase` (DMG NPC-by-level templates) are reached only from tests (CRE-020).
 
 ## 3. DMG dungeon table system
@@ -173,9 +191,9 @@ For NPC groups, `EncounterCreatureEntry.TemplateClass` / `TemplateLevel` come fr
 
 ### 3.8 Preparing the spawn
 
-`DungeonEncounterSpawner.PrepareEncounter` (DungeonEncounterSpawner.cs:73) calls `NPCDatabase.Get(BaseCreatureId)` per entry. A missing ID adds a warning and skips the whole group. Each copy gets a temporary ID, `spawn_{baseId}_{counter}` or `spawn_{baseId}_{class}_{level}_{counter}`, "#n" appended to its name when there are several, and is registered with `NPCDatabase.RegisterExternal`. `SpawnResult.IsValid` needs at least one creature. If none resolves, `EncounterSelectionUI.StartFromTables` logs an error and reopens the selection panel, which says that the game lacks that encounter's creature (level 6, d% 53-54, ENC-005). A partly resolved row starts with fewer creatures and no message to the player. `CleanupSpawnEntries` is never called on this path, so `spawn_*` definitions accumulate for the session (ENC-004).
+`DungeonEncounterSpawner.PrepareEncounter` (DungeonEncounterSpawner.cs:73) calls `NPCDatabase.Get(BaseCreatureId)` per entry. A missing ID adds a warning and skips the whole group. Each copy gets a temporary ID, `spawn_{baseId}_{counter}` or `spawn_{baseId}_{class}_{level}_{counter}`, "#n" appended to its name when there are several, and is registered with `NPCDatabase.RegisterExternal`. `SpawnResult.IsValid` needs at least one creature. If none resolves, `EncounterSelectionUI.StartFromTables` logs an error and reopens the selection panel, which says that the game lacks that encounter's creature (level 6, d% 53-54, ENC-005). A partly resolved row starts with fewer creatures and no message to the player. The entries are needed only until the enemies stand on the field: `StartFromTables` and `GameManager.StartDungeonEncounterFromResult` call `CleanupSpawnEntries` right after that, so no list of creatures (custom builder, random generator, forms of Wild Shape and Alter Self) ever shows one (ENC-004, closed 2026-12-28; they used to stay for the session).
 
-**Held encounters** (gameplay loop step 22, 2026-12-28; `Campaign/Day/`). A campaign's fight day is rolled whole and ahead of time: `FightDayRoller.Roll(number, partyLevel)` gives a `FightDay` (its place is `CampaignState.NextDay`) with three `HeldEncounter`s, four from party level 3 on, from the table of the party's level (`PartyLevel`: the average, rounded down). Nothing in play calls it before step 24.
+**Held encounters** (gameplay loop step 22, 2026-12-28; `Campaign/Day/`). A campaign's fight day is rolled whole and ahead of time: `FightDayRoller.Roll(number, partyLevel)` gives a `FightDay` (its place is `CampaignState.NextDay`) with three `HeldEncounter`s, four from party level 3 on, from the table of the party's level (`PartyLevel`: the average, rounded down). A campaign rolls its first day when the party is ready and each later one as the day off before it begins (step 24, section 1).
 
 - A held encounter keeps the `EncounterDefinition` with its counts and kinds rolled and `CountExpression` removed, not the stat blocks. Preparing it rolls no die, so it gives the same creatures each time; `FightDayTests` prepares every row twice and compares field by field. **A change that lets `PrepareEncounter` roll something breaks this promise:** roll it in `ToEncounterDefinition` instead, as the mixed kinds are.
 - What is still rolled when the creatures are placed, a wand's charges, is fixed by `SpawnSeed`: place them inside `HeldEncounter.WithSpawnDice`.
@@ -304,7 +322,7 @@ What a feature that interrupts a rest or a journey with an encounter would call 
 | Step | Code | Notes |
 |---|---|---|
 | Roll an encounter | `DungeonEncounterTableManager.GenerateRandomEncounter(dungeonLevel, partyLevel)` (static, returns `EncounterDefinition`), or `RandomEncounterSystem.Generate` | Same paths as the manual sources (section 2) |
-| Prepare and load it | `StartDungeonEncounter(EncounterDefinition)`, `StartDungeonEncounterFromResult(SpawnResult)` and `PrepareDungeonEncounter` in Encounters/GameManager.DungeonEncounters.cs (public, lines 43, 109, 142) | Unwired (ENC-015). `StartDungeonEncounter` first cleans up the previous encounter's `spawn_*` entries (`DungeonEncounterSpawner.CleanupSpawnEntries`), then runs `DungeonEncounterSpawner.PrepareEncounter`, then calls `ApplyRandomEncounter(ids, null)`; `StartDungeonEncounterFromResult` skips the prepare step. Both answer false, and place nobody, when there is no creature. It does not open the pre-combat hub and does not start combat. The best candidate entry point |
+| Prepare and place it | `DungeonEncounterSpawner.PrepareEncounter`, then `GameManager.StartDungeonEncounterFromResult(SpawnResult)` (public, Encounters/GameManager.DungeonEncounters.cs) | What a campaign's held fight uses (`StartHeldFight`, section 1). It calls `ApplyRandomEncounter(ids, null)` and takes the `spawn_*` entries out of `NPCDatabase` again. It answers false, and places nobody, when there is no creature. It does not open the pre-combat hub and does not start combat |
 | Load enemies | `GameManager.ApplyRandomEncounter(ids, generated)` (private, GameManager.cs:1544) | Answers false with an error, and changes nothing, when no ID is registered (ENC-005, since 2026-12-28; three goblinoids used to be put in their place). Else clears every test flag, calls `RestoreStandardPartyLayout` (GameManager.TestConfigs.cs:1893), then `SetupEnemyEncounter`, `SetupNPCIcons` and `UpdateAllStatsUI`. `RestoreStandardPartyLayout` shows the slots of PC1-PC4 that hold a member of the party, and their panels, and hides the others; it does not move them |
 | Pre-combat hub | `OpenPreCombatHubPhase` (private, GameManager.cs:1253) | Opened by the `onStartRandomEncounter` callback in `PromptEncounterSelection` right after `ApplyRandomEncounter`, not by `ApplyRandomEncounter` itself; when that answers false, the callback opens the encounter list again with the reason instead. It unlocks the stash and offers the store, spell preparation and crafting, which is wrong for an ambush during a rest |
 | Start combat | `ForceStartEncounterFromPreCombat` (private, GameManager.cs:1601; closes the hub UIs, locks the stash, calls `StartCombat`) or public `StartCombat()` (GameManager.cs:3550) | `StartEncounterFromPreCombat` adds the unprepared-caster warning |
@@ -329,10 +347,10 @@ Ordered by value for the "random DMG encounters" game mode. Each item names the 
 8. **Use the parsed notes.** Spawn "(with X)" companions of non-NPC groups (the NPC row's crocodile spawns since batch 15 step 8), put the "dominated" NPC under its taskmaster's domination (ENC-005), honour "(pyro- or cryo-)" (ENC-026, ENC-029); "(mixed types)" is done (2026-12-23).
 9. **Deeper dungeon levels.** Transcribe the remaining DMG dungeon tables, retarget the level-8 harder cascade, raise `MaxLevel` and drive the UI from `EffectiveMaxLevel` (ENC-007).
 10. **Encounter context.** Encounter distance by terrain (CMB-028); scent, tremorsense and Spot at the start are built (batch 17 step 10, 2026-12-25); the Listen awareness step (step 22b) and the surprise round (step 22c) are built (2026-12-20), and awareness is shared within a side (step 22d, 2026-12-21). Terrain-aware maps belong to the grid work.
-11. **Campaign-style generation.** A dungeon/wilderness session that rolls wandering-monster checks during travel and rest ([section 8.1](#81-dmg-wandering-monster-check-rules-summary), entry points in [section 8.2](#82-entry-points-for-a-wandering-monster-feature)), chooses the table by dungeon level or terrain, and tracks the session's difficulty mix. This replaces the hand-picked next encounter and the automatic full rest (CORE-015).
+11. **Campaign-style generation.** A dungeon/wilderness session that rolls wandering-monster checks during travel and rest ([section 8.1](#81-dmg-wandering-monster-check-rules-summary), entry points in [section 8.2](#82-entry-points-for-a-wandering-monster-feature)), chooses the table by dungeon level or terrain, and tracks the session's difficulty mix. A campaign has its fights rolled by the day since gameplay loop step 24 (section 1); the automatic full rest is still there (CORE-015).
 12. **Monster data needed by generation.** Environment, organization and advancement fields on `NPCDefinition`, so the CR/EL generator can filter by terrain and build MM-style groups.
 13. **Encounter-level AI.** Group tactics, leaders, morale and retreat. Current limits, known issues and options are in [AI.md](AI.md) (sections 10 and 13).
-14. **Clean-up.** Call `DungeonEncounterSpawner.CleanupSpawnEntries` after combat and exclude `spawn_*` from both list builders (ENC-004); delete or adopt the unreferenced `GameManager.DungeonEncounters` partial (ENC-015); remove the example classes and dead helpers (ENC-016 to ENC-019); load the CSV through a TextAsset or `UnityWebRequest` (ENC-008); exclude test NPCs from RandomEncounterSystem candidates.
+14. **Clean-up.** Remove the example classes and dead helpers (ENC-016 to ENC-019); load the CSV through a TextAsset or `UnityWebRequest` (ENC-008); exclude test NPCs from RandomEncounterSystem candidates.
 
 ## 10. Testing hooks
 

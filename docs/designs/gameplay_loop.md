@@ -2,7 +2,7 @@
 
 ## 1. Status
 
-> Status (2026-12-27): **being built. Launched by the owner on 2026-12-27; re-anchored on 15a8ba42 the same day; steps 1 to 14 are built and step 15, the midpoint regression, closed block 1 on 2026-12-28 (everything passes, no old hash moved, baseline B equal; `docs/TESTING.md` 3.2); of block 2 steps 16 to 23 are built (2026-12-28); the others are not built.** The code was read on master 92865c31, and since then only documents changed (this plan and the lines that point to it), so the line numbers still hold: every file, line, member and issue named here was looked up again at 15a8ba42 (that it is there, not every statement about it). Corrected in the re-anchoring: the reflection list and the input pin (8.0), the counter list of step 29, the callers in step 36, the death sites of step 45, and the launch baseline (section 10). The compile check gives 0 errors and 464 warnings. Nothing here is verified in Play mode until its step is built. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
+> Status (2026-12-27): **being built. Launched by the owner on 2026-12-27; re-anchored on 15a8ba42 the same day; steps 1 to 14 are built and step 15, the midpoint regression, closed block 1 on 2026-12-28 (everything passes, no old hash moved, baseline B equal; `docs/TESTING.md` 3.2); of block 2 steps 16 to 24 are built (2026-12-28); the others are not built.** The code was read on master 92865c31, and since then only documents changed (this plan and the lines that point to it), so the line numbers still hold: every file, line, member and issue named here was looked up again at 15a8ba42 (that it is there, not every statement about it). Corrected in the re-anchoring: the reflection list and the input pin (8.0), the counter list of step 29, the callers in step 36, the death sites of step 45, and the launch baseline (section 10). The compile check gives 0 errors and 464 warnings. Nothing here is verified in Play mode until its step is built. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
 
 58 steps in six blocks. When they are built, the loop can be played as the owner defined it: a 1st-level party of four, days of three or four hidden fights with up to two hours between them, and a day off in town where everything costs what the books say.
 
@@ -1769,6 +1769,18 @@ public interface IDayDecider {                                 // the pattern of
 
 **Needs.** Step 20, step 22, step 23, and steps 5, 8, 13 and 14.
 
+> **Built 2026-12-28.** No hash moved; its runs, those of a light step, are in `docs/TESTING.md` 3.2. What to know:
+>
+> - *Where:* `_Core/GameManager.CampaignLoop.cs`: `BeginPlay` and `GoOnAfterFight` are the two places where campaign and skirmish part, `EnterStage` runs a stage, `CampaignState.Stage` keeps it, `StartHeldFight` begins a fight. `Fought` goes up in `GoOnAfterFight`, so after the loot, the XP and the rest.
+> - **Point 6 is done earlier than it says:** the `spawn_` entries go as soon as the creatures stand on the field (`StartDungeonEncounterFromResult`, and `EncounterSelectionUI.StartFromTables` in the skirmish), not after the fight. Nothing looks a creature's stat block up by its id once it is placed; that was one of section 12's open points. So the druid is not offered the animals he is fighting either, and nothing has to be remembered for a cleanup.
+> - **Point 5's log line** cannot come before the fight, because `StartCombat` empties the log. `AnnounceHeldFight` writes "Fight 2 of 3 of the day begins." as its first line.
+> - ENC-015 is closed, not narrowed: `StartDungeonEncounter`, `StartDungeonEncounterFromStrings` and `PrepareDungeonEncounter` hung on the deleted screen as well, and `StartDungeonEncounterFromResult`, all that is left of the file, has its caller.
+> - **For steps 25 and later:** a campaign job plays the campaign with `CampaignSpec.Mode`, answered by `DayPolicy` (`docs/TESTING.md` 3.4, "Campaign mode"). The hard failures that step 25 names are in it already, but the days are rolled from the dice as they stand after the fight before, not yet from a seed of their own. A second hook was needed beside `DayDecider`: `ScenarioHooks.HeldFightPlaced`, for the harness has to register the foes between the placing and the start.
+> - **For step 29:** the morning passes as `TimeReason.Preparation`, a wait as `Break`, the day off in one stretch as `DayOff`, its two nights included. **For step 31:** the break's two hours are set in `EnterStage(Break)`, from the clock as it stands then. **For step 32:** the second button is `CampUI`'s own, and "Wait" goes through `GameManager.WaitInBreak`.
+> - The day off does not ask about unprepared casters: the morning after it does.
+> - An enemy without an icon of its own (every held one: a `spawn_` id has none) no longer keeps that of the creature which had its panel before (`SetupNPCIcons`).
+> - **For step 25, a question of the harness:** a job that brings its own enemies keeps their `spawn_` entries until it ends (`GeneratedActors.Cleanup`), while play drops them before the fight, so a druid or an Alter Self caster may choose among other forms in a soak than in the game. Cleaning up right after `Harness_SpawnEnemies` would close the gap. It may move hashes of the soaks, which a light step does not run: decide it where the full set runs, and place what moves.
+
 ### 25. The test plays the owner's day (`frame-day-test`)
 
 **Goal.** The many-fights test runs the real loop: a 1st-level party, days of three fights with breaks of up to two hours, days off. A second job starts at 3rd level and has four.
@@ -3198,7 +3210,7 @@ They are the builder's, not the owner's, except that the first would change a re
 - How many soak seeds steps 16, 21, 27, 28, 38 and 39 move, and which jobs pay for components (step 16). The jobs named are the ones whose creatures or spells fit.
 - That the list of suites that read source files is complete: it comes from a search for `ReadAllText`; a pin written in another way could be missing.
 - That the spawn has no dice but the wand charges: a text search, not a trace. `SpawnSeed` covers a miss.
-- That nothing needs a prepared creature's database entry after the fight (step 24), and whether any panel shows an enemy's name between the reset and the next fight.
+- *Answered in step 24:* nothing needs a prepared creature's database entry once it stands on the field. The enemy panels of the fight before may still lie under the screen between fights, which covers them whole; they never belong to a fight to come.
 - Scores and hit points of the ready-made heroes are the game's own, not the book's.
 - *Answered in step 19:* the weights of the plain goods against a weak hero's load. The wizard stays lightly loaded, the sorcerer gets a medium load.
 - That a dozen activities fit in one cell of the day-off screen (step 42).

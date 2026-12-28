@@ -103,8 +103,8 @@ public static class CampFrameTests
         gm.StartNewPartyAfterDefeat();
         gm.BeginSession(mode);
         gm.CharacterCreationUI.CompleteWithParty(classes.Select(c => ReadyMadeCharacters.Get(c, 1)).ToArray(), "CampFrameTests");
-        // Step 24 will not open the encounter list in a campaign.
-        gm.Harness_CloseEncounterSelection();
+        // Each test opens the screen it wants, not the campaign's first morning.
+        gm.Harness_CloseScreensBetweenFights();
     }
 
     /// <summary>Opens the screen with two hours left, fight 2 of 3 to come; the result counts how often the player went on.</summary>
@@ -247,7 +247,7 @@ public static class CampFrameTests
             Assert(gm.PreCombatHubUI.IsOpen && gm.WaitingForPreCombatInventory && !gm.CampUI.IsOpen, $"Hub, {button}: {exit} leads back to the hub");
         }
         gm.PromptEncounterSelection();
-        gm.Harness_CloseEncounterSelection();
+        gm.Harness_CloseScreensBetweenFights();
     }
 
     private static void TestGoOn(GameManager gm, CharacterController[] party)
@@ -299,12 +299,6 @@ public static class CampFrameTests
         gm.OpenCamp(new CampContext(gm.Campaign.Clock) { Kind = CampKind.DayOff }, () => OpenCamp(gm, CampKind.Morning));
         Click(gm, "CampGoOn");
         Assert(TextOf(gm, "CampTitle") == "MORNING" && Offered() && OnTop(), "The day off leads straight to the next morning, and the button lies over that screen");
-        gm.PromptEncounterSelection();
-        Assert(Offered(), "At the encounter list the campaign can be ended");
-        gm.Harness_CloseEncounterSelection();
-        OpenCamp(gm, CampKind.Break);
-        Assert(Offered() && OnTop(), "and straight from there to the screen the button lies over it too");
-
         Click(gm, "EndCampaign");
         Click(gm, "Confirm");
         Assert(gm.StartMenuUI.IsOpen && gm.Mode == SessionMode.Skirmish && !gm.CampUI.IsOpen && !gm.WaitingForCamp && gm.Campaign.Members.Count == 0, "Ended, the start menu is open and the screen shut");
@@ -318,7 +312,7 @@ public static class CampFrameTests
         data.RaceName = "Gnome";
         data.TakeRolledGold();
         gm.CharacterCreationUI.CompleteWithParty(new[] { data }, "CampFrameTests");
-        gm.Harness_CloseEncounterSelection();
+        gm.Harness_CloseScreensBetweenFights();
         CharacterController gnome = party[0];
         global::Inventory inv = gnome.GetInventoryData();
         Assert(gnome.Stats.CurrentSizeCategory == SizeCategory.Small && inv.ArmorRobeSlot == null && inv.LeftHandSlot == null, "A gnome with rolled gold has nothing on", $"({gnome.Stats.CurrentSizeCategory})");

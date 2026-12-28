@@ -8,8 +8,8 @@ public enum TimeReason { Rest, Preparation, Action, Aftermath, Gear, Care, Break
 /// The campaign's one count of time (gameplay loop step 14), in rounds: 6 seconds each, 600 an hour, 14,400 a day (PHB p.138,
 /// SpellDurationRules). GameManager.Campaign has the one that is played. A fight adds its rounds as they begin; whatever takes
 /// time outside a fight advances it. A campaign begins at 7:00 with spells prepared, and the day turns at dawn, 6:00
-/// (delegated RAW readings R2 and R3 of docs/designs/gameplay_loop.md). Nothing in play advances it or listens to it before
-/// step 29, and it never learns what a spell or a disease is: who wants to know the time listens.
+/// (delegated RAW readings R2 and R3 of docs/designs/gameplay_loop.md). The campaign's stages advance it
+/// (GameManager.CampaignLoop.cs); nothing in play listens to it before step 29, and it never learns what a spell or a disease is: who wants to know the time listens.
 /// </summary>
 [Serializable]
 public sealed class CampaignClock
