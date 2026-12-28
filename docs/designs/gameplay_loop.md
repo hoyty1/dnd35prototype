@@ -2,7 +2,7 @@
 
 ## 1. Status
 
-> Status (2026-12-27): **being built. Launched by the owner on 2026-12-27; re-anchored on 15a8ba42 the same day; steps 1 to 14 are built (2026-12-28), the others are not.** The code was read on master 92865c31, and since then only documents changed (this plan and the lines that point to it), so the line numbers still hold: every file, line, member and issue named here was looked up again at 15a8ba42 (that it is there, not every statement about it). Corrected in the re-anchoring: the reflection list and the input pin (8.0), the counter list of step 29, the callers in step 36, the death sites of step 45, and the launch baseline (section 10). The compile check gives 0 errors and 464 warnings. Nothing here is verified in Play mode until its step is built. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
+> Status (2026-12-27): **being built. Launched by the owner on 2026-12-27; re-anchored on 15a8ba42 the same day; steps 1 to 14 are built and step 15, the midpoint regression, closed block 1 on 2026-12-28 (everything passes, no old hash moved, baseline B equal; `docs/TESTING.md` 3.2); the others are not built.** The code was read on master 92865c31, and since then only documents changed (this plan and the lines that point to it), so the line numbers still hold: every file, line, member and issue named here was looked up again at 15a8ba42 (that it is there, not every statement about it). Corrected in the re-anchoring: the reflection list and the input pin (8.0), the counter list of step 29, the callers in step 36, the death sites of step 45, and the launch baseline (section 10). The compile check gives 0 errors and 464 warnings. Nothing here is verified in Play mode until its step is built. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
 
 58 steps in six blocks. When they are built, the loop can be played as the owner defined it: a 1st-level party of four, days of three or four hidden fights with two hours between them, and a day off in town where everything costs what the books say.
 
@@ -1320,6 +1320,8 @@ public sealed class CampaignClock {
 > - *The column "clock"* of `campaign-legs.tsv` is `Now` at the fight's end, before anything of the aftermath; step 25 adds the clock at the start. It is in neither the trace nor `leg.txt`. Every won leg also fails if the clock did not count exactly the rounds its trace shows, the surprise round included.
 
 ### 15. Midpoint regression (`gl-close`)
+
+> **Run 2026-12-28** on 1f9172de, whole; the runs are in `docs/TESTING.md` 3.2 ("Midpoint regression of the gameplay loop"). Everything passes: both static passes OK, 0 Fail, every old hash equal to the launch baseline, all 412 campaign fights equal to baseline B, and against baseline A only the legs that steps 10 and 11 name moved. Decision times within 25% of the launch, the legal-set counts unchanged. **Nothing blocks step 16.** Filed: TST-063 (Low, tooling: the editor crashed once between two runs), nothing in the game. Open: the owner's hand check of section 10.
 
 **Goal.** Show that block 1 changed only what steps 10 to 13 name. It blocks everything after it.
 

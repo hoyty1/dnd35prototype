@@ -39,8 +39,8 @@ Entries per section:
 | [Items, store, crafting and treasure](issues/ITM.md) | ITM | 0 | 111 | 332 | 443 | ITM-562 |
 | [AI](issues/AI.md) | AI | 0 | 5 | 75 | 80 | AI-134 |
 | [UI](issues/UI.md) | UI | 0 | 4 | 68 | 72 | UI-077 |
-| [Tests](issues/TST.md) | TST | 0 | 1 | 38 | 39 | TST-063 |
-| **All** | | 0 | 625 | 1464 | 2089 | |
+| [Tests](issues/TST.md) | TST | 0 | 1 | 39 | 40 | TST-064 |
+| **All** | | 0 | 625 | 1465 | 2090 | |
 
 ## Top issues
 
