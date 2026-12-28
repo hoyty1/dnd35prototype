@@ -17,7 +17,8 @@ public partial class GameManager
     /// the start and end of a harness campaign. The purse holds the starting gold, the stash is new
     /// (<see cref="EnsurePartyStashInitialized"/> gives it its default items), the clock shows day 1, 7:00, the numbers are
     /// zero, nobody belongs to the party yet, and no use of a ring, rest or crafting day of the last party counts any more
-    /// (CORE-043). Both modes start alike until step 20 of the gameplay loop.
+    /// (CORE-043). The new party is of <see cref="CampaignState.StartingLevel"/>; gold and stash are the same in both modes
+    /// until step 20 of the gameplay loop.
     /// </summary>
     public void BeginSession(SessionMode mode)
     {

@@ -70,7 +70,7 @@ public class DruidClass : ICharacterClass
     // UI — earthy green/brown nature theme
     public Color TitleColor => new Color(0.2f, 0.6f, 0.2f);
     public Color ButtonColor => new Color(0.15f, 0.4f, 0.1f);
-    public string InfoText => "Hit Die: d8 | BAB: +2 (medium)\nGood Saves: Fortitude, Will\n• Full divine spellcasting (WIS)\n• Wild Shape (L5+: Small or Medium animal, Large at L8)\n• Nature Sense; Resist Nature's Lure (L4)\n• Not yet implemented: animal companion, wild empathy, spontaneous summoning";
+    public string InfoText => "Hit Die: d8 | BAB: 3/4\nGood Saves: Fortitude, Will\n• Full divine spellcasting (WIS)\n• Wild Shape (L5+: Small or Medium animal, Large at L8)\n• Nature Sense; Resist Nature's Lure (L4)\n• Not yet implemented: animal companion, wild empathy, spontaneous summoning";
 
     // Class Features
     public void InitFeats(CharacterStats stats)

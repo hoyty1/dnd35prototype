@@ -58,7 +58,7 @@ public class BarbarianClass : ICharacterClass
     // UI
     public Color TitleColor => new Color(0.9f, 0.4f, 0.3f);
     public Color ButtonColor => new Color(0.5f, 0.15f, 0.1f);
-    public string InfoText => "Hit Die: d12 | BAB: +3 (full)\nGood Saves: Fortitude\n\u2022 Rage 1/day (+4 STR/CON)\nEquipment: Studded Leather, Greataxe";
+    public string InfoText => "Hit Die: d12 | BAB: full\nGood Saves: Fortitude\n\u2022 Rage (+4 STR/CON; 1/day, one more every 4 levels from L4)\nEquipment: Studded Leather, Greataxe";
 
     // Class Features
     // D&D 3.5e PHB p.24-26: Barbarians do NOT receive any automatic feats.

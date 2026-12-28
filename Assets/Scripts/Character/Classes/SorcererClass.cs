@@ -58,7 +58,7 @@ public class SorcererClass : ICharacterClass
     // UI - Red/gold arcane theme to distinguish from Wizard's purple
     public Color TitleColor => new Color(0.85f, 0.25f, 0.15f);    // Deep red
     public Color ButtonColor => new Color(0.55f, 0.15f, 0.1f);     // Dark crimson
-    public string InfoText => "Hit Die: d4 | BAB: +1 (1/2)\nGood Saves: Will\n\u2022 Spontaneous Arcane Caster\n\u2022 Fewer spells known, unlimited flexibility";
+    public string InfoText => "Hit Die: d4 | BAB: 1/2\nGood Saves: Will\n\u2022 Spontaneous Arcane Caster\n\u2022 Fewer spells known, unlimited flexibility";
 
     // Class Features
     // D&D 3.5e PHB p.51: Sorcerers receive NO automatic feats.

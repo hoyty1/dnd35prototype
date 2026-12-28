@@ -65,7 +65,7 @@ public class ClericClass : ICharacterClass
     // UI
     public Color TitleColor => new Color(0.9f, 0.85f, 0.3f);
     public Color ButtonColor => new Color(0.55f, 0.5f, 0.1f);
-    public string InfoText => "Hit Die: d8 | BAB: +2 (3/4)\nGood Saves: Fortitude, Will\n\u2022 Divine Spells: Cure Light Wounds,\n  Inflict Minor Wounds";
+    public string InfoText => "Hit Die: d8 | BAB: 3/4\nGood Saves: Fortitude, Will\n\u2022 Divine Spells: Cure Light Wounds,\n  Inflict Minor Wounds";
 
     // Class Features
     // D&D 3.5e PHB p.30-33: Clerics do NOT receive any automatic feats.

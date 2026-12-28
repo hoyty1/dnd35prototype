@@ -684,7 +684,10 @@ public class SpellcastingComponent : MonoBehaviour
         SlotsRemaining = SpontaneousData.GetSlotsRemainingArray();
     }
 
-    /// <summary>Learns <paramref name="spellId"/> into <paramref name="data"/> at its level on that class's list, if it is on it.</summary>
+    /// <summary>
+    /// Learns <paramref name="spellId"/> into <paramref name="data"/> at its level on that class's list, if it is on it.
+    /// It is kept by the spell's own id, also when a class alias names it ("daze_brd"): casting and level-ups ask for that one.
+    /// </summary>
     private void LearnSpontaneousAtInit(SpontaneousCastingData data, string spellId)
     {
         SpellData spell = SpellDatabase.GetSpell(spellId);
@@ -695,10 +698,10 @@ public class SpellcastingComponent : MonoBehaviour
         if (spellLevelForClass < 0) return;
 
         // A spell over the class's number of spells known of its level is not known at all (PHB p.28, p.54; SPL-531)
-        if (!data.LearnSpell(spellId, spellLevelForClass) && !data.IsSpellKnown(spellId, spellLevelForClass)) return;
+        if (!data.LearnSpell(spell.SpellId, spellLevelForClass) && !data.IsSpellKnown(spell.SpellId, spellLevelForClass)) return;
 
         // Also add to the shared KnownSpells list for UI compatibility
-        if (!KnownSpells.Any(s => s != null && s.SpellId == spellId))
+        if (!KnownSpells.Any(s => s != null && s.SpellId == spell.SpellId))
             KnownSpells.Add(spell);
     }
 

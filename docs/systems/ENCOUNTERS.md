@@ -30,7 +30,7 @@ GameManager.PromptEncounterSelection                       _Core/GameManager.cs
     RestorePartyAfterCombat (full rest, CORE-015) -> EndPostFight -> PromptEncounterSelection
 ```
 
-The enemies are spawned when the encounter is chosen, before the pre-combat hub opens. Since gameplay loop step 17 (2026-12-28) a session is a *skirmish* (this loop, with the test presets; the default, and what the harness and the static suites play) or a *campaign* (`GameManager.Mode`). Until step 24 of [designs/gameplay_loop.md](../designs/gameplay_loop.md) the campaign runs through the same encounter list; its one difference is the "End campaign" button there, which after a question gives the party up and opens the start menu. There is no overworld, dungeon map, travel clock or wandering-monster check. The player picks the next encounter by hand every time.
+The enemies are spawned when the encounter is chosen, before the pre-combat hub opens. Since gameplay loop step 17 (2026-12-28) a session is a *skirmish* (this loop, with the test presets; the default, and what the harness and the static suites play) or a *campaign* (`GameManager.Mode`). Until step 24 of [designs/gameplay_loop.md](../designs/gameplay_loop.md) the campaign runs through the same encounter list; it differs in the "End campaign" button there, which after a question gives the party up and opens the start menu, and since step 18 in the party: four characters of 1st level instead of one to four of 3rd (`CampaignState.StartingLevel`). There is no overworld, dungeon map, travel clock or wandering-monster check. The player picks the next encounter by hand every time.
 
 ## 2. The four encounter sources
 

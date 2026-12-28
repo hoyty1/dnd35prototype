@@ -71,7 +71,7 @@ public interface ICharacterClass
     /// <summary>Button color for class selection UI.</summary>
     UnityEngine.Color ButtonColor { get; }
 
-    /// <summary>Info text displayed in the class selection panel.</summary>
+    /// <summary>Info text displayed in the class selection panel: what the class gives at any level, no number of one level alone.</summary>
     string InfoText { get; }
 
     // ========== CLASS FEATURES ==========

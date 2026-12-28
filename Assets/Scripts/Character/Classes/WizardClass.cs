@@ -67,7 +67,7 @@ public class WizardClass : ICharacterClass
     // UI
     public Color TitleColor => new Color(0.6f, 0.4f, 0.9f);
     public Color ButtonColor => new Color(0.35f, 0.2f, 0.55f);
-    public string InfoText => "Hit Die: d4 | BAB: +1 (1/2)\nGood Saves: Will\n\u2022 Arcane Spells: Magic Missile,\n  Ray of Frost, Acid Splash, Mage Armor";
+    public string InfoText => "Hit Die: d4 | BAB: 1/2\nGood Saves: Will\n\u2022 Arcane Spells: Magic Missile,\n  Ray of Frost, Acid Splash, Mage Armor";
 
     // Class Features
     // D&D 3.5e PHB p.55-57: Wizards do NOT receive any automatic feats.

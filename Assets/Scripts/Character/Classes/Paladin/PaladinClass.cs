@@ -63,7 +63,7 @@ public class PaladinClass : ICharacterClass
     public Color ButtonColor => new Color(0.6f, 0.5f, 0.15f);
     // Class-selection text lists only what works (CHR-053): detect evil, remove disease and the special mount are not
     // implemented (CHR-083), nor are paladin spells (SPL-039).
-    public string InfoText => "Hit Die: d10 | BAB: +3 (full)\nGood Saves: Fortitude\n• Smite Evil, Lay on Hands (L2)\n• Divine Grace (L2), Aura of Courage, Divine Health (L3)\n• Turn Undead (L4)\n• Not yet: detect evil, remove disease, mount, spells\n• Alignment: Lawful Good only";
+    public string InfoText => "Hit Die: d10 | BAB: full\nGood Saves: Fortitude\n• Smite Evil, Lay on Hands (L2)\n• Divine Grace (L2), Aura of Courage, Divine Health (L3)\n• Turn Undead (L4)\n• Not yet: detect evil, remove disease, mount, spells\n• Alignment: Lawful Good only";
 
     // Class Features
     // D&D 3.5e PHB p.44: Paladins do NOT receive any automatic feats.

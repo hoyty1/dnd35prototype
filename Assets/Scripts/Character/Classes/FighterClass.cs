@@ -62,7 +62,7 @@ public class FighterClass : ICharacterClass
     // UI
     public Color TitleColor => new Color(0.9f, 0.6f, 0.3f);
     public Color ButtonColor => new Color(0.5f, 0.3f, 0.15f);
-    public string InfoText => "Hit Die: d10 | BAB: +3 (full)\nGood Saves: Fortitude\n\u2022 Bonus combat feats\nEquipment: Scale Mail, Shield, Longsword";
+    public string InfoText => "Hit Die: d10 | BAB: full\nGood Saves: Fortitude\n\u2022 Bonus combat feats\nEquipment: Scale Mail, Shield, Longsword";
 
     // Class Features
     // D&D 3.5e PHB p.38-39: Fighters do NOT receive any automatic feats.

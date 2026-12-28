@@ -34,6 +34,20 @@ public static class ReadyMadeCharacters
         }
     }
 
+    /// <summary>
+    /// <paramref name="name"/>, or with the next free number ("Aldric II") when somebody among <paramref name="taken"/> has
+    /// it: two ready-made heroes of one class, or the sorcerer and the ranger, who are both a Kael.
+    /// </summary>
+    public static string FreeName(string name, IEnumerable<string> taken)
+    {
+        var used = new HashSet<string>(taken, StringComparer.OrdinalIgnoreCase);
+        string[] numbers = { "II", "III", "IV" };
+        string free = name;
+        for (int i = 0; used.Contains(free); i++)
+            free = name + " " + (i < numbers.Length ? numbers[i] : (i + 2).ToString());
+        return free;
+    }
+
     private static CharacterCreationData ThirdLevel(string className)
     {
         switch (className)

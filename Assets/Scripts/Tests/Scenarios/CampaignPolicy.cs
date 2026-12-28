@@ -78,7 +78,7 @@ namespace Tests.Scenarios
 
         /// <summary>
         /// The spells learned, by class and spell level. The bard's cantrips begin with those the ready-made bard does not
-        /// know: she knows four under ids of the bard's own (SPL-578).
+        /// know.
         /// </summary>
         internal static readonly IReadOnlyDictionary<string, string[][]> Spells = new Dictionary<string, string[][]>
         {

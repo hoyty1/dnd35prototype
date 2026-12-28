@@ -266,7 +266,9 @@ public static class ReadyMadeCharactersTests
         if (sc.IsSpontaneousCaster)
         {
             SpontaneousCastingData data = sc.SpontaneousData;
-            AssertSame(data.GetAllKnownSpellIds().Select(id => SpellDatabase.GetSpell(id).SpellId), row.Known, who + ": knows exactly the spells of the table");
+            AssertSame(data.GetAllKnownSpellIds(), row.Known, who + ": knows exactly the spells of the table, by their own ids");
+            foreach (string id in row.Known) // a caster casts any spell he knows while a slot is left (PHB p.28, p.54; SPL-578)
+                Assert(sc.CanCast(SpellDatabase.GetSpell(id)), who + $": can cast {id}");
             Assert(Enumerable.Range(0, data.MaxSpellsKnownByLevel.Length).All(l => data.SpellsKnownByLevel[l].Count == Mathf.Max(0, data.MaxSpellsKnownByLevel[l])),
                 who + ": as many as the class table gives at each level", string.Join(",", data.MaxSpellsKnownByLevel));
         }

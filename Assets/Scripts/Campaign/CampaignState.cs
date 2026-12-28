@@ -21,6 +21,12 @@ public sealed class CampaignState
     /// <summary>How this session is played (step 17); set by GameManager.BeginSession, read through GameManager.Mode.</summary>
     public SessionMode Mode = SessionMode.Skirmish;
 
+    /// <summary>
+    /// The level a new party starts at (step 18): 1st in a campaign, 0 XP (PHB p.22, Table 3-2; the owner's decision W1), and
+    /// 3rd in the skirmish, as before.
+    /// </summary>
+    public int StartingLevel => Mode == SessionMode.Campaign ? 1 : 3;
+
     /// <summary>What a new campaign starts with, in gp.</summary>
     public int StartingGold = 1000;
     /// <summary>

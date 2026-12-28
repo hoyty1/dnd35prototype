@@ -55,7 +55,7 @@ public class WarriorClass : ICharacterClass
     // UI — steel grey/blue theme
     public Color TitleColor => new Color(0.5f, 0.55f, 0.6f);
     public Color ButtonColor => new Color(0.3f, 0.33f, 0.38f);
-    public string InfoText => "Hit Die: d8 | BAB: +3 (full)\nGood Save: Fortitude\n• All weapons and armor\n• Bonus feat at 1st level\n• NPC class (Soldier)";
+    public string InfoText => "Hit Die: d8 | BAB: full\nGood Save: Fortitude\n• All weapons and armor\n• Bonus feat at 1st level\n• NPC class (Soldier)";
 
     public void InitFeats(CharacterStats stats) { }
 

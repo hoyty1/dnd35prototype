@@ -23,6 +23,15 @@ public class CharacterCreationUI : MonoBehaviour
     /// <summary>Total number of PCs to create.</summary>
     private const int TotalPCs = 4;
 
+    /// <summary>
+    /// The level a new party starts at, as its session says (CampaignState.StartingLevel: 1st in a campaign, 3rd in the
+    /// skirmish). A hero built step by step is made at 1st level and queues the levels up to this one; a ready-made hero is
+    /// of this level.
+    /// </summary>
+    public int StartingLevel => Session.StartingLevel;
+
+    private static CampaignState Session => GameManager.Instance != null ? GameManager.Instance.Campaign : new CampaignState();
+
     /// <summary>Default names for each PC slot.</summary>
     private static readonly string[] DefaultNames = { "Aldric", "Lyra", "Kael", "Grunk" };
 
@@ -177,14 +186,7 @@ public class CharacterCreationUI : MonoBehaviour
         if (_font == null) _font = Resources.GetBuiltinResource<Font>("Arial.ttf");
         if (_font == null) _font = Font.CreateDynamicFontFromOSFont("Arial", 14);
 
-        for (int i = 0; i < TotalPCs; i++)
-        {
-            CreatedCharacters[i] = new CharacterCreationData
-            {
-                CharacterLevel = 1,
-                TargetLevel = 3
-            };
-        }
+        MakeEmptyRecords();
 
         // Root panel - dark overlay covering entire screen
         _overlayPanel = CreatePanel(canvas.transform, "CCOverlay",
@@ -249,6 +251,17 @@ public class CharacterCreationUI : MonoBehaviour
         BuildStepReview();
 
         ShowStep(Step.RollStats);
+    }
+
+    /// <summary>
+    /// Empty records for a new party. The start menu calls it once the session is chosen: the records made with the screen,
+    /// or after a defeat, are of the skirmish's level.
+    /// </summary>
+    public void MakeEmptyRecords()
+    {
+        CreatedCharacters = new CharacterCreationData[TotalPCs];
+        for (int i = 0; i < TotalPCs; i++)
+            CreatedCharacters[i] = new CharacterCreationData { CharacterLevel = 1, TargetLevel = StartingLevel };
     }
 
     // ========== STEP 1: ROLL STATS ==========
@@ -823,7 +836,7 @@ public class CharacterCreationUI : MonoBehaviour
         if (_selectedClass == null) return;
         CreatedCharacters[CurrentCharacterIndex].ClassName = _selectedClass;
         CreatedCharacters[CurrentCharacterIndex].CharacterLevel = 1;
-        CreatedCharacters[CurrentCharacterIndex].TargetLevel = 3;
+        CreatedCharacters[CurrentCharacterIndex].TargetLevel = StartingLevel;
         ShowStep(Step.ChooseAlignment);
     }
 
@@ -1523,9 +1536,8 @@ public class CharacterCreationUI : MonoBehaviour
             RangerRules.GrantAutomaticFeats(tempStats);
         }
 
-        // Characters at level 3 get 2 general feats (level 1 + level 3)
-        // Fighters also get 2 bonus feats (level 1 + level 2)
-        // Humans get 1 bonus feat at level 1
+        // Only the feats of 1st level are picked here (PHB p.22, Table 3-2; p.13): one for everybody, one more for a human,
+        // and the class's bonus feat. Those of later levels belong to the level-ups.
         // Note: InitFeats only grants truly automatic feats (Monk: Improved Unarmed Strike only).
         // All other feats — general, bonus, racial — are selected here.
 
@@ -1549,7 +1561,8 @@ public class CharacterCreationUI : MonoBehaviour
             if (isHuman)
             {
                 featTitle = $"Select General Feats + Human Bonus Feat ({generalFeats} total)";
-                featSubtitle = "Includes 2 general feats (Lvl 1 & 3) + 1 bonus Human feat — any feat you qualify for";
+                int everybodys = generalFeats - 1;
+                featSubtitle = $"Includes {everybodys} general feat{(everybodys == 1 ? "" : "s")} + 1 bonus human feat — any feat you qualify for";
             }
             else
             {
@@ -2102,7 +2115,7 @@ public class CharacterCreationUI : MonoBehaviour
         }
         finally
         {
-            Destroy(scratch);
+            DestroyImmediate(scratch);
         }
     }
 
@@ -2340,8 +2353,8 @@ public class CharacterCreationUI : MonoBehaviour
                             review += $"  • {spell.Name}\n";
                     }
                 }
-                review += "  Prepares from full 1st & 2nd level spell list each day.\n";
             }
+            review += FullListLine(data);
         }
 
         _reviewText.text = review;
@@ -2358,8 +2371,21 @@ public class CharacterCreationUI : MonoBehaviour
         // Default name
         if (string.IsNullOrEmpty(_nameInput.text))
         {
-            _nameInput.text = (CurrentCharacterIndex < DefaultNames.Length) ? DefaultNames[CurrentCharacterIndex] : $"Hero {CurrentCharacterIndex + 1}";
+            string suggested = (CurrentCharacterIndex < DefaultNames.Length) ? DefaultNames[CurrentCharacterIndex] : $"Hero {CurrentCharacterIndex + 1}";
+            _nameInput.text = ReadyMadeCharacters.FreeName(suggested, NamesBefore(CreatedCharacters, CurrentCharacterIndex));
         }
+    }
+
+    /// <summary>
+    /// The sheet's line for a cleric or druid, who prepares from the whole class list: the spell levels he has slots for,
+    /// by his class level and Wisdom (PHB p.32, p.35). Empty for other classes and for one who has none above 0 level.
+    /// </summary>
+    private static string FullListLine(CharacterCreationData data)
+    {
+        if (data.ClassName != "Cleric" && data.ClassName != "Druid") return "";
+        string[] ordinals = { "1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th" };
+        string levels = string.Join(" & ", ordinals.Where((_, i) => BonusSpellRules.CanCastLevel(data.ClassName, Mathf.Max(1, data.CharacterLevel), i + 1, data.FinalWIS)));
+        return levels.Length > 0 ? $"  Prepares from full {levels} level spell list each day.\n" : "";
     }
 
     private void OnCreateCharacter()
@@ -2687,7 +2713,7 @@ public class CharacterCreationUI : MonoBehaviour
             _premadeOverlayPanel.AddComponent<CanvasGroup>();
         }
 
-        string[] classKeys = { "Fighter", "Rogue", "Cleric", "Wizard", "Monk", "Barbarian", "Sorcerer", "Ranger", "Paladin", "Bard", "Druid" };
+        string[] classKeys = ReadyMadeCharacters.Classes;
         float panelH = 620f;
         float panelW = 520f;
 
@@ -2838,7 +2864,8 @@ public class CharacterCreationUI : MonoBehaviour
             return;
         }
 
-        var premadeData = _qsAvailableCharacters[className];
+        CharacterCreationData premadeData = ReadyMadeCharacters.Get(className, StartingLevel);
+        premadeData.CharacterName = ReadyMadeCharacters.FreeName(premadeData.CharacterName, NamesBefore(CreatedCharacters, CurrentCharacterIndex));
         premadeData.ComputeFinalStats();
         CreatedCharacters[CurrentCharacterIndex] = premadeData;
 
@@ -2868,26 +2895,18 @@ public class CharacterCreationUI : MonoBehaviour
 
     // ========== QUICK START SELECTION FLOW ==========
 
+    /// <summary>One ready-made character of each class, for the lists. A slot gets a record of its own (<see cref="ReadyMadeCharacters.Get"/>).</summary>
     private void InitializeQuickStartCharacters()
     {
         FeatDefinitions.Init();
         SpellDatabase.Init();
-        _qsAvailableCharacters = new Dictionary<string, CharacterCreationData>
-        {
-            { "Fighter", FighterClass.GetQuickStartCharacter() },
-            { "Rogue", RogueClass.GetQuickStartCharacter() },
-            { "Cleric", ClericClass.GetQuickStartCharacter() },
-            { "Wizard", WizardClass.GetQuickStartCharacter() },
-            { "Monk", MonkClass.GetQuickStartCharacter() },
-            { "Barbarian", BarbarianClass.GetQuickStartCharacter() },
-            { "Sorcerer", SorcererClass.GetQuickStartCharacter() },
-            { "Ranger", RangerClass.GetQuickStartCharacter() },
-            { "Paladin", PaladinClass.GetQuickStartCharacter() },
-            { "Bard", BardClass.GetQuickStartCharacter() },
-            { "Druid", DruidClass.GetQuickStartCharacter() }
-        };
-        Debug.Log($"[QuickStart] Initialized {_qsAvailableCharacters.Count} quick start characters");
+        _qsAvailableCharacters = ReadyMadeCharacters.Classes.ToDictionary(c => c, c => ReadyMadeCharacters.Get(c, StartingLevel));
+        Debug.Log($"[QuickStart] Initialized {_qsAvailableCharacters.Count} quick start characters of level {StartingLevel}");
     }
+
+    /// <summary>The names of the heroes in the slots before <paramref name="slot"/>.</summary>
+    private static IEnumerable<string> NamesBefore(CharacterCreationData[] party, int slot)
+        => party.Take(slot).Where(data => data != null).Select(data => data.CharacterName);
 
     /// <summary>
     /// Very Quick Start — instantly creates a party of 4 (Fighter, Rogue, Cleric, Wizard)
@@ -2925,8 +2944,14 @@ public class CharacterCreationUI : MonoBehaviour
     {
         Debug.Log("[CharCreation] Quick Start selection flow opened");
         InitializeQuickStartCharacters();
-        ShowQuickStartPartySize();
+        if (AsksPartySize)
+            ShowQuickStartPartySize();
+        else
+            OnPartySizeSelected(TotalPCs);
     }
+
+    /// <summary>A campaign's party has four members (the owner's decision W1); only the skirmish asks for the size.</summary>
+    private static bool AsksPartySize => Session.Mode == SessionMode.Skirmish;
 
     // --- Quick Start Overlay helper ---
     private void EnsureQSOverlay()
@@ -3057,7 +3082,13 @@ public class CharacterCreationUI : MonoBehaviour
         Button backBtn = MakeButton(panel.transform, "QSSlotBack",
             new Vector2(-100, bottomY), new Vector2(120, 40),
             "← Back", new Color(0.4f, 0.4f, 0.4f), Color.white, 16);
-        backBtn.onClick.AddListener(() => ShowQuickStartPartySize());
+        backBtn.onClick.AddListener(() =>
+        {
+            if (AsksPartySize)
+                ShowQuickStartPartySize();
+            else
+                HideQSOverlay();
+        });
 
         _qsStartGameButton = MakeButton(panel.transform, "QSStartGame",
             new Vector2(100, bottomY), new Vector2(200, 44),
@@ -3078,7 +3109,7 @@ public class CharacterCreationUI : MonoBehaviour
             if (_qsSlotLabels[i] == null) continue;
             if (_qsSelectedClasses[i] != null && _qsAvailableCharacters.ContainsKey(_qsSelectedClasses[i]))
             {
-                var ch = _qsAvailableCharacters[_qsSelectedClasses[i]];
+                var ch = _qsCharacters[i];
                 _qsSlotLabels[i].text = $"{ch.CharacterName} — {ch.RaceName} {ch.ClassName}";
                 _qsSlotLabels[i].color = Color.white;
 
@@ -3117,7 +3148,7 @@ public class CharacterCreationUI : MonoBehaviour
     {
         EnsureQSOverlay();
 
-        string[] classNames = { "Fighter", "Rogue", "Cleric", "Wizard", "Monk", "Barbarian" };
+        string[] classNames = ReadyMadeCharacters.Classes;
         float panelHeight = 120 + classNames.Length * 56;
 
         GameObject panel = CreatePanel(_qsOverlayPanel.transform, "QSClassDropdown",
@@ -3162,8 +3193,19 @@ public class CharacterCreationUI : MonoBehaviour
     private void OnClassSelectedForSlot(string className)
     {
         _qsSelectedClasses[_qsActiveSlot] = className;
-        _qsCharacters[_qsActiveSlot] = _qsAvailableCharacters[className];
+        _qsCharacters[_qsActiveSlot] = ReadyMadeCharacters.Get(className, StartingLevel);
+        NameSlotsApart();
         ShowCharacterPreview(_qsActiveSlot);
+    }
+
+    /// <summary>Gives each chosen hero his class's name, with a number where a slot before him has it.</summary>
+    private void NameSlotsApart()
+    {
+        for (int i = 0; i < _qsCharacters.Length; i++)
+        {
+            if (_qsCharacters[i] != null)
+                _qsCharacters[i].CharacterName = ReadyMadeCharacters.FreeName(_qsAvailableCharacters[_qsSelectedClasses[i]].CharacterName, NamesBefore(_qsCharacters, i));
+        }
     }
 
     private void ShowCharacterPreview(int slotIndex)
@@ -3264,6 +3306,7 @@ public class CharacterCreationUI : MonoBehaviour
         {
             _qsSelectedClasses[slotIndex] = null;
             _qsCharacters[slotIndex] = null;
+            NameSlotsApart();
             ShowQuickStartSlotSelection();
         });
     }
@@ -3326,14 +3369,10 @@ public class CharacterCreationUI : MonoBehaviour
         s += $"Speed: {(data.Race != null ? data.Race.BaseSpeedFeet : 30)} ft ({data.BaseSpeed} squares)\n\n";
 
         // Saves
-        int baseFort = 0, baseRef = 0, baseWill = 0;
-        if (classDef != null)
-        {
-            // Good save = +3 at level 3, Poor save = +1 at level 3
-            baseFort = classDef.GoodFortitude ? 3 : 1;
-            baseRef = classDef.GoodReflex ? 3 : 1;
-            baseWill = classDef.GoodWill ? 3 : 1;
-        }
+        int classLevel = Mathf.Max(1, data.CharacterLevel);
+        int baseFort = ClassProgression.GetClassBaseSave(data.ClassName, classLevel, SavingThrowType.Fortitude);
+        int baseRef = ClassProgression.GetClassBaseSave(data.ClassName, classLevel, SavingThrowType.Reflex);
+        int baseWill = ClassProgression.GetClassBaseSave(data.ClassName, classLevel, SavingThrowType.Will);
         s += "--- Saving Throws ---\n";
         s += $"Fortitude: {CharacterStats.FormatMod(baseFort + conMod)}   (base {baseFort} + {CharacterStats.FormatMod(conMod)} CON)\n";
         s += $"Reflex: {CharacterStats.FormatMod(baseRef + dexMod)}   (base {baseRef} + {CharacterStats.FormatMod(dexMod)} DEX)\n";
@@ -3380,7 +3419,8 @@ public class CharacterCreationUI : MonoBehaviour
         }
 
         // Spells (for casters)
-        if (classDef != null && classDef.IsSpellcaster && data.SelectedSpellIds != null && data.SelectedSpellIds.Count > 0)
+        string fullList = FullListLine(data);
+        if (classDef != null && classDef.IsSpellcaster && data.SelectedSpellIds != null && (data.SelectedSpellIds.Count > 0 || fullList.Length > 0))
         {
             SpellDatabase.Init();
             s += "--- Spells ---\n";
@@ -3407,9 +3447,7 @@ public class CharacterCreationUI : MonoBehaviour
                 s += "  Spellbook:\n";
                 foreach (string sp in higherSpells) s += sp + "\n";
             }
-            if (data.ClassName == "Cleric")
-                s += "  Prepares from full 1st & 2nd level spell list each day.\n";
-            s += "\n";
+            s += fullList + "\n";
         }
 
         return s;
@@ -3516,16 +3554,7 @@ public class CharacterCreationUI : MonoBehaviour
     /// </summary>
     public void ReopenForNewParty()
     {
-        CreatedCharacters = new CharacterCreationData[TotalPCs];
-        for (int i = 0; i < TotalPCs; i++)
-        {
-            CreatedCharacters[i] = new CharacterCreationData
-            {
-                CharacterLevel = 1,
-                TargetLevel = 3
-            };
-        }
-
+        MakeEmptyRecords();
         CurrentCharacterIndex = 0;
         IsComplete = false;
         HideQSOverlay();

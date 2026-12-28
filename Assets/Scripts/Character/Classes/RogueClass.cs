@@ -78,7 +78,7 @@ public class RogueClass : ICharacterClass
     // UI
     public Color TitleColor => new Color(0.5f, 0.8f, 0.5f);
     public Color ButtonColor => new Color(0.2f, 0.4f, 0.2f);
-    public string InfoText => "Hit Die: d6 | BAB: +2 (3/4)\nGood Saves: Reflex\n\u2022 Sneak Attack +2d6, Evasion\nEquipment: Leather Armor, Short Sword, Light Crossbow";
+    public string InfoText => "Hit Die: d6 | BAB: 3/4\nGood Saves: Reflex\n\u2022 Sneak Attack (+1d6 every 2 levels), Evasion (L2)\nEquipment: Leather Armor, Short Sword, Light Crossbow";
 
     // Class Features
     // D&D 3.5e PHB p.49-51: Rogues do NOT receive any automatic feats.

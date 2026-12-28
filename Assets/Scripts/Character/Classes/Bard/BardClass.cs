@@ -91,7 +91,7 @@ public class BardClass : ICharacterClass
     public Color ButtonColor => new Color(0.35f, 0.18f, 0.45f);
     // Class-selection text lists only what works (CHR-053): bardic music to 8th level needs Perform ranks (3; 6 for Inspire
     // Competence, 9 for Suggestion); bardic knowledge is data only (the game has no lore checks).
-    public string InfoText => "Hit Die: d6 | BAB: +2 (3/4)\nGood Saves: Reflex, Will\n• Bardic Music (needs Perform ranks): Countersong, Fascinate, Inspire Courage, Inspire Competence (3rd), Suggestion (6th)\n• Spontaneous Arcane Spells (CHA)\n• 6 skill points per level\nNot yet implemented: bardic knowledge checks, Inspire Greatness and the later songs";
+    public string InfoText => "Hit Die: d6 | BAB: 3/4\nGood Saves: Reflex, Will\n• Bardic Music (needs Perform ranks): Countersong, Fascinate, Inspire Courage, Inspire Competence (3rd), Suggestion (6th)\n• Spontaneous Arcane Spells (CHA)\n• 6 skill points per level\nNot yet implemented: bardic knowledge checks, Inspire Greatness and the later songs";
 
     // Class Features
     // D&D 3.5e PHB p.28: Bards do NOT receive any automatic feats.

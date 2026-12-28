@@ -27,7 +27,7 @@ public class StartMenuUI : MonoBehaviour
 
         AddText("Title", "D&D 3.5 TACTICAL COMBAT", 40, 230f, 60f, new Color(1f, 0.85f, 0.4f));
         AddMenuButton("NewCampaign", "New campaign", 90f, new Color(0.2f, 0.45f, 0.25f), () => Choose(SessionMode.Campaign));
-        AddText("NewCampaignHint", "One party, from fight to fight.", 16, 42f, 26f, UITheme.TextNormal);
+        AddText("NewCampaignHint", "Four heroes of 1st level, from fight to fight.", 16, 42f, 26f, UITheme.TextNormal);
         AddMenuButton("Skirmish", "Skirmish (practice and test fights)", -30f, new Color(0.2f, 0.35f, 0.55f), () => Choose(SessionMode.Skirmish));
         AddText("SkirmishHint", "Single fights of your choice, and the test encounters.", 16, -78f, 26f, UITheme.TextNormal);
         AddMenuButton("Quit", "Quit", -160f, new Color(0.45f, 0.2f, 0.2f), () => _gm.ExitCombatLoopToMenu());
@@ -54,10 +54,12 @@ public class StartMenuUI : MonoBehaviour
             _panel.SetActive(false);
     }
 
-    /// <summary>The mode is set and its session begins; the creation screen under the menu makes the party.</summary>
+    /// <summary>The mode is set and its session begins; the creation screen under the menu makes the party, of the session's level.</summary>
     private void Choose(SessionMode mode)
     {
         _gm.BeginSession(mode);
+        if (_gm.CharacterCreationUI != null)
+            _gm.CharacterCreationUI.MakeEmptyRecords();
         Close();
     }
 

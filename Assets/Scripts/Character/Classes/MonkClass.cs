@@ -67,7 +67,7 @@ public class MonkClass : ICharacterClass
     // UI
     public Color TitleColor => new Color(0.4f, 0.7f, 0.9f);
     public Color ButtonColor => new Color(0.15f, 0.35f, 0.5f);
-    public string InfoText => "Hit Die: d8 | BAB: +2 (3/4)\nGood Saves: Fort, Ref, Will\n\u2022 Flurry of Blows, +WIS to AC\nEquipment: Quarterstaff, Sling";
+    public string InfoText => "Hit Die: d8 | BAB: 3/4\nGood Saves: Fort, Ref, Will\n\u2022 Flurry of Blows, +WIS to AC\nEquipment: Quarterstaff, Sling";
 
     // Class Features — D&D 3.5e PHB p.40, Table 3-10
     // AUTOMATIC feat at 1st level:

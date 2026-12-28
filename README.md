@@ -78,11 +78,11 @@ After a victory you get DMG treasure by EL (coins go straight to party gold; gem
 2. In Unity Hub, choose Add, select the clone folder, and open it with 6000.4.0f1. The first import takes a while.
 3. Open `Assets/Scenes/MainScene.unity`. It contains only `Main Camera` and `GameBootstrap`.
 4. Press Play. `SceneBootstrap.Awake` (`Assets/Scripts/_Core/SceneBootstrap.cs`) builds the grid, characters, UI and `GameManager` at runtime.
-5. In the start menu, choose **New campaign** (one party, from fight to fight) or **Skirmish** (practice and test fights). Until more of the gameplay loop is built, both play alike.
+5. In the start menu, choose **New campaign** (four heroes of 1st level, from fight to fight) or **Skirmish** (practice and test fights, with a 3rd-level party). Until more of the gameplay loop is built, both play alike but for the level.
 6. On the character creation screen, do one of the following:
-   - **Play Now!** gives an instant level-3 Fighter/Rogue/Cleric/Wizard party.
-   - **Quick Start** lets you pick one to four pre-made characters by class.
-   - Build four characters step by step.
+   - **Play Now!** gives an instant Fighter/Rogue/Cleric/Wizard party.
+   - **Quick Start** lets you pick pre-made characters from all eleven classes: four in a campaign, one to four in a skirmish.
+   - Build four characters step by step, or choose a pre-made one for some of them.
 
 `.meta` files are committed (since 2026-10-03), so the scene's reference to `SceneBootstrap` resolves on a fresh clone. If you add or move scripts outside Unity, open the project in Unity before committing so it creates or keeps the matching `.meta` files, and commit them with the scripts.
 

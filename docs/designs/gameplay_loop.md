@@ -2,7 +2,7 @@
 
 ## 1. Status
 
-> Status (2026-12-27): **being built. Launched by the owner on 2026-12-27; re-anchored on 15a8ba42 the same day; steps 1 to 14 are built and step 15, the midpoint regression, closed block 1 on 2026-12-28 (everything passes, no old hash moved, baseline B equal; `docs/TESTING.md` 3.2); of block 2 steps 16 and 17 are built (2026-12-28); the others are not built.** The code was read on master 92865c31, and since then only documents changed (this plan and the lines that point to it), so the line numbers still hold: every file, line, member and issue named here was looked up again at 15a8ba42 (that it is there, not every statement about it). Corrected in the re-anchoring: the reflection list and the input pin (8.0), the counter list of step 29, the callers in step 36, the death sites of step 45, and the launch baseline (section 10). The compile check gives 0 errors and 464 warnings. Nothing here is verified in Play mode until its step is built. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
+> Status (2026-12-27): **being built. Launched by the owner on 2026-12-27; re-anchored on 15a8ba42 the same day; steps 1 to 14 are built and step 15, the midpoint regression, closed block 1 on 2026-12-28 (everything passes, no old hash moved, baseline B equal; `docs/TESTING.md` 3.2); of block 2 steps 16 to 18 are built (2026-12-28); the others are not built.** The code was read on master 92865c31, and since then only documents changed (this plan and the lines that point to it), so the line numbers still hold: every file, line, member and issue named here was looked up again at 15a8ba42 (that it is there, not every statement about it). Corrected in the re-anchoring: the reflection list and the input pin (8.0), the counter list of step 29, the callers in step 36, the death sites of step 45, and the launch baseline (section 10). The compile check gives 0 errors and 464 warnings. Nothing here is verified in Play mode until its step is built. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
 
 58 steps in six blocks. When they are built, the loop can be played as the owner defined it: a 1st-level party of four, days of three or four hidden fights with up to two hours between them, and a day off in town where everything costs what the books say.
 
@@ -612,7 +612,7 @@ The 1st-level record copies name, race, scores, alignment, deity and domains of 
 > - *An exception in a window* fails that character with the level and the answers so far; the others still run.
 > - *It does not see*: the weapon feats beyond Exotic Weapon Proficiency and the feats that name a skill or a school, Toughness at a level-up (`LevelUpPickerTests` has it), rolled hit points, and the texts of any window but the summary.
 > - *To renew named lines*: run the suite; on a difference it writes the whole record to `Logs/TestRunner/level-up-golden.txt`, and the lists offered to `level-up-offers.txt` beside it. Both are deleted when a run starts.
-> - *Filed*: SPL-578 (**the ready-made 1st-level bard cannot cast his cantrips; mend it before step 18 at the latest**), SPL-579, SPL-580.
+> - *Filed*: SPL-578 (the ready-made 1st-level bard could not cast his cantrips; mended in step 18), SPL-579, SPL-580.
 
 **Goal.** Record what today's level-up windows produce for every class, before anything moves. The record includes today's faults; later steps change named lines of it.
 
@@ -1457,6 +1457,16 @@ public static class PurseOf { public static Purse Of(CharacterStats s); }   // t
 **Risks.** `OnConfirmClass` sets the level again (CCUI:822-823). A missed place gives one 3rd-level hero in a 1st-level party.
 
 **Needs.** Step 1, step 17, and steps 10 and 11: the first level-ups of every campaign now run in play.
+
+> **Built 2026-12-28,** whole, a light step; the runs are in `docs/TESTING.md` 3.2. No hash moved. What to know:
+>
+> - *Where:* the number is `CampaignState.StartingLevel`, by the mode; `CharacterCreationUI.StartingLevel` only reads it, so there is nothing to set or forget. `StartMenuUI.Choose` calls `CharacterCreationUI.MakeEmptyRecords` after `BeginSession`. A choice does it, not every closing of the menu: `CompleteWithParty` closes the menu too, when the records are already the party.
+> - *Step 48* asks for a level of its own. `StartingLevel` is read in `MakeEmptyRecords`, `OnConfirmClass`, `InitializeQuickStartCharacters`, `OnClassSelectedForSlot` and `OnPremadeCharacterSelected`.
+> - *Names:* `ReadyMadeCharacters.FreeName` gives "Aldric II". The ready-made sorcerer and ranger are both called Kael and are told apart the same way, and so is the name the last screen suggests for a hero built step by step. A name the player types stays as it is.
+> - *Records:* `_qsAvailableCharacters` is only for the lists; each slot gets a new record from `ReadyMadeCharacters.Get`.
+> - *Texts beyond the plan:* the druid's sheet has the line about the whole spell list too, and it follows Wisdom as well as the level. A 1st-level cleric or druid picks no spells at creation, so without the line his sheet would have no word on spells.
+> - *Beyond the plan, from step 3's note:* SPL-578 is closed. `SpellcastingComponent.LearnSpontaneousAtInit` keeps a known spell by its own id, also when a class alias names it, so the ready-made 1st-level bard can cast his four cantrips and no level-up offers him one of them again. Five lines of the golden record of level-ups moved, all of "Bard 1" (its start, "to 2 offered", and three lines of "to 3").
+> - *The suite* `Tests/UI/CampaignCreationTests.cs` builds one hero step by step in each mode, not more: the feat picker's old rows stay to the frame's end, and each further list took twice as long.
 
 ### 19. Starting kits as data (`frame-kit-rules`)
 
@@ -2579,7 +2589,7 @@ void AssignPlaces(IReadOnlyList<CampaignMember> four);        // refuses while a
 
 **Change.**
 1. Cut the loop body out as `BuildCharacter(CharacterController target, CharacterCreationData data, int place)`. `SetupCreatedCharacters` calls it. PURE; its own commit.
-2. `CharacterCreationUI.OpenForOne(int level, string defaultName, Action<CharacterCreationData> done, Action cancel)`: the number of heroes becomes a field, 1 here. `OnConfirmClass` (:823) reads the level instead of writing 3. Quick Start's party size and Play Now are hidden in this mode; one ready-made character can be picked.
+2. `CharacterCreationUI.OpenForOne(int level, string defaultName, Action<CharacterCreationData> done, Action cancel)`: the number of heroes becomes a field, 1 here. `OnConfirmClass` reads the level (since step 18 `StartingLevel`; here the recruit's own). Quick Start's party size and Play Now are hidden in this mode; one ready-made character can be picked.
 3. `RecruitRules`: `LevelFor(Fallen f)` = max(1, `LevelAtDeath` - 1); `Refusal(f, now)`: a recruit was already taken for this death, or the dead one was raised meanwhile; the purse is not asked (W4); `StartingXp(level)` = `ExperienceCalculator.GetXPForLevel`.
 4. **Both prices side by side (R37).** `RaisePrice.CheapestCp(fallen, now)` is the price of the cheapest raise that could bring this character back: of raise dead, reincarnate and resurrection those that `DeadRules.Refusal` (step 45) still allows and that the party can really get at that moment, each at what it would cost the purse (a hired spell at the town's price, a scroll from the store, a member's own casting at its material). It refuses nothing and is only shown: beside the recruit stands "a raise costs 1,280 gp and the party has 1,900", or "no spell can bring this character back any more". Until steps 50 to 53 exist no raise can be had, so the list is empty and the line says so; each of those steps adds its line here.
 5. The flow: order between the fights or on the day off; create at once; the level-ups run through the usual windows (steps 6, 7), with full spell slots since these are creation levels (step 36, point 6); the member object of step 46 is made; it enters the living members **at the next dawn** (R38).

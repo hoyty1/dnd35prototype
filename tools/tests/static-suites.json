@@ -869,11 +869,11 @@
       "needs": "play",
       "skip": "",
       "expectThrow": "",
-      "passed": 232,
+      "passed": 242,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "Gameplay loop step 1 (2026-12-27): the eleven ready-made characters of 1st level (ReadyMadeCharacters; PHB p.26-58, the starting packages), each built through GameManager.SetupCreatedCharacters into the suite's own controller (Harness_BuildCreatedCharacter): exactly the plan's feats, ranks and spells, no skill point left, feat prerequisites, no placeholder among the chosen spells, every slot filled, hit points, Weapon Focus in the attack bonus, 0 XP, nothing pending; the 3rd-level records stay the class files' own; the first party slot and its panel's icon untouched."
+      "notes": "Gameplay loop step 1 (2026-12-27): the eleven ready-made characters of 1st level (ReadyMadeCharacters; PHB p.26-58, the starting packages), each built through GameManager.SetupCreatedCharacters into the suite's own controller (Harness_BuildCreatedCharacter): exactly the plan's feats, ranks and spells, no skill point left, feat prerequisites, no placeholder among the chosen spells, every slot filled, hit points, Weapon Focus in the attack bonus, 0 XP, nothing pending; the 3rd-level records stay the class files' own; the first party slot and its panel's icon untouched. Since step 18 (2026-12-28, SPL-578) the sorcerer and the bard know their spells by the spells' own ids and can cast each of them."
     },
     {
       "type": "Tests.Classes.NPCTemplateSystemTests",
@@ -2883,6 +2883,17 @@
       "notes": "Grouped AI turns step 3 (gt-token-view, NEUTRAL; added 2026-11-24): every token renders through its mirror view TokenView (UI/Presentation/TokenView.cs). The view is its own root GameObject without a CharacterController, the model's SpriteRenderer has forceRenderingOff and the view's own renderer is drawn, nothing is parented to the model; after the view's LateUpdate (called by reflection, the suites are synchronous) it has the model's sprite, colour, enabled, flipX, flipY, sorting order, position and lossy scale (IsSyncedWithModel), a later change waits for the next LateUpdate; an inactive model hides the view's Body while the root stays active; a destroyed model releases the view (CharacterController.OnDestroy) and a view whose model vanished without that release is released by LateUpdate; the StatusEffectIndicator container (Start by reflection) and the summon aura, duration bar (SetDuration 3 of 6 sizes the fill 0.48) and [S] badge sit on the view's Body, EnsureSummonVisual and SummonVisual reach one visual through the controller, ClearSummonVisual drops it at once (DestroyImmediate) and the next EnsureSummonVisual is a fresh visual, and EnsureSummonVisual copies a reactivation first so the Body is active; a lost status icon container is rebuilt on the view by LateUpdate without an exception; a reused enemy pool slot (GameManager.CreateNPCPoolSlot, two spawns through InitializeNPCFromDefinition, CRE-046) keeps its view, shows the new creature's sprite and loses the old summon visual; a Flaming Sphere draws its quads on its own sprite-less view, which follows its moves and its destruction. Play only (Awake must run). 50/50 in its first Play pass (20261124T153125Z-play); 54/54 after the review fixes (4 assertions added, 2026-11-24)."
     },
     {
+      "type": "Tests.UI.CampaignCreationTests",
+      "needs": "play",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 117,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Gameplay loop step 18 (2026-12-28, UI-070; PHB p.13, p.22): the level a new party starts at. Through the buttons of the start menu and the creation screen, once in a campaign and once in the skirmish: Play Now!, Quick Start with all eleven classes, and a party of three ready-made heroes and one built step by step. In a campaign four characters of 1st level with 0 XP and no level waiting, in the skirmish 3rd level; the ready-made records are compared field by field with ReadyMadeCharacters.Get. Also the names and records of two heroes of one class, Quick Start's party of four in a campaign, the preview's saves and spell line, the human's feat text, and that the ready-made sorcerer and bard can cast every spell they know (SPL-578). Needs a scene GameManager; it puts the session and the screens back."
+    },
+    {
       "type": "Tests.UI.CombatPresentationTests",
       "needs": "play",
       "skip": "",
@@ -2902,7 +2913,7 @@
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "Gameplay loop step 3 (2026-12-27): the golden record of the level-up windows. The eleven ready-made characters of 1st level go to 8th level by level through LevelUpUI and the panels of CharacterCreationManager, driven through their buttons by one fixed rule, and seven mixed or special rows (fighter/wizard, cleric/specialist wizard with a familiar, fighter/cleric, rogue/monk, sorcerer/bard with saved skill points, a ranger with two levels at once, a wizard who takes the last spells offered): for each level what the summary shows, what each list offered (rows, rows that can be picked, checksum), what the windows asked with the answers, and what changed on the character (Tests.Utilities.CharacterDump), compared line by line with the text stored in the test. It pins today's faults too (CHR-007, CHR-012, CHR-116, CHR-216, SPL-039, SPL-578 to SPL-580); no line is a ruling. On a difference the run's record goes to Logs/TestRunner/level-up-golden.txt and the lists behind the checksums to level-up-offers.txt. About 11 s; needs a scene GameManager. Step 10 (2026-12-27) renewed 84 lines: the bonus feats at the printed class levels with what follows from the pick, the points the summary shows for a new class, the point of an Intelligence raised at the same level."
+      "notes": "Gameplay loop step 3 (2026-12-27): the golden record of the level-up windows. The eleven ready-made characters of 1st level go to 8th level by level through LevelUpUI and the panels of CharacterCreationManager, driven through their buttons by one fixed rule, and seven mixed or special rows (fighter/wizard, cleric/specialist wizard with a familiar, fighter/cleric, rogue/monk, sorcerer/bard with saved skill points, a ranger with two levels at once, a wizard who takes the last spells offered): for each level what the summary shows, what each list offered (rows, rows that can be picked, checksum), what the windows asked with the answers, and what changed on the character (Tests.Utilities.CharacterDump), compared line by line with the text stored in the test. It pins today's faults too (CHR-007, CHR-012, CHR-116, CHR-216, SPL-039, SPL-579, SPL-580); no line is a ruling. On a difference the run's record goes to Logs/TestRunner/level-up-golden.txt and the lists behind the checksums to level-up-offers.txt. About 11 s; needs a scene GameManager. Step 10 (2026-12-27) renewed 84 lines: the bonus feats at the printed class levels with what follows from the pick, the points the summary shows for a new class, the point of an Intelligence raised at the same level. Step 18 (2026-12-28) renewed five lines of Bard 1: his cantrips stand under the spells' own ids and are not offered again (SPL-578)."
     },
     {
       "type": "Tests.UI.LevelUpPickerTests",
