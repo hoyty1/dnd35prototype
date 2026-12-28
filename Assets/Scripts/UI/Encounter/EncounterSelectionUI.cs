@@ -47,6 +47,9 @@ public class EncounterSelectionUI : MonoBehaviour
     /// <summary>How many characters the list was opened for (tests).</summary>
     internal int Harness_PartySize => _partySize;
 
+    /// <summary>The party level its cards and the DMG tables' screen go by (tests).</summary>
+    internal int Harness_PartyLevel => _partyAverageLevel;
+
     /// <summary>Whether the open list says that the chosen encounter did not start (tests).</summary>
     internal bool Harness_SaysNothingToFight => _descriptionText != null && _descriptionText.text == NothingToFightText;
 

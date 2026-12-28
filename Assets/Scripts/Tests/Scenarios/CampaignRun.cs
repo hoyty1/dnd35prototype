@@ -334,10 +334,6 @@ namespace Tests.Scenarios
             job.Def = Def.ForLeg(leg.Number);
         }
 
-        /// <summary>The average level of <paramref name="party"/>, rounded as the game rounds it (GameManager.GetCurrentPartyAverageLevel).</summary>
-        public static int PartyLevel(List<HeroRecord> party)
-            => party.Count == 0 ? 1 : Mathf.Max(1, Mathf.RoundToInt((float)party.Sum(h => h.Level) / party.Count));
-
         public JsonObj ToJson()
         {
             LegRecord last = Legs.LastOrDefault();

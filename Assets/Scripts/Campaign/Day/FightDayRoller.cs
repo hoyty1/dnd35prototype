@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using Random = UnityEngine.Random;
 
@@ -16,12 +17,15 @@ public static class FightDayRoller
     /// The party's level: the average of its members' levels (DMG p.48), rounded down like every fraction (PHB p.304; delegated
     /// RAW reading R30), at least 1. The caller names who counts.
     /// </summary>
-    public static int PartyLevel(IEnumerable<CharacterStats> living)
+    public static int PartyLevel(IEnumerable<CharacterStats> living) => PartyLevel(living.Select(member => member.Level));
+
+    /// <summary>The same from the members' levels. The one place that rounds a party's level, for the skirmish too.</summary>
+    public static int PartyLevel(IEnumerable<int> levels)
     {
         int total = 0, count = 0;
-        foreach (CharacterStats member in living)
+        foreach (int level in levels)
         {
-            total += member.Level;
+            total += level;
             count++;
         }
         return count == 0 ? 1 : Mathf.Max(1, total / count);

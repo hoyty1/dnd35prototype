@@ -1680,25 +1680,17 @@ public static class ChallengeRatingUtils
         return value.ToString("0.##", CultureInfo.InvariantCulture);
     }
 
+    /// <summary>
+    /// The party's level (FightDayRoller.PartyLevel, rounded down), shifted by the party's size, which the DMG does not do (ENC-035).
+    /// </summary>
     public static int CalculateAPL(IList<int> partyLevels, int partySize)
     {
         if (partyLevels == null || partyLevels.Count == 0)
             return 1;
 
-        int total = 0;
-        int counted = 0;
-        for (int i = 0; i < partyLevels.Count; i++)
-        {
-            total += Mathf.Max(1, partyLevels[i]);
-            counted++;
-        }
+        int apl = FightDayRoller.PartyLevel(partyLevels);
 
-        if (counted == 0)
-            return 1;
-
-        int apl = Mathf.Max(1, Mathf.RoundToInt((float)total / counted));
-
-        int effectivePartySize = partySize > 0 ? partySize : counted;
+        int effectivePartySize = partySize > 0 ? partySize : partyLevels.Count;
         if (effectivePartySize < 4)
             apl = Mathf.Max(1, apl - 1);
         else if (effectivePartySize > 6)

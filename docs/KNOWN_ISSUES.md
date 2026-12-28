@@ -35,7 +35,7 @@ Entries per section:
 | [Spells and metamagic](issues/SPL.md) | SPL | 0 | 131 | 318 | 449 | SPL-582 |
 | [Characters, feats and classes](issues/CHR.md) | CHR | 0 | 58 | 140 | 198 | CHR-270 |
 | [Creatures, templates and summoning](issues/CRE.md) | CRE | 0 | 224 | 168 | 392 | CRE-487 |
-| [Encounters](issues/ENC.md) | ENC | 0 | 17 | 41 | 58 | ENC-067 |
+| [Encounters](issues/ENC.md) | ENC | 0 | 17 | 41 | 58 | ENC-068 |
 | [Items, store, crafting and treasure](issues/ITM.md) | ITM | 0 | 110 | 332 | 442 | ITM-562 |
 | [AI](issues/AI.md) | AI | 0 | 5 | 75 | 80 | AI-134 |
 | [UI](issues/UI.md) | UI | 0 | 4 | 68 | 72 | UI-078 |

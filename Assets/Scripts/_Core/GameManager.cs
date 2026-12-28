@@ -1498,25 +1498,8 @@ public partial class GameManager : MonoBehaviour
 
     internal int GetCurrentPartyAverageLevel()
     {
-        if (PCs == null || PCs.Count == 0)
-            return 3;
-
-        int total = 0;
-        int count = 0;
-        for (int i = 0; i < PCs.Count; i++)
-        {
-            CharacterController pc = PCs[i];
-            if (pc == null || pc.Stats == null)
-                continue;
-
-            total += Mathf.Max(1, pc.Stats.Level);
-            count++;
-        }
-
-        if (count == 0)
-            return 3;
-
-        return Mathf.Max(1, Mathf.RoundToInt((float)total / count));
+        List<int> levels = GetCurrentPartyLevels();
+        return levels.Count == 0 ? 3 : FightDayRoller.PartyLevel(levels);
     }
 
     private List<int> GetCurrentPartyLevels()

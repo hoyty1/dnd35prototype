@@ -12,8 +12,8 @@ namespace Tests.Campaign
 /// <summary>
 /// A fight day rolled ahead (FightDayRoller, HeldEncounter, HeldEncounterTruth; gameplay loop step 22): how many fights and
 /// from which table, that no day has a fight without creatures or with too few, and that what is learned about a held fight is
-/// true when it begins: preparing any row of the tables twice gives the same stat blocks and rolls nothing. Play only for the
-/// last part, a held druid placed on the field with the wand whose charges are rolled there.
+/// true when it begins: preparing any row of the tables twice gives the same stat blocks and rolls nothing. Play only for
+/// the skirmish party's level and for a held druid placed on the field with the wand whose charges are rolled there.
 /// </summary>
 public static class FightDayTests
 {
@@ -46,7 +46,11 @@ public static class FightDayTests
             if (gm == null || gm.Grid == null)
                 Assert(false, "Placing a held fight needs Play mode with a scene GameManager and grid");
             else
-                gm.Harness_KeepScreens(() => gm.Harness_KeepSession(() => CampaignStateTests.WithParty(gm, party => TestWandCharges(gm))));
+                gm.Harness_KeepScreens(() => gm.Harness_KeepSession(() => CampaignStateTests.WithParty(gm, party =>
+                {
+                    TestSkirmishLevel(gm);
+                    TestWandCharges(gm);
+                })));
         }
         finally
         {
@@ -141,6 +145,19 @@ public static class FightDayTests
             Assert(day.Fights.Select(f => f.Id).SequenceEqual(Enumerable.Range(1, fights).Select(n => "day-4/fight-" + n)), "Each fight has an id of its own", string.Join(", ", day.Fights.Select(f => f.Id)));
         }
         Assert(FightDayRoller.PartyLevel(Party()) == 1, "Nobody at all counts as level 1");
+    }
+
+    /// <summary>The skirmish goes by the same number: its encounter list, whose level opens the DMG tables' screen, and GameManager.</summary>
+    private static void TestSkirmishLevel(GameManager gm)
+    {
+        foreach ((int last, int level) in new[] { (3, 1), (1, 1) }) // 1.5 was 2 when a half went to the even number
+        {
+            gm.Harness_SetupPartyFromCreation(new[] { ReadyMadeCharacters.Get("Fighter", 1), ReadyMadeCharacters.Get("Rogue", 1), ReadyMadeCharacters.Get("Cleric", 1), ReadyMadeCharacters.Get("Wizard", last) });
+            gm.PromptEncounterSelection();
+            string levels = string.Join(", ", gm.PCs.Select(c => c.Stats.Level));
+            Assert(levels == "1, 1, 1, " + last && gm.GetCurrentPartyAverageLevel() == level && gm.EncounterSelectionUI.Harness_PartyLevel == level,
+                $"A skirmish party of levels 1, 1, 1, {last} is of level {level}", $"({levels}: game {gm.GetCurrentPartyAverageLevel()}, list {gm.EncounterSelectionUI.Harness_PartyLevel})");
+        }
     }
 
     private static void TestDaysOfEveryLevel()

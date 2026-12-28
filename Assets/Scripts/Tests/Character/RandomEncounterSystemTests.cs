@@ -50,6 +50,10 @@ public static class RandomEncounterSystemTests
         int aplStandard = ChallengeRatingUtils.CalculateAPL(new List<int> { 5, 5, 5, 5 }, 4);
         Assert(aplStandard == 5, "APL baseline (4 PCs, no size adjustment)", $"expected 5, got {aplStandard}");
 
+        int aplUneven = ChallengeRatingUtils.CalculateAPL(new List<int> { 3, 3, 3, 2 }, 4);
+        int aplHalf = ChallengeRatingUtils.CalculateAPL(new List<int> { 4, 4, 3, 3 }, 4);
+        Assert(aplUneven == 2 && aplHalf == 3, "APL is rounded down (PHB p.304)", $"expected 2 and 3, got {aplUneven} and {aplHalf}");
+
         int aplSmallParty = ChallengeRatingUtils.CalculateAPL(new List<int> { 5, 5, 5 }, 3);
         Assert(aplSmallParty == 4, "APL small party adjustment (<4 subtracts 1)", $"expected 4, got {aplSmallParty}");
 

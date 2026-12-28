@@ -1809,7 +1809,7 @@ namespace Tests.Scenarios
                 Information = job.Information, Index = job.Index, MaxRounds = job.MaxRounds, WallCapSeconds = job.WallCapSeconds,
                 Options = job.Options, Runner = this
             };
-            campaign.Enter(next, campaign.NextLeg(job.Leg, CampaignRun.PartyLevel(record.HandedOver)));
+            campaign.Enter(next, campaign.NextLeg(job.Leg, FightDayRoller.PartyLevel(record.HandedOver.Select(h => h.Level))));
             Jobs.Insert(JobIndex + 1, next);
             job.CampaignGoesOn = true;
             _watched = next; // this leg's record is written: what comes until the next fight starts is the next leg's

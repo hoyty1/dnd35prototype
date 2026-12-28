@@ -715,7 +715,7 @@
       "needs": "either",
       "skip": "",
       "expectThrow": "",
-      "passed": 514,
+      "passed": 519,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
@@ -825,11 +825,11 @@
       "needs": "play",
       "skip": "",
       "expectThrow": "",
-      "passed": 38,
+      "passed": 40,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "Gameplay loop step 22 (2026-12-28): a fight day rolled ahead (FightDayRoller, HeldEncounter, HeldEncounterTruth). The party's level, rounded down (PHB p.304), and three or four fights on its table; 200 days at each level 1 to 8 without an empty or a short fight and with no dice left in the definitions; the row whose creature the game lacks (level 6, d% 53-54, ENC-005) rolled again, and an error after 20 such rolls; every one of the 238 rows prepared twice gives equal stat blocks, field by field, rolls no die and leaves NPCDatabase as it was: the guard of the promise that what is learned about a held fight is true when it begins; a level gained after the roll changes nothing; CampaignState.NextDay goes when a campaign starts over. With a scene GameManager: a held druid placed on the field is who the look told, his wand has the same charges for the same SpawnSeed, and the game's dice go on where they were."
+      "notes": "Gameplay loop step 22 (2026-12-28): a fight day rolled ahead (FightDayRoller, HeldEncounter, HeldEncounterTruth). The party's level, rounded down (PHB p.304), and three or four fights on its table; 200 days at each level 1 to 8 without an empty or a short fight and with no dice left in the definitions; the row whose creature the game lacks (level 6, d% 53-54, ENC-005) rolled again, and an error after 20 such rolls; every one of the 238 rows prepared twice gives equal stat blocks, field by field, rolls no die and leaves NPCDatabase as it was: the guard of the promise that what is learned about a held fight is true when it begins; a level gained after the roll changes nothing; CampaignState.NextDay goes when a campaign starts over. With a scene GameManager: a held druid placed on the field is who the look told, his wand has the same charges for the same SpawnSeed, and the game's dice go on where they were. A skirmish party of levels 1, 1, 1 and 3 is of level 1 in GameManager and in the encounter list (part 2)."
     },
     {
       "type": "Tests.Campaign.LevelUpRulesTests",

@@ -186,11 +186,11 @@ For NPC groups, `EncounterCreatureEntry.TemplateClass` / `TemplateLevel` come fr
 
 ### 4.1 What the DMG does
 
-DMG ch.3 ("Encounter Level"): a single creature's EL equals its CR; each doubling of the number of same-CR creatures adds 2 to the EL (two = CR + 2, four = CR + 4); mixed groups are combined by equivalent value. An encounter whose EL equals the party level is a challenging one, expected to use roughly a fifth of the party's resources, and the DMG recommends a mix of easier and harder encounters. The party level is the average character level, adjusted for parties smaller or larger than four. Check the exact tables and thresholds in DMG ch.3 before encoding them; they were not re-checked for this doc.
+DMG ch.3 ("Encounter Level"): a single creature's EL equals its CR; each doubling of the number of same-CR creatures adds 2 to the EL (two = CR + 2, four = CR + 4); mixed groups are combined by equivalent value. An encounter whose EL equals the party level is a challenging one, expected to use roughly a fifth of the party's resources, and the DMG recommends a mix of easier and harder encounters. The party's level is the plain average of its members' levels, whatever their number (DMG p.48, re-read 2026-12-28; the code's shift by size is ENC-035). Check the exact tables and thresholds in DMG ch.3 before encoding them; the rest was not re-checked for this doc.
 
 ### 4.2 What the code does
 
-There are five EL calculations and three APL calculations, and they disagree (ENC-013, CRE-027 for the CR parsers):
+There are five EL calculations, and they disagree (ENC-013, CRE-027 for the CR parsers); the party's level is rounded in one place since gameplay loop step 22 (APL, below the table):
 
 | Function | Used for | Formula |
 |---|---|---|
@@ -204,7 +204,7 @@ Deviations from the DMG: the 1 + ceil(log2 n) rule gives four creatures CR + 3 i
 
 `ChallengeRatingUtils.CrToXp` is commented as the "DMG 3.5e XP table" but is not a DMG table (not re-checked against the book; it does not match the DMG ch.2 XP award table at any character level). It maps CR 1-3 to 300/600/900 and CR 4-20 to 1,200, 1,600, 2,400, 3,200, 4,800 ... 307,200 (doubling every two CRs), with fractions 1/10 to 1/2 at 15-150. It feeds the mixed-group EL above, the generator's "Total XP" line, preset-card tiers and the session XP statistic. It does not affect XP awards.
 
-APL: `ChallengeRatingUtils.CalculateAPL` rounds the average, subtracts 1 for fewer than 4 PCs and adds 1 for more than 6. `ExperienceCalculator` uses no APL since CHR-004 (2026-10-14): XP is looked up per character level. `EncounterService.CalculateAPL` (floor) has no callers. `GameManager.GetCurrentPartyAverageLevel` (rounded average) is passed to `EncounterSelectionUI.Open`, which only uses it to fill default party levels and then replaces it with `ChallengeRatingUtils.CalculateAPL`. The party's size there is the number of characters with stats, so an empty slot does not count (CORE-046, 2026-12-28; before, it was always 4).
+APL: one function rounds the party's level, `FightDayRoller.PartyLevel`: the average, rounded down (PHB p.304; ENC-067, gameplay loop step 22, 2026-12-28; before, the skirmish rounded to the nearest). `ChallengeRatingUtils.CalculateAPL` takes it, subtracts 1 for fewer than 4 PCs and adds 1 for more than 6 (ENC-035). `ExperienceCalculator` uses no APL since CHR-004 (2026-10-14): XP is looked up per character level. `EncounterService.CalculateAPL` (floor) has no callers. `GameManager.GetCurrentPartyAverageLevel` (the same level without the shift by size) is passed to `EncounterSelectionUI.Open`, which only uses it to fill default party levels and then replaces it with `ChallengeRatingUtils.CalculateAPL`. The party's size there is the number of characters with stats, so an empty slot does not count (CORE-046, 2026-12-28; before, it was always 4).
 
 ### 4.3 Difficulty bands
 
