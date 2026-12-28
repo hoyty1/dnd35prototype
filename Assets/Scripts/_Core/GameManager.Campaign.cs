@@ -32,12 +32,18 @@ public partial class GameManager
     }
 
     /// <summary>
-    /// The player ends the running campaign at the encounter list, after a warning (the owner's decision W15): the party and
-    /// all it has are gone, and the start menu opens, the only door to the skirmish.
+    /// A campaign can be ended while it waits at the encounter list or at the screen between fights, and none of that
+    /// screen's windows lies over it.
+    /// </summary>
+    public bool CanGiveUpCampaign => Mode == SessionMode.Campaign && (WaitingForEncounterSelection || (CampUI != null && CampUI.IsOpen));
+
+    /// <summary>
+    /// The player ends the running campaign, after a warning (the owner's decision W15): the party and all it has are gone,
+    /// and the start menu opens, the only door to the skirmish.
     /// </summary>
     public void GiveUpCampaign()
     {
-        if (Mode != SessionMode.Campaign || !WaitingForEncounterSelection)
+        if (!CanGiveUpCampaign)
             return;
         Debug.Log("[Campaign] The player gave up the campaign.");
         EncounterSelectionUI?.Close();

@@ -407,7 +407,7 @@ That difference, shown in the trace, is the demonstration of fairness.
 | `StatusTagManager`, `AIProfile.TargetHasMatchingTag` | Stop emitting `Class:`; use base weapon names. Matching becomes exact or explicit-wildcard (`"Armor:*"`), with the old substring path marked `[Obsolete]`. `HP State: Staggered` weights become `Wounds:` bands. Landed in batch 13 step 7 (2026-10-29): the `Class:` tag is gone, matching is exact through `FactQuery` (the substring path was removed, not kept), and `HP State: Staggered` reads the BadlyHurt wound band; base weapon names and wildcards are not built. |
 | `GameEventSystem` publishers | Inc 2: publish `AttackResolvedEvent` and `SpellCastEvent`. Phase 4: `DamageTakenEvent` with resist/immune flags. Publish only; resolution is unchanged. |
 | `CharacterInfoPanel` (145-240), `CharacterHoverTooltipUI` (237-298), `CombatResult`/`FullAttackResult` strings | Inc 2: render the party `TargetView` in Rules mode. |
-| `PreCombatHubUI` (buttons 150-156), `StartCombat` (3632) | Phase 4: Intel sub-window using `ReturnToPreCombatHubFromSubWindow` (1535); seed enemy intel at combat start. |
+| `PreCombatHubUI` (buttons 150-156), `StartCombat` (3632) | Phase 4: Intel sub-window using `ReturnFromSubWindow`; seed enemy intel at combat start. |
 
 ### 5.3 Migration of today's single profiles
 

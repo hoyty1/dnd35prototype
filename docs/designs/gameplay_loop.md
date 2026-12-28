@@ -2,7 +2,7 @@
 
 ## 1. Status
 
-> Status (2026-12-27): **being built. Launched by the owner on 2026-12-27; re-anchored on 15a8ba42 the same day; steps 1 to 14 are built and step 15, the midpoint regression, closed block 1 on 2026-12-28 (everything passes, no old hash moved, baseline B equal; `docs/TESTING.md` 3.2); of block 2 steps 16 to 22 are built (2026-12-28); the others are not built.** The code was read on master 92865c31, and since then only documents changed (this plan and the lines that point to it), so the line numbers still hold: every file, line, member and issue named here was looked up again at 15a8ba42 (that it is there, not every statement about it). Corrected in the re-anchoring: the reflection list and the input pin (8.0), the counter list of step 29, the callers in step 36, the death sites of step 45, and the launch baseline (section 10). The compile check gives 0 errors and 464 warnings. Nothing here is verified in Play mode until its step is built. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
+> Status (2026-12-27): **being built. Launched by the owner on 2026-12-27; re-anchored on 15a8ba42 the same day; steps 1 to 14 are built and step 15, the midpoint regression, closed block 1 on 2026-12-28 (everything passes, no old hash moved, baseline B equal; `docs/TESTING.md` 3.2); of block 2 steps 16 to 23 are built (2026-12-28); the others are not built.** The code was read on master 92865c31, and since then only documents changed (this plan and the lines that point to it), so the line numbers still hold: every file, line, member and issue named here was looked up again at 15a8ba42 (that it is there, not every statement about it). Corrected in the re-anchoring: the reflection list and the input pin (8.0), the counter list of step 29, the callers in step 36, the death sites of step 45, and the launch baseline (section 10). The compile check gives 0 errors and 464 warnings. Nothing here is verified in Play mode until its step is built. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
 
 58 steps in six blocks. When they are built, the loop can be played as the owner defined it: a 1st-level party of four, days of three or four hidden fights with up to two hours between them, and a day off in town where everything costs what the books say.
 
@@ -428,7 +428,7 @@ In each split step, break one line on purpose and see a net turn red.
 - **S2.** **The harness boots through character creation.** The runner calls `CompleteWithParty(data, "ScenarioHarness")` and waits for `WaitingForEncounterSelection` (Run:1141-1156). A campaign that opens another screen there fails every job at setup.
 - **S3.** **The stash fills itself.** `EconomyService.EnsurePartyStashInitialized` (`Services/EconomyService.cs:141`) seeds it on the first call, and GM calls it from eight places, Loot and End from one each. An empty campaign stash must be marked as seeded before the first of them.
 - **S4.** **`PromptEncounterSelection` (GM:786) is reached from six places:** GM:682 (no creation screen), :774 and :782 (after creation), :1348 (after a fight), :1510 (the hub's Back) and End:495.
-- **S5.** **Three windows have their own start button.** The store ("Start Encounter", `Equipment/Store/StoreUI.cs:224`) and the inventory ("Start Combat", `UI/Inventory/PreCombatInventoryUI.cs:1094`) always show it; pressed without a callback they close and nothing opens again: a soft lock. Spell preparation already hides its button when it has no callback (`UI/Spells/SpellPreparationUI.cs:503`).
+- **S5.** **Three windows have their own start button.** The store ("Start Encounter", `Equipment/Store/StoreUI.cs:224`) and the inventory ("Start Combat", `UI/Inventory/PreCombatInventoryUI.cs:1094`) always show it; pressed without a callback they close and nothing opens again: a soft lock. Spell preparation already hides its button when it has no callback (`UI/Spells/SpellPreparationUI.cs:503`). **Since step 23 (2026-12-28) this is mended:** the store and the inventory hide the button too when they get no callback, `GameManager.StartFrom` hands one only to the hub's windows, and the X in the inventory's corner, a soft lock of its own, leads back (UI-078).
 - **S6.** **A row's text is not what spawns.** `EncounterDefinition.Name` is the table row's text (`Encounters/DungeonEncounterTableEntry.cs:74`): "1d4 dire rats" even when three were rolled, "1 six-headed hydra" when five heads spawn. The truth is in the entries' counts and the prepared stat blocks.
 - **S7.** **Preparing an encounter rolls nothing.** I searched `Encounters/`, `Character/CreatureClass`, `Character/Templates` and `Character/Creatures` for random calls: the only ones are the table roll, the counts, the mixed kinds, `RandomEncounterSystem`, the unused `NPCTemplateDatabase` and swarm damage. At the spawn the only dice I found are the charges of an enemy's wand (`_Core/GameManager.NPCSetup.cs:1038`).
 - **S8.** **Setup and start may follow each other in one frame.** The runner does it for every job (Run:1194-1207).
@@ -1713,6 +1713,16 @@ public interface ICampEntry { string Id { get; } string Label(CampContext c); st
 
 **Needs.** Step 17, and step 14 for the clock line.
 
+> **Built 2026-12-28.** No hash moved; its runs, those of a light step, are in `docs/TESTING.md` 3.2. What to know:
+>
+> - *Where:* `UI/Encounter/CampUI.cs` (`CampKind`, `CampContext`, `ICampEntry`, `CampUI`) and `_Core/GameManager.Camp.cs` (`OpenCamp`, `CampEntries`, `WaitingForCamp`, `_subWindowHome`). Nothing in play calls `OpenCamp` yet; **step 24** does, from its `UiDayDecider`.
+> - `CampContext` takes the clock in its constructor and has the time left (`TimeLeft`), the reason of an entry that would take longer (`RefusalForTime`) and the texts. `goOn` is called once, after the screen is shut.
+> - **For step 24:** the fixed button reads "Go on" for every kind and its question's second button "Go On Anyway"; step 24 gives the first its words and adds "Wait". The question about unprepared casters is asked on the day off too, where step 24 may leave it out. "End campaign" (W15) is offered on this screen as at the encounter list, `GameManager.CanGiveUpCampaign`, but not while one of its windows is open. `OpenCamp` lifts its button above the screen each time, so step 24 may open the next screen from `goOn` in the same frame.
+> - The four windows stay the hub's. A window gets its start callback from `StartFrom`, which gives none when `_subWindowHome` is set; without one the store and the inventory hide their start button, and the inventory's "Back to Hub" reads "Back". The crafting workshop's button reads "Back" from both.
+> - **A second soft lock was found and fixed (UI-078, filed and closed):** the X in the corner of the inventory window called nobody back, from the hub too. It now leads back to the screen that opened the window. That is the one thing that changed in the skirmish, beside UI-051 and the words on the workshop's button.
+> - UI-051 is fixed by deleting the size test: items have no size of their own (ITM-071). Weapons of any size can be put on there too, as everywhere else in the game.
+> - What `StoreUI` does when another window than the hub opens it (section 12) is answered: it needs nothing of the hub.
+
 ### 24. The chain (`frame-chain`)
 
 **Goal.** The campaign plays as the owner described: morning, fight, loot, up to two hours, fight, until the day's last, then the day off. Fights are hidden until they begin.
@@ -2173,7 +2183,7 @@ The table also has hasty times, at the price of an armor bonus and check penalty
 
 **Issues.** Narrows ITM-095 (its between-fights half is done). ITM-458 can come along (item, store row, +2, ten uses).
 
-**Risks.** UI-051 (no small character can put on armor in that inventory window) will be met here; fix it with this step at the latest (step 23 names it too). Light and other supplies stay out of this plan.
+**Risks.** Light and other supplies stay out of this plan.
 
 ### 35. A night's rest (`day-rest`)
 
@@ -2785,7 +2795,7 @@ The spell's table (fourteen forms, each with its range of the roll and its Stren
 - Seven `RaceData` entries with `IsMonsterSubrace = true` (rename the flag `NotForCreation` if it reads badly). No creature entry names them as `RaceName`, so `ResolveNpcRace` gives them to nobody and no fight changes. New `RaceData` fields: `NaturalArmor`, `NaturalAttacks`, `Stench`. Values from the MM's "as characters" passages and stat blocks (p.29, 130, 133, 161, 169, 203, 246), each checked in the book.
 - `ReincarnationRules.Roll(dice)` and `Apply(creature, race)`: takes the old race's three adjustments out of the final scores, puts the table's in (not the race entry's: they agree for all PHB races, but the spell's table is the rule), sets `Race`, base and current size, land speed, natural armor and attacks, stench, senses, the race's spell-like abilities (`RacialTraitRules.GrantSpellLikeAbilities`), favored class and the multiclass penalty. Hit points stay (R46).
 - **Order:** body first, then the loss (point 2 of step 50): the 2 points come off the new Constitution. The refusal must therefore test the worst roll late: the body is rolled, and if the new Constitution would be 0 or less the spell fails. Its materials are spent.
-- Gear is taken off into the pack: a halfling's armor does not fit an orc (size test in `PreCombatInventoryUI.cs:3399`; UI-051 makes that test wrong for Small characters and must be fixed first or here).
+- Gear is taken off into the pack: a halfling's armor does not fit an orc (as the books have it; in the game armor has no size of its own, ITM-071, and since step 23 the inventory window no longer tests it, so this step has to say what fits).
 - The spell: Drd 4, 100 rounds, then 600 more until the body is ready; 1,000 gp. All ability damage, drain, poison, disease and bodily curses go ("all physical ills"); a curse of Bestow Curse stays unless it lowers a bodily score.
 - The sheet shows the race; the token stays the class token.
 
@@ -3196,4 +3206,4 @@ They are the builder's, not the owner's, except that the first would change a re
 - That no other code keeps a reference to one of the four party objects from the start (step 46). The search covered `PC1` to `PC4` and `PCs`, not copies in fields of other names.
 - The MM values of the seven new forms (step 52): only bugbear, gnoll and lizardfolk were looked up in part.
 - DMG p.238, 283 and 285-288 were not checked for this plan; the steps that use them (steps 44 and 51) do so.
-- How `StoreUI` behaves when it is opened from another window than the hub (step 23).
+- *Answered in step 23:* `StoreUI` needs nothing of the hub and works from another screen.

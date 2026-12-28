@@ -231,7 +231,7 @@ Despite its name, `Equipment/SpellStorage/` holds the Ring of Spell Storing and 
 - 2 potions, 11 spell components (pouch, diamond dust, holy and unholy symbols, holly and mistletoe, the priced foci; batch 11 step 17) and gear
 - then every generated scroll, potion and wand, and every ring, rod and wondrous item
 
-`StoreUI` (`Equipment/Store/StoreUI.cs`, about 2,510 lines of code-built uGUI; the sell logic is in `StoreSelling.cs`) is opened from the pre-combat hub through `GameManager.OpenStoreFromPreCombat` (GameManager.cs:1502).
+`StoreUI` (`Equipment/Store/StoreUI.cs`, about 2,510 lines of code-built uGUI; the sell logic is in `StoreSelling.cs`) is opened from the pre-combat hub, and in a campaign from the screen between fights (gameplay loop steps 23 and 24; then without its start button), through `GameManager.OpenStoreFromPreCombat` (GameManager.cs:1502).
 
 ```
 Buy  StoreUI.BuyItem (:2046)

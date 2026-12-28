@@ -432,6 +432,10 @@ public class PreCombatInventoryUI : MonoBehaviour
 
     public bool IsOpen => _panel != null && _panel.activeSelf;
 
+    /// <summary>
+    /// Without <paramref name="onBeginCombat"/> the window has no start button: only the pre-combat hub starts the fight from here.
+    /// <paramref name="onClosed"/> answers the X in the corner, which calls neither of the other two.
+    /// </summary>
     public void Open(
         PartyStash stash,
         List<CharacterController> partyMembers,
@@ -450,6 +454,8 @@ public class PreCombatInventoryUI : MonoBehaviour
         _onBeginCombat = onBeginCombat;
         _onBack = onBack;
         _onClosed = onClosed;
+        _beginCombatButton.gameObject.SetActive(onBeginCombat != null);
+        _backButton.GetComponentInChildren<Text>().text = onBeginCombat != null ? "Back to Hub" : "Back";
         _isClosing = false;
 
         if (_partyMembers.Count == 0)
@@ -3367,10 +3373,7 @@ public class PreCombatInventoryUI : MonoBehaviour
             if (stats == null)
                 return DropValidationResult.Invalid("Character stats unavailable.");
 
-            DropValidationResult sizeResult = ValidateSizeCompatibility(item, stats);
-            if (!sizeResult.IsValid)
-                return sizeResult;
-
+            // No size test: armor, shields and weapons have no size of their own and fit whoever wears them (ITM-071, UI-051).
             DropValidationResult classResult = ValidateClassRestriction(item, stats);
             if (!classResult.IsValid)
                 return classResult;
@@ -3389,29 +3392,6 @@ public class PreCombatInventoryUI : MonoBehaviour
         }
 
         return DropValidationResult.Invalid("Unsupported drop target.");
-    }
-
-    private DropValidationResult ValidateSizeCompatibility(ItemData item, CharacterStats stats)
-    {
-        if (item == null || stats == null)
-            return DropValidationResult.Invalid("Invalid item or character stats.");
-
-        int itemSize = (int)item.DesignedForSize;
-        int characterSize = (int)stats.CurrentSizeCategory;
-        int delta = Mathf.Abs(itemSize - characterSize);
-
-        if (item.Type == ItemType.Armor || item.Type == ItemType.Shield)
-        {
-            if (delta > 0)
-                return DropValidationResult.Invalid("Armor/shields must match character size.");
-        }
-        else if (item.Type == ItemType.Weapon)
-        {
-            if (delta > 1)
-                return DropValidationResult.Invalid("Weapon size too far from character size.");
-        }
-
-        return DropValidationResult.Valid();
     }
 
     private DropValidationResult ValidateClassRestriction(ItemData item, CharacterStats stats)

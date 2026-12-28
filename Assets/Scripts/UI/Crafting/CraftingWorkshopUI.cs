@@ -368,7 +368,7 @@ public class CraftingWorkshopUI : MonoBehaviour
         CreateButtonAt(_root.transform, "CloseButton", "✕ Close", CloseButtonColor,
             new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
             new Vector2(-10f, -8f), new Vector2(120f, 40f), () => Close());
-        CreateButtonAt(_root.transform, "BackButton", "← Back to Hub", CloseButtonColor,
+        CreateButtonAt(_root.transform, "BackButton", "← Back", CloseButtonColor,
             new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
             new Vector2(10f, -8f), new Vector2(200f, 40f), () => Close());
 

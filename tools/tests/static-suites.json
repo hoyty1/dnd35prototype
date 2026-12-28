@@ -2938,6 +2938,17 @@
       "notes": "Gameplay loop step 18 (2026-12-28, UI-070; PHB p.13, p.22): the level a new party starts at. Through the buttons of the start menu and the creation screen, once in a campaign and once in the skirmish: Play Now!, Quick Start with all eleven classes, and a party of three ready-made heroes and one built step by step. In a campaign four characters of 1st level with 0 XP and no level waiting, in the skirmish 3rd level; the ready-made records are compared field by field with ReadyMadeCharacters.Get, in a campaign with the class's first package. Also the names and records of two heroes of one class, Quick Start's party of four in a campaign, the preview's saves and spell line, the human's feat text, and that the ready-made sorcerer and bard can cast every spell they know (SPL-578). Step 20 (2026-12-28, 141 assertions): the step \"Starting equipment\" of a campaign's fighter (PHB p.38-39, p.111): his two packages, gold that is rolled once whatever he does afterwards, the review and the Back button, another class that takes both away, and the same gold without new dice for the fighter who comes back; a load line that names only what the armor does not do already (PHB p.162); the skirmish does not ask. Needs a scene GameManager; it puts the session and the screens back."
     },
     {
+      "type": "Tests.UI.CampFrameTests",
+      "needs": "play",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 66,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Gameplay loop step 23 (2026-12-28, UI-051, UI-078): the screen between the fights of a campaign (CampUI, GameManager.OpenCamp), which nothing in play opens before step 24. Its entries on a morning, in a break and on a day off (crafting there only); the time left read off the clock, also again on the way back from a window; an entry that is refused, for want of a caster, of an item creation feat or of time, says why on its button; the inventory, store, spell and crafting windows opened from it have no start button, and every button that shuts them, the inventory's X included, leads back to it; opened from the pre-combat hub the same windows have their start buttons and lead back to the hub, the X included (UI-078); \"Go on\" asks about unprepared casters and goes on once; a campaign can be ended from the screen but not from its windows (W15), and the button for it lies over a screen that opens within a frame of the last one or of the encounter list; world input waits. A gnome puts on a chain shirt and a shield from the stash by the window's drag events (UI-051). Needs the scene's GameManager, grid and canvas: the party slots hold the suite's own characters, and session and screens are put back."
+    },
+    {
       "type": "Tests.UI.CombatPresentationTests",
       "needs": "play",
       "skip": "",

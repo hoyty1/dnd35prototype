@@ -789,6 +789,7 @@ public partial class GameManager : MonoBehaviour
         }
 
         PreCombatHubUI?.Close();
+        CloseCamp();
         StoreUI?.Close();
         SpellPreparationUI?.Close();
         PreCombatInventoryUI?.Close(suppressCallback: true);
@@ -1063,6 +1064,7 @@ public partial class GameManager : MonoBehaviour
         WaitingForPreCombatInventory = false;
         WaitingForLootCollection = false;
         WaitingForEncounterSelection = false;
+        CloseCamp();
         _postCombatLootCollectionTriggered = false;
         CurrentPhase = TurnPhase.CombatOver;
         TurnControl.CombatEnded(); // presentation only (grouped AI turns): the pacing kind
@@ -1252,6 +1254,7 @@ public partial class GameManager : MonoBehaviour
 
     private void OpenPreCombatHubPhase()
     {
+        CloseCamp(); // the windows below go back to the hub
         EnsurePartyStashInitialized();
         EnsureStoreInventoryInitialized();
 
@@ -1286,19 +1289,13 @@ public partial class GameManager : MonoBehaviour
 
     private CraftingWorkshopUI _craftingWorkshopUI;
 
+    /// <summary>The first of them with an item creation feat, or null.</summary>
+    private static CharacterController FirstCrafter(List<CharacterController> partyMembers)
+        => partyMembers.Find(member => member != null && member.Stats != null && CraftingValidator.HasAnyCraftingFeat(member.Stats));
+
     private void OpenCraftingWorkshopFromPreCombat(List<CharacterController> partyMembers)
     {
-        // Find the first party member with any item creation feat
-        CharacterController crafter = null;
-        foreach (var member in partyMembers)
-        {
-            if (member != null && member.Stats != null && CraftingValidator.HasAnyCraftingFeat(member.Stats))
-            {
-                crafter = member;
-                break;
-            }
-        }
-
+        CharacterController crafter = FirstCrafter(partyMembers);
         if (crafter == null)
         {
             Debug.Log("[CraftingWorkshop] No party members have item creation feats.");
@@ -1311,7 +1308,7 @@ public partial class GameManager : MonoBehaviour
         if (_craftingWorkshopUI == null)
             _craftingWorkshopUI = gameObject.AddComponent<CraftingWorkshopUI>();
 
-        PreCombatHubUI?.HideMenu();
+        HideSubWindowHome();
 
         var spellComp = crafter.Spellcasting;
         var invComp = crafter.InventoryComp;
@@ -1321,7 +1318,7 @@ public partial class GameManager : MonoBehaviour
             crafter.Stats,
             spellComp,
             inventory,
-            onClose: () => ReturnToPreCombatHubFromSubWindow("CraftingWorkshop.Back"),
+            onClose: () => ReturnFromSubWindow("CraftingWorkshop.Back"),
             partyMembers: partyMembers);
 
         Debug.Log($"[CraftingWorkshop] Opened for {crafter.Stats.CharacterName}");
@@ -1336,14 +1333,15 @@ public partial class GameManager : MonoBehaviour
         if (PreCombatInventoryUI == null)
             PreCombatInventoryUI = gameObject.AddComponent<PreCombatInventoryUI>();
 
-        PreCombatHubUI?.HideMenu();
+        HideSubWindowHome();
         PartyStash.Unlock();
 
         PreCombatInventoryUI.Open(
             PartyStash,
             partyMembers,
-            onBeginCombat: () => StartEncounterFromPreCombat("Stash.BeginCombat"),
-            onBack: () => ReturnToPreCombatHubFromSubWindow("Stash.Back"));
+            onBeginCombat: StartFrom("Stash.BeginCombat"),
+            onBack: () => ReturnFromSubWindow("Stash.Back"),
+            onClosed: () => ReturnFromSubWindow("Stash.Closed")); // the X in its corner (UI-078)
     }
 
     private void OpenStoreFromPreCombat(List<CharacterController> partyMembers)
@@ -1358,35 +1356,50 @@ public partial class GameManager : MonoBehaviour
             storeUI = gameObject.AddComponent<StoreUI>();
 
         StoreUI = storeUI;
-        PreCombatHubUI?.HideMenu();
+        HideSubWindowHome();
 
         storeUI.ShowStore(
             PartyStash,
             partyMembers,
-            onBackToMenu: () => ReturnToPreCombatHubFromSubWindow("Store.Back"),
-            onStartEncounter: () => StartEncounterFromPreCombat("Store.StartEncounter"));
+            onBackToMenu: () => ReturnFromSubWindow("Store.Back"),
+            onStartEncounter: StartFrom("Store.StartEncounter"));
     }
 
     private void OpenSpellPreparationFromPreCombat(List<CharacterController> partyMembers)
     {
-        PreCombatHubUI?.HideMenu();
+        HideSubWindowHome();
 
         ShowSpellPreparation(
             partyMembers,
             onComplete: () =>
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("🔮", "Spell preparation complete. Returning to pre-combat menu."));
-                ReturnToPreCombatHubFromSubWindow("SpellPrep.Done");
+                CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("🔮", "Spell preparation complete." + (_subWindowHome == null ? " Returning to pre-combat menu." : "")));
+                ReturnFromSubWindow("SpellPrep.Done");
             },
-            onBackToMenu: () => ReturnToPreCombatHubFromSubWindow("SpellPrep.Back"),
-            onStartEncounter: () => StartEncounterFromPreCombat("SpellPrep.StartEncounter"));
+            onBackToMenu: () => ReturnFromSubWindow("SpellPrep.Back"),
+            onStartEncounter: StartFrom("SpellPrep.StartEncounter"));
     }
 
-    private void ReturnToPreCombatHubFromSubWindow(string source)
+    /// <summary>The start button of a window the hub has opened; null, so no button, for one opened from the screen between fights.</summary>
+    private System.Action StartFrom(string source) => _subWindowHome != null ? null : () => StartEncounterFromPreCombat(source);
+
+    private void HideSubWindowHome()
+    {
+        PreCombatHubUI?.HideMenu();
+        CampUI?.Hide();
+    }
+
+    /// <summary>A window of the hub or of the screen between fights is shut: back to the one that opened it.</summary>
+    private void ReturnFromSubWindow(string source)
     {
         Debug.Log($"[PreCombatHub] Returning from sub-window: {source}");
         EnsurePartyStashInitialized();
         PartyStash.Unlock();
+        if (_subWindowHome != null)
+        {
+            _subWindowHome();
+            return;
+        }
         WaitingForPreCombatInventory = true;
 
         List<CharacterController> partyMembers = GetActivePartyMembersForPreCombat();
@@ -1397,7 +1410,15 @@ public partial class GameManager : MonoBehaviour
     private void StartEncounterFromPreCombat(string source)
     {
         Debug.Log($"[PreCombatHub] Start encounter requested from {source}");
+        ConfirmUnpreparedCasters(() => ForceStartEncounterFromPreCombat(source));
+    }
 
+    /// <summary>
+    /// Goes on at once when every caster has prepared his spells. Else it asks: prepare them now, which leads back to the
+    /// screen it was asked from, or <paramref name="proceed"/> all the same.
+    /// </summary>
+    private void ConfirmUnpreparedCasters(System.Action proceed, string proceedLabel = "Fight Anyway")
+    {
         List<CharacterController> partyMembers = GetActivePartyMembersForPreCombat();
         List<CharacterController> unpreparedCasters = GetUnpreparedPreparedCasters(partyMembers);
 
@@ -1425,7 +1446,7 @@ public partial class GameManager : MonoBehaviour
                     title: "Unprepared Spellcasters",
                     message: message,
                     confirmLabel: "Prepare Spells",
-                    cancelLabel: "Fight Anyway",
+                    cancelLabel: proceedLabel,
                     onConfirm: () =>
                     {
                         if (StoreUI != null && StoreUI.IsOpen)
@@ -1435,14 +1456,14 @@ public partial class GameManager : MonoBehaviour
 
                         OpenSpellPreparationFromPreCombat(unpreparedCasters);
                     },
-                    onCancel: () => ForceStartEncounterFromPreCombat(source + ".FightAnyway"));
+                    onCancel: proceed);
                 return;
             }
 
-            Debug.LogWarning("[PreCombatHub] CombatUI unavailable for unprepared warning. Proceeding to combat.");
+            Debug.LogWarning("[PreCombatHub] CombatUI unavailable for unprepared warning. Proceeding.");
         }
 
-        ForceStartEncounterFromPreCombat(source);
+        proceed();
     }
 
     private void ForceStartEncounterFromPreCombat(string source)
@@ -2072,8 +2093,8 @@ public partial class GameManager : MonoBehaviour
             return;
         }
 
-        // Skip all game input during character creation / encounter selection / pre-combat inventory.
-        if (WaitingForCharacterCreation || WaitingForEncounterSelection || WaitingForPreCombatInventory || WaitingForLootCollection || WaitingForDefeatChoice)
+        // Skip all game input during character creation / encounter selection / pre-combat inventory / the screen between fights.
+        if (WaitingForCharacterCreation || WaitingForEncounterSelection || WaitingForPreCombatInventory || WaitingForCamp || WaitingForLootCollection || WaitingForDefeatChoice)
         {
             HideCharacterHoverTooltip();
             return;
@@ -3442,6 +3463,7 @@ public partial class GameManager : MonoBehaviour
         _fightersThisCombat.AddRange(GetPartyForXP()); // who shares this fight's XP (PostFightContext.Fighters)
 
         PreCombatHubUI?.Close();
+        CloseCamp();
         if (StoreUI != null && StoreUI.IsOpen)
             StoreUI.Close();
         if (SpellPreparationUI != null && SpellPreparationUI.IsOpen)

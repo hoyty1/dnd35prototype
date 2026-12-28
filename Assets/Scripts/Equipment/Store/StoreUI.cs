@@ -13,6 +13,7 @@ public class StoreUI : MonoBehaviour
     private GameObject _sellPanel;
     private Text _goldText;
     private Text _messageText;
+    private GameObject _startButton;
 
     private RectTransform _buyContent;            // Left panel item list content
     private RectTransform _buyDetailContent;      // Right panel detail scroll content
@@ -75,6 +76,7 @@ public class StoreUI : MonoBehaviour
 
     public bool IsOpen => _root != null && _root.activeSelf;
 
+    /// <summary>Without <paramref name="onStartEncounter"/> the store has no start button: only the pre-combat hub starts the fight from here.</summary>
     public void ShowStore(
         PartyStash partyStash,
         List<CharacterController> partyMembers,
@@ -89,6 +91,7 @@ public class StoreUI : MonoBehaviour
         _partyMembers = partyMembers != null ? new List<CharacterController>(partyMembers) : new List<CharacterController>();
         _onBackToMenu = onBackToMenu;
         _onStartEncounter = onStartEncounter;
+        _startButton.SetActive(onStartEncounter != null);
 
         _root.transform.SetAsLastSibling();
         _root.SetActive(true);
@@ -221,7 +224,7 @@ public class StoreUI : MonoBehaviour
             _onBackToMenu?.Invoke();
         });
 
-        CreateBottomButton("StartButton", "Start Encounter", new Vector2(0.56f, 0.03f), new Vector2(0.9f, 0.09f), new Color(0.2f, 0.58f, 0.28f), () =>
+        _startButton = CreateBottomButton("StartButton", "Start Encounter", new Vector2(0.56f, 0.03f), new Vector2(0.9f, 0.09f), new Color(0.2f, 0.58f, 0.28f), () =>
         {
             Close();
             _onStartEncounter?.Invoke();
@@ -2329,7 +2332,7 @@ public class StoreUI : MonoBehaviour
             Vector2.zero, 20, FontStyle.Bold, Color.white, TextAnchor.MiddleCenter);
     }
 
-    private void CreateBottomButton(string name, string label, Vector2 anchorMin, Vector2 anchorMax, Color color, Action onClick)
+    private GameObject CreateBottomButton(string name, string label, Vector2 anchorMin, Vector2 anchorMax, Color color, Action onClick)
     {
         GameObject buttonObj = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
         buttonObj.transform.SetParent(_root.transform, false);
@@ -2349,6 +2352,7 @@ public class StoreUI : MonoBehaviour
         CreateText(buttonObj.transform, "Label", label,
             Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero,
             Vector2.zero, 20, FontStyle.Bold, Color.white, TextAnchor.MiddleCenter);
+        return buttonObj;
     }
 
     private static Button CreateSmallActionButton(Transform parent, string name, string label, Color color, Action onClick)

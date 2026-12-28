@@ -5,8 +5,8 @@ using UnityEngine.UI;
 /// The first screen (gameplay loop step 17): "New campaign", "Skirmish" and "Quit". It lies over character creation, which
 /// follows the choice. It opens at program start, after a defeat and when a campaign is given up, and is the only door from
 /// one way to play to the other. Whoever makes a party without a choice here (the scenario harness) plays the skirmish.
-/// While a campaign waits at the encounter list it also shows the button that ends the campaign, with a question (the
-/// owner's decision W15: a practice fight ends the running campaign, after a warning).
+/// While a campaign waits at the encounter list or the screen between fights it also shows the button that ends the
+/// campaign, with a question (the owner's decision W15: a practice fight ends the running campaign, after a warning).
 /// Everything is put on the scene's one canvas: a canvas of its own could be taken for that one by the screens that look
 /// for "the" canvas (EncounterSelectionUI).
 /// </summary>
@@ -65,16 +65,27 @@ public class StartMenuUI : MonoBehaviour
 
     private void Update() => RefreshEndCampaignButton();
 
-    /// <summary>The button is there while a campaign waits for the choice of a fight, and never in the skirmish.</summary>
+    /// <summary>The button is there while a campaign waits between fights, and never in the skirmish.</summary>
     internal void RefreshEndCampaignButton()
     {
         if (_endCampaignButton == null || _gm == null)
             return;
-        bool offer = _gm.Mode == SessionMode.Campaign && _gm.WaitingForEncounterSelection;
+        bool offer = _gm.CanGiveUpCampaign;
         if (_endCampaignButton.gameObject.activeSelf == offer)
             return;
         _endCampaignButton.gameObject.SetActive(offer);
         if (offer)
+            _endCampaignButton.transform.SetAsLastSibling();
+    }
+
+    /// <summary>
+    /// For a screen that has just put itself on top while the button may be shown already. Not for every frame: the button
+    /// would lie over the question it asks.
+    /// </summary>
+    internal void RaiseEndCampaignButton()
+    {
+        RefreshEndCampaignButton();
+        if (_endCampaignButton != null)
             _endCampaignButton.transform.SetAsLastSibling();
     }
 

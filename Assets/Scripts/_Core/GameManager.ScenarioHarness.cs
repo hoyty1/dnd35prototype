@@ -568,8 +568,8 @@ public partial class GameManager
 
     /// <summary>
     /// Runs <paramref name="test"/>, then puts back the screens that New Party and a finished creation open and shut: the
-    /// creation screen (from its first step), the start menu and the encounter list (gameplay loop step 17). Goes around
-    /// <see cref="Harness_KeepSession"/>, so the list opens for the party that was there.
+    /// creation screen (from its first step), the start menu and the encounter list (gameplay loop step 17); the screen between
+    /// fights (step 23) is shut. Goes around <see cref="Harness_KeepSession"/>, so the list opens for the party that was there.
     /// </summary>
     internal void Harness_KeepScreens(Action test)
     {
@@ -582,6 +582,7 @@ public partial class GameManager
         }
         finally
         {
+            CloseCamp();
             WaitingForCharacterCreation = creating;
             if (creating)
                 CharacterCreationUI?.ReopenForNewParty();
@@ -596,6 +597,13 @@ public partial class GameManager
             else
                 StartMenuUI?.Close();
         }
+    }
+
+    /// <summary>Shuts the encounter list without a choice, as a campaign finds it when the screen between fights opens (step 23).</summary>
+    internal void Harness_CloseEncounterSelection()
+    {
+        EncounterSelectionUI?.Close();
+        WaitingForEncounterSelection = false;
     }
 
     /// <summary>The XP window after a fight, or null when none was built yet (gameplay loop step 4).</summary>
@@ -625,8 +633,7 @@ public partial class GameManager
     internal void Harness_EndCampaign()
     {
         Harness_XPWindow()?.Harness_Close();
-        EncounterSelectionUI?.Close();
-        WaitingForEncounterSelection = false;
+        Harness_CloseEncounterSelection();
         EnsureNPCPoolSize(0);
         Harness_BeginCampaign(true);
     }
@@ -644,6 +651,7 @@ public partial class GameManager
         sb.Append(" waitingCreation=").Append(WaitingForCharacterCreation);
         sb.Append(" waitingEncounter=").Append(WaitingForEncounterSelection);
         sb.Append(" waitingPreCombat=").Append(WaitingForPreCombatInventory);
+        sb.Append(" waitingCamp=").Append(WaitingForCamp);
         sb.Append(" waitingLoot=").Append(WaitingForLootCollection);
         sb.Append(" waitingAoO=").Append(_waitingForAoOConfirmation);
         sb.Append(" pendingAoO=").Append(_pendingAoOAction != null ? _pendingAoOAction.ActionName : "none");
