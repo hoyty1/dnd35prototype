@@ -430,7 +430,7 @@ IDs: new AI-076, AI-077, AI-078, AI-079, CMB-200, CMB-201, CMB-202, CORE-040, CR
 
 Before filing:
 - Re-verify each item at HEAD by grepping the members.
-- Check each rule page in `C:/Users/Hoyty/AppData/Local/Temp/dnd_books/{PHB,DMG,MM}/pNNN.txt` (pdf page = printed + 1; summarize, never quote).
+- Check each rule page in `%LOCALAPPDATA%/Temp/dnd_books/{PHB,DMG,MM}/pNNN.txt` (pdf page = printed + 1; summarize, never quote).
 - Use the next IDs from the KNOWN_ISSUES table, and bump Next ID and the counts.
 
 1. **New entries:**

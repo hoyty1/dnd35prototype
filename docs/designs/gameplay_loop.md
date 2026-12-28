@@ -4,13 +4,15 @@
 
 > Status (2026-12-27): **being built. Launched by the owner on 2026-12-27; re-anchored on 15a8ba42 the same day; steps 1 to 14 are built and step 15, the midpoint regression, closed block 1 on 2026-12-28 (everything passes, no old hash moved, baseline B equal; `docs/TESTING.md` 3.2); the others are not built.** The code was read on master 92865c31, and since then only documents changed (this plan and the lines that point to it), so the line numbers still hold: every file, line, member and issue named here was looked up again at 15a8ba42 (that it is there, not every statement about it). Corrected in the re-anchoring: the reflection list and the input pin (8.0), the counter list of step 29, the callers in step 36, the death sites of step 45, and the launch baseline (section 10). The compile check gives 0 errors and 464 warnings. Nothing here is verified in Play mode until its step is built. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
 
-58 steps in six blocks. When they are built, the loop can be played as the owner defined it: a 1st-level party of four, days of three or four hidden fights with two hours between them, and a day off in town where everything costs what the books say.
+58 steps in six blocks. When they are built, the loop can be played as the owner defined it: a 1st-level party of four, days of three or four hidden fights with up to two hours between them, and a day off in town where everything costs what the books say.
+
+**Amended on 2026-12-28, between blocks 1 and 2,** by the owner's decisions of 2026-12-27 on the open choices (4.1, W4 and W10 to W17). Two of them change what is built: the two hours are a limit and the party may set out early (steps 24, 25, 28, 29, 32 and 34), and a recruit is always offered (steps 48 and 54). The party's level is rounded down (R30, step 22). No built step is touched.
 
 What the plan delivers:
 
 1. After a fight everything carries on: hit points, spells, daily uses, conditions, harm and death. The free automatic rest goes, in two halves (steps 33 and 57).
 2. One clock counts rounds, minutes, hours and days, and every duration follows it.
-3. Between the fights of a day the party has a break of two hours; after the day's last fight it is in town for a day or more. In both it acts by the rules, and each act costs its time and its money.
+3. Between the fights of a day the party has a break of up to two hours; after the day's last fight it is in town for a day or more. In both it acts by the rules, and each act costs its time and its money.
 4. Healing, spells, daily powers, disease, negative levels and lost levels follow the PHB and DMG by the day.
 5. A campaign starts at 1st level with the PHB's kits or rolled gold, one purse and nothing for free. The dice choose a day's fights ahead, and nobody sees them.
 6. The dead stay dead until magic brings them back. The party can hire that magic, take in a recruit, and grow above four members.
@@ -33,7 +35,7 @@ Lines drift: look for the member, not the line. Paths are under `Assets/Scripts/
 | SC | `Spell/Components/SpellcastingComponent.cs` | Ph2 | `Spell/Resolution/GameManager_Spells_Phase2.cs` |
 | Inv | `Equipment/Store/StoreInventory.cs` | Comp | `Spell/Casting/Core/SpellComponentRules.cs` |
 
-**Words used here.** *Fight day*: the day with three or four fights. *Break*: the two hours between two of its fights. *Morning*: the hour before the first fight. *Day off*: the time in town between two fight days. *Members*: everybody who belongs to the party. *Fighters*: the up to four of them who fight that day. *Skirmish*: the old menu of single fights and test presets, kept as a mode of its own. *Hero*: any party member. *Fresh*, *Day* and *CarryOn* are the three modes of the many-fights test (step 4).
+**Words used here.** *Fight day*: the day with three or four fights. *Break*: the time between two of its fights, two hours at most. *Morning*: the hour before the first fight. *Day off*: the time in town between two fight days. *Members*: everybody who belongs to the party. *Fighters*: the up to four of them who fight that day. *Skirmish*: the old menu of single fights and test presets, kept as a mode of its own. *Hero*: any party member. *Fresh*, *Day* and *CarryOn* are the three modes of the many-fights test (step 4).
 
 ## 2. The loop, and why
 
@@ -55,7 +57,7 @@ What the game is played for in the end comes later.
 |---|---|
 | 6:00 | Dawn: the night's rest ends, daily powers return, prayer and study begin |
 | 7:00 | The main sessions are done; the morning hour (shop, equip, cast long spells). A campaign starts here |
-| 8:00 | First fight, then one minute, then a break of two hours, and so on. Three fights end soon after 12:00, four soon after 14:00 |
+| 8:00 | First fight, then one minute, then a break of up to two hours, and so on. Three fights end soon after 12:00 at the latest, four soon after 14:00; earlier when the party sets out early (W10) |
 | to 22:00 | The rest of the fight day, in town |
 | 22:00-6:00 | First night |
 | Day off | One day; from 3rd level one to seven. Each has a dawn, a day and a night |
@@ -110,7 +112,7 @@ What already follows the books and stays: the XP table, the dungeon tables for l
 
 - *After block 1:* fighters, wizards and monks get bonus feats at the right levels; one level per award at most; the multiclass penalty works. A new party no longer inherits the old party's ring counters. Nothing about the level the game starts at.
 - *After block 2:* a start menu with "New campaign" and "Skirmish". The campaign starts at 1st level with an honest kit and one small purse; its fights come in days of three or four, hidden, one after another, with a screen between them. Everything is still healed for free after every fight.
-- *After block 3 (**the first point worth playing**):* fights follow each other with a real two-hour break in which the party casts, drinks, tends and shops. Wounds, spent spells and deaths last through the fight day. The day off still restores everything, the dead included, for free.
+- *After block 3 (**the first point worth playing**):* fights follow each other with a real break of up to two hours in which the party casts, drinks, tends and shops, and which it ends when it chooses. Wounds, spent spells and deaths last through the fight day. The day off still restores everything, the dead included, for free.
 - *After block 4:* the day off can be planned by the part of the day: bed, care, prayer at two dawns. The free day off still hides what it gives.
 - *After block 5:* a store by the book, the list of the dead with the days left for each spell, recruits, a party that can grow above four, hired spells, an inn to pay.
 - *After block 6:* nothing is free. A night gives a little back, a cleric gives more. A death costs money or a recruit. Fights are more dangerous in a row than anyone has seen in this game.
@@ -124,31 +126,30 @@ What already follows the books and stays: the XP table, the dungeon tables for l
 | W1 | The loop itself, as in section 2: four characters of 1st level; three fights a day, four from level 3; two hours after each fight; a full day off, up to a week from level 3; the next fights fixed ahead | the whole plan |
 | W2 | Death is permanent. It is undone only by raise dead, reincarnate, resurrection and the like | 33, 45, 50 to 52, 57 |
 | W3 | Spellcasting can be hired at the books' prices | 53, 54 |
-| W4 | A party that cannot pay for a raise may take in a recruit one level below the dead character | 48 |
+| W4 | For each death the party may take in a recruit one level below the dead character, whether or not it could pay for a raise (first "Yes, allow it" for a party that cannot pay, then "Yes, always"; it was open choice O8) | 48, 54 |
 | W5 | A 1st-level recruit gets full starting gear; nothing is taken off for what the dead character leaves | 49 |
 | W6 | The dead are listed and can be raised later, within each spell's own time limit; Gentle Repose extends it by its rule | 45, 51 |
 | W7 | When a dead character is raised after a recruit took its place, the party keeps both | 46, 47, 50 |
 | W8 | Sabotage may do only what the books print | later work |
 | W9 | A scout who is noticed escapes for now (that the foes are then warned is a reading) | later work |
+| W10 | The two hours after a fight are a limit, not a length: the party may set out for the next fight earlier ("May set out early"; it was open choice O2, and the plan had recommended the other answer) | 24, 25, 28, 29, 32, 34 |
+| W11 | When the party sets out, the fight begins in the very next round ("Yes, next round"; O4) | 32 |
+| W12 | The day off has two nights with a whole free day between them ("Two nights"; O1) | 24, 35, 41, 42 |
+| W13 | When all four fighters fall while members are in town, the campaign goes on with those members; it ends only when nobody alive is left ("Yes, go on"; O6) | 47, 57 |
+| W14 | Money a recruit does not spend on gear goes to the party's purse ("Yes, to the purse"; O9) | 49 |
+| W15 | Starting a practice fight ends the running campaign, after a warning ("Yes, end it"; O7) | 17 |
+| W16 | Asking around: each character has one Gather Information check an evening against each of the next day's fights; 15 tells the kind of creature, 20 their number as well, 25 what stands out as well ("the gather information ladder is fine") | later work |
+| W17 | The foes leave the party alone on its day off, for now ("Yes, for now") | later work |
 
 **Readings of the owner's words that were told to them,** and that they can overrule: the "list for its level" is the DMG's dungeon encounter table of the party's level; "reaches level 3" is the party's average; the next fights are rolled when the day off begins; the kit is the class package or rolled gold, the player's choice; the town is one metropolis; the game should one day keep the party between sessions; a total defeat ends the campaign.
 
 ### 4.2 Open choices
 
-**None stops a step before the one named.** The plan runs on the recommended option, but for O8, where it follows the owner's words; the last column says what another answer would change.
+**None stops a step before the one named.** The plan runs on the recommended option; the last column says what another answer would change. Two are left. O1, O2, O4 and O6 to O9 were decided by the owner on 2026-12-27 and are W4 and W10 to W15 above. O5 and O10 ask what the books say, which the owner has delegated: they are settled as the readings R30 (the party's level is rounded down) and R47 (what reincarnate changes), told to the owner on 2026-12-27, who may overrule them.
 
 | # | Question | Options, recommended first | Step | Another answer changes |
 |---|---|---|---|---|
-| O1 | What is "a full day" of recovery? | (a) The night after the fights, then a whole day and its night: two nights. (b) One night, the next fights at most 24 hours after the last ones | 24, 35, 41, 42 | (b) halves all recovery and leaves no room for eight hours of work and an evening. The stand-in of step 24, the parts of step 41 and the last column of step 35's table |
-| O2 | Do the two hours always pass in full? | (a) Yes, with a "Wait" button. (b) The party may set out early | 24, 32 | (b) lets spells of 10 minutes per level cover all three fights. One button, and one hard check of steps 25 and 58 |
 | O3 | May a fight day be stopped after one or two fights? | (a) No, as the loop says; asked again with the numbers of step 31. (b) Yes | 24, 33 | (b) adds a button to the break. With permanent death at 1st level, a forced third fight with two heroes down is the likeliest end of a campaign |
-| O4 | Does the fight start right after the last buff? | (a) Yes, so spells of rounds and minutes are useful before a fight. (b) A gap of some minutes | 32 | (b) one constant. Only the party profits from (a), since enemies prepare nothing |
-| O5 | How does an average level of 2.5 round? | (a) As the game rounds today, to the even number: 2.5 is 2, so three fights and table 2. (b) Up | 22 | (b) one line. Two members at 3 and two at 2 would then have four fights |
-| O6 | Does the campaign end when the four fighters fall while others are in town? | (a) No. (b) Yes | 47, 57 | (b) drops the last bullet of step 47's change, and R55 |
-| O7 | May a campaign be left for a practice fight and taken up again before saving exists? | (a) No. (b) Yes | 17 | (b) needs the party put aside and brought back, possible after step 46 |
-| O8 | When is a recruit offered? | **As the plan is written, by the owner's words:** only while the purse is below the price of the cheapest raise that could bring that character back. **Proposed change (P1):** always, with both prices shown | 48, 54 | The proposal drops one line of `Refusal`. Its reason: the test can be passed by shopping first, and the DMG asks only that the party has no access to the magic (p.42) |
-| O9 | What happens to money a recruit did not spend on gear? (P4) | (a) It goes to the party's purse. (b) It is lost | 49 | (b) one line. With (a) a party can turn part of a recruit's wealth into the price of a raise |
-| O10 | What does a new body from reincarnate change? (P11) | (a) Strength, Dexterity and Constitution, and the form's traits; the mental scores stay and there are no racial Hit Dice. (b) More of the form | 52 | (b) changes `Apply` and its tests |
 | O11 | When does the day off stop healing for free? | (a) At the switch, all at once, after a death has an answer. (b) Already at step 42; only the dead still come back free until step 57 | 42, 57 | (b) one small commit in step 42. The day off would then be real to play one block earlier |
 
 P1, P4 and P11 are the older names of three readings; in section 5 they are R37, R40 and R47.
@@ -230,44 +231,44 @@ These are delegated RAW readings unless the row says that the words are the owne
 | R7 | Every divine caster prays at dawn; the hour cannot be set | PHB p.32, 179-180. Fights begin at 8:00, so prayer is never missed | 36 |
 | R8* | One main preparation a day, however often a character sleeps. The shortest day off has two dawns, so two | PHB p.178-179 speaks of daily limits. It changes how the game feels | 36 |
 | R9 | One night's natural healing in 24 hours. A whole day in bed replaces that night's healing, it does not add to it | PHB p.76, 146, DMG p.289 | 35 |
-| R10* | A full day off is a whole calendar day after the fight day, so there are two nights and two dawns before the next fight. **Open choice O1** | The owner's words "a full day" and "the next day". It decides the balance | 24, 35, 41 |
+| R10 | A full day off is a whole calendar day after the fight day, so there are two nights and two dawns before the next fight. **Decided by the owner on 2026-12-27 (W12)** | The owner's words "a full day" and "the next day", and the answer "Two nights". It decides the balance | 24, 35, 41 |
 | R11 | One minute passes after every fight before anyone loots | Already recorded for poison, 2026-11-16 | 31 |
-| R12 | Summoned creatures are gone when the fight ends; one with a duration of hours will need an exception when it is built | At these levels they last rounds (PHB p.173, 285); the minute outlasts them | 28 |
+| R12 | Summoned creatures are gone when the fight ends; one with a duration of hours will need an exception when it is built. **One rare case is not by the book since W10 and is not built:** an extended summons of a caster of 6th level or higher can have a few rounds left after the minute, and a party that sets out at once would still have the creature for those rounds. Step 28 files it as an issue and records it as not built | At these levels they last rounds (PHB p.173, 285); the minute outlasts all but an extended one (PHB p.94) | 28 |
 | R13 | A dominated or charmed hero whose master is dead or gone acts for himself; the spell runs on | PHB p.224: the orders come from the caster | 28 |
 | R14 | A caster stops concentrating when the fight ends unless the player keeps it up; the effect then runs its tail, which ends in the break | PHB p.176 | 28 |
 | R15 | The two hours begin when the minute after the fight is over and somebody can act | The owner's "after each fight" | 31 |
 | R16 | A carrier exposed again to the same disease rolls, but a failure adds nothing | DMG p.292: one save and one damage entry a day | 38 |
 | R17 | Several negative levels are saved against in the order gained, each at its own time | DMG p.293 | 39 |
 | R18 | A lost level whose gain was not recorded costs the class die's average plus the Constitution modifier | None; a fallback only, and rare | 40 |
-| R19* | The fight begins in the round after the party's last action, so the break may be up to a minute short. **Open choice O4** | The party knows when the next fight comes and no rule gives a gap. It makes round-long buffs useful, for the party only | 32 |
+| R19 | Whenever the party sets out, the fight begins in the round after its last action, so a spell of rounds or of a minute cast just before is still running. **Decided by the owner on 2026-12-27 (W11)** | The party knows when the next fight comes and no rule gives a gap. It makes round-long buffs useful, for the party only | 32 |
 | R20 | A week is seven dawns, counted from the campaign's first. A long day off can renew weekly uses | None; the simplest count | 37 |
 | R21 | Long tasks of several members (armor, preparing, long castings, treating a disease) run side by side and cost the longest time, not the sum. Short actions run one after another | None | 30, 34, 36 |
 | R22 | A disease's day is 24 hours from the exposure, not the next dawn | DMG p.292 | 38 |
 | R23 | What is not taken when the loot window closes is lost, for good; the party's own dropped or disarmed gear comes along by itself | None; the owner's loop never returns to a field | 28 |
-| R24* | The two hours always pass; the break cannot be cut short to carry a spell over. **Open choice O2** | The owner gave a length, not a limit | 24, 32 |
+| R24 | The two hours are the longest a break may last. The party may start the next fight at any moment of it, and whatever is still running then is running in the fight: its own spells, and what the foes did to it. **Decided by the owner on 2026-12-27 (W10)** | The owner's answer "May set out early"; before it the plan had read the two hours as a length. Durations are real time (PHB p.176) | 24, 25, 28, 29, 32 |
 | R25 | The rest of a fight day after its last fight is town time: healing, shopping, ordering spells, and eight hours of care if eight hours are left before 22:00. It holds no other day's work | None | 34, 41 |
 | R26 | Buying and selling take no time and no part of the day, in the break too | No time is printed; DMG p.98 speaks only of quick shopping in a city; the owner wants buying in the break | 32, 41, 43 |
 | R27 | A living member who cannot act when the break ends stays behind and has no XP share | DMG p.37: shares go to those who take part | 31 |
 | R28 | Care given for eight hours of a day doubles the healing of that day's bed rest and of the following night | PHB p.75-76 | 34, 35 |
 | R29 | The number of a day's fights and their contents are fixed when the day is rolled. A level gained later adds no fight, and stretching the day off changes nothing | Follows from the owner's "fixed beforehand" | 22, 41 |
-| R30* | Party level is the average of the living members (from step 47 on, of the last line-up), rounded as the game rounds today, a half to the even number. The same number picks the table and decides three or four fights. **Open choice O5** | The DMG speaks of the party's level without a formula (p.48, 77); one number for both avoids a party on table 3 with three fights | 22, 33, 47 |
+| R30 | Party level is the average of the living members (from step 47 on, of the last line-up), rounded down. The same number picks the table and decides three or four fights. Levels 3, 3, 3 and 2 are party level 2: table 2 and three fights. Told to the owner on 2026-12-27 | PHB p.304: a fraction is rounded down, also at a half or more, unless a rule says otherwise; the DMG speaks of the party's level without a formula of its own (p.48, 77). One number for both avoids a party on table 3 with three fights. The game rounded to the nearest until step 22 (`Mathf.RoundToInt`) | 22, 33, 47 |
 | R31 | A player may take any package of the class, whatever the character's race | PHB p.24: packages are linked to a race but are suggestions, and parts may be taken | 19 |
 | R32 | Starting gold, rolled or from a package, goes into the party's one purse | PHB p.167-168 suggests a party fund | 20 |
 | R33 | With rolled gold nothing is free but one outfit, and a wizard's spellbook; the component pouch and holy symbol are bought | PHB p.111; p.57 for the book | 19 |
 | R34 | At creation the store sells the PHB's mundane goods without regard to a town | PHB p.111: buying at creation is an abstraction | 20 |
 | R35 | A row that names a creature the game lacks is rolled again | DMG p.78: roll until there is an encounter | 22 |
 | R36 | The day off can be ended on any morning at every level; stretching it past one day needs party level 3 | Owner, point 7 of the loop | 41 |
-| R37* | (P1) **Proposed, not applied; open choice O8:** the recruit is offered whether or not the party could pay for a raise, with both prices shown. As long as the owner has not agreed, the owner's words stand: only a party that cannot pay may recruit. In both cases one recruit for each dead character | The test of the purse can be passed by shopping first; the DMG asks only that the party has no access to the magic (p.42) | 48, 54 |
+| R37 | (P1) A recruit is offered for each dead character, whether or not the party could pay for a raise, with both prices shown; one recruit for each death. **Decided by the owner on 2026-12-27 (W4)** | The owner; the DMG leaves the way a new character joins to the Dungeon Master (p.42) | 48, 54 |
 | R38* | The recruit joins at the next dawn in town | **None in the books.** It keeps a fight day a fight day, and matches the usual day's wait for a hired caster (PHB p.132) | 48 |
 | R39 | What the dead character leaves is counted once, at the moment of death: carried gear at what it would sell for, coins and trade goods in full. Selling, stripping or keeping it afterwards changes nothing. The shared purse and stash are nobody's estate | DMG p.42's own example counts the sale proceeds | 45, 49 |
-| R40* | (P4) A recruit's unspent allowance goes to the party's purse as coin. **Open choice O9** | Not said. Any other rule would need a second purse again | 49 |
+| R40 | (P4) A recruit's unspent allowance goes to the party's purse as coin. **Decided by the owner on 2026-12-27 (W14)** | Not said in the books. Any other rule would need a second purse again | 49 |
 | R41 | The 20% test compares all living members' gear, the stash and the purse with the sum of Table 5-1 for their levels. A 1st-level member counts with 0 on both sides | The table has no 1st-level row (DMG p.135) | 49 |
 | R42 | Negative levels end with death and do not come back with the character | Raise dead lists what stays, and they are not on it; returning with them could kill at once | 50 |
 | R43 | Running spells on a character end when it is entered in the list of the dead | A dead creature is no longer the legal target they were cast on. Needed because spell bonuses sit in the raw scores (fact D3) | 45 |
 | R44 | Drain to 0 is treated like damage to 0: the score returns as 1 | Raise dead speaks of damage; a character with Constitution drained to 0 could else never be raised | 50 |
 | R45 | A lost prepared spell leaves a used slot | PHB p.268 says this for spontaneous slots; the prepared case follows it | 51 |
 | R46 | A new body does not change hit points; the later loss of a level or 2 Constitution does | Reincarnate says hit points are unchanged and names those losses separately (PHB p.270). The general rule (Constitution moves hit points, PHB p.10) yields to the spell | 52 |
-| R47* | (P11) Only Strength, Dexterity and Constitution change; Intelligence, Wisdom and Charisma keep the old race's adjustment. The form gives its traits but no racial Hit Dice, their skills or feats, and no level adjustment. A d% of 100 is rolled again. **Open choice O10** | PHB p.270 speaks of the three scores and says class, attack, saves, hit points, feats and ranks stay. "Other" is the Dungeon Master's choice | 52 |
+| R47 | (P11) Only Strength, Dexterity and Constitution change; Intelligence, Wisdom and Charisma keep the old race's adjustment. The form gives its traits but no racial Hit Dice, their skills or feats, and no level adjustment. A d% of 100 is rolled again. Told to the owner on 2026-12-27 | PHB p.270 speaks of the three scores and says class, attack, saves, hit points, feats and ranks stay. "Other" is the Dungeon Master's choice | 52 |
 | R48 | Native outsiders may be raised, reincarnated, resurrected | MM p.313 against PHB p.272; SPL-528 proposes it | 50 |
 | R49 | The town has a caster of every spellcasting class up to 13th level; nobody rolls for a higher one | The lowest possible result of DMG p.139 | 53 |
 | R50 | Spells above 3,000 gp in all are for sale | PHB p.129 leaves it to the Dungeon Master; the owner's ruling is that leave | 53 |
@@ -275,7 +276,7 @@ These are delegated RAW readings unless the row says that the words are the owne
 | R52 | Everyone in town pays for a calendar day once, when the day turns. The dead pay nothing | Prices are per day (PHB p.129) | 55 |
 | R53 | **Cannot pay: the books are silent.** Each character falls to the best quality the purse still covers; under 3 sp a head, meals come before the bed; a night without a bed has no effect. Days without a meal are counted, and from the fourth DMG p.304 applies | Sleeping rough has no printed penalty; hunger has | 55 |
 | R54 | Characters who stay behind on a fight day are in town and do nothing the game rolls for | DMG p.37 gives XP to those who took part | 47 |
-| R55* | When all four fighters fall while members are in town, all four count as dead at that moment, those who were down but alive included, and their bodies and gear come back to town. **Part of open choice O6; new in the merge** | None. Nobody is left to help the helpless, and the plan has no other place where a body could lie | 47 |
+| R55 | When all four fighters fall while members are in town, the campaign goes on with those members (**decided by the owner on 2026-12-27, W13**). All four count as dead at that moment, those who were down but alive included, and their bodies and gear come back to town: that part is the plan's reading, told to the owner and not objected to | None in the books. Nobody is left to help the helpless, and the plan has no other place where a body could lie | 47 |
 | R56 | A recruit for a 1st-level death is 1st level | The books give no level below it | 48 |
 
 "Willing" (PHB p.171) is the player's yes for a party member and always no for a raise by an enemy.
@@ -341,7 +342,7 @@ In each split step, break one line on purpose and see a net turn red.
 | 19 | Starting kits as data | `frame-kit-rules` | 2 | NEUTRAL | 1 | none |
 | 20 | The kit choice, and the free riches go | `frame-kit-choice` | 2 | BETWEEN | 13, 16, 18, 19 | none |
 | 21 | Faults of the encounter tables | `frame-tables` | 2 | NARROW, two commits | 15 | a rare seed of `soak/dmg-random-encounters` |
-| 22 | The day's fights, rolled and held | `frame-day-list` | 2 | NEUTRAL | 13, 14, 21 | none |
+| 22 | The day's fights, rolled and held | `frame-day-list` | 2 | NEUTRAL; the rounding of the party's level NARROW (own commit) | 13, 14, 21 | none: the rounding moves nothing while a party's levels are even |
 | 23 | The screen between fights, as a frame | `frame-camp` | 2 | NEUTRAL | 14, 17 | none |
 | 24 | The chain | `frame-chain` | 2 | BETWEEN | 5, 8, 13, 14, 20, 22, 23 | none |
 | 25 | The test plays the owner's day | `frame-day-test` | 2 | TESTS | 4, 7, 9, 14, 24 | none |
@@ -1391,7 +1392,7 @@ public static class PurseOf { public static Purse Of(CharacterStats s); }   // t
 - New `UI/Start/StartMenuUI.cs`, built in code: "New campaign", "Skirmish (practice and test fights)", "Quit". It lies over the creation screen and sets the mode; creation follows. `WaitingForCharacterCreation` stays true meanwhile, so the runner's preflight sees what it sees today.
 - `CompleteWithParty` closes the start menu if it is open. The harness never presses a button, so it stays in Skirmish.
 - `StartNewPartyAfterDefeat` ends at the start menu instead of "Roll Stats".
-- **How the campaign party stays safe:** there is one set of four slots, so the two modes never run side by side. The start menu is the only door to the skirmish, and it is reached at program start, after a defeat, or by giving up the campaign (with a question). A campaign put aside and taken up again needs saving, which is later work (open choice O7).
+- **How the campaign party stays safe:** there is one set of four slots, so the two modes never run side by side. The start menu is the only door to the skirmish, and it is reached at program start, after a defeat, or by giving up the campaign (with a question). A campaign put aside and taken up again needs saving, which is later work; until then a practice fight ends the running campaign after a warning (the owner's decision W15).
 - **Fixed on the way:** `SetupCreatedCharacters` fills only as many slots as there are records, and `StartNewPartyAfterDefeat` switches all four on (End:485-491). By reading, a Quick Start of two after a defeat keeps heroes 3 and 4 of the lost party. Slots beyond the data are reset and hidden, as the harness does itself (Harn:67). Quick Start's sizes 5 and 6 go: the extra heroes are dropped today without a word (GM:1969).
 
 **Must not change.** `EncounterSelectionUI`, the hub, the presets. The order of dice in `SetupCreatedCharacters`.
@@ -1568,15 +1569,16 @@ public static class HeldEncounterTruth { public static SpawnResult Look(HeldEnco
 - **The wand charges** are fixed by `SpawnSeed`: the spawn runs with the random state set from it and then restored. That covers any other spawn die nobody listed.
 - What stays open on purpose: awareness, hiding, initiative.
 - The number of fights is fixed when the day is rolled (R29). A level gained at noon does not add a fight, and the fights do not change when the day off is stretched. The many-fights test drops its own copy of the rule (step 4) and asks `FightsFor`.
+- **The party's level is rounded down (R30, PHB p.304).** `PartyLevel` is the one place that computes it: the sum of the levels divided by their number, as a whole number, at least 1. `GetCurrentPartyAverageLevel` (GM) rounds to the nearest today (`Mathf.RoundToInt`: 2.75 becomes 3, and a half goes to the even number); it calls `PartyLevel` from this step on, so the skirmish's random encounters roll on the same table, and the many-fights test's copy of the rounding (`CampaignRun`) goes too. **This is a commit of its own, of class NARROW,** because it reaches the skirmish: a party of uneven levels rolls on a lower table than before. The parties of the three soaks are all of 3rd level, and the heroes of baseline B gain the same XP and stay level with each other, so no old hash and no leg of B should move; the step checks both and places any move it finds.
 - `Known` is the clean place for "what the party knows". The screen will read only this; **`Definition.Name` must never be shown** (fact S6).
 
 **Must not change.** The spawner and the skirmish's DMG screen.
 
-**Tests.** `Tests/Campaign/FightDayTests.cs`: three fights at average 1, 2 and 2.5, four at 3; a day rolled at every level 1 to 8 on 200 seeds has no empty or short fight; `Look` twice gives equal stat blocks and leaves `NPCDatabase.AllNPCs` as it was; the same seed gives the same wand charges; the outer random state is untouched by a spawn; a level-up after the roll changes nothing.
+**Tests.** `Tests/Campaign/FightDayTests.cs`: three fights at average 1, 2, 2.5 and 2.75 (levels 3, 3, 3 and 2 are party level 2 and table 2), four at 3 and at 3.75; a day rolled at every level 1 to 8 on 200 seeds has no empty or short fight; `Look` twice gives equal stat blocks and leaves `NPCDatabase.AllNPCs` as it was; the same seed gives the same wand charges; the outer random state is untouched by a spawn; a level-up after the roll changes nothing.
 
 **Docs.** `docs/ARCHITECTURE.md` (folder), `ENCOUNTERS.md` 3.8, RULES_COVERAGE 4.1 (R30, R35).
 
-**Issues.** ENC-035: file the correction that in play the party size passed is always 4 (GM:845). `PartyLevel` does not use `CalculateAPL`.
+**Issues.** ENC-035: file the correction that in play the party size passed is always 4 (GM:845). `PartyLevel` does not use `CalculateAPL`. The old rounding of the party's level is filed as an encounter issue and closed in the same commit.
 
 **Risks.** A future change that makes preparing random would silently break the promise. The "twice" test is the guard.
 
@@ -1621,7 +1623,7 @@ public interface ICampEntry { string Id { get; } string Label(CampContext c); st
 
 ### 24. The chain (`frame-chain`)
 
-**Goal.** The campaign plays as the owner described: morning, fight, loot, two hours, fight, until the day's last, then the day off. Fights are hidden until they begin.
+**Goal.** The campaign plays as the owner described: morning, fight, loot, up to two hours, fight, until the day's last, then the day off. Fights are hidden until they begin.
 
 **Rule.** R3, R24, R29. DMG p.49 for the pace.
 
@@ -1646,7 +1648,7 @@ public interface IDayDecider {                                 // the pattern of
 4. **Campaign begins:** `NextDay = Roll(1, level)`, then the morning screen at 7:00. The first fight begins at 8:00; "Go on" passes the rest of the hour. Shopping and equipping cost no time.
 5. **A fight begins** (`StartHeldFight`), all in one frame: prepare the held definition; spawn under its seed through `StartDungeonEncounterFromResult`; the place where later work applies `Changes`; `ForceStartEncounterFromPreCombat`. The log says only that the next fight begins. Nothing of the foes exists on the map or in the creature lists before that.
 6. **After the fight:** the after-fight stages of step 5, the reset, then `CleanupSpawnEntries` for this fight. `Fought` goes up by one.
-7. **Break:** `NextFightAt = Now + 1,200` rounds. "Go on" advances the clock to `NextFightAt`. Because the rest of the two hours passes first, the screen has a second button, **"Wait"**: it lets time pass until one minute is left. It has no use until the party can cast in the break; step 32 makes it the last minute before the fight. From step 29 on "Go on" warns about effects that would end. From step 31 on the two hours begin when the minute after the fight is over (R15); until then, when the fight ends.
+7. **Break (R24, W10):** `NextFightAt = Now + 1,200` rounds is the latest start, not the start. The screen's fixed button reads **"To the fight"** in a break and starts the next fight now, wherever the clock stands. A second button, **"Wait"**, lets time pass: 10 minutes, an hour, or all but the last minute (M13). When no time is left, "Wait" is off and only "To the fight" is offered. Waiting has no use until time does something to the party (step 29) and the party can act in the break (step 30). From step 29 on "Wait" first lists the party's running effects that would end in the time to pass. From step 31 on the two hours begin when the minute after the fight is over (R15); until then, when the fight ends.
 8. **Day off, a stand-in until step 42:** `NextDay` is rolled when it opens. One button, "Rest until the next fight day", advances the clock to 7:00 of the day after the free day, over two nights and two dawns (R10). The next morning screen opens there.
 9. **Defeat** ends the campaign: `Over`, the defeat screen, the start menu.
 10. The free full rest still runs inside the after-fight stages: after every fight until step 33, then for the day off only, until step 57.
@@ -1655,7 +1657,7 @@ public interface IDayDecider {                                 // the pattern of
 
 **Must not change.** The victory and defeat handlers (8.0, trap 1). Everything in the skirmish. The six callers' order of log lines there.
 
-**Tests.** `CampaignLoopTests` (static): the stages of a three- and a four-fight day; the day is rolled once, at the day off, before any screen shows. `campaign/chain-smoke` (Play, campaign mode, policy decider): two days; between fights no enemy slot is active, `AllNPCs` holds no `spawn_` id and the log no creature name; exactly 1,200 rounds between the end of one fight and the start of the next; what spawned equals `Look` taken at the roll. Full set equal. By hand, the owner's: one day with the mouse.
+**Tests.** `CampaignLoopTests` (static): the stages of a three- and a four-fight day; the day is rolled once, at the day off, before any screen shows. `campaign/chain-smoke` (Play, campaign mode, policy decider): two days; between fights no enemy slot is active, `AllNPCs` holds no `spawn_` id and the log no creature name; two cases of the policy decider, one that sets out at once (the next fight starts in the round after the break opens) and one that waits first (1,200 rounds less the last minute), and never more than 1,200 rounds between the end of one fight and the start of the next; what spawned equals `Look` taken at the roll. Full set equal. By hand, the owner's: one day with the mouse.
 
 **Docs.** `ENCOUNTERS.md` 1 and 5, `PARTY_MANAGEMENT.md` 1, CLAUDE.md (current state, trap: campaign and skirmish), `README.md`.
 
@@ -1667,7 +1669,7 @@ public interface IDayDecider {                                 // the pattern of
 
 ### 25. The test plays the owner's day (`frame-day-test`)
 
-**Goal.** The many-fights test runs the real loop: a 1st-level party, days of three fights with two-hour breaks, days off. A second job starts at 3rd level and has four.
+**Goal.** The many-fights test runs the real loop: a 1st-level party, days of three fights with breaks of up to two hours, days off. A second job starts at 3rd level and has four.
 
 **Rule.** DMG p.41, 49 for the numbers.
 
@@ -1680,18 +1682,18 @@ public interface IDayDecider {                                 // the pattern of
 | `campaign/dmg-dungeon` | as in step 9 | as in step 9 | as in step 9 |
 
 - **Which job measures what from here on.** `campaign/dmg-dungeon` stays in the skirmish and in Fresh mode, with a roll for each leg: it is the yardstick that shows that nothing old moved. The two new jobs play the real loop in campaign mode; `Carry = Day` (step 29) and `Carry = CarryOn` (step 36) are run on them. From step 33 on Day mode is what the game itself does, from step 57 on CarryOn is.
-- The runner starts these in campaign mode and answers with a `DayPolicy : IDayDecider`: buys nothing, goes on. From step 30 on its breaks run the `Break` actions; from step 42 its day off runs a day plan.
+- The runner starts these in campaign mode and answers with a `DayPolicy : IDayDecider`: it buys nothing and sets out at once. From step 30 on its breaks run the `Break` actions and it sets out as soon as they are done; from step 42 its day off runs a day plan. The harness option `break=full` makes it wait to the last minute of every break before it sets out (W10): the two ends of what the player may choose.
 - Seeds: the day is rolled from `unchecked(campaignSeed * 1000003 + 500 + day)`, apart from the legs' seeds, so what a fight does with its dice never changes tomorrow's list.
 - A leg takes its enemies from the held list. Creatures stand where the game puts them (`GamePlaced`), not by the soak's own placement.
 - New columns at the end of `campaign-legs.tsv`: fight day, fight of the day, fights planned, party level at the roll, clock at the start, days off so far.
-- **Hard failures:** spawned foes differ from the held list; an enemy slot active in a break; a break of another length (exactly 1,200 rounds; from step 32 on two hours after the minute, less at most the last minute); three fights where four belong, or the reverse.
+- **Hard failures:** spawned foes differ from the held list; an enemy slot active in a break; a break longer than 1,200 rounds (from step 31 on counted from the end of the minute), or a negative one; three fights where four belong, or the reverse.
 - Findings only: fights won per day, heroes down per fight, defeats per table row at 1st level.
 
 **Must not change.** `campaign/dmg-dungeon` and baseline B.
 
 **Tests.** The jobs themselves, twice on seeds 1-3: equal.
 
-**A short check closes the block:** the full set, baseline B, and `campaign/owner-day`; its numbers are recorded beside baseline B.
+**A short check closes the block:** the full set, baseline B, and `campaign/owner-day`; its numbers are recorded beside baseline B. `campaign/owner-day` runs once more with `break=full`. Here every fight of the two runs must be equal, since nothing lasts from one fight to the next yet; only the clock differs. From step 29 on the same pair is run wherever `campaign/owner-day` is, and the two sets of numbers side by side show the owner what setting out early is worth at 1st and at 3rd level (steps 31 and 33, section 10).
 
 **Docs.** `docs/TESTING.md` 3.2, 3.4, 3.5.
 
@@ -1792,7 +1794,7 @@ public interface IDayDecider {                                 // the pattern of
 | Ends with the fight | FlatFooted, Flanked, Feinted, ChargePenalty, Running, LostShieldAC, Grappled, Grappling, Pinned, KnockedDown, Checked, BlownAway, Prone (they stand up), Blinded from shut eyes (`GazeRules.cs:878`), and what an area or a creature that is gone kept up: Entangled by Black Tentacles, Nauseated by Stinking Cloud, Helpless by an engulf |
 | Until cured | Petrified, EnergyDrained, both BestowCurse conditions, Blinded and Deafened with no end, Helpless and Unconscious from an ability score of 0 |
 | Follows the hit points | Disabled, Staggered, Dying, Stable, Unconscious from the hit point state |
-| By its own time | Everything with a positive count. A gap of two hours then ends everything shorter by the clock; no row of its own is needed for the break |
+| By its own time | Everything with a positive count. Whatever time passed before the next fight ends what was shorter, by the clock; no row of its own is needed for the break. **No rule of this step or of step 29 may assume that two hours lie between two fights** (W10): when the party sets out early, a spell, a harmful condition or a poison's second save with rounds left reaches the next fight |
 
 - `FightAftermath.EndFightStates(creature)` applies the first row, ends rage and its fatigue, clears declared smites, feints, aid another bonuses, concentration (R14) and bard songs, and **releases every grapple link** (`ReleaseGrappleState`): neither reset does that today (step 8's table).
 - It runs for the party in the aftermath stage, behind the gate, so no single-fight job sees it. While the old rest still runs in play, its effect is mostly hidden; the campaign test in CarryOn mode shows it.
@@ -1802,7 +1804,7 @@ public interface IDayDecider {                                 // the pattern of
 - **Loot and ground items (R23).** What is not taken when the loot window closes is gone; the party does not come back. The window does list items on the ground (`GatherLootFromGround`, Loot:563). The party's **own** ground items, dropped or disarmed in the fight, go back to their owner or the stash without being asked for: losing a sword because a row was not clicked is no rule.
 - Every crossbow of the party is loaded, if bolts are at hand (CMB-343).
 
-**Summons (R12).** They are gone when the fight ends. A summons with a duration of hours (Mount, 2 hours per level, a placeholder at `SpellDatabase_M.cs:446`) must become an exception when it is built, or it would end with the fight.
+**Summons (R12).** They are gone when the fight ends. The minute after the fight (R11) outlasts every summons of these levels but one: an extended summons of a caster of 6th level or higher (12 to 16 rounds) cast late in a short fight can have a few rounds left when the break opens, and since the party may set out at once (W10) the book would let it fight on for those rounds. That case is **not built**: file it as an issue of its own and record it in RULES_COVERAGE as not built; it comes back with summons of hours. A summons with a duration of hours (Mount, 2 hours per level, a placeholder at `SpellDatabase_M.cs:446`) must become an exception when it is built, or it would end with the fight.
 
 **Must not change.** The enemies' conditions before the loot is gathered: a petrified enemy's gear is no loot (`NoteEnemyTurnedToStone`, End:263). Nothing here touches enemies.
 
@@ -1865,7 +1867,7 @@ public interface IRoundCounter { int RoundsLeft { get; } void Skip(int rounds); 
 ```
 
 - **For every living member, with or without a place.** The three methods take `Campaign.Living()`, not the four slots, plus the items of the stash and those carried by the dead. So **their ticks must not ask `IsActiveCombatant`**: `TickCharacterSpellDurations` returns when it is false (`GameManager.SpellCasting.cs:6569`), and it is false for every inactive object (`Combat/Core/CombatEndRules.cs:72`), so a member who stays in town would have frozen spells. In a fight the test stays.
-- **Jump, then tick.** A break is 1,200 rounds and an 8-hour rest is 4,800; both are ordinary cases; running the round tick that often would write thousands of log lines and refresh the panels each time (`GameManager.SpellCasting.cs:6506-6533`). So, repeatedly: find the smallest number of rounds left on anybody, capped at what is left to pass; take all but one of those rounds off every counter at once; run the ordinary round-boundary tick for the last one, with no anchor, which ends what is due. Each effect ends in its one existing place, with its own message and teardown, and effects that end at different times end in their order.
+- **Jump, then tick.** A break is up to 1,200 rounds and an 8-hour rest is 4,800; both are ordinary cases; running the round tick that often would write thousands of log lines and refresh the panels each time (`GameManager.SpellCasting.cs:6506-6533`). So, repeatedly: find the smallest number of rounds left on anybody, capped at what is left to pass; take all but one of those rounds off every counter at once; run the ordinary round-boundary tick for the last one, with no anchor, which ends what is due. Each effect ends in its one existing place, with its own message and teardown, and effects that end at different times end in their order.
 - Effects that act each round (Acid Arrow, bleeding) count as due next round, so they are never jumped over. While a party member is dying the rounds go one by one (step 31).
 - Creature-turn counters get a boundary tick here, since no turn comes.
 - A permanent (-1) or concentration (-2) value is never skipped. The dead are skipped (`TickCharacterSpellDurations` does that already).
@@ -1879,7 +1881,7 @@ public interface IRoundCounter { int RoundsLeft { get; } void Skip(int rounds); 
 
 **Must not change.** In-fight ticking: `OnInitiativeCountReached` and `OnNewRound` stay as they are and do not call `TimePassage`. The old rest adds no time (decision c9).
 
-**Tests.** `TimePassageTests`. For each kind above, 10 rounds one by one equals `PassRounds(10)`, final state and expiry log lines, for the values 1, 9, 10, 11, 1,200 and 4,800; a counter with n left ends by `PassRounds(n)` and still runs after `PassRounds(n - 1)`; two effects with different ends finish in order. Mage Armor from a 3rd-level caster (3 hours) survives 2 h 59 min and not 3 h: cast at 8:00 it is up in the second fight (about 10:00) and gone before the third (about 12:00). At caster level 5 it lasts through three fights. A spell of 10 minutes per level at level 5 never reaches the next fight. A member on an inactive object loses the same rounds. Permanent and concentration values never move. A 5th-level fighter loses 5 nonlethal damage an hour. Two nets against a forgotten counter: a lint that every decrement in game code of a name that contains `rounds` in upper or lower case (`RoundsRemaining--` and `RemainingRounds--`, but also `StrengthDomainBonusRounds--`, `TravelDomainFreedomRounds--`, `RoundsUntilSecondary--`, `_roundsRemaining--` at `MithralFullPlateOfSpeedBehavior.cs:70` and the parameter `roundsRemaining--` at `EffectService.cs:351`) or ends in `CooldownRemaining` or `DurationRemaining` (`_breathWeaponCooldownRemaining--` CC:6053, `_terrainManipulationDurationRemaining--` CC:6040) belongs to a listed counter, and a reflection test over `CharacterStats` for fields named `*RoundsRemaining`, `*Rounds` and `*DurationRounds` (16 public `*Rounds*` fields; a 17th in the same file belongs to `NaturalAttackDefinition`), each sorted by hand once. Harness: the campaign test in Day mode records the same counters between the legs.
+**Tests.** `TimePassageTests`. For each kind above, 10 rounds one by one equals `PassRounds(10)`, final state and expiry log lines, for the values 1, 9, 10, 11, 1,200 and 4,800; a counter with n left ends by `PassRounds(n)` and still runs after `PassRounds(n - 1)`; two effects with different ends finish in order. Mage Armor from a 3rd-level caster (3 hours) survives 2 h 59 min and not 3 h: cast at 8:00 it is up at 10:00 and gone at 12:00, about the times of the second and third fights when every break is used in full. At caster level 5 it lasts through three fights. A spell of 10 minutes per level at level 5 is gone after a full break and still up 49 minutes after its casting, so it reaches the next fight when the party sets out early (W10). A harmful condition with rounds left on a hero is still there after `PassRounds` of fewer rounds. A member on an inactive object loses the same rounds. Permanent and concentration values never move. A 5th-level fighter loses 5 nonlethal damage an hour. Two nets against a forgotten counter: a lint that every decrement in game code of a name that contains `rounds` in upper or lower case (`RoundsRemaining--` and `RemainingRounds--`, but also `StrengthDomainBonusRounds--`, `TravelDomainFreedomRounds--`, `RoundsUntilSecondary--`, `_roundsRemaining--` at `MithralFullPlateOfSpeedBehavior.cs:70` and the parameter `roundsRemaining--` at `EffectService.cs:351`) or ends in `CooldownRemaining` or `DurationRemaining` (`_breathWeaponCooldownRemaining--` CC:6053, `_terrainManipulationDurationRemaining--` CC:6040) belongs to a listed counter, and a reflection test over `CharacterStats` for fields named `*RoundsRemaining`, `*Rounds` and `*DurationRounds` (16 public `*Rounds*` fields; a 17th in the same file belongs to `NaturalAttackDefinition`), each sorted by hand once. Harness: the campaign test in Day mode records the same counters between the legs.
 
 **Hashes.** None. The full set and Fresh campaign legs must be equal.
 
@@ -1953,10 +1955,10 @@ public interface IRoundCounter { int RoundsLeft { get; } void Skip(int rounds); 
 - `HPState` gets no new value. Two fields on `CharacterStats`: `StabilizedWithHelp` and `NaturalHealingStarted`, set by first aid, healing magic and the d% roll. Both are cleared in `ResetForNewCreature`.
 - `TimePassage.PassHour` rolls the hourly d%. **Trap:** a stable creature that loses 1 hit point turns Dying again, because `DetermineStateFromHPTransition` (CC:6637) calls any lower negative total dying. The hourly loss must put the state back to Stable.
 - Awake below 0 hit points has no state today except through Diehard. Waking sets `Disabled`; the sync code turns it back into Dying at the next refresh. `DetermineStateFromHPTransition` needs one more test beside Diehard's.
-- Nobody standing: hours pass until someone wakes or all are dead. All dead is the defeat flow. The next fight is then two hours after somebody can act.
+- Nobody standing: hours pass until someone wakes or all are dead. All dead is the defeat flow. The next fight is then at most two hours after somebody can act.
 - **When the two hours start (R15):** at the end of the aftermath stage. The minute, and any hours of the lonely track, come before the break and do not use it up; `NextFightAt` is set there.
 - **Members who cannot fight (R27).** A member who is dying, stable, unconscious, helpless or petrified when the break ends is left out of the next fight: no square and no share of XP, because he takes no part. He is a member and time passes for him. If nobody can act, the break goes on by the hour until somebody can. The chain does not wait for the wounded.
-- A stable member rolls his hourly d% twice in a break, through `PassHour`.
+- A stable member rolls his hourly d% once for each full hour that passes in a break, through `PassHour`: twice when the break is used in full, not at all when the party sets out within the hour (W10).
 
 **Must not change.** The victory and defeat handlers (trap 1). A victory that a late poison save turns into a defeat stays one: that is a recorded reading of 2026-11-24 (see OPEN 1).
 
@@ -1968,11 +1970,11 @@ public interface IRoundCounter { int RoundsLeft { get; } void Skip(int rounds); 
 
 **Issues.** Narrows CORE-015; SPL-473 and other leftovers of a few rounds end here.
 
-**Risks.** The policy's first aid uses dice; legs are seeded one by one, so the next leg's stream does not move. Total defeat means nobody is left alive after the lonely track, or all fighters down with enemies standing; it ends the campaign. Whether members in town can carry on is decided in step 47 (open choice O6).
+**Risks.** The policy's first aid uses dice; legs are seeded one by one, so the next leg's stream does not move. Total defeat means nobody is left alive after the lonely track, or all fighters down with enemies standing; it ends the campaign. From step 47 on the members in town carry on (the owner's decision W13).
 
 ### 32. The break and morning panel (`day-break`, first `day-camp`)
 
-**Goal.** Between two fights of a day the player has two hours. He sees the party, the clock, **the time left**, how many fights are still to come, and what can be done: cast, use an item, tend, change gear, shop, go on. The same panel serves the morning before the first fight.
+**Goal.** Between two fights of a day the player has up to two hours and decides when to go on. He sees the party, the clock, **the time left**, how many fights are still to come, and what can be done: cast, use an item, tend, change gear, shop, go on. The same panel serves the morning before the first fight.
 
 **Rule.** R3, R15, R19, R24, R26. It replaces a deviation: today spells are prepared after seeing the exact enemy list, free of time (PHB p.178).
 
@@ -1986,13 +1988,13 @@ public interface IRoundCounter { int RoundsLeft { get; } void Skip(int rounds); 
 | Stage | Opens | Time | Offers |
 |---|---|---|---|
 | Morning | After creation on day 1; after the main sessions on every later fight day | 7:00 to 8:00 | Cast, use item, gear, store, open slots (step 36), to the fight |
-| Break | After loot, XP and level-ups, if a fight is left today | 2 hours | The same, tend, wait |
+| Break | After loot, XP and level-ups, if a fight is left today | Up to 2 hours | The same, tend, wait |
 | Day off | After the last fight | Town time | Until step 42 only the stand-in's "Rest until the next fight day", with inventory, store and crafting |
 
 - **Never in the break:** crafting (a day at least for each item, DMG p.283), a night's rest, a main preparation, ordering a hired spell, asking around in town.
 - **The store in the break.** Buying and selling take no time (R26). The store's and the inventory's own start buttons stay hidden (step 23): in a campaign a fight starts only from the panel.
 - **Preparing spells stays closed in the break until step 36.** Choosing a spell refills a spent slot today (step 36, "Code today"); in a real break that would be endless spells. Until then the panel shows the slots and offers no preparation between two fights.
-- **The last minute (R19, R24).** The break lasts its two hours; it cannot be cut short to carry a spell over into the next fight. "Wait" moves the clock to one minute before the end. In that last minute the player casts and drinks what lasts minutes or rounds, and "To the fight" starts the fight in the round after his last action. Pressed earlier, "To the fight" first lists the running effects that will end in the time left, then passes it.
+- **Setting out (R19, R24; the owner's decisions W10 and W11).** In a break "To the fight" starts the next fight in the round after the party's last action, at any moment: what is running then, a spell of the party or a harm done to it, is running in the fight. "Wait" lets time pass (10 minutes, an hour, or all but the last minute, M13) and first lists the party's running effects that would end in that time; when the two hours are used up it is off. The panel shows the time left and, on each running effect, whether it would still be up if the party left now. **The morning keeps its hour (R3):** the first fight is at 8:00, "Wait" moves the clock to its last minute, and "To the fight" pressed earlier first lists the running effects that will end in the time left, then passes it.
 - **The old hub** (`PreCombatHubUI`) is not part of the campaign. It serves the skirmish as it is.
 - **What is known about the next fight:** "fight 2 of 3", and the line for what the party has learned, empty in this plan. The panel never shows the held encounter.
 - The combat log is not cleared on the way to the panel (GM:1300), but at the next `StartCombat`.
@@ -2000,13 +2002,13 @@ public interface IRoundCounter { int RoundsLeft { get; } void Skip(int rounds); 
 
 **Must not change.** The harness path of ordinary jobs: `Harness_StartCombat` calls `ForceStartEncounterFromPreCombat` directly, the runner boots in the skirmish (Run:1148-1155) and never sees the panel. Campaign jobs answer through `IDayDecider` (step 24), so no hook is needed to skip the panel. The skirmish.
 
-**Tests.** Static `CampUiTests`: the entries by stage and state, the picker offers only legal targets, a dead or unconscious member is no actor, an entry that needs more than the time left names its reason, no preparation in the break. The last minute: after "Wait" a Shield of 1 minute per level cast by a 1st-level wizard is up when the fight starts, and the time between two fights is two hours less at most ten rounds. By hand, the owner's: the look and the clicks.
+**Tests.** Static `CampUiTests`: the entries by stage and state, the picker offers only legal targets, a dead or unconscious member is no actor, an entry that needs more than the time left names its reason, no preparation in the break. Setting out: a Shield of 1 minute per level cast by a 1st-level wizard in the break is up when the fight starts, whether the party waited first or not; a spell of 10 minutes per level cast by a 3rd-level caster in the last minute of the morning is up in the second fight when the party sets out at once after the first, and gone when it waits to the last minute; a hero's harmful condition with rounds left is still on him in the next fight when the party sets out at once; "Wait" is off when no time is left; the time between two fights is never more than two hours after the minute. By hand, the owner's: the look and the clicks.
 
 **Docs.** `UI.md`, `ENCOUNTERS.md` (the hub), `PARTY_MANAGEMENT.md` section 1, RULES_COVERAGE 4.1 (R19, R24, R26).
 
 **Issues.** Closes SPL-567 with step 30; narrows UI-008.
 
-**Risks.** A large UI step with no automatic check of its look; keep the rules out of it, so its faults are only faults of looks. A different answer to O2 or O4 changes the two buttons and one test, nothing else.
+**Risks.** A large UI step with no automatic check of its look; keep the rules out of it, so its faults are only faults of looks. The two buttons follow the owner's decisions W10 and W11.
 
 ### 33. The fallen, and the free rest moves to the day off (`day-fallen`)
 
@@ -2039,7 +2041,7 @@ public interface IRoundCounter { int RoundsLeft { get; } void Skip(int rounds); 
 
 **Issues.** Closes CORE-041, ITM-559 and CHR-195. Narrows CORE-015 (nothing is free within a fight day; step 57 closes it).
 
-**Risks.** Balance. Four heroes of 1st level have 4 to 15 hit points each and three fights in a row without a rest between them. That is the owner's loop, but the owner should see the numbers of the Day mode runs of steps 30 and 31 before he plays it, and open choice O3 (stopping a fight day early) belongs beside them. The first difference in a hash of an ordinary job here would mean that something touches a creature before the last snapshot (section 6, fact 2).
+**Risks.** Balance. Four heroes of 1st level have 4 to 15 hit points each and three fights in a row without a rest between them. That is the owner's loop, but the owner should see the numbers of the Day mode runs of steps 30 and 31 before he plays it, each beside its `break=full` twin (W10: setting out at once against waiting to the last minute), and open choice O3 (stopping a fight day early) belongs beside them. The first difference in a hash of an ordinary job here would mean that something touches a creature before the last snapshot (section 6, fact 2).
 
 **Needs.** Steps 22, 24 and 26 to 32.
 
@@ -2058,13 +2060,13 @@ public interface IRoundCounter { int RoundsLeft { get; } void Skip(int rounds); 
 | Breastplate, scale, chainmail, banded, splint | 4 minutes | 1 minute |
 | Half-plate, full plate | 4 minutes **with a helper** | 1d4+1 minutes |
 
-The table also has hasty times, at the price of an armor bonus and check penalty 1 worse each. **They are not built:** every change of armor happens in town or in a two-hour break, where nobody needs haste. The one case that remains, a wearer of half-plate or full plate without anybody to help, is refused with the reason "needs a helper"; RULES_COVERAGE records it as not built. Help halves the times that the table marks; one helper serves one or two adjacent wearers. **Hide is medium armor in the 1-minute group**, so the armor category alone does not give the time. Heal skill: section 5 (PHB p.75-76, DMG p.293).
+The table also has hasty times, at the price of an armor bonus and check penalty 1 worse each: 5 rounds for the first group, 1 minute for the second, 4 minutes for half-plate and full plate. **They are built in this step.** The first plan left them out because nobody needed haste in a break that always lasted two hours; since the party may set out early (W10), a minute saved can keep a spell running. A wearer of half-plate or full plate without anybody to help can put it on hastily only, as the table's note says; he is not refused. Help halves the times that the table marks; one helper serves one or two adjacent wearers. **Hide is medium armor in the 1-minute group**, so the armor category alone does not give the time. Heal skill: section 5 (PHB p.75-76, DMG p.293).
 
 **Code today.** Outside a fight `Inventory.EquipFromInventory` (`Equipment/Inventory/Inventory.cs:287`) and `Unequip` (`:312`) are instant; `PreCombatInventoryUI` calls them at ten places. The catalog's `don-armor` entry is OutOfScope (`Combat/Actions/ActionCatalog.cs:457`), and in a fight armor stays locked (`EquipmentActionRules.WornSlotLockedReason`). No healer's kit exists (ITM-458).
 
 **Change.**
 
-- `Combat/Actions/DonArmorRules.cs`: `Group(ItemData)`, `Rounds(item, helped)`, `NeedsHelper(item)`. The group is data on the armor entry, by item id; a new `ItemData` field also goes into `ItemDatabase.CloneItem` and `ItemBuilder.CopyBaseProperties`.
+- `Combat/Actions/DonArmorRules.cs`: `Group(ItemData)`, `Rounds(item, helped, hasty)`, `NeedsHelper(item)`, `HastyOnly(item, helped)`. **Hasty donning:** the player chooses it for each change of armor, and plate without a helper has no other way. Armor put on hastily has its armor bonus 1 lower and its armor check penalty 1 worse (one flag on the worn item, read where the armor's bonus and penalty are read) until it is put on again at the ordinary time; that it lasts until then is a reading for RULES_COVERAGE 4.1, since the table gives no end. The AI of the many-fights test never chooses haste. The group is data on the armor entry, by item id; a new `ItemData` field also goes into `ItemDatabase.CloneItem` and `ItemBuilder.CopyBaseProperties`.
 - `don-armor` becomes a real entry, executor included, out of fights only. The inventory screens go through one method, `ChangeWornItem(actor, slot, item, helper)`, that asks the rules and hands a long task to `CampTasks` (step 30). Several members changing at once cost the longest time (R21); a helper is busy. The time counts against the break: an armor that does not fit in the time left is refused.
 - Heal tasks: `HealSkillRules` with `LongTermCare` and `TreatDisease`. Taking 10 is allowed when nobody threatens. `RollSkillCheck` has no such mode, and Appraise wants it too (ITM-557): add `CharacterStats.TakeTen(skill)`. Steps 35 and 38 read the results.
 - **Long-term care is a task of the day, not of the night.** It is eight hours of the healer's day (light work, PHB p.75-76): on a day off, or on the rest of a fight day while eight hours are left before 22:00 (after a day of three fights, not after four). It doubles the natural healing of the night that follows, and of the same day's bed rest (R28). `HealSkillRules.LongTermCare(healer, patients)` returns who passed; step 35 reads it, step 41 offers it.
@@ -2073,7 +2075,7 @@ The table also has hasty times, at the price of an armor bonus and check penalty
 
 **Must not change.** Equipping in a fight. A new character's starting kit stays instant.
 
-**Tests.** `DonArmorRulesTests`: every armor id in the database has a group; full plate alone is refused with its reason; two in plate cannot help each other at the same time; the clock moves by the longest; four minutes of plate with three minutes left are refused; care after a day of four fights is refused.
+**Tests.** `DonArmorRulesTests`: every armor id in the database has a group; full plate alone is offered hastily only, takes 4 minutes and leaves the armor bonus and the check penalty 1 worse each; chainmail put on hastily takes 1 minute instead of 4; armor put on again at the ordinary time has its full values; two in plate cannot help each other at the same time; the clock moves by the longest; four minutes of plate with three minutes left are refused; care after a day of four fights is refused.
 
 **Docs.** RULES_COVERAGE ch.7, `MAGIC_ITEMS.md`.
 
@@ -2129,7 +2131,7 @@ Readings: R9, R10, R28.
 
 **Issues.** Narrows CORE-035 (its ability half is done), CRE-292 (bed rest), CORE-015.
 
-**Risks.** Healing ability damage twice (the old daily step must be gone, step 29). A different answer to O1 (one night instead of two) halves the last column and changes steps 41 and 42, not this one.
+**Risks.** Healing ability damage twice (the old daily step must be gone, step 29). The last column counts the two nights of the owner's decision (W12).
 
 **Needs.** Steps 14, 29, 31 and 34.
 
@@ -2530,11 +2532,11 @@ void AssignPlaces(IReadOnlyList<CampaignMember> four);        // refuses while a
 
 **Change.**
 - `PartyLineup { List<string> MemberIds; long ChosenFor; }` on `CampaignState` is the one record of who is chosen; `CampaignMember.Slot` follows from it; `LineupRules.Refusal(ids)`: one to four, living, none twice.
-- The choice opens when the day's first fight is started and more than four are alive. The default is the last line-up. **It stands for the whole fight day.** One exception: when a chosen member is dead or cannot act, a member from town may take the place in a two-hour break. The party is in town then (store open, DMG p.98). A member who cannot act and is not replaced stays behind (step 31).
+- The choice opens when the day's first fight is started and more than four are alive. The default is the last line-up. **It stands for the whole fight day.** One exception: when a chosen member is dead or cannot act, a member from town may take the place in a break. The party is in town then (store open, DMG p.98). A member who cannot act and is not replaced stays behind (step 31).
 - The order of the four is the order of the start squares (GM:1951-1957), so the choice also sets who stands at which end (ENC-061, half).
 - Those in town can cast on, tend and trade with the others in the break. During the fights' hours they rest or do nothing; the day-off screen gives them a row of their own (step 41).
 - Party level for the encounter table: the average of the four chosen, not of the whole roster. Before the choice is made (the day's fights are rolled ahead, step 22) the living of the last line-up count.
-- **The four fall while others are in town (open choice O6; the plan's answer is that the campaign goes on).** The day ends at once and its remaining fights are dropped. All four are entered in the list of the dead at that moment, those who were down but alive included, since nobody is there to help them; their bodies and gear come back to town as after any other fight (R55). Then the day off begins. The campaign ends only when nobody alive is left in town.
+- **The four fall while others are in town (the owner's decision W13: the campaign goes on).** The day ends at once and its remaining fights are dropped. All four are entered in the list of the dead at that moment, those who were down but alive included, since nobody is there to help them; their bodies and gear come back to town as after any other fight (R55). Then the day off begins. The campaign ends only when nobody alive is left in town.
 
 **Must not change.** With four or fewer living members nothing opens.
 
@@ -2546,25 +2548,24 @@ void AssignPlaces(IReadOnlyList<CampaignMember> four);        // refuses while a
 
 ### 48. A recruit (`recruit-make`)
 
-**Goal.** For a dead member whose raise the party cannot pay, it can take in one new character, one level below, made like any other. The dead stay on the list.
+**Goal.** For each dead member the party can take in one new character, one level below, made like any other. The dead stay on the list.
 
-**Rule.** DMG p.42, p.199 (XP of that level's start). The owner's rulings: a recruit when the party cannot pay for a raise, one level lower. A recruit for a 1st-level death is 1st level (R56). R38. R37 is a proposed change and OPEN (O8).
+**Rule.** DMG p.42, p.199 (XP of that level's start). The owner's rulings: a recruit for each death, one level lower, whether or not a raise could be paid (W4, R37). A recruit for a 1st-level death is 1st level (R56). R38.
 
 **Code today.** `CharacterCreationUI` makes four or nothing: `TotalPCs = 4` (:24), "next hero" at :2378 and :2848, `CreatedCharacters` by index, `ReopenForNewParty` (:3513). `SetupCreatedCharacters` (GM:1942) loops over the four slots and holds the whole build of a character in one loop body (GM:1971-2189). A custom character is built at 1st level and gets level-ups queued up to `TargetLevel` (GM:1983-1990, :2143). A ready-made one cannot go below its `CharacterLevel` of 3 (`CharacterCreationData.cs:25`; GM:1980).
 
 **Change.**
 1. Cut the loop body out as `BuildCharacter(CharacterController target, CharacterCreationData data, int place)`. `SetupCreatedCharacters` calls it. PURE; its own commit.
 2. `CharacterCreationUI.OpenForOne(int level, string defaultName, Action<CharacterCreationData> done, Action cancel)`: the number of heroes becomes a field, 1 here. `OnConfirmClass` (:823) reads the level instead of writing 3. Quick Start's party size and Play Now are hidden in this mode; one ready-made character can be picked.
-3. `RecruitRules`: `LevelFor(Fallen f)` = max(1, `LevelAtDeath` - 1); `Refusal(f, purse, now)`: a recruit was already taken for this death, the dead one was raised meanwhile, or **the party can pay for a raise**; `StartingXp(level)` = `ExperienceCalculator.GetXPForLevel`.
-4. **"Cannot pay", as the owner said it.** `RaisePrice.CheapestCp(fallen, now)` is the price of the cheapest raise that could bring this character back: of raise dead, reincarnate and resurrection those that `DeadRules.Refusal` (step 45) still allows and that the party can really get at that moment, each at what it would cost the purse (a hired spell at the town's price, a scroll from the store, a member's own casting at its material). While the purse holds at least that much, no recruit is offered, and the button says why: "a raise costs 1,280 gp and the party has 1,900". If no spell can bring the character back any more, there is no price and the recruit is offered. Until steps 50 to 53 exist no raise can be had, so the list is empty and every death allows a recruit; each of those steps adds its line here.
-5. **The proposed change (R37, open choice O8):** offer the recruit whether or not the purse would cover a raise, with both prices side by side. The reason: the test can be passed by shopping first, and the DMG asks only that the party has no access to the magic (p.42). If the owner agrees, one line of `Refusal` goes; nothing else in the plan changes.
-6. The flow: order between the fights or on the day off; create at once; the level-ups run through the usual windows (steps 6, 7), with full spell slots since these are creation levels (step 36, point 6); the member object of step 46 is made; it enters the living members **at the next dawn** (R38).
-7. The recruit takes the free place. If the dead one returns later, there are five and step 47 asks.
-8. No undo after the last confirm. Before that, cancel leaves nothing behind.
+3. `RecruitRules`: `LevelFor(Fallen f)` = max(1, `LevelAtDeath` - 1); `Refusal(f, now)`: a recruit was already taken for this death, or the dead one was raised meanwhile; the purse is not asked (W4); `StartingXp(level)` = `ExperienceCalculator.GetXPForLevel`.
+4. **Both prices side by side (R37).** `RaisePrice.CheapestCp(fallen, now)` is the price of the cheapest raise that could bring this character back: of raise dead, reincarnate and resurrection those that `DeadRules.Refusal` (step 45) still allows and that the party can really get at that moment, each at what it would cost the purse (a hired spell at the town's price, a scroll from the store, a member's own casting at its material). It refuses nothing and is only shown: beside the recruit stands "a raise costs 1,280 gp and the party has 1,900", or "no spell can bring this character back any more". Until steps 50 to 53 exist no raise can be had, so the list is empty and the line says so; each of those steps adds its line here.
+5. The flow: order between the fights or on the day off; create at once; the level-ups run through the usual windows (steps 6, 7), with full spell slots since these are creation levels (step 36, point 6); the member object of step 46 is made; it enters the living members **at the next dawn** (R38).
+6. The recruit takes the free place. If the dead one returns later, there are five and step 47 asks.
+7. No undo after the last confirm. Before that, cancel leaves nothing behind.
 
 **Must not change.** The four-hero creation, step by step.
 
-**Tests.** `RecruitTests`: death at 5 gives 4th level, 6,000 XP; at 2 gives 1st; at 1 gives 1st. One recruit for each death. With 1,279 gp and reincarnate at 1,280 the cheapest way back a recruit is offered, with 1,280 not (the price list set by the test); with every way closed by time he is offered at any purse. For each class: a recruit of 4th level equals a hero levelled from 1 to 4 (step 3's dump). Cancel leaves no object. A cleric recruit has slots at once. Campaign policy: recruits when somebody died, and a 20-day run never ends for want of heroes unless all fall in one fight.
+**Tests.** `RecruitTests`: death at 5 gives 4th level, 6,000 XP; at 2 gives 1st; at 1 gives 1st. One recruit for each death. A recruit is offered at any purse; the price shown beside him is the cheapest way back on the price list set by the test (reincarnate at 1,280 gp), and "no way back" when time has closed every way. For each class: a recruit of 4th level equals a hero levelled from 1 to 4 (step 3's dump). Cancel leaves no object. A cleric recruit has slots at once. Campaign policy: recruits when somebody died, and a 20-day run never ends for want of heroes unless all fall in one fight.
 
 **Docs.** `PARTY_MANAGEMENT.md` 2.6, `UI.md`. **Issues.** Closes CHR-196. File: Quick Start offers 5 and 6 characters and drops them without a word (loop bound GM:1971; fixed for Quick Start in step 17).
 
@@ -2593,7 +2594,7 @@ long RecruitRules.AllowanceCp(int level, long estateCp, long partyWealthCp, long
 - `StoreUI.ShowStore` gets a buyer (`IStorePurse`: the purse or an allowance) and a target (stash or this character's pack). Refusals name the limit.
 - "Total" for the half and the quarter is the wealth **before** the estate is taken off: the rule speaks of the character's total wealth.
 - Consumables: potions, scrolls, wands, ammunition, alchemical items.
-- Leaving the store puts the rest into the purse (R40, open choice O9; the other answer drops it, one line).
+- Leaving the store puts the rest into the purse (R40; the owner's decision W14).
 
 **Example.** A 5th-level hero dies with gear that would sell for 1,500 gp. The recruit is 4th: 5,400 - 1,500 = 3,900 gp to spend, no item above 2,700 gp, consumables up to 1,350 gp.
 
@@ -2702,7 +2703,7 @@ The spell's table (fourteen forms, each with its range of the roll and its Stren
 
 **Docs.** `characters-and-creatures.md`, RULES_COVERAGE. **Issues.** Narrows SPL-344.
 
-**Risks.** Race is read in many places; `WildShapeRules` sets `stats.Race = null` for a while (:507), but a dead druid has already changed back (CC:14762). Cut line: without the seven monster forms the table cannot be used, so the step stands or falls whole. A different answer to O10 changes which scores `Apply` touches, or adds the forms' racial Hit Dice.
+**Risks.** Race is read in many places; `WildShapeRules` sets `stats.Race = null` for a while (:507), but a dead druid has already changed back (CC:14762). Cut line: without the seven monster forms the table cannot be used, so the step stands or falls whole. If the owner overrules R47, the change is which scores `Apply` touches, or the forms' racial Hit Dice.
 
 ### 53. Hired spells: rules and orders (`town-spells`)
 
@@ -2745,7 +2746,7 @@ public sealed class ServiceOrder { string SpellId, CastingClass, TargetId; int C
 
 **Code today.** `StoreUI` is built around items (`StoreItemEntry`), so a service does not fit into it.
 
-**Change.** `UI/Encounter/SpellServiceUI.cs`, in code, embeddable, opened from the day-off screen (step 42). Left the members and the dead; middle the offers that would do something for the selected one ("Restoration: negative levels, 380 gp"), then all others by class and level; right the caster level, price with its parts, "ready on day 5, 14:00", and Order. Below the open orders. From "The dead" (step 45) one button leads here with the raise preselected, and one to the recruit (step 48): the two ways stand side by side with their prices. While the purse covers the cheapest raise, the recruit's button is off and says so (step 48); with the other answer to O8 it stays on. `WaitingForCamp` covers its input.
+**Change.** `UI/Encounter/SpellServiceUI.cs`, in code, embeddable, opened from the day-off screen (step 42). Left the members and the dead; middle the offers that would do something for the selected one ("Restoration: negative levels, 380 gp"), then all others by class and level; right the caster level, price with its parts, "ready on day 5, 14:00", and Order. Below the open orders. From "The dead" (step 45) one button leads here with the raise preselected, and one to the recruit (step 48): the two ways stand side by side with their prices. Both buttons are on whatever the purse holds (W4); the price of the cheapest raise stands beside the recruit (step 48). `WaitingForCamp` covers its input.
 
 **Must not change.** No rule in the window: it asks `SpellServiceRules`.
 
@@ -2827,7 +2828,7 @@ public static class LodgingRules {
 
 1. **The switch.** In a campaign `RunPostFight` loses its rest stage; what stays is `EndBattlefield` and `ReadyForNextFight` (step 26), the reset and the chain. `PostFightContext.FullRest` is then true only in a skirmish. `MakePartyFresh` keeps two callers: the harness and the skirmish, which keeps its free rest after every fight. The campaign test's Fresh mode calls it through the harness.
 2. The day-off screen loses the line about the stand-in.
-3. **The end of a campaign.** A total defeat with nobody alive in town ends it, and so does the death of the last living member after a won fight (step 47, open choice O6). The defeat screen leads to the start menu. There is no "disband" button: a death has a raise or a recruit as its answer.
+3. **The end of a campaign.** A total defeat with nobody alive in town ends it, and so does the death of the last living member after a won fight (step 47, the owner's decision W13). The defeat screen leads to the start menu. There is no "disband" button: a death has a raise or a recruit as its answer.
 4. `BeginSession` also clears the curses' penalties of step 28, beside the clock, the dead, the rings and the crafting days.
 5. The false log line about recovered abilities (GM:1074) goes, or says what is true in a skirmish.
 
@@ -2855,12 +2856,12 @@ public static class LodgingRules {
 
 | Stage | Policy |
 |---|---|
-| Break | Cure the worst wounded with spells, keeping one highest slot for the fight; then potions; fill open slots; in the last minute one buff each if a slot is left |
+| Break | Cure the worst wounded with spells, keeping one highest slot for the fight; then potions; fill open slots; one buff each if a slot is left, then set out. With `break=full`: wait to the last minute first, then the buff |
 | Day off | Healers spend all slots at the first dawn; whoever is under three quarters of his hit points stays in bed; the healer tends if she is up; prepare at both dawns |
 | Longer days off (level 3 up) | Another day while anybody is under nine tenths or has ability damage, at most seven |
 | Death | Raise if the purse allows, else a recruit |
 
-**The many-fights test.** `campaign/owner-day` and `campaign/owner-day-3` in CarryOn mode, from 1st and from 3rd level, 20 seeds each, five fight days each (15 fights at 1st level, more once the party reaches 3rd; 20 at 3rd). The campaign's stash starts empty, so no free potions decide the result. A start at 5th level stays an option of the job.
+**The many-fights test.** `campaign/owner-day` and `campaign/owner-day-3` in CarryOn mode, from 1st and from 3rd level, 20 seeds each, five fight days each (15 fights at 1st level, more once the party reaches 3rd; 20 at 3rd). The campaign's stash starts empty, so no free potions decide the result. A start at 5th level stays an option of the job. Each job is run as it is and with `break=full`: setting out at once against waiting to the last minute (W10).
 
 | Measure | Expectation | Kind |
 |---|---|---|
@@ -2871,7 +2872,8 @@ public static class LodgingRules {
 | Hit points at the next fight day after the shortest day off | not always full (PHB p.146) | Finding |
 | Days off taken from level 3 | 1 to 7 | Finding |
 | Fights a day: 3 while the party's level is 1 or 2, 4 from 3 | exact | **Hard** |
-| Time between two fights of a day | two hours after the minute, less at most the last minute | **Hard** |
+| What setting out early is worth: defeats and means left at each fight, the two runs side by side | none; the owner's number | Finding |
+| Time between two fights of a day | at most two hours after the minute | **Hard** |
 | Spawned foes equal the held list | always | **Hard** |
 | Conditions, effects and links left from a dead enemy | 0 (step 28) | **Hard** |
 | Durations longer after a fight than before it | 0 (step 29) | **Hard** |
@@ -2880,7 +2882,7 @@ public static class LodgingRules {
 
 The findings are no pass or fail: the AI plays the party, and the encounter level formula is not the DMG's yet (ENC-030 to ENC-032). `CampaignStats` (step 9) gets the columns it lacks, at the end.
 
-**Owner's hand check.** One whole loop: make a 1st-level party, the morning, three fights with two breaks (buy something, change armor, buff in the last minute), a death, the day off (bed rest, a dawn's healing, a purchase, a raise or a recruit), the next morning.
+**Owner's hand check.** One whole loop: make a 1st-level party, the morning, three fights with two breaks (buy something, change armor, buff and set out early once, wait once), a death, the day off (bed rest, a dawn's healing, a purchase, a raise or a recruit), the next morning.
 
 **Docs.** `docs/TESTING.md` 3.2 and the campaign part; `KNOWN_ISSUES.md`; CLAUDE.md "Current state".
 
@@ -2920,7 +2922,7 @@ Block 6   56 -> 57 -> 58
 | 15 | Groundwork done and tested |
 | 20 | A 1st-level campaign with honest kits, still on the old menu with the free rest |
 | 25 | The loop has its shape: hidden fights, breaks, a stand-in day off. The free rest hides every cost |
-| **33** | **The first point worth playing: real fight days with real two-hour breaks, and a free day off** |
+| **33** | **The first point worth playing: real fight days with real breaks of up to two hours, and a free day off** |
 | 42 | The day off can be planned, but its free restore still hides what nights and beds give |
 | 44 | A store by the book. Useful without anything else |
 | 49 | The dead can be replaced |
@@ -2992,15 +2994,15 @@ Between these points two runs are findings for the owner, not proofs: `campaign/
 | M9 | Lodging, hired spells, long-term care: activities of the day plan, or things of their own | Care is an activity (eight hours of work). Lodging is a standing choice paid at dawn. A hired spell is an order that comes due by the clock | Only care takes somebody's time. A bed that filled the night's cell would compete with sleeping in it |
 | M10 | Care on the rest of a fight day: allowed, or only on a day off | Allowed when eight hours are left before 22:00, so after three fights and not after four | The book asks for eight hours of light work and nothing else. R25 |
 | M11 | Bed rest and healer: one kind for the party, or for each member | For each member: a kind and a tended flag (step 35); the day plan fills them | A party with one wounded member would else lie in bed together |
-| M12 | The screen between fights was planned twice | Step 23 builds the shell, step 24 opens it, step 32 fills it with actions and the last minute | The chain needs a screen before there is anything to do on it |
-| M13 | "Wait": to a chosen number of minutes, or to the last minute | To one minute before the end | Any other mark would only be used to look at the clock. The checks of a break's length follow: exactly two hours until step 32, then less at most the last minute |
+| M12 | The screen between fights was planned twice | Step 23 builds the shell, step 24 opens it, step 32 fills it with actions and the two buttons, "To the fight" and "Wait" | The chain needs a screen before there is anything to do on it |
+| M13 | "Wait": to a chosen number of minutes, or to the last minute | It offers 10 minutes, an hour, or all but the last minute. Changed on 2026-12-28 with the owner's decision W10; before, only to one minute before the end | Since the party may set out early, a middle mark has a use: an hour of rest turns exhaustion into fatigue (PHB p.308) and heals nonlethal damage (PHB p.146), while a spell of hours is kept. The marks are the plan's choice; any set satisfies the decision. A break's length is checked as an upper limit |
 | M14 | Morning: without a limit, or the hour before the first fight; the start at 8:00 or 7:00 | A campaign and every fight day open at 7:00, the first fight is at 8:00 | Day 1 then has the shape of all others, and a long spell cast in the morning has a known age |
 | M15 | Whether the harness needs a hook that skips the break panel | No | It runs in the skirmish; campaign jobs answer through `IDayDecider` |
 | M16 | Preparing spells in the break before step 36: offered, or closed | Closed from step 32 on | Choosing a spell refills a spent slot today |
 | M17 | Crafting: an entry of every panel, or the day off only | The day off only | At least a day for each item (DMG p.283). It still takes no time on the clock (c8) |
 | M18 | Party level: the living members, or the four chosen | The living, and from step 47 on the living of the last line-up | A healer at home should not decide which table the four meet. The day is rolled before the four are chosen |
-| M19 | The recruit: when the party cannot pay for a raise, or always | The owner's words are built: only while the purse is below the cheapest raise. The other is open choice O8 | It is the owner's ruling. Until raises exist no price can be met, so every death allows a recruit |
-| M20 | Total defeat: ends the campaign, or not while others live in town | It ends the campaign until step 47; from there on only when nobody alive is left in town (open choice O6) | More than four members exist from step 46 on. R55 says what becomes of the four |
+| M19 | The recruit: when the party cannot pay for a raise, or always | Always, by the owner's decision of 2026-12-27 (W4). The test of the purse is not built; both prices are shown | The owner first allowed it for a party that cannot pay, then for every death |
+| M20 | Total defeat: ends the campaign, or not while others live in town | It ends the campaign until step 47; from there on only when nobody alive is left in town (the owner's decision W13) | More than four members exist from step 46 on. R55 says what becomes of the four |
 | M21 | Two regressions near the end | Both stay. Step 56 is the gate of the switch, step 58 the proof of the whole | If the town moves a fight, it should be found before the free day off goes |
 | M22 | A casting time longer than a round | A field in the spell data, added in step 30 and used by step 50 | A sentence about it cannot be tested |
 | M23 | Who earns XP: active slots, or a list | `PostFightContext.Fighters` from step 5 on | Members in town, left behind or dead then need no special case |
@@ -3046,7 +3048,6 @@ One more: time passes for running effects in **one** step, number 29 (it carries
 |---|---|---|
 | The record of what a cast costs the next day (the 8-hour rule, PHB p.178-180), first `day-cast-record` | Sessions are at 6:00, the night starts at 22:00 and nobody acts in it, so the record would always be empty when it is read | A scouting trip at night. It would be a list of class, slot level and clock round on the spellcasting component, with one writer where a slot is marked used: `CastSpellFromSlot` (SC:2257), `SpendSpontaneous` (SC:2493), `SpontaneousCastFromSlot` (SC:2671), `SpontaneousCastFromSpecificSpell` (SC:2713), `CastWizardSpellWithMetamagic` (SC:3082). A refunded cast is taken out again; scrolls, wands and spell-like abilities do not count, a counterspell does. As many slots of a level then stay used at the main session as were cast from it in the last eight hours |
 | Interrupted nights, sleeping in armor, the elves' trance | Nights are spent in town, undisturbed | A night outside the town |
-| Hasty donning of armor | Nobody needs haste in two hours or in town | The same |
 | Prayer hours that can be set | Every divine caster prays at dawn | The same; the field exists (step 13) |
 | A field for the party's place, with a level of depth | There is one town | A scouting trip |
 | "Disband and start a new party" | A death has a raise or a recruit as its answer | - |
