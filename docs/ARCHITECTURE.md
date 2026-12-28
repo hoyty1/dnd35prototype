@@ -328,6 +328,8 @@ Assets/Scripts/
     CampaignState.cs     mode (SessionMode, step 17), purse, stash, numbers and members of the campaign (CampaignState,
                          CampaignMember, Fallen; step 13);
                          the one in play is GameManager.Campaign (_Core/GameManager.Campaign.cs)
+    Start/StartingKits.cs  the PHB starting packages and the gold rolled by class (step 19); GameManager.GiveStartingKit gives
+                         a created character the kit its record names, by default the class's own (KitKind.Legacy)
     CampaignClock.cs     the campaign's time, GameManager.Campaign.Clock (step 14): rounds since day 1, 7:00. OnNewRound adds
                          each round of a fight, which raises nothing; Advance and AdvanceTo pass time outside a fight, cut at
                          every full hour (Advanced, HourPassed, DawnPassed). Nothing in play advances or listens to it yet

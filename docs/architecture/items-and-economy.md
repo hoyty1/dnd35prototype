@@ -257,6 +257,8 @@ Store quirks (tracked in [KNOWN_ISSUES.md](../KNOWN_ISSUES.md)):
 - Only wands are prorated by charges; charged rings and wondrous items sell at half their full price whatever their charges (ITM-083).
 - `EconomyService` has its own `GetBuyPrice`, `GetSellPrice`/`GetSellValue` (base price or appraised value, then `StoreSelling.SellValue`), `BuyItem` and `SellItem`. `BuyItem` and `SellItem` have no game callers (only `Tests/Inventory/StoreSellingRulesTests.cs` calls `SellItem`); `SellItem` sells one unit of a stack (ITM-003). The EconomyService price methods and `CalculateTotalSellValue` are used only by tests (`Tests/Services/EconomyServiceTests.cs`, `Tests/Inventory/StoreSellingRulesTests.cs`), so those EconomyService checks do not cover the real store.
 
+**Starting kits** (gameplay loop step 19, 2026-12-28; `Campaign/Start/StartingKits.cs`). A creation record names what the character starts with (`CharacterCreationData.Kit`), and `GameManager.GiveStartingKit` gives it: `Legacy`, the default, is the class's own `SetupStartingEquipment` and the component kit, and stays so for the skirmish, the presets and the scenario harness, whose hashes depend on it; `Package` is a PHB starting package (`StartingKits.GivePackage(PackageId, inv)`; `StartingKits.For(className)` lists a class's); `RolledGold` is nothing at all (PHB p.111). `RollGold` and `RollPackageGold` only roll; no caller puts the gold in a purse and no screen offers the choice before step 20.
+
 **One purse** (gameplay loop step 16, 2026-12-28; `Campaign/Purse.cs`). `Purse` counts copper (PHB p.112): `TrySpend(cp)` takes all or nothing, `Add(cp)`, `WholeGp` (rounded down), `Changed`, and `Purse.Format(cp)` for a text like "3 gp 2 sp".
 
 | Purse | Whose | Used by |

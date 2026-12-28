@@ -788,6 +788,17 @@
       "notes": "Gameplay loop step 16 (2026-12-28; ITM-029): the purse (Purse, PurseOf): copper to silver to gold (PHB p.112), a spend that cannot be paid changes nothing, each change told once, an amount in words, nobody starts with money of his own. With a scene GameManager: every party member, the store and the workshop share the party's purse, and who controls a member does not matter; the wizard's pearl and the cleric's silver dust come out of the same money, and coins found pay for the next one; an enemy pays from its own purse by the same code, also when it fights for the party; a cancelled cast's and a failed crafting's money goes back where it came from; gp transactions leave the silver and copper alone; a new campaign fills the same purse. One error log is meant: the item that cannot be made."
     },
     {
+      "type": "Tests.Campaign.StartingKitsTests",
+      "needs": "play",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 86,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Gameplay loop step 19 (2026-12-28; PHB p.24-58, p.111): the starting packages and the rolled starting gold (StartingKits). Each of the twelve packages item by item, with the pouch the component kit adds for the cleric and the druid; a human of the class is proficient with its weapons, armor and shield; dice and factor of the rolled gold and of a package's gold with forced dice; an evil cleric's symbol; unknown ids are errors; the database's bolts stay whole. Through character creation (needs the scene's GameManager): a record without a choice gives each of the eleven classes today's kit, item by item, which is what the harness and the skirmish fight with; a package replaces it; a package of another class is an error; with rolled gold there is nothing, no pouch and no symbol, and nothing of the class's default armor, shield and weapon die; no gold reaches the purse yet."
+    },
+    {
       "type": "Tests.Campaign.SessionModeTests",
       "needs": "play",
       "skip": "",

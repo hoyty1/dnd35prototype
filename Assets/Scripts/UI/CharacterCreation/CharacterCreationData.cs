@@ -79,6 +79,13 @@ public class CharacterCreationData
     /// Empty string means the slot is empty. Used to initialize SpellcastingComponent slots.</summary>
     public List<string> PreparedSpellSlotIds = new List<string>();
 
+    // Step 5e: Starting equipment (StartingKits, PHB p.24-58, p.111; gameplay loop step 19). No screen offers it yet.
+    public KitKind Kit = KitKind.Legacy;
+    /// <summary>The starting package taken (StartingPackage.Id), for <see cref="KitKind.Package"/>.</summary>
+    public string PackageId;
+    /// <summary>The gold (gp) rolled with the package or in its place. Nothing puts it in the purse yet.</summary>
+    public int StartingGold;
+
     // Step 6: Name
     public string CharacterName = "";
 

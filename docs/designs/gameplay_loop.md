@@ -2,7 +2,7 @@
 
 ## 1. Status
 
-> Status (2026-12-27): **being built. Launched by the owner on 2026-12-27; re-anchored on 15a8ba42 the same day; steps 1 to 14 are built and step 15, the midpoint regression, closed block 1 on 2026-12-28 (everything passes, no old hash moved, baseline B equal; `docs/TESTING.md` 3.2); of block 2 steps 16 to 18 are built (2026-12-28); the others are not built.** The code was read on master 92865c31, and since then only documents changed (this plan and the lines that point to it), so the line numbers still hold: every file, line, member and issue named here was looked up again at 15a8ba42 (that it is there, not every statement about it). Corrected in the re-anchoring: the reflection list and the input pin (8.0), the counter list of step 29, the callers in step 36, the death sites of step 45, and the launch baseline (section 10). The compile check gives 0 errors and 464 warnings. Nothing here is verified in Play mode until its step is built. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
+> Status (2026-12-27): **being built. Launched by the owner on 2026-12-27; re-anchored on 15a8ba42 the same day; steps 1 to 14 are built and step 15, the midpoint regression, closed block 1 on 2026-12-28 (everything passes, no old hash moved, baseline B equal; `docs/TESTING.md` 3.2); of block 2 steps 16 to 18 and the first part of step 19 (the kits as data, without the plain goods) are built (2026-12-28); the others are not built.** The code was read on master 92865c31, and since then only documents changed (this plan and the lines that point to it), so the line numbers still hold: every file, line, member and issue named here was looked up again at 15a8ba42 (that it is there, not every statement about it). Corrected in the re-anchoring: the reflection list and the input pin (8.0), the counter list of step 29, the callers in step 36, the death sites of step 45, and the launch baseline (section 10). The compile check gives 0 errors and 464 warnings. Nothing here is verified in Play mode until its step is built. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
 
 58 steps in six blocks. When they are built, the loop can be played as the owner defined it: a 1st-level party of four, days of three or four hidden fights with up to two hours between them, and a day off in town where everything costs what the books say.
 
@@ -254,7 +254,7 @@ These are delegated RAW readings unless the row says that the words are the owne
 | R30 | Party level is the average of the living members (from step 47 on, of the last line-up), rounded down. The same number picks the table and decides three or four fights. Levels 3, 3, 3 and 2 are party level 2: table 2 and three fights. Told to the owner on 2026-12-27 | PHB p.304: a fraction is rounded down, also at a half or more, unless a rule says otherwise; the DMG speaks of the party's level without a formula of its own (p.48, 77). One number for both avoids a party on table 3 with three fights. The game rounded to the nearest until step 22 (`Mathf.RoundToInt`) | 22, 33, 47 |
 | R31 | A player may take any package of the class, whatever the character's race | PHB p.24: packages are linked to a race but are suggestions, and parts may be taken | 19 |
 | R32 | Starting gold, rolled or from a package, goes into the party's one purse | PHB p.167-168 suggests a party fund | 20 |
-| R33 | With rolled gold nothing is free but one outfit, and a wizard's spellbook; the component pouch and holy symbol are bought | PHB p.111; p.57 for the book | 19 |
+| R33 | With rolled gold nothing is free but one outfit, and a wizard's spellbook; the component pouch and holy symbol are bought; a druid's holly and mistletoe cost nothing, but he takes them from the store (0 gp) | PHB p.111; p.57 for the book; p.130 for the sprigs | 19 |
 | R34 | At creation the store sells the PHB's mundane goods without regard to a town | PHB p.111: buying at creation is an abstraction | 20 |
 | R35 | A row that names a creature the game lacks is rolled again | DMG p.78: roll until there is an encounter | 22 |
 | R36 | The day off can be ended on any morning at every level; stretching it past one day needs party level 3 | Owner, point 7 of the loop | 41 |
@@ -1510,6 +1510,17 @@ public static class StartingKits {
 
 **Needs.** Nothing beyond step 1.
 
+> **Part 1 built 2026-12-28,** the kits as data, without the plain goods (the bullet "Own commit, can be cut" is part 2); a light step, its runs are in `docs/TESTING.md` 3.2. No hash moved. What to know:
+>
+> - *Where:* `StartingKits` with `For`, `Get`, `RollGold`, `RollPackageGold` and `GivePackage`; `GameManager.GiveStartingKit` chooses by `CharacterCreationData.Kit`. An unknown package id or class throws, and so does a package of another class. **Step 20** has to set `Kit`, `PackageId` and `StartingGold`: a record of kind Package without an id is an error, a change of class has to clear `PackageId` and `StartingGold`, and nothing puts `StartingGold` in the purse yet.
+> - *Rolled gold* gives no item, but works the character's numbers out again: his stats are made with his class's default armor, shield and weapon die.
+> - *The pouch:* the book's cleric and druid packages name none. `GivePackage` ends with `SpellComponentKit.Give`, so both get one, as every caster does (decision D3 of the cast core). The lists themselves hold only what the book names.
+> - *The symbol:* an evil cleric gets a wooden unholy symbol in place of the holy one (PHB p.111, a swap of equal value).
+> - *Fighter A* has the longsword for the dwarven waraxe (CRE-052).
+> - *The monk's* sling stones (PHB p.42) are read as bullets (PHB p.121 makes stones worse; the game has none).
+> - *For step 20's screen:* `CharacterCreationUI.BuildClassKit` still shows the class's own kit; `GivePackage` works on such a scratch inventory without an owner too, but then adds no pouch.
+> - *For part 2:* candles do not stack, so the wizard's ten fill ten of the 20 visible pack slots, and with the plain goods his package needs more than 20.
+
 ### 20. The kit choice, and the free riches go (`frame-kit-choice`)
 
 **Goal.** Each campaign character takes a package or rolls gold; the purse holds what the dice gave. The stocked stash and the 1,000 gp are gone from the campaign.
@@ -1523,7 +1534,7 @@ public static class StartingKits {
 - New creation step "Starting equipment" before the review, in campaign mode only: the class's packages with their lists, or "Roll gold". The roll is made once, when chosen, and kept on the record; going back does not roll again. The outfit is a line of text.
 - Ready-made heroes take their class's package (the fighter A). Their package gold is rolled when the campaign begins.
 - `BeginSession(Campaign)`: gold 0, stash empty and marked as seeded (fact S3). `SetupCreatedCharacters` adds each member's gold to the purse.
-- Shopping before the first fight goes through the existing store; bought goods land in the stash. A caster who rolled gold and has no pouch is named on the screen before the first fight.
+- Shopping before the first fight goes through the existing store; bought goods land in the stash. A caster who rolled gold and has no pouch is named on the screen before the first fight, and so is a cleric without a holy symbol and a druid without holly and mistletoe (free in the store). A change of class clears the package and the rolled gold from the record.
 - Swapping parts of a package is left out: selling at half price is not the book's swap. Noted, not built.
 
 **Must not change.** Skirmish and harness: 1,000 gp in the purse and the seeded stash. `Harness_ResetWorld` sets the gold back to the skirmish amount (Harn:359).

@@ -57,7 +57,7 @@ public class RogueClass : ICharacterClass
     public int DefaultShieldBonus => 0;
     public int DefaultDamageDice => 6;
 
-    // The halfling rogue package's armor, weapons and bolts (PHB p.51); the game has no thieves' tools, lantern, oil or pack gear yet.
+    // The halfling rogue package's armor, weapons and bolts (PHB p.51); its lantern is in StartingKits only.
     public void SetupStartingEquipment(InventoryComponent inv)
     {
         ItemDatabase.Init();

@@ -1845,7 +1845,7 @@ public partial class GameManager : MonoBehaviour
             // Inventory (a reused slot keeps its InventoryComponent; Init gives it a new Inventory)
             var inv = pcSlots[i].gameObject.GetComponent<InventoryComponent>() ?? pcSlots[i].gameObject.AddComponent<InventoryComponent>();
             inv.Init(stats);
-            SetupStartingEquipment(inv, data.ClassName);
+            GiveStartingKit(inv, data);
 
             // Skills
             stats.InitializeSkills(data.ClassName, baseCreationLevel);
@@ -2010,6 +2010,30 @@ public partial class GameManager : MonoBehaviour
         {
             stats.AddFeat(FeatDefinitions.MartialWeaponProficiency, favoredWeapon);
             Debug.Log($"[GameManager] War domain: granted Martial Weapon Proficiency ({favoredWeapon}) to {stats.CharacterName}");
+        }
+    }
+
+    /// <summary>
+    /// What a created character starts with, by the kit on his record (gameplay loop step 19): the class's own kit by
+    /// default, or a PHB starting package of his class (R31; one of another class is an error). With rolled gold he starts
+    /// with nothing and buys it all (PHB p.111; R33). The gold of either (CharacterCreationData.StartingGold) is not given here.
+    /// </summary>
+    private void GiveStartingKit(InventoryComponent inv, CharacterCreationData data)
+    {
+        switch (data.Kit)
+        {
+            case KitKind.Legacy:
+                SetupStartingEquipment(inv, data.ClassName);
+                break;
+            case KitKind.Package:
+                string packageClass = StartingKits.Get(data.PackageId).ClassName;
+                if (packageClass != data.ClassName)
+                    throw new System.ArgumentException($"{data.CharacterName} is a {data.ClassName}; the starting package '{data.PackageId}' is for the {packageClass}.");
+                StartingKits.GivePackage(data.PackageId, inv);
+                break;
+            case KitKind.RolledGold:
+                inv.CharacterInventory.RecalculateStats(); // his stats were made with the class's default armor and weapon die
+                break;
         }
     }
 

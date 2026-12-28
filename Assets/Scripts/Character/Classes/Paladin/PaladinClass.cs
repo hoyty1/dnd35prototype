@@ -42,7 +42,7 @@ public class PaladinClass : ICharacterClass
     public int DefaultShieldBonus => 2; // Heavy wooden shield
     public int DefaultDamageDice => 8; // Longsword
 
-    // The human paladin package's armor, weapons and arrows (PHB p.45-46); the game has no pack gear yet.
+    // The human paladin package's armor, weapons and arrows (PHB p.45-46); its lantern is in StartingKits only.
     public void SetupStartingEquipment(InventoryComponent inv)
     {
         ItemDatabase.Init();

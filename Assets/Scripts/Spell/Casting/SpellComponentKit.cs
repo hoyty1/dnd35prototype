@@ -44,13 +44,17 @@ public static class SpellComponentKit
             kit.Add(ItemIDs.COMPONENT_SPELL_POUCH);
 
         if (stats.GetClassLevel("Cleric") > 0 || stats.GetClassLevel("Adept") > 0 || paladin > 0)
-            kit.Add(AlignmentHelper.IsEvil(stats.CharacterAlignment) ? ItemIDs.UNHOLY_SYMBOL_WOODEN : ItemIDs.HOLY_SYMBOL_WOODEN);
+            kit.Add(SymbolFor(stats));
 
         if (stats.GetClassLevel("Druid") > 0 || ranger >= PartialCasterFirstSpellLevel)
             kit.Add(ItemIDs.HOLLY_AND_MISTLETOE);
 
         return kit;
     }
+
+    /// <summary>The wooden symbol a kit gives: an unholy one to an evil creature, a holy one to any other (null too).</summary>
+    public static string SymbolFor(CharacterStats stats)
+        => stats != null && AlignmentHelper.IsEvil(stats.CharacterAlignment) ? ItemIDs.UNHOLY_SYMBOL_WOODEN : ItemIDs.HOLY_SYMBOL_WOODEN;
 
     /// <summary>
     /// Adds to <paramref name="inv"/> each kit item (<see cref="KitFor"/>) of its owner that it does not hold: a pouch,
