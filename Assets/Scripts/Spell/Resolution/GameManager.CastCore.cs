@@ -344,9 +344,9 @@ public partial class GameManager
         if (SpellLikeAbilityRules.IsSelfOnlyUse(req.Caster, req.Source))
             return new CastOutcome(CastOutcomeKind.Refused, CastStage.Legality, SpellLikeAbilityRules.RefusalSelfOnlyTarget)
                 { Detail = $"{req.Caster.Stats?.CharacterName ?? "The caster"} cannot hold the charge of {req.Spell.Name}: the ability is self only, so it is used on its user at once." };
-        // A held charge is stored on the caster's SpellcastingComponent: a creature whose only magic is a spell-like ability
-        // has none yet, so it cannot hold the charge of a touch ability (batch 16 step 15; SPL-362).
-        if (req.Source != null && req.Source.IsSpellLike && req.Caster.Spellcasting == null)
+        // A held charge is stored on the caster's SpellcastingComponent: a creature whose only magic is a spell-like ability,
+        // a scroll or a wand has none, so it cannot hold the charge of a touch spell (batch 16 step 15; SPL-362).
+        if (req.Source != null && (req.Source.IsSpellLike || req.Source.IsItem) && req.Caster.Spellcasting == null)
             return new CastOutcome(CastOutcomeKind.Refused, CastStage.Legality, "cannot-hold-charge")
                 { Detail = $"{req.Caster.Stats?.CharacterName ?? "The caster"} cannot hold the charge of {req.Spell.Name}: the game stores a held charge only for a spellcaster (SPL-362)." };
         return null;
@@ -1296,7 +1296,7 @@ public partial class GameManager
     /// <summary>
     /// Sets on <paramref name="ctx"/> what its cast spends (<see cref="SpendCastSlot"/>): the spellcasting component, the slot's
     /// level with the metamagic and the spell a conversion gives up. False for a caster without spellcasting whose cast is no
-    /// spell-like ability.
+    /// spell-like ability and comes from no scroll or wand.
     /// </summary>
     private static bool SetWhatTheCastSpends(CastContext ctx)
     {
@@ -1319,7 +1319,19 @@ public partial class GameManager
             return true;
         }
         if (spellComp == null)
-            return false;
+        {
+            if (!req.Source.IsItem)
+                return false;
+            // The spell is in the scroll or wand, which is all the cast spends: Use Magic Device lets a character without
+            // spellcasting use it (PHB p.85-86; ITM-541), as does the class list of a paladin whom the game gives no spells.
+            ctx.SpellComp = null;
+            ctx.HasMetamagicApplied = metamagic != null && metamagic.HasAnyMetamagic;
+            ctx.SlotLevelToConsume = spell.SpellLevel; // names it in the logs only
+            ctx.IsSpontaneousConversion = false;
+            ctx.SpontaneousLevel = -1;
+            ctx.SpontaneousSacrificedSpellId = null;
+            return true;
+        }
         ctx.SpellComp = spellComp;
 
         // A cleric converting a specific prepared spell: the cast's own source, which the spell menu filled once from its

@@ -214,25 +214,6 @@ public static class WandFactory
             StackCount = 1
         };
 
-        // Copy healing data from spell if applicable
-        if (spell.EffectType == SpellEffectType.Healing)
-        {
-            // The wand's dice at its own caster level (SpellDiceRules, SPL-005).
-            SpellDice dice = SpellDiceRules.Healing(spell, casterLevel);
-            wandItem.ConsumableEffect = ConsumableEffectType.HealHP;
-            if (dice.HasDice)
-            {
-                wandItem.HealDiceCount = dice.Count;
-                wandItem.HealDiceSides = dice.Sides;
-                wandItem.HealBonus = dice.Bonus;
-            }
-            else
-            {
-                // No dice (Cure Minor Wounds): a flat amount, 1 point (PHB p.216), not 1d1 + 1.
-                wandItem.HealAmount = Mathf.Max(0, dice.Bonus);
-            }
-        }
-
         ItemDatabase.RegisterWandItem(wandItem);
         _registeredWandIds.Add(id);
     }

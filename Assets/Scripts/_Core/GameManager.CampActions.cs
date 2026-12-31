@@ -195,7 +195,7 @@ public partial class GameManager
         if (kind != ItemUseKind.Scroll && kind != ItemUseKind.Wand)
             return null;
 
-        // A store wand of a healing spell heals its user itself, without the cast core (ITM-442).
+        // A spell on its caster alone works on the item's user, without the cast core.
         SpellData spell = SpellCastBy(ctx);
         if (spell == null || !ItemUseOpensCast(item))
             return forAnother ? $"{item.Name} works on its user only." : null;

@@ -581,7 +581,7 @@ public class ItemBuilder
         return this;
     }
 
-    /// <summary>Set healing dice for potions/wands (e.g., 1d8+1 = Healing(1, 8, 1)).</summary>
+    /// <summary>Set healing dice for potions (e.g., 1d8+1 = Healing(1, 8, 1)). A wand casts its spell and reads no dice here.</summary>
     public ItemBuilder Healing(int diceCount, int diceSides, int bonus = 0)
     {
         _item.ConsumableEffect = ConsumableEffectType.HealHP;

@@ -58,27 +58,31 @@ public partial class GameManager
             return used;
         }
 
-        if (spellComp == null || spell == null) return false;
-        // The class the cast is cast as (PHB p.59; batch 15 step 7, SPL-011, SPL-159): the source's, else the spend picks it.
-        string castingClass = cast != null ? cast.Request.Source.CastingClass : null;
+        if (spell == null) return false;
 
         // Scroll casts do not consume spell slots — the scroll IS the resource
         if (sourceKind == CastSourceKind.Scroll)
         {
             Debug.Log($"[ScrollCast] Skipping spell slot consumption — casting from scroll.");
             ConsumeScrollAfterCast(cast);
-            MarkCastSpend(spellComp, spell, "scroll");
+            MarkCastSpend(cast.Request.Caster, spell, "scroll");
             return true;
         }
 
-        // Wand casts do not consume spell slots — the wand charge IS the resource
+        // Wand casts do not consume spell slots — the wand charge IS the resource. Neither item needs a spellcasting
+        // component of its user's own (ITM-541).
         if (sourceKind == CastSourceKind.Wand)
         {
             Debug.Log($"[WandCast] Skipping spell slot consumption — casting from wand.");
             ConsumeWandChargeAfterCast(cast);
-            MarkCastSpend(spellComp, spell, "wand");
+            MarkCastSpend(cast.Request.Caster, spell, "wand");
             return true;
         }
+
+        if (spellComp == null) return false;
+        // The class the cast is cast as (PHB p.59; batch 15 step 7, SPL-011, SPL-159): the source's, else the spend picks it.
+        string castingClass = cast != null ? cast.Request.Source.CastingClass : null;
+        CharacterController slotOwner = spellComp.GetComponent<CharacterController>();
 
         if (isSpontaneous)
         {
@@ -92,7 +96,7 @@ public partial class GameManager
                 : hasMetamagicApplied
                     ? spellComp.SpontaneousCastFromSlot(SpellcastingComponent.SpellLevelForClass(spell, conversionClass), metamagic, conversionClass) // R5
                     : spellComp.SpontaneousCastFromSlot(spontaneousLevel, null, conversionClass);
-            MarkCastSpend(spellComp, spell, spentSpontaneous ? "spontaneous-slot" : "not-spent");
+            MarkCastSpend(slotOwner, spell, spentSpontaneous ? "spontaneous-slot" : "not-spent");
             return spentSpontaneous;
         }
 
@@ -100,15 +104,15 @@ public partial class GameManager
         bool spent = withMetamagic
             ? spellComp.CastWizardSpellWithMetamagic(spell, metamagic, castingClass)
             : spellComp.CastSpellFromSlot(spell, castingClass);
-        MarkCastSpend(spellComp, spell, !spent ? "not-spent" : withMetamagic ? "metamagic-slot" : "slot");
+        MarkCastSpend(slotOwner, spell, !spent ? "not-spent" : withMetamagic ? "metamagic-slot" : "slot");
         return spent;
     }
 
-    /// <summary>The spend stage of <see cref="CastStageTrace"/> for the caster owning <paramref name="spellComp"/>; inert outside the harness.</summary>
-    private static void MarkCastSpend(SpellcastingComponent spellComp, SpellData spell, string detail)
+    /// <summary>The spend stage of <see cref="CastStageTrace"/> for <paramref name="caster"/>; inert outside the harness.</summary>
+    private static void MarkCastSpend(CharacterController caster, SpellData spell, string detail)
     {
-        if (ScenarioHooks.CastStage != null && spellComp != null)
-            CastStageTrace.Mark(spellComp.GetComponent<CharacterController>(), spell, CastStageTrace.Spend, detail);
+        if (ScenarioHooks.CastStage != null && caster != null)
+            CastStageTrace.Mark(caster, spell, CastStageTrace.Spend, detail);
     }
 
     /// <summary>
@@ -843,11 +847,13 @@ public partial class GameManager
         }
 
         // ── Resilient Sphere outgoing spell block (PHB p.263) ──
-        // Creature can attempt to cast, but non-self spells cannot pass through the sphere boundary.
-        // Self-targeting spells still work normally inside the sphere.
-        // Now uses area effect check instead of character stats.
-        if (ResilientSphereAreaEffect.IsCharacterInAnySphere(caster)
-            && _pendingSpell.TargetType != SpellTargetType.Self)
+        // Nothing passes the sphere's boundary, but a spell on the caster itself works inside it. An ally or touch spell can be
+        // cast on oneself too, so it goes on to its targets: GetSpellTargetsInCell offers nobody across the boundary, and the
+        // cast core refuses such a target for a PC and an NPC alike (CheckCastDirectAttackLegality; CMB-092).
+        bool mayTargetSelf = _pendingSpell.TargetType == SpellTargetType.Self
+            || ((_pendingSpell.TargetType == SpellTargetType.SingleAlly || _pendingSpell.TargetType == SpellTargetType.Touch)
+                && !AoESystem.RoutesToArea(_pendingSpell));
+        if (!mayTargetSelf && ResilientSphereAreaEffect.IsCharacterInAnySphere(caster))
         {
             CombatUI?.ShowCombatLog(CombatLogHelper.IceBlue("🔮", $"{PartyLog.Who(caster)}'s spell cannot pass through the Resilient Sphere!"));
             EndPendingCast();
@@ -1511,7 +1517,7 @@ public partial class GameManager
     /// <paramref name="spell"/> (PHB p.175: the caster chooses the target, any creature it can see or touch; SPL-554): the
     /// caster itself on its own square for an ally or touch spell (first in the list), and each other occupant that is a
     /// valid target (<see cref="IsValidTargetForSpell"/>), within the cast core's own range (CasterLevelRules.DistanceToTarget:
-    /// its nearest square, with DR10's vertical term) and in line of effect (PHB p.176; AttackLegality, the core's gate).
+    /// its nearest square, with DR10's vertical term) in line of effect and on the same side of a Resilient Sphere (PHB p.176, p.258; the core's gates).
     /// Grease on worn armor takes any living wearer it sees. An enemy the caster does not see is never listed where it stands: a
     /// ray or a touch goes to a square (<see cref="PickSpellSquareAt"/>, batch 17 step 9). Nor is, under fair information, any other
     /// stranger it does not see (<see cref="PartyView.CanPick"/>, step 22). The highlight (<see cref="ShowSpellTargets"/>,
@@ -1545,6 +1551,9 @@ public partial class GameManager
             if (wornArmor ? !SpellTargetingService.CanSeeOrTouch(caster, o, spell) : !IsValidTargetForSpell(caster, o, spell))
                 continue;
             if ((TeamUtility.IsEnemy(caster, o) && !SightRules.Sees(caster, o)) || !PartyView.CanPick(caster, o))
+                continue;
+            // Nothing passes a Resilient Sphere but a dispel aimed at it from outside (PHB p.258), the core's own test (CMB-092).
+            if (ResilientSphereAreaEffect.DoesSphereBlockInteraction(caster, o) && !IsTargetedDispelAtSphere(caster, o, spell))
                 continue;
             if (AttackLegality.HasLineOfEffect(caster, o))
                 result.Add(o);

@@ -542,9 +542,26 @@ public static class SpellDiceRulesTests
             "A CL 3 potion of Cure Moderate Wounds heals 2d8+3 (DMG p.229)",
             moderate == null ? "no potion" : $"CL {moderate.ConsumableMinimumCasterLevel}: {moderate.HealDiceCount}d{moderate.HealDiceSides}+{moderate.HealBonus}");
         ItemData wand = ItemDatabase.GetItem(WandFactory.GenerateWandId(SpellNames.CURE_LIGHT_WOUNDS));
-        Assert(wand != null && wand.HealDiceCount == 1 && wand.HealDiceSides == 8 && wand.HealBonus == 1,
+        SpellData wandSpell = wand == null ? null : GameManager.BuildWandPipelineSpell(wand, GameManager.ResolveWandSpell(wand), out _, out _);
+        Assert(wandSpell != null && wandSpell.HealCount == 1 && wandSpell.HealDice == 8 && wandSpell.BonusHealing == 1,
             "A CL 1 wand of Cure Light Wounds heals 1d8+1 (DMG p.213)",
-            wand == null ? "no wand" : $"{wand.HealDiceCount}d{wand.HealDiceSides}+{wand.HealBonus}");
+            wandSpell == null ? "no wand" : $"{wandSpell.HealCount}d{wandSpell.HealDice}+{wandSpell.BonusHealing}");
+
+        // Every store wand casts its spell, the healing ones on the creature it is pointed at (DMG p.245; ITM-442, ITM-445).
+        var healing = new System.Collections.Generic.List<string>();
+        var wrong = new System.Collections.Generic.List<string>();
+        foreach (string id in WandFactory.RegisteredWandIds)
+        {
+            ItemData item = ItemDatabase.GetItem(id);
+            SpellData spell = item == null ? null : GameManager.ResolveWandSpell(item);
+            bool heals = spell != null && spell.EffectType == SpellEffectType.Healing;
+            if (heals)
+                healing.Add(spell.SpellId);
+            if (spell == null || item.ConsumableEffect != ConsumableEffectType.SpellEffect || (heals && !GameManager.ItemSpellNeedsTargeting(spell)))
+                wrong.Add(id);
+        }
+        Assert(wrong.Count == 0 && healing.Contains(SpellNames.CURE_CRITICAL_WOUNDS) && healing.Contains(SpellNames.REMOVE_DISEASE) && healing.Contains(SpellNames.RESTORATION),
+            "Every store wand casts its spell, a healing one at a target", $"wrong: {string.Join(", ", wrong)}; healing: {string.Join(", ", healing)}");
     }
 }
 }

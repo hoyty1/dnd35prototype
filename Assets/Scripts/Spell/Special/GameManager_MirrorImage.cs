@@ -205,7 +205,8 @@ public partial class GameManager
             // is held (PHB p.141, p.176; delegated RAW reading 2026-10-14, batch 11 step 27, SPL-115). A ray is spent, and
             // so is a spell that touches several targets (Chill Touch; SpellData.CanHoldCharge).
             HoldChargeAfterMissedTouch(ctx);
-            charge = $" {casterName} holds the {spell.Name} charge.";
+            if (ctx.RetainedHeldChargeOnMiss) // lost where the game has no place for it (SPL-362)
+                charge = $" {casterName} holds the {spell.Name} charge.";
         }
         logLine = CombatLogHelper.Color($"🪞 {casterName}'s {spell.Name}: {touchKind} attack {roll}{FormatModifier(modifier)} = {total}{PartyLog.Ac(target, $" vs image AC {imageAc}")} - misses an image of {targetName}.{charge}", "B7A8FF");
         return true;

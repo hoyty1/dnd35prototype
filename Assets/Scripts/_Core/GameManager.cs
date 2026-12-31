@@ -5556,31 +5556,9 @@ public partial class GameManager : MonoBehaviour
         string spellSummary = string.Empty;
         string positiveEnergyNote = null;
 
-        // ── Wand (HealHP path): the use checks before the effect (DMG p.245; batch 15 step 13) ──
-        // A wand that fails its activation (no class list and a failed Use Magic Device check, or an unusable wand) has no
-        // effect: neither the healing nor a cure's positive energy on an undead user lands.
-        WandValidator.WandValidationResult healWandValidation = null;
-        if (currentItem.IsWand && currentItem.ConsumableEffect != ConsumableEffectType.SpellEffect)
-        {
-            healWandValidation = WandValidator.Validate(actor, currentItem);
-            if (!healWandValidation.CanUse)
-            {
-                resultMessage = $"🪄 {PartyLog.Who(actor)} cannot use {currentItem.Name}: {healWandValidation.FailureReason}";
-                return false;
-            }
-
-            if (healWandValidation.NeedsUMDCheck)
-            {
-                bool umdPassed = WandValidator.PerformUMDCheck(actor, currentItem, out string umdSummary);
-                CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("🪄", $"{PartyLog.Who(actor)} attempts UMD on {currentItem.Name}: {umdSummary}"));
-                if (!umdPassed)
-                {
-                    resultMessage = $"🪄 {umdSummary}";
-                    return false;
-                }
-            }
-            NoticeRules.FoughtOrSpoke(actor); // the wand's word is heard (DMG p.213, p.295)
-        }
+        // A wand casts its spell (DMG p.245), whatever the spell does: one path for a store wand and a crafted one.
+        if (currentItem.IsWand)
+            return TryUseWand(actor, currentItem, inventoryIndex, out resultMessage);
 
         switch (currentItem.ConsumableEffect)
         {
@@ -5589,17 +5567,11 @@ public partial class GameManager : MonoBehaviour
                 int healingRoll = RollHealingFromConsumable(currentItem);
                 // A cure item's positive energy heals a living drinker, harms an undead one and does nothing to a construct
                 // (PHB p.215; R11, batch 15 step 13). Only an item of a positive-energy spell, or a healing item with no
-                // spell (the Potion of Greater Healing); a HealHP wand of a Healing spell that is not positive energy
-                // (WandFactory marks every Healing spell HealHP, ITM-445) heals as before.
+                // spell (the Potion of Greater Healing).
                 if (IsPositiveEnergyHealingItem(currentItem))
-                {
-                    int itemSpellLevel = currentItem.IsWand ? currentItem.WandSpellLevel : currentItem.PotionSpellLevel;
-                    healedAmount = ApplyPositiveEnergyToDrinker(drinker, healingRoll, itemSpellLevel, currentItem.Name, out nonlethalHealedAmount, out positiveEnergyNote);
-                }
+                    healedAmount = ApplyPositiveEnergyToDrinker(drinker, healingRoll, currentItem.PotionSpellLevel, currentItem.Name, out nonlethalHealedAmount, out positiveEnergyNote);
                 else
-                {
                     healedAmount = drinker.Stats.HealDamage(healingRoll, out nonlethalHealedAmount);
-                }
                 break;
             }
             case ConsumableEffectType.SpellEffect:
@@ -5610,15 +5582,6 @@ public partial class GameManager : MonoBehaviour
                     if (!TryUseScroll(actor, currentItem, inventoryIndex, out resultMessage))
                         return false;
                     // TryUseScroll handles item removal and message on success
-                    return true;
-                }
-
-                // ── Wand validation (D&D 3.5e DMG) ──
-                if (currentItem.IsWand)
-                {
-                    if (!TryUseWand(actor, currentItem, inventoryIndex, out resultMessage))
-                        return false;
-                    // TryUseWand handles charge consumption and message on success
                     return true;
                 }
 
@@ -5667,9 +5630,8 @@ public partial class GameManager : MonoBehaviour
                 // energy as the HealHP ones (R11, batch 15 step 13, SPL-128).
                 if (currentItem.HealAmount > 0)
                 {
-                    int itemSpellLevel = currentItem.IsWand ? currentItem.WandSpellLevel : currentItem.PotionSpellLevel;
                     if (IsPositiveEnergyHealingItem(currentItem))
-                        healedAmount = ApplyPositiveEnergyToDrinker(drinker, currentItem.HealAmount, itemSpellLevel, currentItem.Name, out nonlethalHealedAmount, out positiveEnergyNote);
+                        healedAmount = ApplyPositiveEnergyToDrinker(drinker, currentItem.HealAmount, currentItem.PotionSpellLevel, currentItem.Name, out nonlethalHealedAmount, out positiveEnergyNote);
                     else
                         healedAmount = drinker.Stats.HealDamage(currentItem.HealAmount, out nonlethalHealedAmount);
                 }
@@ -5680,36 +5642,6 @@ public partial class GameManager : MonoBehaviour
                 }
                 break;
             }
-        }
-
-        // ── Wand (HealHP path): consume charge instead of removing item (checked before the effect, above) ──
-        if (currentItem.IsWand)
-        {
-            var wandValidation = healWandValidation ?? WandValidator.Validate(actor, currentItem);
-
-            // Log Magic domain usage for healing wands
-            if (wandValidation.UsedMagicDomain)
-            {
-                CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("🪄", $"{PartyLog.Who(actor)} uses Magic domain power to activate arcane wand as a wizard of level {wandValidation.EffectiveWizardLevel}."));
-            }
-
-            if (currentItem.Wand != null) currentItem.Wand.ConsumeCharge();
-            currentItem.CurrentCharges--;
-            string chargeInfo = $" ({currentItem.CurrentCharges}/{currentItem.MaxCharges} charges)";
-            string depletedNote = currentItem.CurrentCharges <= 0 ? " ⚠ WAND DEPLETED — now a useless stick!" : "";
-
-            int newCurrentHP = drinker.Stats.CurrentHP;
-            int newNonlethal = drinker.Stats.NonlethalDamage;
-            int nonlethalHealed = Mathf.Max(nonlethalHealedAmount, Mathf.Max(0, oldNonlethal - newNonlethal));
-            if (positiveEnergyNote != null)
-            {
-                resultMessage = $"🪄 {usesText}: {positiveEnergyNote}{PartyLog.Hp(drinker, $" ({oldHP} → {newCurrentHP})")}.{chargeInfo}{depletedNote}";
-                if (IsCombatEncounterRunning()) // out of combat there is no fight to end
-                    EvaluateCombatEnd("UseItem.PositiveEnergyOnUndead");
-                return true;
-            }
-            resultMessage = $"🪄 {PartyLog.Who(actor)} uses {currentItem.Name}, healing{PartyLog.Hp(drinker, $" {healedAmount}")} HP{PartyLog.Hp(drinker, $" ({oldHP} → {newCurrentHP}) and removing {nonlethalHealed} nonlethal ({oldNonlethal} → {newNonlethal})")}.{chargeInfo}{depletedNote}";
-            return true;
         }
 
         // Handle stacking: decrement stack count instead of removing if stackable with count > 1
@@ -7003,20 +6935,15 @@ public partial class GameManager : MonoBehaviour
 
     /// <summary>
     /// Whether a HealHP or flat-healing <paramref name="item"/> heals with positive energy (R11, batch 15 step 13): its
-    /// spell (a wand's, else the consumable spell) is a positive-energy one (the cures), or it has no spell at all (the
-    /// Potion of Greater Healing, a cure-like healing potion). A HealHP item of a Healing spell that is not positive
-    /// energy (WandFactory marks every Healing spell HealHP, ITM-445) is not.
+    /// spell is a positive-energy one (the cures), or it has no spell at all (the Potion of Greater Healing, a cure-like
+    /// healing potion). A wand never comes here: it casts its spell (<see cref="TryUseWand"/>).
     /// </summary>
     private static bool IsPositiveEnergyHealingItem(ItemData item)
     {
         if (item == null)
             return false;
         SpellData spell = null;
-        if (item.IsWand)
-            spell = item.Wand != null ? item.Wand.GetSpell() : null;
-        if (spell == null && item.IsWand && !string.IsNullOrWhiteSpace(item.WandSpellId))
-            spell = SpellDatabase.GetSpell(item.WandSpellId);
-        if (spell == null && !string.IsNullOrWhiteSpace(item.ConsumableSpellName))
+        if (!string.IsNullOrWhiteSpace(item.ConsumableSpellName))
             spell = SpellDatabase.GetSpell(item.ConsumableSpellName) ?? SpellDatabase.GetSpellByName(item.ConsumableSpellName);
         return spell == null || spell.Energy == SpellEnergy.Positive;
     }

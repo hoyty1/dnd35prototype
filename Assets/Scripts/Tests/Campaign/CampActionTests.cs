@@ -47,7 +47,9 @@ public static class CampActionTests
                 TestConversion(gm);
                 TestPotions(gm);
                 TestScrollForAFriend(gm);
-                TestWandOfItsUser(gm);
+                TestWandForAFriend(gm);
+                TestWandsThatRemove(gm);
+                TestWandWithoutSpellcasting(gm);
                 TestPartyArea(gm);
                 TestRoomToGrow(gm);
                 TestCastingTime(gm);
@@ -354,19 +356,63 @@ public static class CampActionTests
             Assert(done.Refusal == null && fighter.Stats.ActiveResistEnergyEffects.Any(e => e.EnergyType == ResistEnergyType.Cold), "With the choice it is read", Of(done));
         }, ("Cleric", 9), ("Fighter", 5));
 
-    private static void TestWandOfItsUser(GameManager gm)
+    private static void TestWandForAFriend(GameManager gm)
         => With(gm, party =>
         {
-            ItemData wand = Give(party[0], WandFactory.GenerateWandId(SpellNames.CURE_LIGHT_WOUNDS));
-            party[0].Stats.CurrentHP = party[1].Stats.CurrentHP = 5;
+            CharacterController cleric = party[0], fighter = party[1];
+            ItemData wand = Give(cleric, WandFactory.GenerateWandId(SpellNames.CURE_LIGHT_WOUNDS));
+            cleric.Stats.CurrentHP = fighter.Stats.CurrentHP = 5;
             int charges = wand.CurrentCharges;
-            OutOfFightAction done = gm.RunOutOfFight(Use(party[0], wand, party[1]));
-            Assert(done.Refusal != null && wand.CurrentCharges == charges && party[0].Stats.CurrentHP == 5 && gm.Campaign.Clock.Now == 0,
-                "A store wand that heals only its user is not wasted on him when it was meant for a friend (ITM-442)", Of(done));
-            done = gm.RunOutOfFight(Use(party[0], wand));
-            Assert(done.Refusal == null && wand.CurrentCharges == charges - 1 && party[0].Stats.CurrentHP > 5, "He can use it on himself", Of(done));
-            Assert(party[0].RetrievedItem == null, "The wand is stowed again: the next fight does not begin with it in hand (D7)");
+            OutOfFightAction done = gm.RunOutOfFight(Use(cleric, wand, fighter));
+            Assert(done.Refusal == null && done.RoundsTaken == 1 && wand.CurrentCharges == charges - 1 && wand.Wand.CurrentCharges == charges - 1 && cleric.Stats.CurrentHP == 5
+                && fighter.Stats.CurrentHP >= 7 && fighter.Stats.CurrentHP <= 14, "A store wand of Cure Light Wounds heals the friend it is meant for, 1d8+1 (ITM-442)",
+                Of(done) + $", cleric {cleric.Stats.CurrentHP}, fighter {fighter.Stats.CurrentHP}, {wand.CurrentCharges} charges");
+            done = gm.RunOutOfFight(Use(cleric, wand));
+            Assert(done.Refusal == null && wand.CurrentCharges == charges - 2 && cleric.Stats.CurrentHP > 5, "With no friend named he uses it on himself", Of(done));
+            Assert(cleric.RetrievedItem == null, "The wand is stowed again: the next fight does not begin with it in hand (D7)");
         }, ("Cleric", 5), ("Fighter", 5));
+
+    /// <summary>The store wands of spells that take something away do so. Those of Remove Disease and Restoration did nothing (ITM-445).</summary>
+    private static void TestWandsThatRemove(GameManager gm)
+        => With(gm, party =>
+        {
+            CharacterController cleric = party[0], fighter = party[1];
+            void Works(string spellId, int rounds, Action harm, Func<bool> harmed)
+            {
+                harm();
+                bool before = harmed();
+                ItemData wand = Give(cleric, WandFactory.GenerateWandId(spellId));
+                int charges = wand.CurrentCharges;
+                OutOfFightAction done = gm.RunOutOfFight(Use(cleric, wand, fighter));
+                Assert(before && !harmed() && done.Refusal == null && done.RoundsTaken == rounds && wand.CurrentCharges == charges - 1, "A store wand works on a friend: " + spellId,
+                    $"{Of(done)}, harmed {before} -> {harmed()}, {wand.CurrentCharges} charges");
+            }
+            Works(SpellNames.REMOVE_BLINDNESS_DEAFNESS, 1, () => fighter.ApplyCondition(CombatConditionType.Blinded, -1, "Blindness"), () => fighter.HasCondition(CombatConditionType.Blinded));
+            // The game asks a caster level check against an ordinary disease, which the book does not (SPL-264; PHB p.271): here one
+            // that every roll beats.
+            Works(SpellNames.REMOVE_DISEASE, 1, () => fighter.ActiveDiseases.Add(new ActiveDisease(new DiseaseData { Name = "Test Fever", FortitudeDC = 6, IncubationPeriod = "1d3" })),
+                () => fighter.ActiveDiseases.Count > 0);
+            Works(SpellNames.REMOVE_CURSE, 1, () => AftermathSplitTests.Curse(gm, cleric, fighter, 0, 0), () => fighter.Stats.GetCursePenalty(AbilityType.STR) > 0);
+            // Three rounds of casting (PHB p.272, DMG p.245) after the one that draws the wand.
+            Works(SpellNames.RESTORATION, 4, () => fighter.ApplyAbilityDamage(AbilityType.STR, 3, "Test"), () => fighter.Stats.GetAbilityDamage(AbilityType.STR) > 0);
+        }, ("Cleric", 9), ("Fighter", 5));
+
+    /// <summary>Use Magic Device is all a character without spellcasting needs (PHB p.85-86; ITM-541).</summary>
+    private static void TestWandWithoutSpellcasting(GameManager gm)
+        => With(gm, party =>
+        {
+            CharacterController rogue = party[0], fighter = party[1];
+            rogue.Stats.Skills["Use Magic Device"] = new Skill("Use Magic Device", AbilityType.CHA, isClassSkill: true) { Ranks = 30 }; // enough on any roll
+            ItemData wand = Give(rogue, WandFactory.GenerateWandId(SpellNames.CURE_LIGHT_WOUNDS));
+            ItemData scroll = Give(rogue, ScrollFactory.GenerateScrollId(SpellNames.CURE_MODERATE_WOUNDS, "Divine"));
+            foreach (ItemData item in new[] { wand, scroll })
+            {
+                fighter.Stats.CurrentHP = 5;
+                OutOfFightAction done = gm.RunOutOfFight(Use(rogue, item, fighter));
+                Assert(rogue.Spellcasting == null && done.Refusal == null && fighter.Stats.CurrentHP > 5, "A rogue cures a friend with a " + item.Name, Of(done) + $", {fighter.Stats.CurrentHP} hp");
+            }
+            Assert(wand.CurrentCharges == 49 && IndexOf(rogue, scroll) < 0, "The charge and the scroll are spent", wand.CurrentCharges + " charges");
+        }, ("Rogue", 5), ("Fighter", 5));
 
     // ── Refusals and time ───────────────────────────────────────────────
 

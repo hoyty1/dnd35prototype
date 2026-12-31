@@ -36,11 +36,11 @@ Entries per section:
 | [Characters, feats and classes](issues/CHR.md) | CHR | 0 | 58 | 139 | 197 | CHR-270 |
 | [Creatures, templates and summoning](issues/CRE.md) | CRE | 0 | 223 | 168 | 391 | CRE-487 |
 | [Encounters](issues/ENC.md) | ENC | 0 | 16 | 40 | 56 | ENC-068 |
-| [Items, store, crafting and treasure](issues/ITM.md) | ITM | 0 | 110 | 331 | 441 | ITM-562 |
+| [Items, store, crafting and treasure](issues/ITM.md) | ITM | 0 | 107 | 331 | 438 | ITM-562 |
 | [AI](issues/AI.md) | AI | 0 | 6 | 74 | 80 | AI-134 |
 | [UI](issues/UI.md) | UI | 0 | 3 | 68 | 71 | UI-079 |
 | [Tests](issues/TST.md) | TST | 0 | 1 | 40 | 41 | TST-065 |
-| **All** | | 0 | 617 | 1466 | 2083 | |
+| **All** | | 0 | 614 | 1466 | 2080 | |
 
 ## Top issues
 
@@ -70,6 +70,5 @@ The entries that matter most in fights of levels 1-8, at most 25: the High ones 
 | [CHR-085](issues/CHR.md) | Med | CHR | Concentration checks for casting ignore the Concentration skill | Yes |
 | [CHR-012](issues/CHR.md) | Med | CHR | Hit points do not follow the Constitution modifier | Yes |
 | [ITM-538](issues/ITM.md) | Med | ITM | No working weapon, armor or shield above +2 or with a special ability can be had | Yes |
-| [ITM-442](issues/ITM.md) | Med | ITM | Store-bought cure wands heal only their user | Yes |
 | [SPL-039](issues/SPL.md) | Med | SPL | Rangers and paladins cannot prepare or cast spells | Yes |
 | [CHR-020](issues/CHR.md) | Med | CHR | Druids and rangers have no animal companion | Yes |
