@@ -11,6 +11,9 @@ public partial class GameManager
     /// <summary>The party members of the current or last fight, taken at its start (StartCombat).</summary>
     private readonly List<CharacterController> _fightersThisCombat = new List<CharacterController>();
 
+    /// <summary>What each fighter had with him when the fight began, and whose it is (<see cref="ReturnOwnGear"/>).</summary>
+    private readonly Dictionary<ItemData, CharacterController> _gearAtStart = new Dictionary<ItemData, CharacterController>();
+
     /// <summary>
     /// The stages after a won fight, in order: spoils, the gate and the aftermath, loot, XP, level-ups, the rest (or without
     /// one only the way off the field, <see cref="PostFightContext.FullRest"/>), the reset and what comes next. Each question
@@ -176,10 +179,88 @@ public partial class GameManager
                   $"appraiser={ctx.Converted.BestAppraiserName} (+{ctx.Converted.BestAppraiseModifier})");
     }
 
-    /// <summary>What happens between the last blow and the looting. Empty until the minute after the fight (gameplay loop step 31).</summary>
+    /// <summary>
+    /// What happens to the party between the last blow and the looting (gameplay loop step 28; the minute after the fight comes
+    /// with step 31): the states of the fight end, the links to the creatures of this fight are cut, crossbows are loaded and
+    /// the party's own gear is picked up. The enemies stay as they are, but for a grapple or a feint they shared.
+    /// </summary>
     private void RunAftermath(PostFightContext ctx)
     {
         ctx.AftermathRan = true;
+        List<CharacterController> party = PCs.Where(IsMemberOnField).ToList();
+        BardicMusicRules.EndAllPerformances(party); // the songs, and what lingers of them in the party (PHB p.29)
+        foreach (CharacterController member in party)
+            FightAftermath.EndFightStates(this, member);
+        CutLinks(party);
+        ReturnOwnGear(ctx);
+        foreach (CharacterController member in party)
+            FightAftermath.LoadCrossbows(member);
+        UpdateAllStatsUI();
+    }
+
+    /// <summary>
+    /// Nothing on <paramref name="party"/> points any more at a creature that is no member of it or is dead: neither who commands
+    /// a dominated member, nor the source of a condition or of a spell record, nor whose count a duration ticks at. The
+    /// enemies' controllers are used again for the next fight, and a goblin in the old vampire's place must not command the
+    /// hero (R13).
+    /// </summary>
+    private void CutLinks(List<CharacterController> party)
+    {
+        bool Stays(CharacterController c) => PCs.Contains(c) && !c.IsDead;
+        foreach (CharacterController member in party)
+        {
+            CommandUndeadEffectData link = member.ActiveCommandUndeadEffect;
+            if (link != null && (link.Caster == null || !Stays(link.Caster)))
+                member.LoseController();
+            _conditionService?.CutSources(member, Stays);
+            member.CutSpellRecordSources(Stays);
+        }
+        foreach (CharacterController other in GetAllCharacters())
+        {
+            if (!PCs.Contains(other))
+                TurnDurations.Reanchor(party, other, null);
+        }
+    }
+
+    /// <summary>Notes what the fighters have with them, worn, held and packed, as the fight begins (StartCombat).</summary>
+    private void NoteGearAtStart()
+    {
+        _gearAtStart.Clear();
+        foreach (CharacterController fighter in _fightersThisCombat)
+        {
+            Inventory inventory = GetCharacterInventory(fighter);
+            if (inventory == null)
+                continue;
+            foreach (ItemData item in FightAftermath.ItemsOf(inventory))
+                _gearAtStart[item] = fighter;
+        }
+    }
+
+    /// <summary>
+    /// The party's own gear among the loot, thrown, dropped or disarmed in the fight, on the ground or in a fallen foe's hand,
+    /// goes back into its owner's pack without a question, or into the stash (R23). What else the party leaves is gone
+    /// (<see cref="ClearGroundItems"/>).
+    /// </summary>
+    private void ReturnOwnGear(PostFightContext ctx)
+    {
+        for (int i = ctx.Loot.Count - 1; i >= 0; i--)
+        {
+            List<LootCollectionUI.LootItemInstance> instances = ctx.Loot[i].RemainingInstances;
+            for (int j = instances.Count - 1; j >= 0; j--)
+            {
+                ItemData item = instances[j].Item;
+                if (item == null || !_gearAtStart.TryGetValue(item, out CharacterController owner) || !RemoveItemFromLootSource(instances[j]))
+                    continue;
+                instances.RemoveAt(j);
+                Inventory pack = GetCharacterInventory(owner);
+                if (pack != null && pack.AddItem(item))
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Info("🎒", $"{PartyLog.Who(owner)} picks up {item.Name} again."));
+                else
+                    PartyStash.AddItem(item);
+            }
+            if (instances.Count == 0)
+                ctx.Loot.RemoveAt(i);
+        }
     }
 
     /// <summary>Moves one item of <see cref="PostFightContext.Loot"/> from where it is into the party's stash; false when it cannot be taken.</summary>

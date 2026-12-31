@@ -25,6 +25,8 @@ public class ConditionService : MonoBehaviour
         public CombatConditionType Type;
         public int RemainingRounds;
         public CharacterController Source;
+        /// <summary>There was a source and it is dead or gone for good (<see cref="CutSources"/>): a charm runs on, but nobody holds the creature by it.</summary>
+        public bool SourceGone;
         public string SourceName;
         public string SourceCategory;
         public string SourceId;
@@ -83,6 +85,7 @@ public class ConditionService : MonoBehaviour
             return;
 
         tracked.Source = source;
+        tracked.SourceGone = false;
         tracked.SourceName = sourceName;
         tracked.SourceCategory = normalizedSourceCategory;
         tracked.SourceId = sourceId;
@@ -383,21 +386,124 @@ public class ConditionService : MonoBehaviour
             _activeConditionsByCharacter.Remove(target);
     }
 
-    public void CleanupOnCombatEnd(List<CharacterController> allCharacters)
+    /// <summary>
+    /// Ends every condition of <paramref name="allCharacters"/> and drops their records, but for those that
+    /// <paramref name="spared"/> names: the party's conditions have fates of their own (LastingEffects; gameplay loop step 28).
+    /// </summary>
+    public void CleanupOnCombatEnd(List<CharacterController> allCharacters, Func<CharacterController, bool> spared = null)
     {
         if (allCharacters == null)
             return;
 
+        var kept = new Dictionary<CharacterController, List<ActiveCondition>>();
         for (int i = 0; i < allCharacters.Count; i++)
         {
             CharacterController c = allCharacters[i];
             if (c == null)
                 continue;
 
-            RemoveAllConditions(c);
+            if (spared == null || !spared(c))
+                RemoveAllConditions(c);
+            else if (_activeConditionsByCharacter.TryGetValue(c, out List<ActiveCondition> records))
+                kept[c] = records;
         }
 
         _activeConditionsByCharacter.Clear();
+        foreach (KeyValuePair<CharacterController, List<ActiveCondition>> record in kept)
+            _activeConditionsByCharacter[record.Key] = record.Value;
+    }
+
+    /// <summary>What <see cref="CutSources"/> adds to the name of a source that is gone, so that no later creature of that name is taken for it.</summary>
+    public const string GoneSourceSuffix = " (gone)";
+
+    /// <summary>
+    /// Cuts the conditions on <paramref name="target"/> loose from every source for which <paramref name="stays"/> is false:
+    /// the creature is dead or gone for good, and its controller may soon hold another one. The conditions run on, but
+    /// nobody commands, frightens or fascinates through them any more, neither the slot's next creature nor one of the same
+    /// name (gameplay loop step 28, R13; the sources are matched by name too, CORE-017).
+    /// </summary>
+    public void CutSources(CharacterController target, Func<CharacterController, bool> stays)
+    {
+        if (!IsValidCharacter(target) || stays == null)
+            return;
+
+        SyncCharacter(target);
+        var goneNames = new HashSet<string>(StringComparer.Ordinal);
+        foreach (CharacterController c in GetAllCharactersInternal())
+        {
+            if (IsValidCharacter(c) && !stays(c) && !string.IsNullOrWhiteSpace(c.Stats.CharacterName))
+                goneNames.Add(c.Stats.CharacterName);
+        }
+
+        List<ActiveCondition> tracked = _activeConditionsByCharacter[target];
+        foreach (ActiveCondition condition in tracked)
+        {
+            if (IsGone(condition.Source, stays))
+            {
+                condition.SourceGone = true;
+                // A creature that Unity has destroyed (a dismissed summons) still has its name.
+                if (condition.Source.Stats != null && !string.IsNullOrWhiteSpace(condition.Source.Stats.CharacterName))
+                    goneNames.Add(condition.Source.Stats.CharacterName);
+                condition.Source = null;
+            }
+            if (CutPayload(condition.Data, stays))
+                condition.SourceGone = true;
+        }
+
+        // By the name alone the next sync would find a source again.
+        foreach (StatusEffect effect in target.GetActiveConditions())
+        {
+            if (effect != null && effect.SourceName != null && goneNames.Contains(effect.SourceName))
+                effect.SourceName += GoneSourceSuffix;
+        }
+        foreach (ActiveCondition condition in tracked)
+        {
+            if (condition.SourceName != null && goneNames.Contains(condition.SourceName))
+                condition.SourceName += GoneSourceSuffix;
+        }
+    }
+
+    /// <summary>There was a creature, and it is destroyed or does not stay. Null means that no creature was ever named.</summary>
+    private static bool IsGone(CharacterController source, Func<CharacterController, bool> stays)
+        => !ReferenceEquals(source, null) && (source == null || !stays(source));
+
+    /// <summary>Takes a gone caster out of what a condition carries with it; true when there was one.</summary>
+    private static bool CutPayload(object data, Func<CharacterController, bool> stays)
+    {
+        switch (data)
+        {
+            case CharmedConditionData charm when IsGone(charm.Caster, stays):
+                charm.Caster = null;
+                charm.CasterName = null;
+                return true;
+            case FascinatedConditionData fascination when IsGone(fascination.Caster, stays):
+                fascination.Caster = null;
+                fascination.CasterName = null;
+                return true;
+            case FrightenedConditionData fear when IsGone(fear.Caster, stays):
+                fear.Caster = null;
+                fear.CasterName = null;
+                return true;
+            case SuggestedConditionData suggestion when IsGone(suggestion.Caster, stays):
+                suggestion.Caster = null;
+                suggestion.CasterName = null;
+                return true;
+            case AsleepConditionData sleep when IsGone(sleep.Caster, stays):
+                sleep.Caster = null;
+                return true;
+            case AnimateRopeEntangledConditionData rope when IsGone(rope.Caster, stays):
+                rope.Caster = null;
+                return true;
+            case WebEntangledConditionData web when IsGone(web.Caster, stays):
+                web.Caster = null;
+                return true;
+            case ColorSprayEffectData spray when IsGone(spray.Caster, stays): // its later stages are applied from the payload
+                spray.Caster = null;
+                spray.CasterName = null;
+                return true;
+            default:
+                return false;
+        }
     }
 
     public void RefreshFlankedConditions(List<CharacterController> allCharacters)
@@ -660,7 +766,10 @@ public class ConditionService : MonoBehaviour
                 activeCondition.SourceId = previous.SourceId;
 
                 if (activeCondition.Source == null)
+                {
                     activeCondition.Source = previous.Source;
+                    activeCondition.SourceGone = previous.SourceGone;
+                }
 
                 if (string.IsNullOrWhiteSpace(activeCondition.SourceName))
                     activeCondition.SourceName = previous.SourceName;

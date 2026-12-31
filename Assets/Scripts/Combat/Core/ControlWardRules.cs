@@ -102,7 +102,8 @@ public static class ControlWardRules
 
     /// <summary>
     /// True when <paramref name="creature"/> carries control that a ward suppresses now: a suppressed control link or a
-    /// Charmed condition among <paramref name="activeConditions"/> whose source spell a ward suppresses.
+    /// Charmed condition among <paramref name="activeConditions"/> whose source spell a ward suppresses. A charm whose
+    /// charmer is gone holds nobody, ward or not (gameplay loop step 28, R13).
     /// </summary>
     public static bool HasSuppressedControl(CharacterController creature, System.Collections.Generic.List<ConditionService.ActiveCondition> activeConditions)
     {
@@ -117,7 +118,7 @@ public static class ControlWardRules
             ConditionService.ActiveCondition condition = activeConditions[i];
             if (condition == null || ConditionRules.Normalize(condition.Type) != CombatConditionType.Charmed)
                 continue;
-            if (GrantsOngoingControl(CharmSourceSpellId(condition.SourceId, condition.Data)))
+            if (!condition.SourceGone && GrantsOngoingControl(CharmSourceSpellId(condition.SourceId, condition.Data)))
                 return true;
         }
         return false;

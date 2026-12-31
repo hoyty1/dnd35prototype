@@ -75,7 +75,8 @@ public static class CharmRules
 
     /// <summary>
     /// True when <paramref name="creature"/> is under a charm that holds now: a Charmed condition that no ward against control
-    /// suppresses (PHB p.266; R15, batch 15 step 17 review). A charmed creature whose charm is suppressed acts freely.
+    /// suppresses (PHB p.266; R15, batch 15 step 17 review) and whose charmer has not gone with an earlier fight (gameplay
+    /// loop step 28, R13). Under any other charm a creature acts freely.
     /// </summary>
     public static bool HasUnsuppressedCharm(CharacterController creature)
     {
@@ -89,6 +90,8 @@ public static class CharmRules
         {
             ConditionService.ActiveCondition condition = active[i];
             if (condition == null || ConditionRules.Normalize(condition.Type) != CombatConditionType.Charmed)
+                continue;
+            if (condition.SourceGone)
                 continue;
             if (!ControlWardRules.IsSuppressed(creature, ControlWardRules.CharmSourceSpellId(condition.SourceId, condition.Data)))
                 return true;

@@ -6455,7 +6455,7 @@ public partial class GameManager
             ConditionService.ActiveCondition condition = active[i];
             if (condition == null || ConditionRules.Normalize(condition.Type) != CombatConditionType.Charmed)
                 continue;
-            if (!ControlWardRules.GrantsOngoingControl(ControlWardRules.CharmSourceSpellId(condition.SourceId, condition.Data)))
+            if (condition.SourceGone || !ControlWardRules.GrantsOngoingControl(ControlWardRules.CharmSourceSpellId(condition.SourceId, condition.Data)))
                 continue;
             CharacterController charmer = condition.Source ?? (condition.Data as CharmedConditionData)?.Caster;
             string charmerName = charmer != null && charmer.Stats != null ? charmer.Stats.CharacterName : condition.SourceName;
@@ -7498,14 +7498,14 @@ public partial class GameManager
     /// <summary>
     /// Voluntarily stop concentrating (a free action, PHB p.141): the spell ends or runs its "+N rounds" tail.
     /// </summary>
-    public void EndConcentrationVoluntarily(CharacterController character)
+    public void EndConcentrationVoluntarily(CharacterController character, string reason = "by choice")
     {
         if (character == null) return;
 
         var concMgr = character.Concentration;
         if (concMgr == null || !concMgr.IsConcentrating) return;
 
-        string log = concMgr.CeaseConcentration("by choice");
+        string log = concMgr.CeaseConcentration(reason);
         if (!string.IsNullOrEmpty(log))
         {
             CombatUI?.ShowCombatLog(CombatLogHelper.Color(log, CombatLogHelper.ColorOrange));

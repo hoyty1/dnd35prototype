@@ -74,7 +74,7 @@ public static class AftermathSplitTests
 
     // ── Helpers ─────────────────────────────────────────────────────────
 
-    private static CharacterController Make(string name, string characterClass = "Fighter", int wis = 14, CharacterTeam team = CharacterTeam.Player)
+    internal static CharacterController Make(string name, string characterClass = "Fighter", int wis = 14, CharacterTeam team = CharacterTeam.Player)
     {
         TestHelpers.EnsureCoreDatabasesInitialized();
         var go = new GameObject("AftermathSplit_" + name);
@@ -95,7 +95,7 @@ public static class AftermathSplitTests
     /// Runs <paramref name="test"/> with <paramref name="party"/> in place of the scene's party, then puts that back and destroys
     /// them and the <paramref name="outsiders"/>, whatever the test did.
     /// </summary>
-    private static void WithParty(GameManager gm, CharacterController[] party, Action test, params CharacterController[] outsiders)
+    internal static void WithParty(GameManager gm, CharacterController[] party, Action test, params CharacterController[] outsiders)
     {
         var scene = new List<CharacterController>(gm.PCs);
         gm.PCs.Clear();
@@ -115,9 +115,9 @@ public static class AftermathSplitTests
         }
     }
 
-    private static SpellData Spell(string id) => SpellDatabase.GetSpell(id).Clone();
+    internal static SpellData Spell(string id) => SpellDatabase.GetSpell(id).Clone();
 
-    private static void Put(GameManager gm, CharacterController c, int x, int y) => c.MoveToCell(gm.Grid.GetCell(x, y), markAsMoved: false);
+    internal static void Put(GameManager gm, CharacterController c, int x, int y) => c.MoveToCell(gm.Grid.GetCell(x, y), markAsMoved: false);
 
     private static bool Stands(GameManager gm, CharacterController c, int x, int y) => gm.Grid.GetCell(x, y).ContainsOccupant(c);
 

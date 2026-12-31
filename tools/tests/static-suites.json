@@ -766,6 +766,17 @@
       "notes": "Gameplay loop step 26 (2026-12-30; SPL-581): the three groups of the rest after a fight (GameManager.Rest.cs), each alone: EndBattlefield clears the field, the squares, a started action and poisons and leaves wounds, spells, slots, uses, conditions and curses; ReadyForNextFight puts each on his start square with a fresh turn and heals nothing; MakePartyFresh restores, counts one rest and moves nobody. In order, by the whole rest and by the three groups one after the other: an enlarged hero on another's start square does not keep him off it, and one who had no room on his own square while enlarged has it after the restore; a nauseated one begins a whole turn. Curses through the game's own Bestow Curse handler (PHB p.203): the full restore gives the score back and drops the record for each ability, leaves other ability damage, ends the two curses that are conditions; without a rest Remove Curse still finds the curse; a member off the field and an enemy keep theirs, and he his started action and poison; a fight whose turn order runs dry (OnCombatEnded) keeps the record too, and the rest after it lifts the curse. Needs a scene GameManager and grid."
     },
     {
+      "type": "Tests.Campaign.LastingEffectsTests",
+      "needs": "play",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 182,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Gameplay loop step 28 part 1 (2026-12-30; CMB-343, CHR-236, ITM-561, CMB-417, CMB-038, SPL-473, CMB-024): what of a fight stays on the party. Every condition is sorted in LastingEffects (a new type without a line fails), no code gives one without an end that the table calls timed (a scan of Assets/Scripts), and each type is applied with 5 rounds and without an end and read after the aftermath, against the plan's table written down a second time. Helplessness by its reasons (an engulf, a paralysis, an ability score of 0, the hit points), a web, a fog's veil, shut eyes, petrification through 1,200 rounds, rage and its fatigue, declared attacks, concentration and its tail, a song, grapples. Links: a dominated and a charmed hero whose master's controller holds the next creature, of the same name too, a charm without a payload, one behind a ward, Mass Suggestion; Color Spray's next stage, an acid arrow and an enfeeblement whose caster is gone; sources and duration anchors at creatures that are gone, and at a comrade, which stay. Gear: crossbows, the party's own things on the ground and in a dead foe's pack, what nobody took, a gate answered with no. The full rest and an ability score of 0; the fight whose turn order runs dry; aid another in the reset. Needs a scene GameManager and grid."
+    },
+    {
       "type": "Tests.Campaign.CampaignClockTests",
       "needs": "play",
       "skip": "",
@@ -781,7 +792,7 @@
       "needs": "play",
       "skip": "",
       "expectThrow": "",
-      "passed": 39,
+      "passed": 40,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],

@@ -451,6 +451,7 @@ public partial class GameManager
         MeleeReactionService.ClearAll();
         CurseTracker.ClearAll();
         ClearDefeatedEnemies();
+        ClearGroundItems(); // the last party's field (ITM-561)
 
         // Grapple links are static and keyed by controller (CMB-038); end them before the summons go.
         var everyone = new List<CharacterController>();

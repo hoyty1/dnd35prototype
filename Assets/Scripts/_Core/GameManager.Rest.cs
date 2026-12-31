@@ -54,12 +54,13 @@ public partial class GameManager
     // ── The three groups ────────────────────────────────────────────────
 
     /// <summary>
-    /// What ends with the battlefield, rest or no rest: spells that lie on the field, the summons, the party's squares, a
-    /// started action and the poisons. Wounds, spells on a creature, conditions and spent uses stay.
+    /// What ends with the battlefield, rest or no rest: spells and items that lie on the field, the summons, the party's
+    /// squares, a started action and the poisons. Wounds, spells on a creature, conditions and spent uses stay.
     /// </summary>
     private void EndBattlefield()
     {
         ClearFieldEffects();
+        ClearGroundItems();
         DismissSummons();
 
         if (PCs == null)
@@ -101,6 +102,7 @@ public partial class GameManager
             RenewDailyUses(pc);
             EndItemSpells(pc);
             RestoreHitPoints(pc);
+            pc.RenewAbilityScoreZeroEffects(); // last: the parts above end every condition and set the hit point state
             if (readyEach)
                 PlaceForNextFight(pc, i);
         }
@@ -143,6 +145,18 @@ public partial class GameManager
         ClearAllHolyAreas(); // Consecrate and Desecrate (batch 11 step 23, SPL-042)
         ClearAllFlamingSpheres(); // no sphere outlives its encounter (batch 15 step 14)
         ClearAreaDifficultTerrain(); // the cleared areas' difficult squares (batch 11 step 25)
+    }
+
+    /// <summary>What nobody took lies where it is, and the party does not come back to a field (R23, ITM-561). Its own gear it has already (ReturnOwnGear).</summary>
+    private void ClearGroundItems()
+    {
+        if (Grid == null || Grid.Cells == null)
+            return;
+        foreach (SquareCell cell in Grid.Cells.Values)
+        {
+            for (int i = cell != null ? cell.GroundItems.Count - 1 : -1; i >= 0; i--)
+                cell.RemoveGroundItem(cell.GroundItems[i]);
+        }
     }
 
     /// <summary>The summoned creatures of the fight leave, each one's grapple and feint links first (CRE-311).</summary>

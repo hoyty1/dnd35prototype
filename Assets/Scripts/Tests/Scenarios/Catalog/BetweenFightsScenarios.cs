@@ -28,6 +28,7 @@ namespace Tests.Scenarios
             yield return S("gl-rest-restores", RestRestores);
             yield return S("gl-rest-summon-lists", RestSummonLists);
             yield return S("gl-poison-turns-victory", PoisonTurnsVictory);
+            yield return S("day-petrified-stays-stone", PetrifiedStaysStone);
         }
 
         private static ScenarioDef S(string name, Func<ScenarioDef> build) => ScenarioCatalog.Safe("BetweenFightsScenarios rules/" + name, build);
@@ -543,6 +544,60 @@ namespace Tests.Scenarios
                     string end = FactOf(v, "end");
                     return end == "reached" ? ExpectResult.Pass(end) : ExpectResult.Fail(end ?? "not reached");
                 })
+                .ExpectRows(rows)
+                .Expect("The game declares the victory itself", Expect.Outcome(Outcome.Victory))
+                .Build();
+        }
+
+        // ── Without a rest ──────────────────────────────────────────────
+
+        /// <summary>
+        /// A basilisk's gaze turns a hero to stone in round 1. Then the party's way to the next fight without a rest runs (the
+        /// aftermath, the field left behind) and 1,200 rounds, two hours, pass for the conditions: he is still stone, the last
+        /// blow's fear is over (gameplay loop step 28; PHB p.311, p.176).
+        /// </summary>
+        private static ScenarioDef PetrifiedStaysStone()
+        {
+            string Rounds(ScenarioContext ctx, string key, CombatConditionType type)
+            {
+                StatusEffect e = ctx.Get(key).GetActiveConditions().Find(c => c.Type == type);
+                return e != null ? e.RemainingRounds.ToString() : "none";
+            }
+            Row[] rows =
+            {
+                R("stone", "He is stone, without an end", ctx => Rounds(ctx, "victim", CombatConditionType.Petrified), "-1", "-1"),
+                R("out", "And out of the fight, as an unconscious one is", ctx => YesNo(CombatEndRules.IsOutOfFight(ctx.Get("victim"))), "yes", "yes"),
+                R("shaken", "A fear of 10 rounds has run out", ctx => Rounds(ctx, "friend", CombatConditionType.Shaken), "10", "none"),
+                R("prone", "Who lay on the ground stands", ctx => YesNo(ctx.Get("friend").HasCondition(CombatConditionType.Prone)), "yes", "no"),
+                R("hp", "Nobody is healed", ctx => (ctx.Get("friend").Stats.TotalMaxHP - ctx.Get("friend").Stats.CurrentHP).ToString(), "5", "5"),
+                R("squares", "Both are where the next fight begins", ctx => ctx.Get("victim").GridPosition.x + "," + ctx.Get("victim").GridPosition.y + " " + ctx.Get("friend").GridPosition.x + "," + ctx.Get("friend").GridPosition.y,
+                    "10,10 3,14", "3,6 3,9"),
+            };
+            return Rules("rules/day-petrified-stays-stone", "A petrified hero is still stone two hours after the fight when the party does not rest (PHB p.311)")
+                .Covers("CORE-015", "PHB p.311", "PHB p.176", "MM p.24")
+                .MaxRounds(1)
+                .Npc("basilisk", "basilisk", 12, 9, Control.Idle)
+                .Pc("victim", ActorSource.Stats(() => RulesScenarios.Fighter("Victim", 3)), 10, 10, Control.Idle)
+                .Pc("friend", ActorSource.Stats(() => RulesScenarios.Fighter("Friend", 3)), 3, 14, Control.Scripted)
+                .Initiative("victim", "friend", "basilisk")
+                .Force(20, 1, GazeRules.SaveDiceContext, -1)
+                .Turn("friend", 1, Step.Assert("The party leaves the field without a rest and two hours pass, then the basilisk drops", ctx =>
+                {
+                    CharacterController friend = ctx.Get("friend");
+                    friend.Stats.CurrentHP -= 5;
+                    ctx.Gm.ApplyCondition(friend, CombatConditionType.Shaken, 10, ctx.Get("basilisk"));
+                    ctx.Gm.ApplyCondition(friend, CombatConditionType.Prone, -1, friend);
+                    Note(ctx, rows, "before");
+                    ctx.Gm.Harness_RunAftermath();
+                    ctx.Gm.Harness_LeaveFieldWithoutRest();
+                    ConditionService conditions = ctx.Gm.GetComponent<ConditionService>();
+                    for (int round = 0; round < 1200; round++)
+                        conditions.OnRoundBoundary();
+                    Note(ctx, rows, "after");
+                    ctx.Get("basilisk").Stats.CurrentHP = -10;
+                    return true;
+                }))
+                .Expect("The step ran", Expect.AssertsPass())
                 .ExpectRows(rows)
                 .Expect("The game declares the victory itself", Expect.Outcome(Outcome.Victory))
                 .Build();

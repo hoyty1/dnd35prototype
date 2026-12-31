@@ -460,19 +460,7 @@ public partial class GameManager
         // Every job starts from the same world (found by grouped AI turns step 9's pairs, whose rep 2 saw rep 1's leftovers):
         // a halted fight never runs the loot pickup, so a thrown or dropped item stayed on its square into the next job,
         // and the auto-collected coins of every victory added up in the party gold from job to job.
-        Step("ClearGroundItems", () =>
-        {
-            if (Grid == null || Grid.Cells == null)
-                return;
-            foreach (SquareCell cell in Grid.Cells.Values)
-            {
-                if (cell == null || cell.GroundItems.Count == 0)
-                    continue;
-                var items = new List<ItemData>(cell.GroundItems);
-                foreach (ItemData item in items)
-                    cell.RemoveGroundItem(item);
-            }
-        });
+        Step("ClearGroundItems", ClearGroundItems);
         Step("ResetMode", () => Campaign.Mode = SessionMode.Skirmish); // every job plays the skirmish (gameplay loop step 17)
         Step("ResetPartyGold", () => PartyGold = Campaign.StartingGold);
         Step("ResetClock", Campaign.StartClockOver); // no job sees the time of the one before (gameplay loop step 14)
@@ -509,6 +497,20 @@ public partial class GameManager
     internal void Harness_RestorePartyAfterCombat()
     {
         RestorePartyAfterCombat();
+    }
+
+    /// <summary>The aftermath of a won fight alone (RunAftermath, gameplay loop step 28), with nothing to loot.</summary>
+    internal void Harness_RunAftermath() => RunAftermath(new PostFightContext());
+
+    /// <summary>The way to the next fight without a rest (LeaveFieldWithoutRest).</summary>
+    internal void Harness_LeaveFieldWithoutRest() => LeaveFieldWithoutRest();
+
+    /// <summary>What StartCombat notes of the gear of <paramref name="fighters"/>, for a suite that runs no fight.</summary>
+    internal void Harness_NoteGearAtStart(params CharacterController[] fighters)
+    {
+        _fightersThisCombat.Clear();
+        _fightersThisCombat.AddRange(fighters);
+        NoteGearAtStart();
     }
 
     /// <summary>The first group of the rest alone: what ends with the battlefield (gameplay loop step 26).</summary>

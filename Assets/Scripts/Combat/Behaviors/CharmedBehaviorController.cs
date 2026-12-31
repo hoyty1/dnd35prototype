@@ -52,6 +52,11 @@ public sealed class CharmedBehaviorController
             if (source == null && !string.IsNullOrWhiteSpace(condition.SourceName))
                 source = FindCharacterByName(gameManager, condition.SourceName);
 
+            // The charmer went with an earlier fight: the charm runs on, but the creature acts for itself (PHB p.209; gameplay
+            // loop step 28, R13).
+            if (source == null && condition.SourceGone)
+                continue;
+
             // A charm from the creature's own side changes nothing it would do (PHB p.209: the subject treats the charmer
             // as a trusted friend, which it already is): it runs its normal turn, CharmRules.RefusesToHarm still sparing the
             // charmer. Reachable since batch 16 step 19, the spirit naga's charming gaze meeting a humanoid ally's eyes.

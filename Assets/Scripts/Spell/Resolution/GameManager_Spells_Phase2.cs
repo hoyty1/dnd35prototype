@@ -204,7 +204,7 @@ public partial class GameManager
                 // Blindness on failed save (permanent)
                 if (!saveResult.Saved)
                 {
-                    target.Stats.ApplyCondition(CombatConditionType.Blinded, 9999, "Sunburst");
+                    target.Stats.ApplyCondition(CombatConditionType.Blinded, SpellDurationRules.PermanentRounds, "Sunburst");
                     sb.AppendLine($"    👁 BLINDED permanently!");
                 }
 

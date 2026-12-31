@@ -28,6 +28,7 @@ GameManager.PromptEncounterSelection                       _Core/GameManager.cs
   ... combat ...
   BeginPostCombatLootCollection -> RunPostFight             _Core/GameManager.PostFight.cs
     RollSpoils: GeneratePostCombatTreasure (EL -> DMG Table 3-5), coins auto-collected, loot list -> loot window
+    RunAftermath (before the loot window): states of the fight end, links are cut, own gear comes back
     AwardExperience -> ExperienceCalculator.CalculateXPForCombat -> XP window -> level-ups
     RestorePartyAfterCombat (full rest, CORE-015) -> EndPostFight
       -> IPostFightDecider.OnFinished -> GoOnAfterFight: the skirmish PromptEncounterSelection, a campaign its next stage

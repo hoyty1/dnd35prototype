@@ -863,6 +863,9 @@ public class CharacterController : MonoBehaviour
             names.Add(kv.Key != null ? kv.Key.name : "<destroyed>");
         return names;
     }
+
+    /// <summary>Editor-only: a grapple with <paramref name="target"/> without its checks, for a suite that needs the link alone.</summary>
+    internal void Harness_GrappleWith(CharacterController target) => EstablishGrappleWith(target);
 #endif
 
     /// <summary>
@@ -3944,6 +3947,41 @@ public class CharacterController : MonoBehaviour
     }
 
     /// <summary>
+    /// The controller is dead or gone for good: the spell runs on, but no order comes any more, so this creature acts for
+    /// itself (PHB p.224: the orders come from the caster; delegated RAW reading, gameplay loop step 28, R13). The link no
+    /// longer hangs on the controller's object, which may soon hold another creature.
+    /// </summary>
+    public void LoseController()
+    {
+        CommandUndeadEffectData link = ActiveCommandUndeadEffect;
+        if (link == null || ReferenceEquals(link.Caster, null))
+            return;
+
+        link.Caster._commandedUndeadList.Remove(link);
+        link.Caster = null;
+        Debug.Log($"[CommandUndead] {Stats?.CharacterName}: {link.CasterName} is gone; {link.SourceName} runs on without a controller");
+    }
+
+    /// <summary>
+    /// Empties the caster of every spell record that another creature can place on this one, when <paramref name="stays"/> is
+    /// false for it (dead or gone for good): the spell runs on, but an acid arrow must not burn as the attack of the next
+    /// creature in its old caster's place (gameplay loop step 28).
+    /// </summary>
+    internal void CutSpellRecordSources(System.Func<CharacterController, bool> stays)
+    {
+        bool Gone(CharacterController caster) => !ReferenceEquals(caster, null) && (caster == null || !stays(caster));
+        if (Gone(ActiveMelfsAcidArrowEffect?.Caster)) ActiveMelfsAcidArrowEffect.Caster = null;
+        if (Gone(_activeEnfeeblementEffect?.Caster)) _activeEnfeeblementEffect.Caster = null;
+        if (Gone(_activeTouchOfIdiocyEffect?.Caster)) _activeTouchOfIdiocyEffect.Caster = null;
+        if (Gone(ActiveBlindnessDeafnessEffect?.Caster)) ActiveBlindnessDeafnessEffect.Caster = null;
+        if (Gone(ActiveGlitterdustEffect?.Caster)) ActiveGlitterdustEffect.Caster = null;
+        if (Gone(ActiveGhoulTouchEffect?.Caster)) ActiveGhoulTouchEffect.Caster = null;
+        if (Gone(ActiveScareEffect?.Caster)) ActiveScareEffect.Caster = null;
+        if (Gone(ActiveSlowEffect?.Caster)) ActiveSlowEffect.Caster = null;
+        if (Gone(ActiveHasteEffect?.Caster)) ActiveHasteEffect.Caster = null;
+    }
+
+    /// <summary>
     /// Breaks Command Undead control due to a threatening act by the caster or their allies.
     /// PHB p.211: Any threatening act by caster or apparent allies breaks the spell.
     /// </summary>
@@ -5495,8 +5533,9 @@ public class CharacterController : MonoBehaviour
     }
 
     /// <summary>
-    /// Turns this creature to stone (the petrified condition, "permanently" as 999 rounds): the one applier of the
-    /// cockatrice's touch (MM p.37) and the gorgon's breath (MM p.138, the breath core; batch 16 step 10). Through
+    /// Turns this creature to stone, with no end: petrified lasts until something reverses it (PHB p.311; 999 rounds until
+    /// gameplay loop step 28). The one applier of the cockatrice's touch (MM p.37), the gorgon's breath (MM p.138, the breath
+    /// core; batch 16 step 10) and the petrifying gazes. Through
     /// GameManager.ApplyCondition, so the condition records its source creature, category and id as every other source's
     /// does (batch 16 step 10 review); the condition manager directly only when there is no GameManager.
     /// </summary>
@@ -5504,10 +5543,10 @@ public class CharacterController : MonoBehaviour
     {
         GameManager gm = GameManager.Instance;
         if (gm != null)
-            gm.ApplyCondition(this, CombatConditionType.Petrified, 999, source: source, sourceNameOverride: sourceName,
+            gm.ApplyCondition(this, CombatConditionType.Petrified, SpellDurationRules.PermanentRounds, source: source, sourceNameOverride: sourceName,
                 sourceCategory: sourceCategory, sourceId: sourceId);
         else
-            Conditions.ApplyCondition(CombatConditionType.Petrified, 999, sourceName);
+            Conditions.ApplyCondition(CombatConditionType.Petrified, SpellDurationRules.PermanentRounds, sourceName);
     }
 
     public void ApplyAbilityDamage(AbilityType ability, int amount, string source = "")
@@ -6390,6 +6429,24 @@ public class CharacterController : MonoBehaviour
         }
     }
 
+    /// <summary>The source name of the helplessness and unconsciousness of an ability score of 0.</summary>
+    public const string AbilityScoreZeroSource = "Ability Score 0";
+
+    /// <summary>
+    /// After the full rest swept every condition away: what a score of 0 does to a creature lasts as long as the score is 0
+    /// (PHB p.304, DMG p.289-290), and the rest heals no ability damage or drain (CORE-035), so it is put back (CHR-236).
+    /// Not the death by Constitution 0: the free rest still raises the dead (CORE-015).
+    /// </summary>
+    public void RenewAbilityScoreZeroEffects()
+    {
+        if (Stats == null)
+            return;
+        _abilityZeroAppliedHelpless = false;
+        _abilityZeroAppliedUnconscious = false;
+        if (!Stats.IsAbilityReducedToZero(AbilityType.CON))
+            CheckAbilityScoreZeroEffects();
+    }
+
     public void CheckAbilityScoreZeroEffects()
     {
         if (Stats == null)
@@ -6409,7 +6466,7 @@ public class CharacterController : MonoBehaviour
         if (shouldBeHelpless && !_abilityZeroAppliedHelpless)
         {
             _abilityZeroAppliedHelpless = true;
-            ApplyCondition(CombatConditionType.Helpless, -1, "Ability Score 0");
+            ApplyCondition(CombatConditionType.Helpless, -1, AbilityScoreZeroSource);
             LogAbilityScoreMessage($"⚠ {PartyLog.Who(this)} becomes helpless (reduced ability score reached 0).");
         }
         else if (!shouldBeHelpless && _abilityZeroAppliedHelpless)
@@ -6422,7 +6479,7 @@ public class CharacterController : MonoBehaviour
         if (shouldBeUnconscious && !_abilityZeroAppliedUnconscious)
         {
             _abilityZeroAppliedUnconscious = true;
-            ApplyCondition(CombatConditionType.Unconscious, -1, "Ability Score 0");
+            ApplyCondition(CombatConditionType.Unconscious, -1, AbilityScoreZeroSource);
             LogAbilityScoreMessage($"💤 {PartyLog.Who(this)} becomes comatose (mental ability reduced to 0).");
         }
         else if (!shouldBeUnconscious && _abilityZeroAppliedUnconscious)
@@ -18044,7 +18101,7 @@ public class CharacterController : MonoBehaviour
         EnsureEquipment().SuppressShieldBonusForShieldBash(shield);
     }
 
-    private void RestoreShieldBonusAfterShieldBash()
+    internal void RestoreShieldBonusAfterShieldBash()
     {
         EnsureEquipment().RestoreShieldBonusAfterShieldBash();
     }

@@ -5998,23 +5998,24 @@ namespace Tests.Scenarios
         }
 
         /// <summary>
-        /// CORE-038 review (2026-10-14): a hostile Dominate Person, which the game stores as a Command Undead effect on the
-        /// PC (`CharacterController.ActiveCommandUndeadEffect`), ends with the post-combat rest like a hostile Charm
-        /// (`GameManager.RestorePartyAfterCombat`, the CORE-015 full-rest stand-in); otherwise the next fight would count
-        /// the healthy PC out of the party side (`CombatEndRules.IsControlledByTeam`), since the effect's 1 day per level
-        /// outlasts the encounter (its clock, SPL-140, runs only in combat rounds). The hero's step dominates the hero for the orc, runs the party rest and then drops the
-        /// orc, all in one step so that no combat-end check runs in between.
+        /// CORE-038 review (2026-10-14), rewritten in gameplay loop step 28 (R13): a hostile Dominate Person, which the game
+        /// stores as a Command Undead effect on the PC (`CharacterController.ActiveCommandUndeadEffect`), lasts 1 day per level
+        /// (PHB p.224), but once the fight is over nobody commands him: the aftermath cuts the link to the orc, and the spell
+        /// runs on. Otherwise the next fight would count the healthy PC out of the party side
+        /// (`CombatEndRules.IsControlledByTeam`), whoever stands in the orc's place. The full rest, a stand-in (CORE-015),
+        /// still ends the spell itself. The hero's step dominates the hero for the orc, runs the aftermath and then the rest and
+        /// drops the orc, all in one step so that no combat-end check runs in between.
         /// </summary>
         private static ScenarioDef CombatEndDominationClearedByRest()
         {
-            return Rules("rules/combat-end-domination-cleared-by-rest", "A hostile domination on a PC ends with the post-combat rest, so it cannot hold the PC out of the party side in the next fight (CORE-038, CORE-015)")
+            return Rules("rules/combat-end-domination-cleared-by-rest", "Nobody commands a dominated PC once the fight is over, so the spell cannot hold him out of the party side in the next one (PHB p.224; CORE-038)")
                 .Covers("CORE-038", "CORE-015", "PHB p.224", "PC_NPC_PARITY")
                 .MaxRounds(2)
                 .Pc("hero", ActorSource.Stats(() => Fighter("Hero", 4)), 10, 10, Control.Scripted)
                 .Npc("orc", "orc_warrior", 12, 10, Control.Idle)
                 .Initiative("hero", "orc")
                 .Turn("hero", 1,
-                    Step.Assert("The orc dominates the hero (party side out), the party rest ends it, then the orc drops", ctx =>
+                    Step.Assert("The orc dominates the hero (party side out), the aftermath cuts the link, the rest ends the spell, then the orc drops", ctx =>
                     {
                         CharacterController hero = ctx.Get("hero");
                         CharacterController orc = ctx.Get("orc");
@@ -6023,14 +6024,17 @@ namespace Tests.Scenarios
                         domination.SetControlledUndead(hero);
                         hero.ApplyCommandUndeadEffect(domination);
                         bool controlledBefore = CombatEndRules.IsControlledByTeam(hero, CharacterTeam.Enemy, null);
-                        ctx.Gm.Harness_RestorePartyAfterCombat();
+                        ctx.Gm.Harness_RunAftermath();
                         bool controlledAfter = CombatEndRules.IsControlledByTeam(hero, CharacterTeam.Enemy, null);
+                        bool runsOn = hero.ActiveCommandUndeadEffect == domination && domination.IsActive && domination.DurationRemainingRounds == 100;
+                        bool free = ControlWardRules.ActiveController(hero) == null && !CharmRules.RefusesToHarm(hero, orc) && orc.CommandedUndeadList.Count == 0;
+                        ctx.Gm.Harness_RestorePartyAfterCombat();
                         bool cleared = hero.ActiveCommandUndeadEffect == null;
                         orc.Stats.CurrentHP = -3;
-                        return controlledBefore && !controlledAfter && cleared;
+                        return controlledBefore && !controlledAfter && runsOn && free && cleared;
                     }),
                     Step.EndTurn())
-                .Expect("The domination held the hero for the hostile side and the rest ended it", Expect.AssertsPass())
+                .Expect("The domination held the hero for the hostile side; after the fight it runs on and nobody commands him", Expect.AssertsPass())
                 .Expect("The game declares the victory itself", Expect.Outcome(Outcome.Victory))
                 .Build();
         }

@@ -919,6 +919,8 @@ public partial class GameManager : MonoBehaviour
         ClearAttackedReactions();
         // Nor the record of control a ward suppressed (R15): it names creatures of the fight that ended.
         _controlSuppressedByWard.Clear();
+        // Nor the +2 of an aid another that nobody used: it is worth a round at most (PHB p.154, CMB-417).
+        ActiveAidBonuses.Clear();
         // Nor an AI height plan (batch 16 step 8 review): the pooled controllers are reused (CRE-046).
         _aiService?.ClearHeightPlans();
         // Nor the battle-start awareness (combat basics step 22b): it names creatures of the fight that ended.
@@ -3457,6 +3459,7 @@ public partial class GameManager : MonoBehaviour
         Debug.Log("[XP] Cleared defeated enemy tracker for new combat.");
         _fightersThisCombat.Clear();
         _fightersThisCombat.AddRange(GetPartyForXP()); // who shares this fight's XP (PostFightContext.Fighters)
+        NoteGearAtStart();
 
         PreCombatHubUI?.Close();
         CloseCamp();
@@ -3867,9 +3870,12 @@ public partial class GameManager : MonoBehaviour
         ClearAllActiveGreaseEffects();
         ClearAllMirrorImageEffects("combat ended");
         MeleeReactionService.ClearAll();
-        // The records of curses stay: a curse outlasts the fight (PHB p.203, SPL-581), and the rest lifts the party's. The next
-        // line still ends the two curses that are conditions, though not their records (CORE-002).
-        _conditionService?.CleanupOnCombatEnd(GetAllCharacters());
+        // The records of curses stay: a curse outlasts the fight (PHB p.203, SPL-581), and the rest lifts the party's. The
+        // party's conditions end or last by their fates (LastingEffects, gameplay loop step 28), everybody else's end.
+        _conditionService?.CleanupOnCombatEnd(GetAllCharacters(), PCs.Contains);
+        foreach (CharacterController pc in PCs)
+            if (IsMemberOnField(pc))
+                FightAftermath.EndConditions(this, pc);
 
         CombatUI.SetTurnIndicator(isVictory ? "VICTORY! All enemies defeated!" : "Combat has ended.");
         CombatUI.SetActionButtonsVisible(false);

@@ -359,7 +359,10 @@ public static class CampaignStateTests
         SpendCounters();
         gm.PartyGold = 3;
         gm.Campaign.FightsWon = 2;
+        SquareCell field = gm.Grid.GetCell(12, 12);
+        field.AddGroundItem(new ItemData { Id = "campaign_state_lost", Name = "Lost Sword" });
         gm.StartNewPartyAfterDefeat();
+        Assert(field.GroundItems.Count == 0, "New Party finds nothing of the lost one on the map (ITM-561)");
         Assert(gm.PartyGold == gm.Campaign.StartingGold && gm.PartyStash.Count > 0 && gm.CompletedCombatCount == 0 && gm.Campaign.Members.Count == 0 && gm.WaitingForCharacterCreation,
             "New Party after a defeat: the starting gold, the default stash, no numbers, and nobody until characters are made",
             $"({gm.PartyGold} gp, {gm.PartyStash.Count} items, {gm.Campaign.Members.Count} members)");
