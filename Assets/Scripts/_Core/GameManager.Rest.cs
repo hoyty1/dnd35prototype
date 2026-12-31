@@ -1,8 +1,9 @@
 using UnityEngine;
 
-// The rest after a won fight, in named parts (gameplay loop step 8), so that the rules of the day can take them over one at a
-// time (docs/designs/gameplay_loop.md, steps 26 to 57). RestorePartyAfterCombat runs all of them, LeaveFieldWithoutRest only
-// those that are no rest. The order of the parts, and of the lines in them, is behaviour.
+// The way off the battlefield after a won fight, in three groups of named parts (gameplay loop steps 8 and 26):
+// EndBattlefield is no rest and stays; MakePartyFresh is the full rest, which the rules of the day take over piece by piece
+// (docs/designs/gameplay_loop.md, steps 27 to 57); ReadyForNextFight comes last. The order of the groups, of the parts and of
+// the lines in them is behaviour.
 public partial class GameManager
 {
     /// <summary>Where the party stands at the start of a fight, by place in the party.</summary>
@@ -15,41 +16,18 @@ public partial class GameManager
     };
 
     /// <summary>
-    /// The full rest after a fight (CORE-015): the field is cleared, every member on it loses all effects and conditions, has
-    /// all hit points, slots and daily uses again and stands on his start square.
+    /// The full rest after a fight (CORE-015): the field is cleared, every member on it loses all effects, conditions and
+    /// curses, has all hit points, slots and daily uses again and stands on his start square. The scenario harness starts each
+    /// job of a session from here (Harness_RestorePartyAfterCombat), so this stays the full restore for good.
     /// </summary>
     public void RestorePartyAfterCombat()
     {
         EnsurePartyStashInitialized();
 
-        ClearFieldEffects();
-        DismissSummons();
-        ClearFightRecords();
-
+        EndBattlefield();
+        MakePartyFresh(readyEach: true);
         if (PCs == null || PCs.Count == 0)
             return;
-
-        ReleasePartySquares();
-
-        for (int i = 0; i < PCs.Count; i++)
-        {
-            CharacterController pc = PCs[i];
-            if (!IsMemberOnField(pc))
-                continue;
-
-            DropStartedAction(pc);
-            EndEffects(pc);
-            RenewSpellSlots(pc);
-            EndSpellRecords(pc);
-            RenewDailyUses(pc);
-            ClearPoisons(pc);
-            EndItemSpells(pc);
-            RestoreHitPoints(pc);
-            PlaceForNextFight(pc, i);
-        }
-
-        RenewItemUses();
-        Campaign.RestsTaken++;
 
         CombatUI?.SetTurnIndicator("Party Rested and Restored!");
         CombatUI?.ShowCombatLog(CombatLogHelper.Success("✅", "Party Rested and Restored!"));
@@ -66,27 +44,91 @@ public partial class GameManager
     /// </summary>
     private void LeaveFieldWithoutRest()
     {
+        EndBattlefield();
+        if (PCs == null || PCs.Count == 0)
+            return;
+        ReadyForNextFight();
+        UpdateAllStatsUI();
+    }
+
+    // ── The three groups ────────────────────────────────────────────────
+
+    /// <summary>
+    /// What ends with the battlefield, rest or no rest: spells that lie on the field, the summons, the party's squares, a
+    /// started action and the poisons. Wounds, spells on a creature, conditions and spent uses stay.
+    /// </summary>
+    private void EndBattlefield()
+    {
         ClearFieldEffects();
         DismissSummons();
 
-        if (PCs == null || PCs.Count == 0)
+        if (PCs == null)
             return;
 
         ReleasePartySquares();
+        foreach (CharacterController pc in PCs)
+        {
+            if (!IsMemberOnField(pc))
+                continue;
+            DropStartedAction(pc);
+            ClearPoisons(pc);
+        }
+    }
+
+    /// <summary>
+    /// The full restore of every member on the field; without a party nobody rests. Later steps of the gameplay loop replace it
+    /// by the rules of the day; the skirmish and the scenario harness keep it. With <paramref name="readyEach"/> each member
+    /// is also made ready for the next fight, right after his own restore and before the next one's: the order that the whole
+    /// rest has always had, and that a rest inside a scenario's fight shows in its trace. Without it
+    /// <see cref="ReadyForNextFight"/> follows for the whole party.
+    /// </summary>
+    private void MakePartyFresh(bool readyEach = false)
+    {
+        ClearFightRecords();
+
+        if (PCs == null || PCs.Count == 0)
+            return;
 
         for (int i = 0; i < PCs.Count; i++)
         {
             CharacterController pc = PCs[i];
             if (!IsMemberOnField(pc))
                 continue;
-
-            DropStartedAction(pc);
-            ClearPoisons(pc);
-            PlaceForNextFight(pc, i);
+            EndEffects(pc);
+            RenewSpellSlots(pc);
+            EndSpellRecords(pc);
+            LiftCurses(pc);
+            RenewDailyUses(pc);
+            EndItemSpells(pc);
+            RestoreHitPoints(pc);
+            if (readyEach)
+                PlaceForNextFight(pc, i);
         }
 
-        UpdateAllStatsUI();
+        RenewItemUses();
+        Campaign.RestsTaken++;
     }
+
+    /// <summary>
+    /// Every member on the field stands on his start square with a fresh turn. Last, because a turn's start reads hit points
+    /// and conditions, and because an enlarged member may find no room there (decision c2).
+    /// </summary>
+    private void ReadyForNextFight()
+    {
+        if (PCs == null)
+            return;
+
+        // Again: an enlargement or a wild shape that ended in MakePartyFresh has put its bearer back on his old squares, and a
+        // start square among them would be refused to its owner.
+        ReleasePartySquares();
+        for (int i = 0; i < PCs.Count; i++)
+        {
+            if (IsMemberOnField(PCs[i]))
+                PlaceForNextFight(PCs[i], i);
+        }
+    }
+
+    // ── The parts ───────────────────────────────────────────────────────
 
     private static bool IsMemberOnField(CharacterController pc)
         => pc != null && pc.Stats != null && pc.gameObject != null && pc.gameObject.activeInHierarchy;
@@ -124,12 +166,11 @@ public partial class GameManager
         DestroyUnusedSummonAIProfiles(); // the despawned summons' AI profiles (AI-017)
     }
 
-    /// <summary>Mirror images, melee reactions and the records of curses go, everybody's.</summary>
+    /// <summary>Mirror images and melee reactions go, everybody's.</summary>
     private void ClearFightRecords()
     {
         ClearAllMirrorImageEffects("combat reset");
         MeleeReactionService.ClearAll();
-        CurseTracker.ClearAll();
     }
 
     /// <summary>The whole party gives up its squares, members off the field too, before the first one is put back.</summary>
@@ -223,6 +264,15 @@ public partial class GameManager
         stats.ActiveProtectionFromArrowsEffect = null;
         stats.ActiveStoneskinEffect = null;
         stats.ActiveDimensionalAnchorEffect = null;
+    }
+
+    /// <summary>
+    /// The full rest lifts the member's curses as Remove Curse does, penalty and record together; by the rule nothing but a
+    /// spell ends one (PHB p.203; CORE-015). An enemy keeps its curses until its slot is reused (ResetCharacterSlotForSpawn).
+    /// </summary>
+    private static void LiftCurses(CharacterController pc)
+    {
+        CurseTracker.LiftAll(pc, "a lifted curse", out _);
     }
 
     /// <summary>The uses that count by the day come back, and what was declared or performed with them ends.</summary>

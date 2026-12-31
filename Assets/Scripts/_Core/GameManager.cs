@@ -3867,7 +3867,8 @@ public partial class GameManager : MonoBehaviour
         ClearAllActiveGreaseEffects();
         ClearAllMirrorImageEffects("combat ended");
         MeleeReactionService.ClearAll();
-        CurseTracker.ClearAll();
+        // The records of curses stay: a curse outlasts the fight (PHB p.203, SPL-581), and the rest lifts the party's. The next
+        // line still ends the two curses that are conditions, though not their records (CORE-002).
         _conditionService?.CleanupOnCombatEnd(GetAllCharacters());
 
         CombatUI.SetTurnIndicator(isVictory ? "VICTORY! All enemies defeated!" : "Combat has ended.");

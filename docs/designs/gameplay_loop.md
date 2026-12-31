@@ -2,7 +2,7 @@
 
 ## 1. Status
 
-> Status (2026-12-27): **being built. Launched by the owner on 2026-12-27; re-anchored on 15a8ba42 the same day; steps 1 to 14 are built and step 15, the midpoint regression, closed block 1 on 2026-12-28 (everything passes, no old hash moved, baseline B equal; `docs/TESTING.md` 3.2); of block 2 steps 16 to 25 are built (2026-12-28), and step 25 closed the block with the full set (0 Fail, no old hash moved since step 21; the owner's day with the mouse is open); the others are not built.** The code was read on master 92865c31, and since then only documents changed (this plan and the lines that point to it), so the line numbers still hold: every file, line, member and issue named here was looked up again at 15a8ba42 (that it is there, not every statement about it). Corrected in the re-anchoring: the reflection list and the input pin (8.0), the counter list of step 29, the callers in step 36, the death sites of step 45, and the launch baseline (section 10). The compile check gives 0 errors and 464 warnings. Nothing here is verified in Play mode until its step is built. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
+> Status (2026-12-27): **being built. Launched by the owner on 2026-12-27; re-anchored on 15a8ba42 the same day; steps 1 to 14 are built and step 15, the midpoint regression, closed block 1 on 2026-12-28 (everything passes, no old hash moved, baseline B equal; `docs/TESTING.md` 3.2); of block 2 steps 16 to 25 are built (2026-12-28), and step 25 closed the block with the full set (0 Fail, no old hash moved since step 21; the owner's day with the mouse is open); of block 3 step 26 is built (2026-12-30, a light step); the others are not built.** The code was read on master 92865c31, and since then only documents changed (this plan and the lines that point to it), so the line numbers still hold: every file, line, member and issue named here was looked up again at 15a8ba42 (that it is there, not every statement about it). Corrected in the re-anchoring: the reflection list and the input pin (8.0), the counter list of step 29, the callers in step 36, the death sites of step 45, and the launch baseline (section 10). The compile check gives 0 errors and 464 warnings. Nothing here is verified in Play mode until its step is built. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
 
 58 steps in six blocks. When they are built, the loop can be played as the owner defined it: a 1st-level party of four, days of three or four hidden fights with up to two hours between them, and a day off in town where everything costs what the books say.
 
@@ -311,7 +311,7 @@ In each split step, break one line on purpose and see a net turn red.
 
 **The full set** means `rules/*` and `smoke/*` at seeds 1-5 and the three soaks, each soak as its own batch with `perSession=10`: `soak/dmg-random-encounters` 1-50, `soak/dmg-casters` 1-49, `soak/dmg-specials` 1-48. Never `soak/*` or `soak/dmg-*`. The campaign soak is always its own batch too.
 
-**Light steps** (the owner, 2026-12-28, who asked for fewer test runs between the steps; in block 1 they took most of a step's time). A light step runs both static passes, its own tests and scenarios, `smoke/*` at seeds 1-5, `rules/*` at seed 1, and seeds 1-3 of the campaign yardstick (A1 and A3). It leaves the full set, the fair-information runs, the whole campaign runs and the decision time to the next step that runs the full set, and that step places every moved hash on the step that moved it. In a light step the proof of its class is read with these runs. NARROW steps, regressions and the last step of a block always run the full set. In block 2 the light steps are 17 to 20 and 22 to 24; steps 21 and 25 run the full set. Each step's row in `docs/TESTING.md` 3.2 says which runs were made.
+**Light steps** (the owner, 2026-12-28, who asked for fewer test runs between the steps; in block 1 they took most of a step's time). A light step runs both static passes, its own tests and scenarios, `smoke/*` at seeds 1-5, `rules/*` at seed 1, and seeds 1-3 of the campaign yardstick (A1 and A3). It leaves the full set, the fair-information runs, the whole campaign runs and the decision time to the next step that runs the full set, and that step places every moved hash on the step that moved it. In a light step the proof of its class is read with these runs. NARROW steps, regressions and the last step of a block always run the full set. In block 2 the light steps are 17 to 20 and 22 to 24; steps 21 and 25 run the full set. In block 3 the light passes are step 26, step 27 part 1, step 28 part 1, step 29, step 30 part 1, step 31 and step 32; step 27 part 2, step 28 part 2, step 30 part 2 and step 33 run the full set. Each step's row in `docs/TESTING.md` 3.2 says which runs were made.
 
 **Two modes of play protect the old hashes.** Since step 17 the game knows the skirmish and the campaign. The harness, the static suites and the test presets run in the skirmish, which keeps its preset fights and its free rest for good. A BETWEEN step after step 17 that moves a hash of `rules/*`, `smoke/*` or a soak has reached into the skirmish by mistake.
 
@@ -955,7 +955,7 @@ The lines are interleaved today: slots (951) sit inside the block that ends effe
 | 873-879 | Areas, wind, holy areas, spheres, difficult terrain | **Stays**: battlefield cleanup |
 | 882-895 | Summons sent away, lists emptied, their AI profiles destroyed | **Stays** (R12) |
 | 898-899 | Mirror images, melee reactions | **Stops** as a wipe. Images end with their effect (27, 29) |
-| 900 | `CurseTracker.ClearAll` | **Stops.** This loses the Bestow Curse record. Enemy slots clear their own curses at reuse (`GameManager.NPCSetup.cs`, `ResetCharacterSlotForSpawn`) |
+| 900 | `CurseTracker.ClearAll` | **Stops** (done in step 26: `LiftCurses` lifts the party's curses, penalty and record). This loses the Bestow Curse record. Enemy slots clear their own curses at reuse (`GameManager.NPCSetup.cs`, `ResetCharacterSlotForSpawn`) |
 | 905-924, 1056-1061 | Party back to its four start squares | **Stays, and is easy to miss.** Nothing else puts a continuing party member back: without it the next fight starts wherever the last one ended |
 | 933 | A started full-round action dropped | **Stays** |
 | 935-936 | Rage ends | **Stays for the rage of the fight** (its rounds are over within the minute, 20) |
@@ -985,7 +985,7 @@ The lines are interleaved today: slots (951) sit inside the block that ends effe
 | Grease | no | yes | yes | by N | yes |
 | Summons | destroyed, still listed in `NPCs` | no | removed from the list too | destroyed, still listed | no |
 | Grapple links | only those of summons | no | all released | all released | no |
-| Mirror images, melee reactions, curses | yes | no | images only | yes | yes |
+| Mirror images, melee reactions, curses | yes; since step 26 it lifts the party's curses and forgets nobody's | no | images only | yes | yes; since step 26 not the curses |
 | Emanations (`EffectService.ClearAll`) | **no** | **no** | **no** | **no** | yes |
 | Aura and fear immunities | no | no | yes | yes | yes |
 | Readied actions, runs, memory, light, party's view, awareness, open casts, coroutines | started action only | yes | by N | by N | no |
@@ -1830,6 +1830,17 @@ public interface IDayDecider {                                 // the pattern of
 **Block 3: the fight day (steps 26 to 33)**
 
 ### 26. Battlefield cleanup and full restore apart (`day-split`)
+
+> **Built 2026-12-30,** whole, as a light step. The runs are in `docs/TESTING.md` 3.2: no hash and no campaign fight moved. SPL-581 is closed. Where it differs from the text below, and what the later steps need:
+>
+> - *The whole rest does not call the three groups in a row.* It calls `EndBattlefield` and then `MakePartyFresh(readyEach: true)`, which makes each member ready right after his own restore, as the rest always did. With the groups in a row every member is restored before the first one moves, and `rules/gl-rest-restores`, which rests inside a running fight, shows that order in its trace: its hash moves (run 20261230-184001). `MakePartyFresh()` without the argument, followed by `ReadyForNextFight()`, is for the later steps; `AftermathSplitTests` runs both ways and expects the same squares, sizes and turns.
+> - *`ReadyForNextFight` frees the party's squares a second time.* When `MakePartyFresh` ends an enlargement, the smaller body takes its old square again, and a start square among those would be refused to its owner. The suite has the case.
+> - *`OnCombatEnded` no longer calls `CurseTracker.ClearAll` either.* This way out of a fight (the turn order runs dry) forgot the record as well, and the rest after it would have found nothing to lift. The one `ClearAll` left is that of the new party after a defeat; `ResetCharacterSlotForSpawn` drops the record of a slot that is used again. On this way out the record of the ability curse stays with its penalty; the other two curses are conditions, which the next line there (`ConditionService.CleanupOnCombatEnd`) still ends for everybody, while their records now stay until the rest drops them.
+> - *One way to lift a curse:* `CurseTracker.LiftAll`, for the rest (`LiftCurses`) and for Remove Curse. **Until step 28** both share a fault of CRE-291: the penalty is ability damage, so if something else healed it first, up to 6 points of other damage to that ability are healed instead. The curse commit of step 28 changes `LiftAll`.
+> - *Whose curses stay:* those of a member who is not on the field, and an enemy's until its slot is used again. Before, the rest dropped everybody's record.
+> - *For steps 33 and 57:* mirror images and melee reactions (`ClearFightRecords`) belong to `MakePartyFresh`, so they stay when the party does not rest, as before.
+> - *For steps 28 and 33:* `CleanupOnCombatEnd` in `OnCombatEnded` must spare the two curse conditions once a fight can end without the full rest. Until then a hero who leaves such a fight unrested would count as cursed with no effect left, and Remove Curse would report a curse that did nothing.
+> - *Owed to step 27 part 2,* beside the full set: `campaign/owner-day` and `campaign/owner-day-3` at seeds 1-3 (Fresh), against step 25's batches. No scenario run of this step played the campaign mode.
 
 **Goal.** Group the named parts of step 8 into the battlefield cleanup, which stays for ever, and the full restore, which later steps replace piece by piece. Behaviour does not change, apart from one fault that is fixed on the way.
 

@@ -336,6 +336,7 @@ namespace Tests.Scenarios
                     MeleeReactionService.TriggerReactions(ctx.Get("orc"), ctx.Get("cleric"), null);
                     return YesNo(probe.Asked > asked);
                 }, "yes", "no"),
+                // Since gameplay loop step 26 the rest lifts the curse, its penalty too (AftermathSplitTests); a row's name is in the hash.
                 R("curse", "Today the record of a curse goes too", ctx => YesNo(CurseTracker.IsCursed(ctx.Get("cleric"))), "yes", "no"),
                 R("squares", "The party stands on its four start squares", ctx => string.Join(" ", Party(ctx).Select(c => c.GridPosition.x + "," + c.GridPosition.y)), null, "3,6 3,9 3,12 3,15"),
                 R("rage", "The rage ends and its strength goes", ctx => YesNo(ctx.Get("barbarian").Stats.IsRaging) + " " + ctx.Get("barbarian").Stats.STR, "yes 18", "no 14"),

@@ -526,34 +526,11 @@ public partial class GameManager
         int cursesRemoved = 0;
         var removedDescriptions = new System.Collections.Generic.List<string>();
 
-        // 1. Remove all curses tracked by CurseTracker
+        // 1. Lift all curses tracked by CurseTracker, ability penalties included
         if (hasCurseTracker)
         {
-            System.Collections.Generic.List<CurseEffectData> removedCurses;
-            int trackerRemoved = CurseTracker.RemoveAllCurses(target, out removedCurses);
-
-            foreach (var curse in removedCurses)
-            {
-                // Reverse ability damage from ability penalty curses
-                if (curse.Type == CurseType.BestowCurseAbilityPenalty && !string.IsNullOrEmpty(curse.AffectedAbility))
-                {
-                    AbilityType ability;
-                    if (System.Enum.TryParse(curse.AffectedAbility, out ability))
-                    {
-                        int healed = target.HealAbilityDamage(ability, curse.PenaltyAmount, "Remove Curse");
-                        if (healed > 0)
-                        {
-                            removedDescriptions.Add($"+{healed} {ability} restored");
-                        }
-                    }
-                }
-                else
-                {
-                    removedDescriptions.Add(curse.Description ?? curse.Type.ToString());
-                }
-
-                cursesRemoved++;
-            }
+            cursesRemoved = CurseTracker.LiftAll(target, "Remove Curse", out List<string> lifted);
+            removedDescriptions.AddRange(lifted);
         }
 
         // 2. Remove Bestow Curse conditions

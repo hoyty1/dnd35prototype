@@ -82,8 +82,8 @@ public enum CurseType
 ///   if (CurseTracker.IsCursed(character))
 ///       // "The creature is afflicted by a curse!"
 ///
-///   int removed = CurseTracker.RemoveAllCurses(character);
-///       // Remove Curse removes all active curses
+///   int lifted = CurseTracker.LiftAll(character, "Remove Curse", out List<string> what);
+///       // Remove Curse and the full rest lift all active curses
 ///
 ///   CurseTracker.AddCurse(character, curseData);
 ///       // Bestow Curse adds a new curse
@@ -152,7 +152,7 @@ public static class CurseTracker
     }
 
     /// <summary>
-    /// Remove all curses from a character (used by Remove Curse spell).
+    /// Remove the records of all curses of a character; <see cref="LiftAll"/> also ends what they did.
     /// Returns the number of curses removed and the list of removed curse data.
     /// </summary>
     public static int RemoveAllCurses(CharacterController character, out List<CurseEffectData> removedCurses)
@@ -171,6 +171,34 @@ public static class CurseTracker
 
         Debug.Log($"[CurseTracker] Removed {count} curse(s) from {character.Stats?.CharacterName ?? "Unknown"}");
         return count;
+    }
+
+    /// <summary>
+    /// Lifts every curse of a character (PHB p.203), for Remove Curse and the full rest alike: heals an ability penalty, which
+    /// is stored as ability damage (CRE-291), then drops the records. The conditions of the other curses are the caller's to
+    /// end. <paramref name="source"/> is what the log names as the healing's source. Returns how many curses were lifted and,
+    /// in <paramref name="lifted"/>, what each one did; a penalty that something else healed before has no line.
+    /// </summary>
+    public static int LiftAll(CharacterController character, string source, out List<string> lifted)
+    {
+        lifted = new List<string>();
+        foreach (CurseEffectData curse in GetCurses(character))
+        {
+            if (curse.Type == CurseType.BestowCurseAbilityPenalty && !string.IsNullOrEmpty(curse.AffectedAbility))
+            {
+                if (Enum.TryParse(curse.AffectedAbility, out AbilityType ability))
+                {
+                    int healed = character.HealAbilityDamage(ability, curse.PenaltyAmount, source);
+                    if (healed > 0)
+                        lifted.Add($"+{healed} {ability} restored");
+                }
+            }
+            else
+            {
+                lifted.Add(curse.Description ?? curse.Type.ToString());
+            }
+        }
+        return RemoveAllCurses(character, out _);
     }
 
     /// <summary>

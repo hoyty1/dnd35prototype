@@ -755,6 +755,17 @@
       "notes": "Gameplay loop step 7 (2026-12-27): the level-up without a window: LevelUpFlow (the order of the questions for a new wizard, a ranger, a new cleric and two levels at once; answers that come late, twice or not at all; a level that is not applied, an error instead of an endless loop; characters in turn with the harness's hook) and the harness's CampaignPolicy: its fixed lists name feats and spells the game has; the eleven ready-made classes from 1st to 8th level, twice with the same result, every answer on offer (tested by a Judge between flow and policy), no choice, skill point, spell known or slot left open; the ranger's style by the weapon in hand and his kept favored enemy; the weapon a feat names; prepared and spent slots kept; the multiclass= option for a new wizard and a new cleric. The windows go through the same flow in Tests.UI.LevelUpGoldenTests. Average hit points, no dice."
     },
     {
+      "type": "Tests.Campaign.AftermathSplitTests",
+      "needs": "play",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 57,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Gameplay loop step 26 (2026-12-30; SPL-581): the three groups of the rest after a fight (GameManager.Rest.cs), each alone: EndBattlefield clears the field, the squares, a started action and poisons and leaves wounds, spells, slots, uses, conditions and curses; ReadyForNextFight puts each on his start square with a fresh turn and heals nothing; MakePartyFresh restores, counts one rest and moves nobody. In order, by the whole rest and by the three groups one after the other: an enlarged hero on another's start square does not keep him off it, and one who had no room on his own square while enlarged has it after the restore; a nauseated one begins a whole turn. Curses through the game's own Bestow Curse handler (PHB p.203): the full restore gives the score back and drops the record for each ability, leaves other ability damage, ends the two curses that are conditions; without a rest Remove Curse still finds the curse; a member off the field and an enemy keep theirs, and he his started action and poison; a fight whose turn order runs dry (OnCombatEnded) keeps the record too, and the rest after it lifts the curse. Needs a scene GameManager and grid."
+    },
+    {
       "type": "Tests.Campaign.CampaignClockTests",
       "needs": "play",
       "skip": "",

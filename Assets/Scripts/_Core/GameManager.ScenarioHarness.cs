@@ -502,11 +502,23 @@ public partial class GameManager
         return result;
     }
 
-    /// <summary>The end-of-combat party rest (GameManager.RestorePartyAfterCombat).</summary>
+    /// <summary>
+    /// The end-of-combat party rest (GameManager.RestorePartyAfterCombat), all three groups of it. It stays the full restore
+    /// whatever the campaign gives between fights: the next job of a session starts fresh from here.
+    /// </summary>
     internal void Harness_RestorePartyAfterCombat()
     {
         RestorePartyAfterCombat();
     }
+
+    /// <summary>The first group of the rest alone: what ends with the battlefield (gameplay loop step 26).</summary>
+    internal void Harness_EndBattlefield() => EndBattlefield();
+
+    /// <summary>The second group of the rest alone: the full restore.</summary>
+    internal void Harness_MakePartyFresh() => MakePartyFresh();
+
+    /// <summary>The third group of the rest alone: the start squares and a fresh turn.</summary>
+    internal void Harness_ReadyForNextFight() => ReadyForNextFight();
 
     /// <summary>
     /// The reset between two encounters (ResetCombatStateForNextEncounter), as the return to encounter selection runs it. It
