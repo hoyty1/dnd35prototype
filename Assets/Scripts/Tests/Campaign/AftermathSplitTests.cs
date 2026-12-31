@@ -122,7 +122,7 @@ public static class AftermathSplitTests
     private static bool Stands(GameManager gm, CharacterController c, int x, int y) => gm.Grid.GetCell(x, y).ContainsOccupant(c);
 
     /// <summary>A Bestow Curse that lands, through the game's own handler, with the dice that give <paramref name="kind"/> (0 an ability, 1 the -4, 2 lost actions) and <paramref name="ability"/>.</summary>
-    private static void Curse(GameManager gm, CharacterController caster, CharacterController target, int kind, int ability = 0)
+    internal static void Curse(GameManager gm, CharacterController caster, CharacterController target, int kind, int ability = 0)
     {
         int seed = 0;
         do
@@ -132,8 +132,8 @@ public static class AftermathSplitTests
         gm.Harness_RunSingleTargetHandler(caster, target, Spell(SpellNames.BESTOW_CURSE));
     }
 
-    private static string CurseState(CharacterController c, AbilityType ability)
-        => $"{ability} {c.Stats.GetEffectiveAbilityScore(ability)}, damage {c.Stats.GetAbilityDamage(ability)}, {CurseTracker.GetCurseCount(c)} record(s)";
+    internal static string CurseState(CharacterController c, AbilityType ability)
+        => $"{ability} {c.Stats.GetEffectiveAbilityScore(ability)}, damage {c.Stats.GetAbilityDamage(ability)}, curse {c.Stats.GetCursePenalty(ability)}, {CurseTracker.GetCurseCount(c)} record(s)";
 
     /// <summary>Asked by the game's melee reactions as long as it is registered.</summary>
     private sealed class ReactionProbe : IMeleeReactionEffect
@@ -188,7 +188,7 @@ public static class AftermathSplitTests
                 + $"charge {caster.Spellcasting.HasHeldTouchCharge}, {CurseState(caster, AbilityType.STR)}, reaction {probe.Registered(other, caster)}, "
                 + $"rests {gm.Campaign.RestsTaken - rests} {RingUseTracker.Instance.RestsSinceWeeklyReset - ringRests}";
             string before = Kept();
-            Assert(before == $"hp -3, nonlethal 1, temporary 4, haste True, slots spent {spent}, turning 1, shaken True, charge True, STR 8, damage 6, 1 record(s), reaction True, rests 0 0"
+            Assert(before == $"hp -3, nonlethal 1, temporary 4, haste True, slots spent {spent}, turning 1, shaken True, charge True, STR 8, damage 0, curse 6, 1 record(s), reaction True, rests 0 0"
                     && spent > 0 && spent < slots.Count,
                 "Control: a wounded, hasted, half-spent, shaken and cursed caster", before);
 
@@ -324,15 +324,15 @@ public static class AftermathSplitTests
             gm.Harness_MakePartyFresh();
             string once = CurseState(hero, AbilityType.STR);
             gm.Harness_MakePartyFresh();
-            Assert(once == $"STR {strength - 2}, damage 2, 0 record(s)" && CurseState(hero, AbilityType.STR) == once,
+            Assert(once == $"STR {strength - 2}, damage 2, curse 0, 0 record(s)" && CurseState(hero, AbilityType.STR) == once,
                 "Only the curse's 6 are lifted, and only once: other ability damage stays (CORE-035)", once);
 
             Curse(gm, caster, weak, 0, Array.IndexOf(Abilities, AbilityType.WIS));
-            Assert(weak.Stats.GetEffectiveAbilityScore(AbilityType.WIS) == 0 && weak.HasCondition(CombatConditionType.Helpless),
-                "Control: today a curse on a score of 5 leaves 0 and a helpless hero (CRE-291)", CurseState(weak, AbilityType.WIS));
+            Assert(weak.Stats.GetEffectiveAbilityScore(AbilityType.WIS) == 1 && !weak.HasCondition(CombatConditionType.Helpless),
+                "Control: a curse on a score of 5 leaves 1 (PHB p.203)", CurseState(weak, AbilityType.WIS));
             gm.Harness_MakePartyFresh();
             Assert(weak.Stats.GetEffectiveAbilityScore(AbilityType.WIS) == 5 && !weak.HasCondition(CombatConditionType.Helpless) && !weak.HasCondition(CombatConditionType.Unconscious),
-                "Lifted, it leaves him neither helpless nor unconscious", CurseState(weak, AbilityType.WIS));
+                "Lifted, it gives all 5 back", CurseState(weak, AbilityType.WIS));
         }, caster);
     }
 
@@ -358,7 +358,7 @@ public static class AftermathSplitTests
         WithParty(gm, new[] { priest, hero, hidden }, () =>
         {
             int strength = hero.Stats.GetEffectiveAbilityScore(AbilityType.STR);
-            string cursed = $"STR {strength - 6}, damage 6, 1 record(s)", healthy = $"STR {strength}, damage 0, 0 record(s)";
+            string cursed = $"STR {strength - 6}, damage 0, curse 6, 1 record(s)", healthy = $"STR {strength}, damage 0, curse 0, 0 record(s)";
             foreach (CharacterController c in new[] { hero, hidden, enemy })
                 Curse(gm, priest, c, 0, 0);
             hidden.StartedFullRound = new StartedFullRoundAction { Kind = StartedFullRoundKind.Reload, CompletionTurnReached = true };
@@ -379,7 +379,7 @@ public static class AftermathSplitTests
             Assert(CurseState(hidden, AbilityType.STR) == cursed, "A member who is not on the field keeps his curse, penalty and record", CurseState(hidden, AbilityType.STR));
             Assert(CurseState(enemy, AbilityType.STR) == cursed, "So does an enemy: the party's rest is not his", CurseState(enemy, AbilityType.STR));
             gm.ResetCharacterSlotForSpawn(enemy);
-            Assert(!CurseTracker.IsCursed(enemy), "An enemy's record goes when his slot is used again");
+            Assert(CurseState(enemy, AbilityType.STR) == healthy, "An enemy's record and its penalty go when his slot is used again", CurseState(enemy, AbilityType.STR));
         }, enemy);
     }
 
@@ -404,9 +404,9 @@ public static class AftermathSplitTests
                 gm.NPCs.Remove(enemy);
             }
             Assert(gm.CurrentPhase == GameManager.TurnPhase.CombatOver && !gm.WaitingForLootCollection, "Control: the turn order ran dry and the fight is over", gm.CurrentPhase.ToString());
-            Assert(CurseState(hero, AbilityType.STR) == $"STR {strength - 6}, damage 6, 1 record(s)", "A fight that ends so leaves the curse its record", CurseState(hero, AbilityType.STR));
+            Assert(CurseState(hero, AbilityType.STR) == $"STR {strength - 6}, damage 0, curse 6, 1 record(s)", "A fight that ends so leaves the curse its record", CurseState(hero, AbilityType.STR));
             gm.Harness_RestorePartyAfterCombat();
-            Assert(CurseState(hero, AbilityType.STR) == $"STR {strength}, damage 0, 0 record(s)", "The rest after it lifts the curse", CurseState(hero, AbilityType.STR));
+            Assert(CurseState(hero, AbilityType.STR) == $"STR {strength}, damage 0, curse 0, 0 record(s)", "The rest after it lifts the curse", CurseState(hero, AbilityType.STR));
         }), enemy);
     }
 }

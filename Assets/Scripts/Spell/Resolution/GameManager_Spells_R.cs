@@ -529,7 +529,7 @@ public partial class GameManager
         // 1. Lift all curses tracked by CurseTracker, ability penalties included
         if (hasCurseTracker)
         {
-            cursesRemoved = CurseTracker.LiftAll(target, "Remove Curse", out List<string> lifted);
+            cursesRemoved = CurseTracker.LiftAll(target, out List<string> lifted);
             removedDescriptions.AddRange(lifted);
         }
 

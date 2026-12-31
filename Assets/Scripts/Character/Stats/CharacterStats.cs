@@ -2996,7 +2996,7 @@ public class CharacterStats
         {
             if (WondrousEnhancementCON <= 0 || !HasConstitution()) return 0;
             int baseCONMod = GetAbilityModifier(GetEffectiveAbilityScore(AbilityType.CON)); // without enhancement
-            int enhancedCONMod = GetAbilityModifier(GetEffectiveAbilityScore(AbilityType.CON) + WondrousEnhancementCON);
+            int enhancedCONMod = GetAbilityModifier(Cursed(AbilityType.CON, ScoreAfterLoss(AbilityType.CON) + WondrousEnhancementCON));
             int delta = enhancedCONMod - baseCONMod;
             return delta * GetHitDice();
         }
@@ -3842,8 +3842,35 @@ public class CharacterStats
         if (baseScore == NO_SCORE)
             return NO_SCORE;
 
-        return Mathf.Max(0, baseScore - AbilityScoreDamage.GetTotalPenalty(ability));
+        return Cursed(ability, ScoreAfterLoss(ability));
     }
+
+    /// <summary>The score with ability damage and drain, never below 0, before the penalty of a curse.</summary>
+    private int ScoreAfterLoss(AbilityType ability)
+        => Mathf.Max(0, GetBaseAbilityScore(ability) - AbilityScoreDamage.GetTotalPenalty(ability));
+
+    [NonSerialized] private int[] _cursePenalty;
+
+    /// <summary>
+    /// What a curse takes from an ability score (Bestow Curse's -6, PHB p.203), as a positive number. It is a penalty, no ability
+    /// damage or drain (DMG p.290): nothing heals or restores it, and it ends with the curse. <see cref="CurseTracker"/>
+    /// writes it from the curses it holds, and nobody else (CRE-291).
+    /// </summary>
+    public int GetCursePenalty(AbilityType ability)
+        => _cursePenalty != null && ability > AbilityType.None && (int)ability < _cursePenalty.Length ? _cursePenalty[(int)ability] : 0;
+
+    internal void SetCursePenalty(AbilityType ability, int penalty)
+    {
+        _cursePenalty ??= new int[7];
+        if (ability > AbilityType.None && (int)ability < _cursePenalty.Length)
+            _cursePenalty[(int)ability] = Mathf.Max(0, penalty);
+    }
+
+    /// <summary>
+    /// <paramref name="score"/> under the curse on <paramref name="ability"/>: never below 1 through the curse (PHB p.203). A
+    /// score that ability damage and drain alone bring to 0 stays 0 (delegated RAW reading, RULES_COVERAGE 4.1).
+    /// </summary>
+    private int Cursed(AbilityType ability, int score) => score <= 1 ? score : Mathf.Max(1, score - GetCursePenalty(ability));
 
     public bool IsAbilityReducedToZero(AbilityType ability)
     {
@@ -3908,13 +3935,17 @@ public class CharacterStats
     }
 
     // EffectiveXXXScore: base score - ability damage/drain + the enhancement bonus of an item (and, for STR, the
-    // Strength domain's feat of strength) beyond the spell enhancement bonus already in the score field.
-    public int EffectiveSTRScore { get { int s = GetEffectiveAbilityScore(AbilityType.STR); return s == NO_SCORE ? NO_SCORE : s + EnhancementBeyondSpells(AbilityType.STR, Mathf.Max(WondrousEnhancementSTR, TemporarySTRBonus)); } }
-    public int EffectiveDEXScore { get { int s = GetEffectiveAbilityScore(AbilityType.DEX); return s == NO_SCORE ? NO_SCORE : s + EnhancementBeyondSpells(AbilityType.DEX, WondrousEnhancementDEX); } }
-    public int EffectiveCONScore { get { int s = GetEffectiveAbilityScore(AbilityType.CON); return s == NO_SCORE ? NO_SCORE : s + EnhancementBeyondSpells(AbilityType.CON, WondrousEnhancementCON); } }
-    public int EffectiveINTScore { get { int s = GetEffectiveAbilityScore(AbilityType.INT); return s == NO_SCORE ? NO_SCORE : s + EnhancementBeyondSpells(AbilityType.INT, WondrousEnhancementINT); } }
-    public int EffectiveWISScore { get { int s = GetEffectiveAbilityScore(AbilityType.WIS); return s == NO_SCORE ? NO_SCORE : s + EnhancementBeyondSpells(AbilityType.WIS, WondrousEnhancementWIS); } }
-    public int EffectiveCHAScore { get { int s = GetEffectiveAbilityScore(AbilityType.CHA); return s == NO_SCORE ? NO_SCORE : s + EnhancementBeyondSpells(AbilityType.CHA, WondrousEnhancementCHA); } }
+    // Strength domain's feat of strength) beyond the spell enhancement bonus already in the score field, all that under a
+    // curse's penalty, whose minimum of 1 is that of the whole score.
+    private int EffectiveScore(AbilityType ability, int otherEnhancement)
+        => HasAbilityScore(ability) ? Cursed(ability, ScoreAfterLoss(ability) + EnhancementBeyondSpells(ability, otherEnhancement)) : NO_SCORE;
+
+    public int EffectiveSTRScore => EffectiveScore(AbilityType.STR, Mathf.Max(WondrousEnhancementSTR, TemporarySTRBonus));
+    public int EffectiveDEXScore => EffectiveScore(AbilityType.DEX, WondrousEnhancementDEX);
+    public int EffectiveCONScore => EffectiveScore(AbilityType.CON, WondrousEnhancementCON);
+    public int EffectiveINTScore => EffectiveScore(AbilityType.INT, WondrousEnhancementINT);
+    public int EffectiveWISScore => EffectiveScore(AbilityType.WIS, WondrousEnhancementWIS);
+    public int EffectiveCHAScore => EffectiveScore(AbilityType.CHA, WondrousEnhancementCHA);
 
     /// <summary>
     /// The part of an item's (or the Strength domain's) enhancement bonus to <paramref name="ability"/> above the best
@@ -3998,14 +4029,15 @@ public class CharacterStats
     }
 
     /// <summary>
-    /// The creature's score with its lasting changes only: race, increases, inherent bonuses and drain, without ability damage
-    /// and without the enhancement bonus of a spell or an item. Skill points count by this Intelligence (PHB p.58; CHR-133,
-    /// ITM-401). <see cref="BaseINT"/> and its like are no substitute: they hold neither the race nor an inherent bonus.
+    /// The creature's score with its lasting changes only: race, increases, inherent bonuses, drain and a curse, which is
+    /// permanent too (PHB p.203), without ability damage and without the enhancement bonus of a spell or an item. Skill points
+    /// count by this Intelligence (PHB p.58; CHR-133, ITM-401). <see cref="BaseINT"/> and its like are no substitute: they hold
+    /// neither the race nor an inherent bonus.
     /// </summary>
     public int LastingAbilityScore(AbilityType ability)
     {
         int score = NaturalAbilityScore(ability);
-        return score == NO_SCORE ? NO_SCORE : Mathf.Max(0, score - AbilityScoreDamage.GetDrain(ability));
+        return score == NO_SCORE ? NO_SCORE : Cursed(ability, Mathf.Max(0, score - AbilityScoreDamage.GetDrain(ability)));
     }
 
     /// <summary>The <see cref="BonusTarget"/> of an ability score (Strength for STR, ...).</summary>

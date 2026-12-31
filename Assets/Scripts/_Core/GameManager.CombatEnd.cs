@@ -449,7 +449,6 @@ public partial class GameManager
         FrightfulPresenceLedger.Clear();
         ClearAllMirrorImageEffects(context);
         MeleeReactionService.ClearAll();
-        CurseTracker.ClearAll();
         ClearDefeatedEnemies();
         ClearGroundItems(); // the last party's field (ITM-561)
 
@@ -461,8 +460,13 @@ public partial class GameManager
             if (_activeSummons[i]?.Controller != null)
                 everyone.Add(_activeSummons[i].Controller);
         foreach (CharacterController cc in everyone)
-            if (cc != null)
-                cc.ReleaseGrappleState("new party after defeat");
+        {
+            if (cc == null)
+                continue;
+            cc.ReleaseGrappleState("new party after defeat");
+            CurseTracker.ClearForCharacter(cc); // the ability penalties with the records (CRE-291)
+        }
+        CurseTracker.ClearAll(); // what creatures that are gone left behind
 
         // Despawn summons as the post-combat rest does.
         for (int i = _activeSummons.Count - 1; i >= 0; i--)

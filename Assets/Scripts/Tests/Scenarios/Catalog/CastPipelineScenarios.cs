@@ -2710,6 +2710,18 @@ namespace Tests.Scenarios
                 Title = "Remove Curse on the cursed caster (PHB p.270)", Covers = new[] { "PHB p.270", "SPL-091" },
                 CasterTweak = c => c.ApplyCondition(CombatConditionType.BestowCurseGeneralPenalty, 100, "Bestow Curse"),
                 CasterHasBefore = nameof(CombatConditionType.BestowCurseGeneralPenalty) };
+            // Gameplay loop step 28 part 2: the curse on an ability is a penalty with a minimum of 1, no ability damage. Until
+            // then a Charisma of 5 fell to 0 and the target lay helpless and unconscious (CRE-291).
+            yield return new PairSpec { Family = "bestow-curse", SpellId = SpellNames.BESTOW_CURSE, Caster = cleric, SlotLevel = 3, TargetNpc = "goblin", Adjacent = true,
+                Title = "Bestow Curse on the Charisma of 5 of a goblin (PHB p.203)", Covers = new[] { "PHB p.203", "CRE-291" },
+                TargetTweak = c => c.Stats.CHA = 5,
+                SharedPins = b => b
+                    .Force(3, 1, GameManager.BestowCurseKindContext, -1) // an ability; the pair's sixes make it Charisma
+                    .Expect("The curse lies on both targets, and neither is helpless or unconscious (PHB p.203: minimum 1)",
+                        PairTargets(t => !t.Contains(SpellNames.BESTOW_CURSE) ? "no curse on the target"
+                            : t.Contains(nameof(CombatConditionType.Helpless)) || t.Contains(nameof(CombatConditionType.Unconscious)) ? "the target lies helpless" : null, "L3:1/"))
+                    .Expect("Both curses are on Charisma", v => v.Of("log").Count(e => (e.Str("text") ?? "").Contains("is cursed! -6 CHA penalty")) == 2
+                        ? ExpectResult.Pass("two curses on Charisma") : ExpectResult.Fail("not two log lines of a curse on Charisma")) };
             yield return new PairSpec { Family = "remove-blindness", SpellId = SpellNames.REMOVE_BLINDNESS_DEAFNESS, Caster = cleric, SlotLevel = 3,
                 Title = "Remove Blindness/Deafness on the blinded caster (PHB p.270)", Covers = new[] { "PHB p.270", "SPL-091" },
                 CasterTweak = c => c.ApplyCondition(CombatConditionType.Blinded, 100, "Blindness"),

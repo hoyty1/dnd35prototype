@@ -287,7 +287,7 @@ public partial class GameManager
     /// </summary>
     private static void LiftCurses(CharacterController pc)
     {
-        CurseTracker.LiftAll(pc, "a lifted curse", out _);
+        CurseTracker.LiftAll(pc, out _);
     }
 
     /// <summary>The uses that count by the day come back, and what was declared or performed with them ends.</summary>

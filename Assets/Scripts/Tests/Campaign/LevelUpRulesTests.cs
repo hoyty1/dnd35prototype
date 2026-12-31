@@ -426,6 +426,17 @@ public static class LevelUpRulesTests
         s.GrantInherentBonus(AbilityType.INT, 4);
         AssertEq((s.LastingAbilityScore(AbilityType.INT), Points(wizard)), (18, 6), "And an inherent bonus adds");
 
+        // Bestow Curse is permanent, so its -6 counts, never below 1 (PHB p.58, p.203; CRE-291).
+        CharacterController cursed = NewCharacter("Wizard", 1, pending: 1, intelligence: 16), dull = NewCharacter("Wizard", 1, pending: 1, intelligence: 5);
+        AssertEq((Points(cursed), Points(dull)), (5, 1), "Control: Int 16 gives 5 points, Int 5 the least, 1");
+        foreach (CharacterController c in new[] { cursed, dull })
+            CurseTracker.AddCurse(c, new CurseEffectData { Type = CurseType.BestowCurseAbilityPenalty, AffectedAbility = nameof(AbilityType.INT), PenaltyAmount = 6 });
+        AssertEq((cursed.Stats.LastingAbilityScore(AbilityType.INT), Points(cursed)), (10, 2), "Int 16 under the curse gives the points of Int 10");
+        AssertEq((dull.Stats.LastingAbilityScore(AbilityType.INT), Points(dull)), (1, 1), "Int 5 under it counts as 1");
+        CurseTracker.LiftAll(cursed, out _);
+        CurseTracker.LiftAll(dull, out _);
+        AssertEq((Points(cursed), dull.Stats.LastingAbilityScore(AbilityType.INT)), (5, 5), "Lifted, it takes nothing");
+
         // The race is in the score but not in its base: a half-orc loses 2 (PHB p.18-19).
         CharacterStats halfOrc = NewCharacter("Wizard", 1, pending: 1, intelligence: 14, race: "Half-Orc").Stats;
         AssertEq((halfOrc.BaseINT, halfOrc.LastingAbilityScore(AbilityType.INT)), (14, 12), "A half-orc's own Intelligence holds his race");

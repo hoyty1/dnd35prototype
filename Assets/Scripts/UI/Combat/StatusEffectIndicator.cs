@@ -792,22 +792,16 @@ public class StatusEffectIndicator : MonoBehaviour
             });
         }
 
-        // Bestow Curse - ability penalty tracked via ability damage with "Bestow Curse" source
-        if (statusMgr != null && statusMgr.GetRemainingRounds(SpellNames.BESTOW_CURSE) != 0)
+        if (CurseTracker.HasCurseOfType(_character, CurseType.BestowCurseAbilityPenalty))
         {
-            // Only show if not already showing a condition-based curse icon
-            if (!_character.HasCondition(CombatConditionType.BestowCurseGeneralPenalty)
-                && !_character.HasCondition(CombatConditionType.BestowCurseActionLoss))
+            list.Add(new IconData
             {
-                list.Add(new IconData
-                {
-                    Key = "BestowCurseAbility",
-                    ShortLabel = "CRS",
-                    Tooltip = "Bestow Curse (Ability Penalty)\n-6 to one ability score.\nPermanent until removed.",
-                    Color = new Color(0.55f, 0f, 0f, 0.95f),
-                    Duration = -1
-                });
-            }
+                Key = "BestowCurseAbility",
+                ShortLabel = "CRS",
+                Tooltip = "Bestow Curse (Ability Penalty)\n-6 to one ability score.\nPermanent until removed.",
+                Color = new Color(0.55f, 0f, 0f, 0.95f),
+                Duration = -1
+            });
         }
 
         // ── Fire Shield ──

@@ -361,7 +361,11 @@ public static class CampaignStateTests
         gm.Campaign.FightsWon = 2;
         SquareCell field = gm.Grid.GetCell(12, 12);
         field.AddGroundItem(new ItemData { Id = "campaign_state_lost", Name = "Lost Sword" });
+        CurseTracker.AddCurse(party[0], new CurseEffectData { Type = CurseType.BestowCurseAbilityPenalty, AffectedAbility = nameof(AbilityType.STR), PenaltyAmount = 6 });
+        int cursed = party[0].Stats.GetCursePenalty(AbilityType.STR);
         gm.StartNewPartyAfterDefeat();
+        Assert(cursed == 6 && !CurseTracker.IsCursed(party[0]) && party[0].Stats.GetCursePenalty(AbilityType.STR) == 0,
+            "A curse's penalty goes with its record, also before the slot has a new character (CRE-291)", $"({cursed} before, {party[0].Stats.GetCursePenalty(AbilityType.STR)} after)");
         Assert(field.GroundItems.Count == 0, "New Party finds nothing of the lost one on the map (ITM-561)");
         Assert(gm.PartyGold == gm.Campaign.StartingGold && gm.PartyStash.Count > 0 && gm.CompletedCombatCount == 0 && gm.Campaign.Members.Count == 0 && gm.WaitingForCharacterCreation,
             "New Party after a defeat: the starting gold, the default stash, no numbers, and nobody until characters are made",

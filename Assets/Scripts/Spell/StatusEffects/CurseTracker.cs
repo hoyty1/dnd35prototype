@@ -12,6 +12,9 @@ using UnityEngine;
 // Currently tracks curses from:
 //   - Bestow Curse (PHB p.203): ability penalty, general penalty, action loss
 //
+// The ability penalty is the record's own effect: every change of a creature's records sets its scores' penalties anew
+// (SyncAbilityPenalties), so neither outlives the other (CRE-291).
+//
 // Future curse sources can be added here:
 //   - Cursed items (shield, weapon, armor)
 //   - Mummy rot
@@ -82,7 +85,7 @@ public enum CurseType
 ///   if (CurseTracker.IsCursed(character))
 ///       // "The creature is afflicted by a curse!"
 ///
-///   int lifted = CurseTracker.LiftAll(character, "Remove Curse", out List<string> what);
+///   int lifted = CurseTracker.LiftAll(character, out List<string> what);
 ///       // Remove Curse and the full rest lift all active curses
 ///
 ///   CurseTracker.AddCurse(character, curseData);
@@ -148,11 +151,26 @@ public static class CurseTracker
             curse.CurseId = $"curse_{_nextCurseId++}";
 
         list.Add(curse);
+        SyncAbilityPenalties(character);
         Debug.Log($"[CurseTracker] Added curse '{curse.CurseId}' ({curse.Type}) to {character.Stats?.CharacterName ?? "Unknown"}. Total curses: {list.Count}");
     }
 
     /// <summary>
-    /// Remove the records of all curses of a character; <see cref="LiftAll"/> also ends what they did.
+    /// Sets the character's ability penalties to what its curses take now. Two curses on one score do not add up: of the same
+    /// spell twice only the stronger counts (PHB p.172), and both have to be lifted.
+    /// </summary>
+    private static void SyncAbilityPenalties(CharacterController character)
+    {
+        var worst = new int[(int)AbilityType.CHA + 1];
+        foreach (CurseEffectData curse in GetCurses(character))
+            if (curse.Type == CurseType.BestowCurseAbilityPenalty && Enum.TryParse(curse.AffectedAbility, out AbilityType ability))
+                worst[(int)ability] = Mathf.Max(worst[(int)ability], curse.PenaltyAmount);
+        for (AbilityType ability = AbilityType.STR; ability <= AbilityType.CHA; ability++)
+            character.SetCursePenalty(ability, worst[(int)ability]);
+    }
+
+    /// <summary>
+    /// Remove all curses of a character, their ability penalties included.
     /// Returns the number of curses removed and the list of removed curse data.
     /// </summary>
     public static int RemoveAllCurses(CharacterController character, out List<CurseEffectData> removedCurses)
@@ -168,37 +186,24 @@ public static class CurseTracker
         removedCurses.AddRange(list);
         int count = list.Count;
         list.Clear();
+        SyncAbilityPenalties(character);
 
         Debug.Log($"[CurseTracker] Removed {count} curse(s) from {character.Stats?.CharacterName ?? "Unknown"}");
         return count;
     }
 
     /// <summary>
-    /// Lifts every curse of a character (PHB p.203), for Remove Curse and the full rest alike: heals an ability penalty, which
-    /// is stored as ability damage (CRE-291), then drops the records. The conditions of the other curses are the caller's to
-    /// end. <paramref name="source"/> is what the log names as the healing's source. Returns how many curses were lifted and,
-    /// in <paramref name="lifted"/>, what each one did; a penalty that something else healed before has no line.
+    /// Lifts every curse of a character (PHB p.203), for Remove Curse, Wish and the full rest alike: the ability penalties end
+    /// with their records; ability damage is no part of a curse and stays. The conditions of the other curses are the
+    /// caller's to end. Returns how many curses were lifted and, in <paramref name="lifted"/>, what each one did.
     /// </summary>
-    public static int LiftAll(CharacterController character, string source, out List<string> lifted)
+    public static int LiftAll(CharacterController character, out List<string> lifted)
     {
         lifted = new List<string>();
-        foreach (CurseEffectData curse in GetCurses(character))
-        {
-            if (curse.Type == CurseType.BestowCurseAbilityPenalty && !string.IsNullOrEmpty(curse.AffectedAbility))
-            {
-                if (Enum.TryParse(curse.AffectedAbility, out AbilityType ability))
-                {
-                    int healed = character.HealAbilityDamage(ability, curse.PenaltyAmount, source);
-                    if (healed > 0)
-                        lifted.Add($"+{healed} {ability} restored");
-                }
-            }
-            else
-            {
-                lifted.Add(curse.Description ?? curse.Type.ToString());
-            }
-        }
-        return RemoveAllCurses(character, out _);
+        int count = RemoveAllCurses(character, out List<CurseEffectData> removed);
+        foreach (CurseEffectData curse in removed)
+            lifted.Add(curse.Description ?? curse.Type.ToString());
+        return count;
     }
 
     /// <summary>
@@ -216,6 +221,7 @@ public static class CurseTracker
         if (idx < 0) return false;
 
         list.RemoveAt(idx);
+        SyncAbilityPenalties(character);
         Debug.Log($"[CurseTracker] Removed curse '{curseId}' from {character.Stats?.CharacterName ?? "Unknown"}");
         return true;
     }
@@ -233,6 +239,7 @@ public static class CurseTracker
 
         int removed = list.RemoveAll(c =>
             string.Equals(c.SourceSpellId, sourceSpellId, StringComparison.Ordinal));
+        SyncAbilityPenalties(character);
 
         if (removed > 0)
             Debug.Log($"[CurseTracker] Removed {removed} curse(s) from source '{sourceSpellId}' on {character.Stats?.CharacterName ?? "Unknown"}");
@@ -276,7 +283,8 @@ public static class CurseTracker
     }
 
     /// <summary>
-    /// Clear all curse tracking data (e.g., on scene reset).
+    /// Forgets every record and leaves the ability penalties alone: a creature still in use needs
+    /// <see cref="ClearForCharacter"/> first, as in StartNewPartyAfterDefeat.
     /// </summary>
     public static void ClearAll()
     {
@@ -294,8 +302,8 @@ public static class CurseTracker
         int id = character.GetInstanceID();
         if (_activeCurses.ContainsKey(id))
         {
-            _activeCurses[id].Clear();
             _activeCurses.Remove(id);
+            SyncAbilityPenalties(character);
         }
     }
 }

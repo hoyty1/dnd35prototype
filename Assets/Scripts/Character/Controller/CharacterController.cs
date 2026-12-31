@@ -6566,6 +6566,18 @@ public class CharacterController : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Sets what the curses on this creature take from <paramref name="ability"/>, 0 for none; for <see cref="CurseTracker"/>
+    /// only. No check for a score of 0: a curse never brings a score there (PHB p.203).
+    /// </summary>
+    internal void SetCursePenalty(AbilityType ability, int penalty)
+    {
+        if (Stats == null || Stats.GetCursePenalty(ability) == penalty)
+            return;
+        Stats.SetCursePenalty(ability, penalty);
+        RecalculateStatsFromAbilityScoreChange();
+    }
+
     private void RecalculateStatsFromAbilityScoreChange()
     {
         Inventory inventoryData = GetInventoryData();

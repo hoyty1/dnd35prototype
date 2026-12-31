@@ -325,16 +325,14 @@ public static class WishExecutor
         string targetName = target.Stats.CharacterName;
         int removed = 0;
 
-        // Remove bestow curse conditions
-        if (target.Stats.RemoveCondition(CombatConditionType.BestowCurseGeneralPenalty))
+        // A wish lifts curses (PHB p.203): the records with their ability penalties, and the conditions of the other two kinds
+        bool cursed = CurseTracker.LiftAll(target, out _) > 0;
+        cursed |= target.Stats.RemoveCondition(CombatConditionType.BestowCurseGeneralPenalty);
+        cursed |= target.Stats.RemoveCondition(CombatConditionType.BestowCurseActionLoss);
+        if (cursed)
         {
             removed++;
-            logNotes.Add($"  Removed Bestow Curse (general penalty) from {targetName}.");
-        }
-        if (target.Stats.RemoveCondition(CombatConditionType.BestowCurseActionLoss))
-        {
-            removed++;
-            logNotes.Add($"  Removed Bestow Curse (action loss) from {targetName}.");
+            logNotes.Add($"  Removed Bestow Curse from {targetName}.");
         }
 
         // Remove fear effects
@@ -669,6 +667,7 @@ public static class WishExecutor
     private static bool HasHarmfulConditions(CharacterController character)
     {
         if (character?.Stats == null) return false;
+        if (CurseTracker.IsCursed(character)) return true;
         var harmfulTypes = new[]
         {
             CombatConditionType.BestowCurseGeneralPenalty,

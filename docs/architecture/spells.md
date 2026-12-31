@@ -249,7 +249,7 @@ Turn start: OnTurnStarted -> TickDomainPowerDurations
 
 - **The tracked effect first, then the fields.** A new casting that replaces a running one removes the old copy inside `AddEffect`, and its row runs there; a handler that set its fields before that would lose them. A caller that adds the effect without the handler (a potion, a scroll or wand used outside the cast core, a staff; ITM-080) sets no fields and passes `sideStateGoesOn: true`: the running copy's fields, records and areas go on under the copy that replaces it and end with that one.
 - **A row writes no log line and may run with nothing left to end.** The lines of an expiry are in `TickCharacterSpellDurations`, those of a dispel in `DispelMagicService`. A row that takes back an amount asks its flag first (Divine Power).
-- **Without a row, on purpose:** Mirror Image (its figures end with a log line: the expiry branch, `MirrorImageRules.End`), Imbue with Spell Ability (the link lasts until its spells are cast), Bestow Curse (its curse is not the effect's to end, PHB p.203), Ghoul Touch (its condition has its own duration, CMB-034). `Tests.Magic.SpellEffectEndingsTests` scans the spell code and fails on a new field without a row or a reason.
+- **Without a row, on purpose:** Mirror Image (its figures end with a log line: the expiry branch, `MirrorImageRules.End`), Imbue with Spell Ability (the link lasts until its spells are cast), Bestow Curse (its curse is not the effect's to end, PHB p.203; `CurseTracker` holds it, and an ability penalty is there as long as its record), Ghoul Touch (its condition has its own duration, CMB-034). `Tests.Magic.SpellEffectEndingsTests` scans the spell code and fails on a new field without a row or a reason.
 
 | Route | Code |
 |---|---|

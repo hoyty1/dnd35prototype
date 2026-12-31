@@ -14,7 +14,8 @@ namespace Tests.Campaign
 /// What of a fight stays on the party (gameplay loop step 28): the fate of every condition (LastingEffects), the states that
 /// end with the fight (FightAftermath.EndFightStates), the links to the fight's creatures, whose controllers are used again,
 /// the party's own gear and what it leaves on the field. The creatures are the suite's own, in place of the scene's party
-/// (AftermathSplitTests' helpers); the loot runs through GameManager.RunPostFight with a decider that takes nothing. Play only.
+/// (AftermathSplitTests' helpers); the loot runs through GameManager.RunPostFight with a decider that takes nothing. And a curse
+/// on an ability score, which is a penalty that only the lifting of the curse ends (CRE-291). Play only.
 /// </summary>
 public static class LastingEffectsTests
 {
@@ -54,6 +55,10 @@ public static class LastingEffectsTests
             TestScoreOfZeroAfterTheRest(gm);
             TestWhenTheTurnOrderRunsDry(gm);
             TestAidAnother(gm);
+            TestCurseIsNoDamage(gm);
+            TestCurseNeverBelowOne(gm);
+            TestTwoCurses(gm);
+            TestWishLiftsCurses(gm);
             Random.state = dice;
         }
 
@@ -659,6 +664,129 @@ public static class LastingEffectsTests
             gm.Harness_ResetForNextEncounter();
             Assert(gm.ActiveAidBonuses.Count == 0, "It does not wait for the next creature in the foe's place (CMB-417)");
         }));
+    }
+
+    // ── A curse on an ability score (CRE-291) ───────────────────────────
+
+    private static readonly AbilityType[] Scores = { AbilityType.STR, AbilityType.DEX, AbilityType.CON, AbilityType.INT, AbilityType.WIS, AbilityType.CHA };
+
+    /// <summary>A Bestow Curse on <paramref name="ability"/> that lands, through the game's own handler.</summary>
+    private static void CurseScore(GameManager gm, CharacterController caster, CharacterController target, AbilityType ability)
+        => AftermathSplitTests.Curse(gm, caster, target, 0, Array.IndexOf(Scores, ability));
+
+    private static string CurseState(CharacterController c, AbilityType ability) => AftermathSplitTests.CurseState(c, ability);
+
+    private static void TestCurseIsNoDamage(GameManager gm)
+    {
+        CharacterController priest = Hero("Priest", "Cleric"), hero = Hero("Hero"), foe = Foe("Foe", "Cleric");
+        WithFight(gm, new[] { priest, hero }, new[] { foe }, () =>
+        {
+            int modifier = hero.Stats.STRMod;
+            hero.ApplyAbilityDamage(AbilityType.STR, 4, "Test"); // Strength 14
+            CurseScore(gm, foe, hero, AbilityType.STR);
+            Assert(CurseState(hero, AbilityType.STR) == "STR 4, damage 4, curse 6, 1 record(s)" && hero.Stats.STRMod == modifier - 5,
+                "The curse takes 6 beside the ability damage", CurseState(hero, AbilityType.STR) + $", modifier {hero.Stats.STRMod}");
+
+            hero.HealAbilityDamageDaily();
+            Assert(CurseState(hero, AbilityType.STR) == "STR 5, damage 3, curse 6, 1 record(s)", "A day's healing mends the damage", CurseState(hero, AbilityType.STR));
+            hero.HealAbilityDamage(AbilityType.STR, 99);
+            hero.HealAbilityDamageDaily();
+            const string cursed = "STR 8, damage 0, curse 6, 1 record(s)";
+            Assert(CurseState(hero, AbilityType.STR) == cursed, "The damage healed, the -6 stays (PHB p.203, DMG p.290)", CurseState(hero, AbilityType.STR));
+            foreach (string id in new[] { SpellNames.RESTORATION, SpellNames.GREATER_RESTORATION, SpellNames.HEAL })
+            {
+                gm.Harness_ApplySpellBuff(priest, hero, AftermathSplitTests.Spell(id));
+                Assert(CurseState(hero, AbilityType.STR) == cursed && hero.StatusEffectManager.HasEffect(SpellNames.BESTOW_CURSE), id + " does not lift a curse", CurseState(hero, AbilityType.STR));
+            }
+            FightAftermath.EndFightStates(gm, hero);
+            Assert(CurseState(hero, AbilityType.STR) == cursed, "Nor does the end of the fight", CurseState(hero, AbilityType.STR));
+
+            hero.ApplyAbilityDamage(AbilityType.STR, 2, "Test");
+            gm.Harness_RunSingleTargetHandler(priest, hero, AftermathSplitTests.Spell(SpellNames.REMOVE_CURSE));
+            Assert(CurseState(hero, AbilityType.STR) == "STR 12, damage 2, curse 0, 0 record(s)" && !hero.StatusEffectManager.HasEffect(SpellNames.BESTOW_CURSE),
+                "Remove Curse does, and heals no ability damage (PHB p.270)", CurseState(hero, AbilityType.STR));
+        });
+    }
+
+    private static void TestCurseNeverBelowOne(GameManager gm)
+    {
+        CharacterController foe = Foe("Foe", "Cleric"), corpse = Hero("Corpse"), both = Hero("Both");
+        CharacterController[] weak = Scores.Select(a => Hero("Weak " + a)).ToArray();
+        WithFight(gm, weak.Concat(new[] { corpse, both }).ToArray(), new[] { foe }, () =>
+        {
+            string Fate(CharacterController c) => $"{CurseState(c, AbilityType.CON)}, helpless {Rounds(c, CombatConditionType.Helpless)}, unconscious {Rounds(c, CombatConditionType.Unconscious)}, dead {c.IsDead}";
+            for (int i = 0; i < Scores.Length; i++)
+            {
+                AbilityType ability = Scores[i];
+                CharacterController c = weak[i];
+                c.ApplyAbilityDrain(ability, c.Stats.GetEffectiveAbilityScore(ability) - 4, "Test");
+                CurseScore(gm, foe, c, ability);
+                Assert(c.Stats.GetEffectiveAbilityScore(ability) == 1 && !c.IsDead && !c.HasCondition(CombatConditionType.Helpless) && !c.HasCondition(CombatConditionType.Unconscious),
+                    $"A {ability} of 4 falls to 1, and the hero stands (PHB p.203)", CurseState(c, ability) + ", " + Fate(c));
+            }
+
+            CharacterController strong = weak[0];
+            strong.Stats.WondrousEnhancementSTR = 4;
+            Assert(strong.Stats.EffectiveSTRScore == 2, "The minimum is that of the whole score: Strength 4 with a belt's 4 and the curse is 2", strong.Stats.EffectiveSTRScore.ToString());
+            strong.Stats.WondrousEnhancementSTR = 0;
+
+            // Damage counts against the creature's own score, whichever came first; only that brings it to 0 (delegated RAW reading).
+            CurseScore(gm, foe, both, AbilityType.WIS); // Wisdom 14
+            both.ApplyAbilityDamage(AbilityType.WIS, 13, "Test");
+            Assert(CurseState(both, AbilityType.WIS) == "WIS 1, damage 13, curse 6, 1 record(s)" && !both.HasCondition(CombatConditionType.Helpless), "Damage that leaves 1 point of the own score leaves 1 under the curse", CurseState(both, AbilityType.WIS));
+            both.ApplyAbilityDamage(AbilityType.WIS, 1, "Test");
+            Assert(CurseState(both, AbilityType.WIS) == "WIS 0, damage 14, curse 6, 1 record(s)" && both.HasCondition(CombatConditionType.Helpless), "Damage of the whole score brings it to 0", CurseState(both, AbilityType.WIS));
+            CurseTracker.LiftAll(both, out _);
+            Assert(CurseState(both, AbilityType.WIS) == "WIS 0, damage 14, curse 0, 0 record(s)" && both.HasCondition(CombatConditionType.Helpless), "And the end of the curse does not raise it", CurseState(both, AbilityType.WIS));
+
+            corpse.Stats.CON = CharacterStats.NO_SCORE;
+            CurseScore(gm, foe, corpse, AbilityType.CON);
+            Assert(corpse.Stats.GetEffectiveAbilityScore(AbilityType.CON) == CharacterStats.NO_SCORE && corpse.Stats.EffectiveCONScore == CharacterStats.NO_SCORE
+                    && corpse.Stats.LastingAbilityScore(AbilityType.CON) == CharacterStats.NO_SCORE && !corpse.IsDead,
+                "A creature without the score has nothing to lose (MM p.312)", Fate(corpse));
+        });
+    }
+
+    private static void TestTwoCurses(GameManager gm)
+    {
+        CharacterController priest = Hero("Priest", "Cleric"), hero = Hero("Hero"), foe = Foe("Foe", "Cleric");
+        WithFight(gm, new[] { priest, hero }, new[] { foe }, () =>
+        {
+            CurseScore(gm, foe, hero, AbilityType.STR);
+            CurseScore(gm, foe, hero, AbilityType.STR);
+            Assert(CurseState(hero, AbilityType.STR) == "STR 8, damage 0, curse 6, 2 record(s)", "The same curse twice takes 6 once (PHB p.172)", CurseState(hero, AbilityType.STR));
+            CurseTracker.RemoveCurseById(hero, CurseTracker.GetCurses(hero)[0].CurseId);
+            Assert(CurseState(hero, AbilityType.STR) == "STR 8, damage 0, curse 6, 1 record(s)", "With one of them gone the other still takes it", CurseState(hero, AbilityType.STR));
+            CurseTracker.RemoveCurseById(hero, CurseTracker.GetCurses(hero)[0].CurseId);
+            Assert(CurseState(hero, AbilityType.STR) == "STR 14, damage 0, curse 0, 0 record(s)", "With both gone nothing is taken", CurseState(hero, AbilityType.STR));
+            CurseScore(gm, foe, hero, AbilityType.STR);
+            CurseScore(gm, foe, hero, AbilityType.DEX);
+            CurseTracker.RemoveCursesBySource(hero, SpellNames.BESTOW_CURSE);
+            Assert(CurseState(hero, AbilityType.STR) + ", " + CurseState(hero, AbilityType.DEX) == "STR 14, damage 0, curse 0, 0 record(s), DEX 12, damage 0, curse 0, 0 record(s)",
+                "Nor after all curses of one spell go", CurseState(hero, AbilityType.STR) + ", " + CurseState(hero, AbilityType.DEX));
+
+            CurseScore(gm, foe, hero, AbilityType.STR);
+            CurseScore(gm, foe, hero, AbilityType.STR);
+            gm.Harness_RunSingleTargetHandler(priest, hero, AftermathSplitTests.Spell(SpellNames.REMOVE_CURSE));
+            Assert(CurseState(hero, AbilityType.STR) == "STR 14, damage 0, curse 0, 0 record(s)", "Remove Curse lifts every curse (PHB p.270)", CurseState(hero, AbilityType.STR));
+        });
+    }
+
+    private static void TestWishLiftsCurses(GameManager gm)
+    {
+        CharacterController mage = Hero("Mage", "Wizard"), hero = Hero("Hero"), foe = Foe("Foe", "Cleric");
+        WithFight(gm, new[] { mage, hero }, new[] { foe }, () =>
+        {
+            CurseScore(gm, foe, hero, AbilityType.STR);
+            AftermathSplitTests.Curse(gm, foe, hero, 1);
+            WishExecutor.ExecuteWish(mage, WishOption.RemoveInjuriesAfflictions, hero, affliction: WishAfflictionType.AbilityDamage, isItemWish: true);
+            Assert(CurseState(hero, AbilityType.STR) == "STR 8, damage 0, curse 6, 2 record(s)" && hero.HasCondition(CombatConditionType.BestowCurseGeneralPenalty),
+                "A wish that heals ability damage heals no curse", CurseState(hero, AbilityType.STR));
+            WishExecutor.ExecuteWish(mage, WishOption.UndoHarmfulEffects, hero, isItemWish: true);
+            Assert(CurseState(hero, AbilityType.STR) == "STR 14, damage 0, curse 0, 0 record(s)" && !hero.HasCondition(CombatConditionType.BestowCurseGeneralPenalty)
+                    && !hero.StatusEffectManager.HasEffect(SpellNames.BESTOW_CURSE),
+                "One that undoes harmful effects lifts them all, penalty, condition and records (PHB p.203)", CurseState(hero, AbilityType.STR));
+        });
     }
 }
 }

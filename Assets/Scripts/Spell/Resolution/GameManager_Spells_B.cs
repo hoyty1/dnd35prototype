@@ -90,6 +90,9 @@ public partial class GameManager
         return spell != null && string.Equals(spell.SpellId, SpellNames.BESTOW_CURSE, System.StringComparison.Ordinal);
     }
 
+    /// <summary>The names of the two rolls that pick a curse, for a scenario that forces them.</summary>
+    internal const string BestowCurseKindContext = "Bestow Curse kind", BestowCurseAbilityContext = "Bestow Curse ability";
+
     /// <summary>
     /// The type of curse effect applied by Bestow Curse.
     /// </summary>
@@ -140,7 +143,7 @@ public partial class GameManager
         string casterName = caster != null && caster.Stats != null ? caster.Stats.CharacterName : "Unknown";
 
         // Choose a random curse type
-        BestowCurseType curseType = (BestowCurseType)UnityEngine.Random.Range(0, 3);
+        BestowCurseType curseType = (BestowCurseType)(DiceService.Roll(1, 3, BestowCurseKindContext) - 1);
         string curseDescription = "";
 
         switch (curseType)
@@ -149,14 +152,13 @@ public partial class GameManager
             {
                 // Pick a random ability score
                 AbilityType[] abilities = { AbilityType.STR, AbilityType.DEX, AbilityType.CON, AbilityType.INT, AbilityType.WIS, AbilityType.CHA };
-                AbilityType chosenAbility = abilities[UnityEngine.Random.Range(0, abilities.Length)];
+                AbilityType chosenAbility = abilities[DiceService.Roll(1, abilities.Length, BestowCurseAbilityContext) - 1];
                 int penalty = 6;
 
-                // Apply as ability damage (tracked, permanent until Remove Curse)
-                target.ApplyAbilityDamage(chosenAbility, penalty, "Bestow Curse");
                 curseDescription = $"-{penalty} {chosenAbility} penalty";
 
-                // Register with CurseTracker for Remove Curse
+                // The record is the penalty: CurseTracker takes it from the score while the curse lasts. No ability damage
+                // (DMG p.290), so nothing heals it and it never brings the score to 0 (PHB p.203; CRE-291).
                 CurseTracker.AddCurse(target, new CurseEffectData
                 {
                     SourceSpellId = SpellNames.BESTOW_CURSE,
@@ -169,7 +171,10 @@ public partial class GameManager
                 });
 
                 CombatUI?.ShowCombatLog(CombatLogHelper.Curse("🔮", $"{PartyLog.Who(target)} is cursed! {curseDescription} (permanent)."));
-                CombatUI?.ShowCombatLog(CombatLogHelper.Color($"   Ability reduced by {penalty} (minimum effective score of 1).", "AA5555"));
+                if (target.Stats.HasAbilityScore(chosenAbility))
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Color($"   Ability reduced by {penalty} (minimum effective score of 1).", "AA5555"));
+                else // a nonability has nothing to lower (MM p.312)
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Immune("🛡", $"{PartyLog.Who(target)} has no {chosenAbility} score to lower."));
                 break;
             }
 
@@ -224,9 +229,6 @@ public partial class GameManager
 
         result.BuffApplied = true;
         result.BuffDescription = $"Debuff: Bestow Curse — {curseDescription}.";
-
-        // Check if ability damage killed the target
-        target.CheckAbilityScoreZeroEffects();
 
         Debug.Log($"[BestowCurse] {casterName} -> {target.Stats.CharacterName}: {curseDescription} (permanent)");
         return true;
