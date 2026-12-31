@@ -14,11 +14,12 @@ using Random = UnityEngine.Random;
 namespace Tests.Magic
 {
 /// <summary>
-/// A spell's end ends all of it (gameplay loop step 27 part 1; SPL-058; PHB p.176, p.223). For every row of
+/// A spell's end ends all of it (gameplay loop step 27; SPL-058; PHB p.176, p.223). For every row of
 /// <see cref="SpellEffectEndings"/> the spell is applied by the game's own handler, each field the row owns is seen to change, and
 /// after the end the subject reads as before, whatever ended the spell: its removal, its time, a dispel, the rest's clearing, and a
 /// second casting over a running one. A scan of the spell code finds every number and flag it writes on
 /// <see cref="CharacterStats"/>, and one of the controller's records: each must have a row or stand below with the reason why not.
+/// The seven cleric flags with a counter end with their tracked effect, not before it, and Divine Power never adds up (part 2).
 /// Play only (a scene GameManager and grid).
 /// </summary>
 public static class SpellEffectEndingsTests
@@ -136,7 +137,10 @@ public static class SpellEffectEndingsTests
             Run(() => TestNewerDetectionStays(gm));
             Run(() => TestNewerMagicCircleStays(gm));
             Run(TestWeakerMageArmorTakesOver);
-            Run(() => TestPrayerFlagFallsWithItsCounter(gm));
+            foreach (string id in CounterSpells)
+                Run(() => TestEffectOwnsTheDuration(gm, id));
+            Run(() => TestFoesPrayerHoldsNoFlag(gm));
+            Run(() => TestDivinePowerNeverAddsUp(gm));
             Run(() => TestPotionOfHasteOverHaste(gm));
             Run(() => TestFalseLifeLeavesVampiricTouch(gm));
             Run(() => TestVampiricTouchAndTheRest(gm));
@@ -442,16 +446,114 @@ public static class SpellEffectEndingsTests
         Assert(flagKept && !subject.Stats.PrayerActive, "The end of the foe's Prayer leaves the friend's, and the friend's ends beside the foe's", $"({flagKept}, {subject.Stats.PrayerActive})");
     }
 
-    /// <summary>The counter runs out at the round boundary, before the tracked effect at the caster's count: the flag falls with the counter's line.</summary>
-    private static void TestPrayerFlagFallsWithItsCounter(GameManager gm)
+    // ── The seven cleric flags with a counter (part 2) ──────────────────
+
+    private static readonly string[] CounterSpells =
     {
-        CharacterController subject = Make("Prayed for", "Fighter", 1), friend = Make("Friend", "Cleric", 2);
-        Cast(gm, SpellNames.PRAYER, friend, subject, null);
+        SpellNames.PRAYER, SpellNames.DEATH_WARD, SpellNames.DIVINE_POWER, SpellNames.FREEDOM_OF_MOVEMENT, SpellNames.SPELL_IMMUNITY, SpellNames.REPEL_VERMIN, SpellNames.NEUTRALIZE_POISON
+    };
+
+    private static FieldInfo Field(string id, string ending)
+        => typeof(CharacterStats).GetField(StatsFields.Single(f => f.Value == id && f.Key.EndsWith(ending, StringComparison.Ordinal)).Key);
+
+    /// <summary>One round boundary for the subject's flags; the lines it writes.</summary>
+    private static List<string> Boundary(CharacterController c)
+    {
+        var lines = new List<string>();
+        EffectService.TickClericSpell3Durations(c, lines.Add);
+        EffectService.TickClericSpell4Durations(c, lines.Add);
+        return lines;
+    }
+
+    /// <summary>The tracked effect owns the duration and the counter mirrors it (PHB p.138, p.176): the round boundary ends nothing while the effect runs.</summary>
+    private static void TestEffectOwnsTheDuration(GameManager gm, string id)
+    {
+        CharacterController subject = Make("Subject", "Cleric", 1), caster = Make("Caster", "Cleric", 2);
+        FieldInfo flag = Field(id, "Active"), count = Field(id, "RoundsRemaining");
+        bool On() => (bool)flag.GetValue(subject.Stats);
+        int Count() => (int)count.GetValue(subject.Stats);
+        ActiveSpellEffect Tracked() => subject.StatusEffectManager.ActiveEffects.Find(e => e.Spell.SpellId == id);
+
+        Cast(gm, id, caster, subject, null);
+        int full = Tracked().RemainingRounds;
+        bool atCast = On() && Count() == full;
+        Tracked().RemainingRounds = 3;
+        List<string> first = Boundary(subject);
+        bool mirrors = On() && Count() == 3;
+        Tracked().RemainingRounds = 1;
+        count.SetValue(subject.Stats, 1);
+        List<string> last = Boundary(subject);
+        bool stays = On() && Count() == 1;
+        subject.StatusEffectManager.TickAllEffects(); // the caster's count comes up
+        bool ended = !On() && Count() == 0 && Tracked() == null;
+        int lines = first.Count + last.Count + Boundary(subject).Count;
+        Assert(atCast && mirrors && stays && ended && lines == 0, $"{id}: the flag stands until the tracked effect ends, and its counter shows that effect's rounds",
+            $"(cast {atCast}, mirrors {mirrors}, stays {stays}, ended {ended}, {lines} lines)");
+
+        // A running copy that lasts longer is kept, and the counter shows its rounds, not the second casting's.
+        Cast(gm, id, caster, subject, null);
+        ActiveSpellEffect running = Tracked();
+        running.RemainingRounds = full + 5;
+        Cast(gm, id, caster, subject, null);
+        bool kept = Tracked() == running && Count() == full + 5;
+        subject.StatusEffectManager.RemoveAllEffects();
+        Assert(kept && !On() && Count() == 0, $"{id}: cast again while a longer copy runs, the counter keeps that copy's rounds", $"(kept {kept}, {Count()})");
+
+        // With no tracked effect the flag counts down alone and says when it ends; one without a count does not run out.
+        flag.SetValue(subject.Stats, true);
+        count.SetValue(subject.Stats, 2);
+        int early = Boundary(subject).Count;
+        bool between = On() && Count() == 1;
+        int atEnd = Boundary(subject).Count;
+        bool gone = !On() && Count() == 0;
+        flag.SetValue(subject.Stats, true);
+        int silent = Boundary(subject).Count;
+        bool open = On();
+        flag.SetValue(subject.Stats, false);
+        Assert(between && early == 0 && gone && atEnd == 1 && open && silent == 0, $"{id}: a flag with no tracked effect counts down alone, and one without a count stays",
+            $"({between}, {early}; {gone}, {atEnd}; {open}, {silent})");
+    }
+
+    /// <summary>A foe's Prayer is a penalty and holds no flag up: beside it a friend's flag that lost its effect still counts down (PHB p.264).</summary>
+    private static void TestFoesPrayerHoldsNoFlag(GameManager gm)
+    {
+        CharacterController subject = Make("Prayed for", "Fighter", 1), foe = Make("Foe", "Cleric", 3, CharacterTeam.Enemy);
+        Cast(gm, SpellNames.PRAYER, foe, subject, null);
+        bool none = !subject.Stats.PrayerActive;
+        subject.Stats.PrayerActive = true;
         subject.Stats.PrayerRoundsRemaining = 1;
-        bool ran = subject.Stats.PrayerActive;
-        EffectService.TickClericSpell3Durations(subject);
-        Assert(ran && !subject.Stats.PrayerActive && subject.Stats.PrayerRoundsRemaining == 0 && subject.StatusEffectManager.HasEffect(SpellNames.PRAYER),
-            "Prayer's flag falls when its counter runs out, while the tracked effect still has its last count to run", $"({ran}, {subject.Stats.PrayerActive})");
+        int lines = Boundary(subject).Count;
+        Assert(none && lines == 1 && !subject.Stats.PrayerActive && subject.StatusEffectManager.HasEffect(SpellNames.PRAYER),
+            "A foe's Prayer sets no flag and holds none up", $"({none}, {lines}, {subject.Stats.PrayerActive})");
+    }
+
+    /// <summary>Divine Power cast again while it runs is refreshed and never adds up (PHB p.172, p.224).</summary>
+    private static void TestDivinePowerNeverAddsUp(GameManager gm)
+    {
+        CharacterController cleric = Make("Mighty", "Cleric", 1);
+        StatusEffectManager effects = cleric.StatusEffectManager;
+        Dictionary<string, string> before = Read(cleric);
+        void Again() => Cast(gm, SpellNames.DIVINE_POWER, cleric, cleric, null);
+
+        Again();
+        ActiveSpellEffect running = effects.ActiveEffects.Find(e => e.Spell.SpellId == SpellNames.DIVINE_POWER);
+        Dictionary<string, string> once = Read(cleric);
+        bool gives = cleric.Stats.DivinePowerStrBonus == 6 && cleric.Stats.DivinePowerTempHP == 7 && cleric.Stats.DivinePowerBABBonus > 0;
+        Again(); // as long as the running copy, which is kept
+        string equal = Differences(once, Read(cleric));
+        bool same = effects.ActiveEffects.Contains(running);
+        effects.RemoveAllEffects();
+        string left = Differences(before, Read(cleric));
+        Assert(gives && same && equal == "" && left == "", "Divine Power cast again in the same round adds nothing and ends whole", $"(gives {gives}, kept {same}; added: {equal}; left: {left})");
+
+        // A casting in force whose tracked effect is gone without its end: its bonuses are given back before the new ones come.
+        Again();
+        effects.ActiveEffects.Clear();
+        Again();
+        string twice = Differences(once, Read(cleric));
+        effects.RemoveAllEffects();
+        left = Differences(before, Read(cleric));
+        Assert(twice == "" && left == "", "Divine Power over a casting with no tracked effect does not add up either", $"(added: {twice}; left: {left})");
     }
 
     /// <summary>A potion of Haste drunk while a Haste runs: its longer copy replaces the running one, whose +1s and extra attack go on until that copy ends (PHB p.172, p.239).</summary>

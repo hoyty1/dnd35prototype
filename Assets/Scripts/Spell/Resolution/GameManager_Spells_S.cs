@@ -178,7 +178,7 @@ public partial class GameManager
         }
 
         target.Stats.SpellImmunityActive = true;
-        target.Stats.SpellImmunityRoundsRemaining = durationRounds;
+        target.Stats.SpellImmunityRoundsRemaining = EffectService.TrackedRoundsLeft(statusMgr, SpellNames.SPELL_IMMUNITY, durationRounds); // a running copy that lasts longer is kept
         target.Stats.SpellImmunitySpellId = immuneSpellId;
 
         CombatUI?.ShowCombatLog(CombatLogHelper.PaleBlue("🛡", $"🔮 Spell Immunity! {PartyLog.Who(caster, casterName)} grants {PartyLog.Who(target, targetName)} immunity{PartyLog.Defense(target, $" to {immuneSpellName}")} for {durationRounds} rounds."));

@@ -183,7 +183,7 @@ public partial class GameManager
         }
 
         target.Stats.RepelVerminActive = true;
-        target.Stats.RepelVerminRoundsRemaining = durationRounds;
+        target.Stats.RepelVerminRoundsRemaining = EffectService.TrackedRoundsLeft(statusMgr, SpellNames.REPEL_VERMIN, durationRounds); // a running copy that lasts longer is kept
 
         CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"🐛🚫 Repel Vermin! {PartyLog.Who(caster, casterName)} creates a {radiusFeet}-ft anti-vermin emanation for {durationRounds} rounds."));
         Debug.Log($"[RepelVermin] {casterName}: radius {radiusFeet} ft, duration {durationRounds} rounds");

@@ -67,7 +67,7 @@ public partial class GameManager
         if (isAlly)
         {
             creature.Stats.PrayerActive = true;
-            creature.Stats.PrayerRoundsRemaining = durationRounds;
+            creature.Stats.PrayerRoundsRemaining = EffectService.TrackedRoundsLeft(statusMgr, SpellNames.PRAYER, durationRounds); // a running copy that lasts longer is kept
         }
         return isAlly;
     }

@@ -42,7 +42,7 @@ public partial class GameManager
         }
 
         target.Stats.DeathWardActive = true;
-        target.Stats.DeathWardRoundsRemaining = durationRounds;
+        target.Stats.DeathWardRoundsRemaining = EffectService.TrackedRoundsLeft(statusMgr, SpellNames.DEATH_WARD, durationRounds); // a running copy that lasts longer is kept
 
         CombatUI?.ShowCombatLog(CombatLogHelper.Success("🛡✨", $"Death Ward! {PartyLog.Who(caster, casterName)} wards {PartyLog.Who(target, targetName)} against death effects for {durationRounds} rounds."));
         Debug.Log($"[DeathWard] {casterName} -> {targetName}: duration {durationRounds} rounds");
@@ -76,15 +76,27 @@ public partial class GameManager
 
         // The tracked effect first: a running casting it replaces ends here and takes its own bonuses back (SpellEffectEndings).
         var statusMgr = target.StatusEffectManager;
-        if (statusMgr != null)
+        ActiveSpellEffect effect = statusMgr != null ? statusMgr.AddEffect(spell, casterName, casterLevel) : null;
+        if (effect != null)
         {
-            var effect = statusMgr.AddEffect(spell, casterName, casterLevel);
-            if (effect != null)
-            {
-                effect.RemainingRounds = durationRounds;
-                // BAB is restored from DivinePowerBABBonus when the spell ends (SpellEffectEndings); not an attack bonus.
-            }
+            effect.RemainingRounds = durationRounds;
+            // BAB is restored from DivinePowerBABBonus when the spell ends (SpellEffectEndings); not an attack bonus.
         }
+        else if (target.Stats.DivinePowerActive && EffectService.FlagCopy(statusMgr, SpellNames.DIVINE_POWER) != null)
+        {
+            // The running copy lasts as long or longer and was kept, timed anew when the counts are equal: the second casting adds
+            // no Strength, hit points or base attack bonus to it (the same spell does not stack, PHB p.172; SPL-058).
+            int roundsLeft = EffectService.TrackedRoundsLeft(statusMgr, SpellNames.DIVINE_POWER, target.Stats.DivinePowerRoundsRemaining);
+            target.Stats.DivinePowerRoundsRemaining = roundsLeft;
+            CombatUI?.ShowCombatLog(CombatLogHelper.Special("⚔✨", $"{PartyLog.Who(caster, casterName)} already has Divine Power for {roundsLeft} rounds; the second casting adds nothing (the same spell does not stack with itself)."));
+            result.BuffApplied = true;
+            result.BuffDescription = $"Divine Power (already running, {roundsLeft} rounds)";
+            return true;
+        }
+
+        // A casting still in force with no tracked effect to replace gives its bonuses back before these are added.
+        if (target.Stats.DivinePowerActive)
+            SpellEffectEndings.End(SpellNames.DIVINE_POWER, target);
 
         // +6 enhancement to STR
         int strBonus = target.Stats.HasStrength() ? 6 : 0; // no Strength score, no bonus (MM p.312; CRE-044)

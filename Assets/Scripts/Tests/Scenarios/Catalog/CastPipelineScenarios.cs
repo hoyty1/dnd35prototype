@@ -104,6 +104,8 @@ namespace Tests.Scenarios
             yield return S("cast-globe-dispel", GlobeDispel);
             yield return S("dispel-ends-spells-pc", () => DispelEndsSpells(true));
             yield return S("dispel-ends-spells-npc", () => DispelEndsSpells(false));
+            yield return S("cleric-flags-end-at-count-pc", () => ClericFlagsEndAtCount(true));
+            yield return S("cleric-flags-end-at-count-npc", () => ClericFlagsEndAtCount(false));
             yield return S("cast-globe-grease-armor", GlobeGreaseArmor);
             yield return S("prayer-globe", PrayerGlobe);
             yield return S("area-globe-invisible", AreaGlobeInvisible);
@@ -4260,6 +4262,72 @@ namespace Tests.Scenarios
                 .Expect("The dispel takes the +1 on attack rolls", FactsEqual("attack.before", "attack.dispelled"))
                 .Expect("The dispel takes the +1 to armor class", FactsEqual("ac.before", "ac.dispelled"))
                 .Expect("No extra attack, no immunity to death effects and no tracked spell is left (PHB p.223)", FactsAre(("extra.dispelled", false), ("ward.dispelled", false), ("tracked.dispelled", 0)))
+                .Build();
+        }
+
+        // ── rules/cleric-flags-end-at-count-<pc|npc> (SPL-058) ──────────
+
+        /// <summary>
+        /// A spell of so many rounds ends just before the initiative count it was cast on (PHB p.138), and what it gives ends with it
+        /// (gameplay loop step 27 part 2). On his turn in round 1 a cleric puts Death Ward on the warrior and Divine Power on himself,
+        /// each through its handler and each with two rounds left, as if cast earlier. The warrior acts before him: on his turn in
+        /// round 3 both spells still run (before, their flags fell at the start of the round, by a counter of their own); on the
+        /// cleric's own turn in round 3 both are over, with one line each in the log. The same for a party and for an enemy pair.
+        /// </summary>
+        private static ScenarioDef ClericFlagsEndAtCount(bool pc)
+        {
+            Step Read(string when) => Step.Assert("read " + when, ctx =>
+            {
+                CharacterStats w = ctx.Get("warrior").Stats, c = ctx.Get("cleric").Stats;
+                Fact(ctx, "ward." + when, w.DeathWardActive);
+                Fact(ctx, "power." + when, c.DivinePowerActive);
+                Fact(ctx, "str." + when, c.STR);
+                Fact(ctx, "counters." + when, w.DeathWardRoundsRemaining + " " + c.DivinePowerRoundsRemaining);
+                return true;
+            });
+            bool Give(ScenarioContext ctx, string spellId, string to)
+            {
+                CharacterController target = ctx.Get(to);
+                if (!ctx.Gm.Harness_RunSingleTargetHandler(ctx.Get("cleric"), target, SpellDatabase.GetSpell(spellId).Clone()))
+                    return false;
+                EffectService.FlagCopy(target.StatusEffectManager, spellId).RemainingRounds = 2;
+                if (spellId == SpellNames.DEATH_WARD) // the counter too, so that one that ran for itself would fall a round early
+                    target.Stats.DeathWardRoundsRemaining = 2;
+                else
+                    target.Stats.DivinePowerRoundsRemaining = 2;
+                return true;
+            }
+            Func<TraceView, ExpectResult> Lines(string text, int count)
+                => Expect.Count("log", e => (e.Str("text") ?? "").Contains(text), count, count);
+
+            ScenarioBuilder b = Rules("rules/cleric-flags-end-at-count-" + (pc ? "pc" : "npc"), "Death Ward and Divine Power of " + (pc ? "a party" : "an enemy") + " cleric end at his initiative count, flag and effect together")
+                .Covers("SPL-058", "PHB p.138", "PHB p.176", "PHB p.217", "PHB p.224")
+                .MaxRounds(3);
+            b = pc ? b.Pc("warrior", ActorSource.Stats(() => Caster("Warded Fighter", "Fighter", 5, 10, 10)), 4, 10, Control.Scripted)
+                      .Pc("cleric", ActorSource.Stats(() => Cleric("Count Cleric", 7)), 4, 12, Control.Scripted)
+                      .Npc("bystander", "target_dummy", 18, 18, Control.Idle)
+                   : b.Npc("warrior", "orc_warrior", 4, 10, Control.Scripted)
+                      .Npc("cleric", "human_cleric", 4, 12, Control.Scripted)
+                      .Pc("bystander", ActorSource.Stats(() => Wizard("Count Bystander", 1)), 18, 18, Control.Idle);
+            return b
+                .Initiative("warrior", "cleric", "bystander")
+                .Turn("warrior", 1, Read("before"))
+                .Turn("cleric", 1,
+                    Step.Assert("Death Ward", ctx => Give(ctx, SpellNames.DEATH_WARD, "warrior")),
+                    Step.Assert("Divine Power", ctx => Give(ctx, SpellNames.DIVINE_POWER, "cleric")),
+                    Read("cast"))
+                .Turn("warrior", 2, Read("round2"))
+                .Turn("cleric", 2, Read("count2"))
+                .Turn("warrior", 3, Read("round3"))
+                .Turn("cleric", 3, Read("count3"))
+                .Expect("Every step ran", Expect.AssertsPass())
+                .Expect("Both spells run once they are cast", FactsAre(("ward.before", false), ("power.before", false), ("ward.cast", true), ("power.cast", true)))
+                .Expect("The counters show the tracked effects' rounds", FactsAre(("counters.round2", "2 2"), ("counters.round3", "1 1")))
+                .Expect("In round 3, before the cleric's count, both still run (PHB p.138)", FactsAre(("ward.round3", true), ("power.round3", true)))
+                .Expect("... with the Strength", FactsEqual("str.cast", "str.round3"))
+                .Expect("At his count in round 3 both are over", FactsAre(("ward.count3", false), ("power.count3", false), ("counters.count3", "0 0")))
+                .Expect("... and the Strength is as before", FactsEqual("str.before", "str.count3"))
+                .Expect("One line for each end", Expect.All(Lines("Death Ward has expired", 1), Lines("Divine Power has expired", 1), Lines("Death Ward fades", 0), Lines("Divine Power fades", 0)))
                 .Build();
         }
 

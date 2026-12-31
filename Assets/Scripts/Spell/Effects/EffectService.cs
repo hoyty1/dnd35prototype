@@ -340,17 +340,56 @@ public static class EffectService
     /// </summary>
     private static bool TickUntrackedFlag(StatusEffectManager statusMgr, string spellId, ref int roundsRemaining)
     {
-        ActiveSpellEffect tracked = FindTrackedEffect(statusMgr, spellId);
-        if (tracked != null)
+        if (FlagCopy(statusMgr, spellId) != null)
         {
-            if (tracked.RemainingRounds > 0)
-                roundsRemaining = tracked.RemainingRounds;
+            roundsRemaining = TrackedRoundsLeft(statusMgr, spellId, roundsRemaining);
             return false;
         }
 
         if (roundsRemaining > 0)
             roundsRemaining--;
         return roundsRemaining <= 0;
+    }
+
+    /// <summary>
+    /// One round for one of the seven cleric flags of 3rd and 4th level (SPL-058). The tracked effect owns the duration, as in
+    /// <see cref="TickUntrackedFlag"/>, and its end writes the only line in the log. A flag with no tracked effect counts down
+    /// alone, ends by the spell's row in <see cref="SpellEffectEndings"/> and says so here. One without a count (a worn ring of
+    /// freedom of movement) does not run out.
+    /// </summary>
+    private static void TickClericFlag(CharacterController character, string spellId, bool active, ref int roundsRemaining,
+        string emoji, string label, Action<string> logCallback)
+    {
+        StatusEffectManager statusMgr = character.StatusEffectManager;
+        if (!active || (roundsRemaining <= 0 && FlagCopy(statusMgr, spellId) == null))
+            return;
+        if (!TickUntrackedFlag(statusMgr, spellId, ref roundsRemaining))
+            return;
+
+        SpellEffectEndings.End(spellId, character);
+        logCallback?.Invoke(CombatLogHelper.ConditionFaded(emoji, character.Stats.CharacterName, label));
+        Debug.Log($"[EffectService] {label} expired on {character.Stats.CharacterName}");
+    }
+
+    /// <summary>
+    /// The tracked effect that holds the spell's flag up, or null. Prayer's flag stands for an ally's share, so a foe's penalty
+    /// copy does not hold it (PHB p.264); the other spells keep one copy (<see cref="FindTrackedEffect"/>).
+    /// </summary>
+    public static ActiveSpellEffect FlagCopy(StatusEffectManager statusMgr, string spellId)
+    {
+        if (!string.Equals(spellId, SpellNames.PRAYER, StringComparison.Ordinal))
+            return FindTrackedEffect(statusMgr, spellId);
+        return statusMgr?.ActiveEffects?.Find(e => e != null && e.Spell != null && e.Spell.SpellId == SpellNames.PRAYER && e.AppliedAttackBonus > 0);
+    }
+
+    /// <summary>
+    /// The rounds a spell's flag has left: those of the tracked copy that holds it (<see cref="FlagCopy"/>), which may be a
+    /// running one that a new casting did not replace; <paramref name="otherwise"/> without a tracked copy or a timed one.
+    /// </summary>
+    public static int TrackedRoundsLeft(StatusEffectManager statusMgr, string spellId, int otherwise)
+    {
+        ActiveSpellEffect copy = FlagCopy(statusMgr, spellId);
+        return copy != null && copy.RemainingRounds > 0 ? copy.RemainingRounds : otherwise;
     }
 
     /// <summary>The tracked effect of this spell on a character, or null.</summary>
@@ -527,8 +566,8 @@ public static class EffectService
     }
 
     /// <summary>
-    /// Tick 3rd-level cleric spell durations for a single character.
-    /// Handles Prayer's expiration.
+    /// The round boundary for Prayer's flag (3rd level): its counter mirrors the tracked effect, which owns the duration;
+    /// a flag with no tracked effect counts down alone (<see cref="TickClericFlag"/>; SPL-058).
     /// </summary>
     /// <param name="character">The character whose durations to tick.</param>
     /// <param name="logCallback">Optional combat log callback.</param>
@@ -536,29 +575,13 @@ public static class EffectService
         CharacterController character, Action<string> logCallback = null)
     {
         if (character?.Stats == null) return;
-
-        // ── Prayer tick ──
-        if (character.Stats.PrayerActive)
-        {
-            if (character.Stats.PrayerRoundsRemaining > 0)
-            {
-                character.Stats.PrayerRoundsRemaining--;
-                if (character.Stats.PrayerRoundsRemaining <= 0)
-                {
-                    // Not by its row, which keeps the flag while a bonus copy is tracked: in a fight that copy ends after this count.
-                    character.Stats.PrayerActive = false;
-                    logCallback?.Invoke(CombatLogHelper.ConditionFaded(
-                        "🙏", character.Stats.CharacterName, "Prayer effect"));
-                    Debug.Log($"[Prayer] Expired on {character.Stats.CharacterName}");
-                }
-            }
-        }
+        CharacterStats stats = character.Stats;
+        TickClericFlag(character, SpellNames.PRAYER, stats.PrayerActive, ref stats.PrayerRoundsRemaining, "🙏", "Prayer effect", logCallback);
     }
 
     /// <summary>
-    /// Tick 4th-level cleric spell durations for a single character.
-    /// Handles Death Ward, Divine Power, Freedom of Movement, Spell Immunity,
-    /// Repel Vermin, and Neutralize Poison Immunity expiration.
+    /// The round boundary for the 4th-level cleric flags Death Ward, Divine Power, Freedom of Movement, Spell Immunity, Repel
+    /// Vermin and Neutralize Poison's immunity, by the same rule (<see cref="TickClericFlag"/>; SPL-058).
     /// </summary>
     /// <param name="character">The character whose durations to tick.</param>
     /// <param name="logCallback">Optional combat log callback.</param>
@@ -566,102 +589,13 @@ public static class EffectService
         CharacterController character, Action<string> logCallback = null)
     {
         if (character?.Stats == null) return;
-
-        // ── Death Ward ──
-        if (character.Stats.DeathWardActive)
-        {
-            if (character.Stats.DeathWardRoundsRemaining > 0)
-            {
-                character.Stats.DeathWardRoundsRemaining--;
-                if (character.Stats.DeathWardRoundsRemaining <= 0)
-                {
-                    SpellEffectEndings.End(SpellNames.DEATH_WARD, character);
-                    logCallback?.Invoke(CombatLogHelper.ConditionFaded(
-                        "🛡", character.Stats.CharacterName, "Death Ward"));
-                    Debug.Log($"[DeathWard] Expired on {character.Stats.CharacterName}");
-                }
-            }
-        }
-
-        // ── Divine Power ──
-        if (character.Stats.DivinePowerActive)
-        {
-            if (character.Stats.DivinePowerRoundsRemaining > 0)
-            {
-                character.Stats.DivinePowerRoundsRemaining--;
-                if (character.Stats.DivinePowerRoundsRemaining <= 0)
-                {
-                    SpellEffectEndings.End(SpellNames.DIVINE_POWER, character);
-                    logCallback?.Invoke(CombatLogHelper.ConditionFaded(
-                        "⚔", character.Stats.CharacterName, "Divine Power"));
-                    Debug.Log($"[DivinePower] Expired on {character.Stats.CharacterName}");
-                }
-            }
-        }
-
-        // ── Freedom of Movement ──
-        if (character.Stats.FreedomOfMovementActive)
-        {
-            if (character.Stats.FreedomOfMovementRoundsRemaining > 0)
-            {
-                character.Stats.FreedomOfMovementRoundsRemaining--;
-                if (character.Stats.FreedomOfMovementRoundsRemaining <= 0)
-                {
-                    SpellEffectEndings.End(SpellNames.FREEDOM_OF_MOVEMENT, character);
-                    logCallback?.Invoke(CombatLogHelper.ConditionFaded(
-                        "🦅", character.Stats.CharacterName, "Freedom of Movement"));
-                    Debug.Log($"[FreedomOfMovement] Expired on {character.Stats.CharacterName}");
-                }
-            }
-        }
-
-        // ── Spell Immunity ──
-        if (character.Stats.SpellImmunityActive)
-        {
-            if (character.Stats.SpellImmunityRoundsRemaining > 0)
-            {
-                character.Stats.SpellImmunityRoundsRemaining--;
-                if (character.Stats.SpellImmunityRoundsRemaining <= 0)
-                {
-                    SpellEffectEndings.End(SpellNames.SPELL_IMMUNITY, character);
-                    logCallback?.Invoke(CombatLogHelper.ConditionFaded(
-                        "🛡🔮", character.Stats.CharacterName, "Spell Immunity"));
-                    Debug.Log($"[SpellImmunity] Expired on {character.Stats.CharacterName}");
-                }
-            }
-        }
-
-        // ── Repel Vermin ──
-        if (character.Stats.RepelVerminActive)
-        {
-            if (character.Stats.RepelVerminRoundsRemaining > 0)
-            {
-                character.Stats.RepelVerminRoundsRemaining--;
-                if (character.Stats.RepelVerminRoundsRemaining <= 0)
-                {
-                    SpellEffectEndings.End(SpellNames.REPEL_VERMIN, character);
-                    logCallback?.Invoke(CombatLogHelper.ConditionFaded(
-                        "🐛", character.Stats.CharacterName, "Repel Vermin"));
-                    Debug.Log($"[RepelVermin] Expired on {character.Stats.CharacterName}");
-                }
-            }
-        }
-
-        // ── Neutralize Poison Immunity ──
-        if (character.Stats.NeutralizePoisonImmunityActive)
-        {
-            if (character.Stats.NeutralizePoisonImmunityRoundsRemaining > 0)
-            {
-                character.Stats.NeutralizePoisonImmunityRoundsRemaining--;
-                if (character.Stats.NeutralizePoisonImmunityRoundsRemaining <= 0)
-                {
-                    SpellEffectEndings.End(SpellNames.NEUTRALIZE_POISON, character);
-                    logCallback?.Invoke(CombatLogHelper.ConditionFaded(
-                        "🌿", character.Stats.CharacterName, "poison immunity"));
-                    Debug.Log($"[NeutralizePoison] Immunity expired on {character.Stats.CharacterName}");
-                }
-            }
-        }
+        CharacterStats stats = character.Stats;
+        TickClericFlag(character, SpellNames.DEATH_WARD, stats.DeathWardActive, ref stats.DeathWardRoundsRemaining, "🛡", "Death Ward", logCallback);
+        TickClericFlag(character, SpellNames.DIVINE_POWER, stats.DivinePowerActive, ref stats.DivinePowerRoundsRemaining, "⚔", "Divine Power", logCallback);
+        TickClericFlag(character, SpellNames.FREEDOM_OF_MOVEMENT, stats.FreedomOfMovementActive, ref stats.FreedomOfMovementRoundsRemaining, "🦅", "Freedom of Movement", logCallback);
+        TickClericFlag(character, SpellNames.SPELL_IMMUNITY, stats.SpellImmunityActive, ref stats.SpellImmunityRoundsRemaining, "🛡🔮", "Spell Immunity", logCallback);
+        TickClericFlag(character, SpellNames.REPEL_VERMIN, stats.RepelVerminActive, ref stats.RepelVerminRoundsRemaining, "🐛", "Repel Vermin", logCallback);
+        TickClericFlag(character, SpellNames.NEUTRALIZE_POISON, stats.NeutralizePoisonImmunityActive, ref stats.NeutralizePoisonImmunityRoundsRemaining, "🌿", "poison immunity", logCallback);
     }
 
     // ═══════════════════════════════════════════════════════════════════

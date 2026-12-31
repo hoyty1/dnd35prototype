@@ -89,7 +89,7 @@ public partial class GameManager
         }
 
         target.Stats.FreedomOfMovementActive = true;
-        target.Stats.FreedomOfMovementRoundsRemaining = durationRounds;
+        target.Stats.FreedomOfMovementRoundsRemaining = EffectService.TrackedRoundsLeft(statusMgr, SpellNames.FREEDOM_OF_MOVEMENT, durationRounds); // a running copy that lasts longer is kept
 
         CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("🦅✨", $"Freedom of Movement! {PartyLog.Who(caster, casterName)} grants {PartyLog.Who(target, targetName)} freedom from movement restrictions for {durationRounds} rounds."));
         Debug.Log($"[FreedomOfMovement] {casterName} -> {targetName}: duration {durationRounds} rounds");

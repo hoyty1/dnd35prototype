@@ -45,7 +45,7 @@ public static class SpellEffectEndings
         [SpellNames.FALSE_LIFE] = EndFalseLife,
         [SpellNames.SPECTRAL_HAND] = c => c.RemoveSpectralHandEffect(),
 
-        // The cleric's flags with a counter of their own (EffectService.TickClericSpell2/3/4Durations)
+        // The cleric's flags with a counter, which mirrors the tracked effect (EffectService.TickClericSpell2/3/4Durations)
         [SpellNames.DEATH_KNELL] = c => EffectService.ClearClericSpell2Flags(c.Stats, SpellNames.DEATH_KNELL, reverseDeathKnellStr: false), // its Strength is the effect's own
         [SpellNames.SILENCE] = c => EffectService.ClearClericSpell2Flags(c.Stats, SpellNames.SILENCE, reverseDeathKnellStr: false),
         [SpellNames.ALIGN_WEAPON] = c => EffectService.ClearClericSpell2Flags(c.Stats, SpellNames.ALIGN_WEAPON, reverseDeathKnellStr: false),
@@ -188,8 +188,7 @@ public static class SpellEffectEndings
     /// <summary>The flag stands for an ally's share. A foe's penalty is the same spell (PHB p.264), so its end leaves the flag while a bonus copy runs.</summary>
     private static void EndPrayer(CharacterController c)
     {
-        StatusEffectManager effects = c.StatusEffectManager;
-        if (effects != null && effects.ActiveEffects.Exists(e => e != null && e.Spell != null && e.Spell.SpellId == SpellNames.PRAYER && e.AppliedAttackBonus > 0))
+        if (EffectService.FlagCopy(c.StatusEffectManager, SpellNames.PRAYER) != null)
             return;
         c.Stats.PrayerActive = false;
         c.Stats.PrayerRoundsRemaining = 0;

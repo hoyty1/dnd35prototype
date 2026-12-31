@@ -50,7 +50,7 @@ public partial class GameManager
 
         // Grant immunity
         target.Stats.NeutralizePoisonImmunityActive = true;
-        target.Stats.NeutralizePoisonImmunityRoundsRemaining = durationRounds;
+        target.Stats.NeutralizePoisonImmunityRoundsRemaining = EffectService.TrackedRoundsLeft(statusMgr, SpellNames.NEUTRALIZE_POISON, durationRounds); // a running copy that lasts longer is kept
 
         string curedMsg = wasPoisoned ? " Poison cured!" : "";
         CombatUI?.ShowCombatLog(CombatLogHelper.Success("🌿✨", $"Neutralize Poison! {PartyLog.Who(caster, casterName)} neutralizes poison on {PartyLog.Who(target, targetName)}.{curedMsg} Poison immunity for {durationRounds} rounds."));

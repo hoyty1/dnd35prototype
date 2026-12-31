@@ -6560,9 +6560,9 @@ public partial class GameManager
 
     /// <summary>
     /// Tick the spell durations of a single character whose duration anchor passes <paramref name="ticksForAnchor"/>.
-    /// The spell trackers kept outside StatusEffectManager (EffectService energy and debuff effects, item spells, the
-    /// cleric spell counters) have no anchor and tick only at the round boundary (<paramref name="roundBoundary"/>;
-    /// SPL-032). Returns true when an effect expired.
+    /// The spell trackers kept outside StatusEffectManager (EffectService energy and debuff effects, item spells, a cleric
+    /// spell's flag that has no tracked effect) have no anchor and tick only at the round boundary
+    /// (<paramref name="roundBoundary"/>; SPL-032). Returns true when an effect expired.
     /// </summary>
     private bool TickCharacterSpellDurations(CharacterController character, Func<CharacterController, bool> ticksForAnchor, bool roundBoundary)
     {
@@ -6714,7 +6714,7 @@ public partial class GameManager
 
         TickCharacterItemSpellDurations(character);
 
-        // Tick custom cleric spell duration counters (level 2, SPL-003; level 3 + level 4)
+        // The counters of the cleric spells' flags (level 2, SPL-003; levels 3 and 4, SPL-058) mirror their tracked effects.
         TickClericSpell2Durations(character);
         TickClericSpell3Durations(character);
         TickClericSpell4Durations(character);

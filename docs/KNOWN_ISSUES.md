@@ -32,7 +32,7 @@ Entries per section:
 | [Runtime loop and core](issues/CORE.md) | CORE | 0 | 5 | 28 | 33 | CORE-047 |
 | [Combat](issues/CMB.md) | CMB | 0 | 52 | 218 | 270 | CMB-451 |
 | [Grid and movement](issues/GRID.md) | GRID | 0 | 12 | 30 | 42 | GRID-063 |
-| [Spells and metamagic](issues/SPL.md) | SPL | 0 | 130 | 317 | 447 | SPL-582 |
+| [Spells and metamagic](issues/SPL.md) | SPL | 0 | 129 | 318 | 447 | SPL-583 |
 | [Characters, feats and classes](issues/CHR.md) | CHR | 0 | 58 | 140 | 198 | CHR-270 |
 | [Creatures, templates and summoning](issues/CRE.md) | CRE | 0 | 224 | 168 | 392 | CRE-487 |
 | [Encounters](issues/ENC.md) | ENC | 0 | 16 | 40 | 56 | ENC-068 |
@@ -40,7 +40,7 @@ Entries per section:
 | [AI](issues/AI.md) | AI | 0 | 6 | 74 | 80 | AI-134 |
 | [UI](issues/UI.md) | UI | 0 | 3 | 68 | 71 | UI-079 |
 | [Tests](issues/TST.md) | TST | 0 | 1 | 40 | 41 | TST-065 |
-| **All** | | 0 | 621 | 1463 | 2084 | |
+| **All** | | 0 | 620 | 1464 | 2084 | |
 
 ## Top issues
 
