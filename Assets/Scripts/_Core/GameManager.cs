@@ -540,6 +540,7 @@ public partial class GameManager : MonoBehaviour
         // EconomyService changes the campaign's gold; wire its event back to GameManager's legacy event.
         _economyService.OnGoldChanged += gold => OnGoldChanged?.Invoke(gold);
         BeginSession(SessionMode.Skirmish); // game start; the start menu may begin another
+        ListenToClock();
 
         // ── New extracted services ──
         _summoningService ??= gameObject.GetComponent<SummoningService>() ?? gameObject.AddComponent<SummoningService>();
@@ -2134,13 +2135,6 @@ public partial class GameManager : MonoBehaviour
     {
         DiseaseDatabase.Initialize();
         PoisonDatabase.Initialize();
-    }
-
-    /// <summary>Delegates to <see cref="EffectService.ProcessDailyEffects"/>.</summary>
-    public void ProcessDailyEffects()
-    {
-        EffectService.ProcessDailyEffects(GetAllCharacters());
-        UpdateAllStatsUI();
     }
 
     private InputService.InputMode ResolveInputMode()
@@ -3769,9 +3763,6 @@ public partial class GameManager : MonoBehaviour
         // Keep Turn Undead tracker table aligned with condition expiration.
         PruneTurnUndeadTrackers();
         LogOngoingTurnUndeadStatusAtRoundStart();
-
-        if (round > 0 && round % SpellDurationRules.RoundsPerDay == 0)
-            ProcessDailyEffects();
     }
 
     /// <summary>

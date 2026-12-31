@@ -855,25 +855,7 @@ public static class RingActivationManager
         {
             ring.RingDjinniSummoned = false;
         }
-
-        // Ring of Regeneration: apply hourly healing (simulated 8 hours of rest = 8× heal)
-        if (ring.RingHasRegeneration)
-        {
-            var regenEffect = wearer.GetComponent<RegenerationEffect>();
-            if (regenEffect != null)
-            {
-                // Rest = 8 hours, so apply 8 hourly heals
-                int totalHealed = 0;
-                for (int hour = 0; hour < 8; hour++)
-                {
-                    totalHealed += regenEffect.ApplyHourlyRegeneration();
-                }
-                if (totalHealed > 0 && GameManager.Instance != null)
-                {
-                    GameManager.Instance.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"💍 {PartyLog.Who(wearer, wearer.Stats?.CharacterName)}'s Ring of Regeneration heals {totalHealed} HP during rest."));
-                }
-            }
-        }
+        // A Ring of Regeneration heals by the hour, resting or not: TimePassage.PassHour.
     }
 
     // ════════════════════════════════════════════════════

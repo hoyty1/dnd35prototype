@@ -6476,23 +6476,25 @@ public partial class GameManager
         if (all == null)
             return;
         for (int i = 0; i < all.Count; i++)
-        {
-            CharacterController c = all[i];
-            CommandUndeadEffectData link = ControlWardRules.TickControlLink(c, ticksForAnchor);
+            TickControlLink(all[i], ticksForAnchor);
+    }
 
-            // A ward that ended, however it ended, lets the control it suppressed take hold again: logged once (R15).
-            if (c != null && ControlWardRules.HasSuppressedControl(c, GetActiveConditions(c)))
-                _controlSuppressedByWard.Add(c);
-            else if (c != null && _controlSuppressedByWard.Remove(c))
-                LogControlResumedAfterWard(c);
+    private void TickControlLink(CharacterController c, Func<CharacterController, bool> ticksForAnchor)
+    {
+        CommandUndeadEffectData link = ControlWardRules.TickControlLink(c, ticksForAnchor);
 
-            if (link == null)
-                continue;
+        // A ward that ended, however it ended, lets the control it suppressed take hold again: logged once (R15).
+        if (c != null && ControlWardRules.HasSuppressedControl(c, GetActiveConditions(c)))
+            _controlSuppressedByWard.Add(c);
+        else if (c != null && _controlSuppressedByWard.Remove(c))
+            LogControlResumedAfterWard(c);
 
-            string controllerName = link.Caster != null && link.Caster.Stats != null ? link.Caster.Stats.CharacterName : link.CasterName;
-            if (c.Stats != null)
-                CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"{link.SourceName} expires: {PartyLog.Who(c)} is no longer under {PartyLog.Who(link.Caster, controllerName)}'s control."));
-        }
+        if (link == null)
+            return;
+
+        string controllerName = link.Caster != null && link.Caster.Stats != null ? link.Caster.Stats.CharacterName : link.CasterName;
+        if (c.Stats != null)
+            CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"{link.SourceName} expires: {PartyLog.Who(c)} is no longer under {PartyLog.Who(link.Caster, controllerName)}'s control."));
     }
 
     /// <summary>
@@ -6541,32 +6543,36 @@ public partial class GameManager
         var allCharacters = GetAllLivingCharacters();
 
         foreach (var character in allCharacters)
+            TickAlignmentDetection(character);
+    }
+
+    private void TickAlignmentDetection(CharacterController character)
+    {
+        if (character == null || !character.HasActiveAlignmentDetection) return;
+
+        // Update scan with progressive detail (round 1/2/3+)
+        UpdateAlignmentDetectionForRound(character);
+
+        // Tick duration down; remove if expired
+        string detSpellName = character.ActiveAlignmentDetectionEffect?.SpellDisplayName ?? "Detection";
+        bool expired = character.TickAlignmentDetectionDuration();
+        if (expired)
         {
-            if (character == null || !character.HasActiveAlignmentDetection) continue;
-
-            // Update scan with progressive detail (round 1/2/3+)
-            UpdateAlignmentDetectionForRound(character);
-
-            // Tick duration down; remove if expired
-            string detSpellName = character.ActiveAlignmentDetectionEffect?.SpellDisplayName ?? "Detection";
-            bool expired = character.TickAlignmentDetectionDuration();
-            if (expired)
-            {
-                CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"{detSpellName} expires on {PartyLog.Who(character)}."));
-                ClearDetectionHighlights();
-            }
+            CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"{detSpellName} expires on {PartyLog.Who(character)}."));
+            ClearDetectionHighlights();
         }
     }
 
     /// <summary>
     /// Tick the spell durations of a single character whose duration anchor passes <paramref name="ticksForAnchor"/>.
     /// The spell trackers kept outside StatusEffectManager (EffectService energy and debuff effects, item spells, a cleric
-    /// spell's flag that has no tracked effect) have no anchor and tick only at the round boundary
-    /// (<paramref name="roundBoundary"/>; SPL-032). Returns true when an effect expired.
+    /// spell's flag that has no tracked effect, a wild shape) have no anchor and tick only at the round boundary
+    /// (<paramref name="roundBoundary"/>; SPL-032). Returns true when an effect expired. Whether the creature is in the fight
+    /// is the caller's question: time passes for a party member who is not on the field too (TickRoundOutsideFight).
     /// </summary>
     private bool TickCharacterSpellDurations(CharacterController character, Func<CharacterController, bool> ticksForAnchor, bool roundBoundary)
     {
-        if (!IsActiveCombatant(character) || character.Stats.IsDead)
+        if (character == null || character.Stats == null || character.Stats.IsDead)
             return false;
         bool anyExpired = false;
         var statusMgr = character.StatusEffectManager;
@@ -6711,6 +6717,8 @@ public partial class GameManager
         EffectService.TickResistEnergyEffects(character, logCb);
         EffectService.TickProtectionFromEnergyEffects(character, logCb);
         EffectService.TickDebuffEffects(character, logCb);
+        EffectService.TickFalseLifeRecord(character, logCb); // Vampiric Touch's (SPL-484)
+        WildShapeRules.TickRound(character, logCb);
 
         TickCharacterItemSpellDurations(character);
 

@@ -169,7 +169,8 @@ namespace Tests.Scenarios
                 yield return "between the fights " + foe.Stats?.CharacterName + " stands on the map";
             foreach (NPCDefinition def in NPCDatabase.AllNPCs.Where(d => d.Id.StartsWith("spawn_", StringComparison.Ordinal)))
                 yield return "between the fights " + def.Id + " is in the creature list";
-            List<string> log = gm.CombatUI.GetComponent<CombatLogPanel>().GetAllMessages();
+            // The end of a spell may name its caster, one of the foes just beaten ("Ray of Enfeeblement expires ... (source: ...)").
+            List<string> log = gm.CombatUI.GetComponent<CombatLogPanel>().GetAllMessages().Where(line => !line.Contains("⏱")).ToList();
             IEnumerable<string> names = gm.Campaign.NextDay.Fights.SelectMany(f => HeldEncounterTruth.Look(f).Definitions.Select(d => d.Name).Append(f.Definition.Name))
                 .Concat(gm.NPCs.Where(n => n != null && n.Stats != null).Select(n => n.Stats.CharacterName))
                 .Select(n => n.Split('#')[0].Trim()).Distinct();

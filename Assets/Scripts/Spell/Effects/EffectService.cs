@@ -708,27 +708,24 @@ public static class EffectService
     }
 
     // ═══════════════════════════════════════════════════════════════════
-    //  DAILY EFFECTS
+    //  TEMPORARY HIT POINTS WITHOUT A TRACKED EFFECT
     // ═══════════════════════════════════════════════════════════════════
 
     /// <summary>
-    /// Apply once-per-day disease progression and natural ability damage recovery.
-    /// Can be called by rest/day systems; also auto-called every 14,400 rounds.
+    /// True when nothing but its own count ends <paramref name="record"/>: Vampiric Touch's temporary hit points, which last an
+    /// hour (PHB p.298; SPL-484). False Life's end with the spell's tracked effect (<see cref="SpellEffectEndings"/>).
     /// </summary>
-    /// <param name="allCharacters">All living characters to process.</param>
-    public static void ProcessDailyEffects(List<CharacterController> allCharacters)
+    internal static bool RunsOutAlone(CharacterController character, FalseLifeEffectData record)
+        => record != null && record.DurationRemainingRounds > 0 && FindTrackedEffect(character.StatusEffectManager, record.SourceSpellId) == null;
+
+    /// <summary>One round for a record that <see cref="RunsOutAlone"/>; at its end the points that are left go.</summary>
+    public static void TickFalseLifeRecord(CharacterController character, Action<string> logCallback = null)
     {
-        if (allCharacters == null || allCharacters.Count == 0)
+        FalseLifeEffectData record = character != null ? character.ActiveFalseLifeEffect : null;
+        if (!RunsOutAlone(character, record) || --record.DurationRemainingRounds > 0)
             return;
-
-        foreach (CharacterController character in allCharacters)
-        {
-            if (character == null || character.Stats == null || character.Stats.IsDead)
-                continue;
-
-            character.ProcessDiseaseEffectsDaily();
-            character.HealAbilityDamageDaily(1, "Daily recovery");
-        }
+        character.RemoveFalseLifeEffect();
+        logCallback?.Invoke(CombatLogHelper.Expired("⏱", $"The temporary hit points of {PartyLog.Who(character)}'s {record.SourceName} are gone."));
     }
 
     // ═══════════════════════════════════════════════════════════════════

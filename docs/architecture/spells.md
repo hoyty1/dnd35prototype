@@ -233,6 +233,7 @@ TurnService.OnNewRound -> GameManager.OnNewRound (_Core/GameManager.cs)
       expiry if-chain: per-spell log lines (the side state ended in RemoveEffect; Mirror Image alone ends here)
       sync if-chain: copy RemainingRounds into CharacterController *EffectData objects
       EffectService.TickResistEnergyEffects / TickProtectionFromEnergyEffects / TickDebuffEffects
+      EffectService.TickFalseLifeRecord (Vampiric Touch's hour), WildShapeRules.TickRound (since gameplay loop step 29)
       TickCharacterItemSpellDurations
       TickClericSpell2Durations, TickClericSpell3Durations, TickClericSpell4Durations
     TickAllAlignmentDetectionDurations
@@ -243,13 +244,43 @@ TurnService.OnNewRound -> GameManager.OnNewRound (_Core/GameManager.cs)
 Turn start: OnTurnStarted -> TickDomainPowerDurations
             OnTurnStarted -> BeginCombatantTurn (TurnStart.cs, every creature, before the skip gate)
                           -> HandleFlamingSphereTurnStart, ApplyMelfsAcidArrowTurnStartDamage (DealDamage)
+Outside a fight: CampaignClock.Advanced -> TimePassage.PassRounds -> GameManager.TickRoundOutsideFight (see "Every count of rounds")
 ```
 
-**Side state and its end.** Many spells keep state beside their tracked effect: flags and numbers on `CharacterStats` (Haste's and Slow's modifiers, Fire Shield, Death Ward, Divine Power, Silence, Prayer, Magic Vestment and others), a record on `CharacterController` (the `Active*Effect` properties), a link (Shield Other) or an area around the creature (Magic Circle, Invisibility Sphere, Invisibility Purge, Globe of Invulnerability). Since gameplay loop step 27 (2026-12-30, SPL-058) one table ends it: `SpellEffectEndings` (`Spell/Components/SpellEffectEndings.cs`), spell id to `Action<CharacterController>`. `StatusEffectManager.RemoveEffect` runs the row when the spell's last copy leaves the creature, so its time, a dispel, the end of concentration, a dismissal and the rest all leave the same: nothing (PHB p.176, p.223). When you add a spell with side state, add a row; no other list needs it. What `AddEffect` applies by itself (the ledger, sizes, Fly, Rage, the invisibility records, an attribute enhancement with its hit points) `RemoveEffect` reverses by itself (`ReverseStatModifications`, `ApplySpellSpecificAdjustments(effect, applying: false)`).
+### Every count of rounds
+
+Durations are real time (PHB p.176), so what the campaign's clock passes outside a fight is taken off them (gameplay loop step 29, 2026-12-31). `TimePassage.PassRounds` (`Campaign/TimePassage.cs`) asks `RoundCounters` (`Campaign/RoundCounters.cs`) for every count on the living members of the party, wherever they are, on all the party's gear and on the areas around creatures. It takes all but one of the rounds to the next end off each of them at once and plays the last one as a round, `GameManager.TickRoundOutsideFight` (`_Core/GameManager.TimePassage.cs`), and so on until the time is over. So a day passes in a few played rounds, every end runs where it runs in a fight, with its own line in the log, and two ends come in their order. A count of -1 (no end) or -2 (held by concentration) is left alone. The clock's events are the only callers (`GameManager.ListenToClock`); a fight ticks its own rounds as above and never calls it.
+
+**A new count of rounds needs its line in `RoundCounters`, its tick in `TickRoundOutsideFight` (or in a method that it calls) and a case in `TimePassageTests`.** `RoundCounterLintTests` finds every place in the code that takes a round off something, and every field of `CharacterStats` that holds rounds, and fails until a new one is sorted.
+
+| Count | Where | In a fight it runs at |
+|---|---|---|
+| Tracked spells | `ActiveSpellEffect.RemainingRounds` | the count of the creature that acted when it began, else the round boundary |
+| Conditions | `StatusEffect.RemainingRounds`; the payloads' own numbers only repeat it | the same |
+| Control links | `CommandUndeadEffectData.DurationRemainingRounds` | the same |
+| Resist Energy, Protection from Energy, Ray of Enfeeblement, Touch of Idiocy | `EffectService.Tick...` | round boundary |
+| Vampiric Touch's temporary hit points | `FalseLifeEffectData.DurationRemainingRounds`, where no tracked effect holds the record | round boundary |
+| Spells on items | `ItemSpellEffect.RemainingRounds`; outside a fight also in the stash, on the dead and on gear melded into a wild shape (SPL-586) | round boundary |
+| The ten cleric flags | `CharacterStats....RoundsRemaining`, where no tracked effect holds the flag up | round boundary |
+| Emanations | `EmanationEffectData.RemainingRounds` | round boundary |
+| Wild shape | `WildShapeState.DurationRounds` | round boundary |
+| Rage | `CharacterStats.RageRoundsRemaining` | the creature's count |
+| Bardic music, each ally's rounds since he heard it too | `BardicMusicData`; no round is jumped over | the bard's count |
+| Strength and travel domain | `StrengthDomainBonusRounds`, `TravelDomainFreedomRounds` | the creature's turn start |
+| Recharge of a breath or a ranged special attack, a terrain power | `CharacterController.TickTurnCooldowns` | the creature's turn start |
+| Acid arrow, bleeding, regeneration | no round is jumped over | the creature's turn start |
+| Detections | no round is jumped over (SPL-174) | round boundary |
+| True Strike | `TrueStrikeEffect`; one round outside a fight ends it (SPL-585) | the end of the caster's turn |
+
+Not counted outside a fight: what lies on the map (areas, winds, grease, a burning web, flaming spheres) and summoned creatures, which go with the battlefield; a poison's second save, which is made when the fight ends; numbers that only repeat a tracked effect (Haste, Slow, Fire Shield, invisibility and others, which the sync if-chain sets at the next tick); and counts that nothing in play reaches (boots of speed ITM-019 and ITM-021, specific items ITM-025, `WildShapeData` CHR-048, the later attacks of Spiritual Weapon SPL-043).
+
+### What a spell keeps beside its tracked effect
+
+Many spells keep state beside their tracked effect: flags and numbers on `CharacterStats` (Haste's and Slow's modifiers, Fire Shield, Death Ward, Divine Power, Silence, Prayer, Magic Vestment and others), a record on `CharacterController` (the `Active*Effect` properties), a link (Shield Other) or an area around the creature (Magic Circle, Invisibility Sphere, Invisibility Purge, Globe of Invulnerability). Since gameplay loop step 27 (2026-12-30, SPL-058) one table ends it: `SpellEffectEndings` (`Spell/Components/SpellEffectEndings.cs`), spell id to `Action<CharacterController>`. `StatusEffectManager.RemoveEffect` runs the row when the spell's last copy leaves the creature, so its time, a dispel, the end of concentration, a dismissal and the rest all leave the same: nothing (PHB p.176, p.223). When you add a spell with side state, add a row; no other list needs it. What `AddEffect` applies by itself (the ledger, sizes, Fly, Rage, the invisibility records, an attribute enhancement with its hit points) `RemoveEffect` reverses by itself (`ReverseStatModifications`, `ApplySpellSpecificAdjustments(effect, applying: false)`).
 
 - **The tracked effect first, then the fields.** A new casting that replaces a running one removes the old copy inside `AddEffect`, and its row runs there; a handler that set its fields before that would lose them. A caller that adds the effect without the handler (a potion, a scroll or wand used outside the cast core, a staff; ITM-080) sets no fields and passes `sideStateGoesOn: true`: the running copy's fields, records and areas go on under the copy that replaces it and end with that one.
 - **A row writes no log line and may run with nothing left to end.** The lines of an expiry are in `TickCharacterSpellDurations`, those of a dispel in `DispelMagicService`. A row that takes back an amount asks its flag first (Divine Power).
-- **Without a row, on purpose:** Mirror Image (its figures end with a log line: the expiry branch, `MirrorImageRules.End`), Imbue with Spell Ability (the link lasts until its spells are cast), Bestow Curse (its curse is not the effect's to end, PHB p.203; `CurseTracker` holds it, and an ability penalty is there as long as its record), Ghoul Touch (its condition has its own duration, CMB-034). `Tests.Magic.SpellEffectEndingsTests` scans the spell code and fails on a new field without a row or a reason.
+- **Without a row, on purpose:** Mirror Image (its figures end with a log line: the expiry branch, `MirrorImageRules.End`), Imbue with Spell Ability (the link lasts until its spells are cast), Bestow Curse (its curse is not the effect's to end, PHB p.203; `CurseTracker` holds it, and an ability penalty is there as long as its record), Ghoul Touch and Scare (their condition has its own duration, CMB-034, and their record ends with it, `CharacterController.DropFearAndParalysisRecordsFor`). `Tests.Magic.SpellEffectEndingsTests` scans the spell code and fails on a new field without a row or a reason.
 
 | Route | Code |
 |---|---|

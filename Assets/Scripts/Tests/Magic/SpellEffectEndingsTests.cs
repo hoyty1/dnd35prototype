@@ -96,8 +96,8 @@ public static class SpellEffectEndingsTests
         ["ActiveEnfeeblementEffect"] = "no tracked effect: it ends with its condition",
         ["ActiveTouchOfIdiocyEffect"] = "no tracked effect: it ends with its condition",
         ["ActiveBlindnessDeafnessEffect"] = "no tracked effect: it ends with its condition (SPL-523)",
-        ["ActiveScareEffect"] = "no tracked effect: it stands for a condition with a duration of its own",
-        ["ActiveGhoulTouchEffect"] = "it stands for the Paralyzed condition, which has a duration of its own (CMB-034)",
+        ["ActiveScareEffect"] = "no tracked effect: it stands for a condition with a duration of its own, and ends with it (step 29)",
+        ["ActiveGhoulTouchEffect"] = "it stands for the Paralyzed condition, which has a duration of its own (CMB-034), and ends with it (step 29)",
         ["ActiveCommandUndeadEffect"] = "no tracked effect: the control link has a clock of its own (SPL-140)",
     };
 

@@ -18,6 +18,9 @@ namespace Tests.Scenarios
         private readonly DayPolicy _days;
         private Action<bool> _gate;
 
+        /// <summary>Runs when the after-fight stages are over, before the game goes on to the encounter list or the campaign's next stage.</summary>
+        public Action BeforeWhatFollows;
+
         /// <param name="days">Null in the skirmish.</param>
         public HarnessPostFightDecider(bool campaign, bool fullRest = true, DayPolicy days = null)
         {
@@ -59,6 +62,7 @@ namespace Tests.Scenarios
 
         public void OnFinished(GameManager gm, PostFightContext ctx)
         {
+            BeforeWhatFollows?.Invoke();
             FightDay day = _days != null ? gm.Campaign.NextDay : null;
             // The next day is rolled only after a day's last fight. GoOnAfterFight counts this one, so it is not in Fought yet.
             if (day == null || day.Fought + 1 < day.Fights.Count)

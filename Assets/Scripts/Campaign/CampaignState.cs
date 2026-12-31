@@ -48,7 +48,7 @@ public sealed class CampaignState
 
     /// <summary>The time. It is started over with the campaign, never replaced, so whoever listens to it may stay.</summary>
     public CampaignClock Clock = new CampaignClock();
-    /// <summary>The last dawn that was handled, as a time of the campaign's clock; -1 before the first (steps 29 and 37 fill it).</summary>
+    /// <summary>The last dawn that was handled, as a time of the campaign's clock; -1 before the first (GameManager.ListenToClock).</summary>
     public long LastDawn = -1;
 
     /// <summary>

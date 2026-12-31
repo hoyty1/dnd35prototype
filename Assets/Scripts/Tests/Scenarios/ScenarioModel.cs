@@ -250,9 +250,10 @@ namespace Tests.Scenarios
     /// <summary>
     /// What a campaign's party keeps between two fights (<see cref="CampaignSpec.Carry"/>). Fresh: the game's full rest after
     /// every fight (today's game). Day: the party carries on between the fights of one day and the full rest stands in for
-    /// the day off. CarryOn: nothing is given; breaks and days off run the real rules. No time passes between two fights before
-    /// gameplay loop step 29, so until then a spell or a rage goes on in the next fight where it stopped: a measurement in Day
-    /// or CarryOn means nothing yet.
+    /// the day off. CarryOn: nothing is given; breaks and days off run the real rules. The time that passes between two fights is
+    /// the campaign clock's (gameplay loop step 29): in campaign mode the breaks pass it, in the skirmish only a
+    /// <see cref="CampaignSpec.Break"/> that advances it. The run's carry= wins over the definition. Until step 36 CarryOn means
+    /// nothing: no rest renews a slot or a daily use.
     /// </summary>
     public enum LegCarry { Fresh, Day, CarryOn }
 

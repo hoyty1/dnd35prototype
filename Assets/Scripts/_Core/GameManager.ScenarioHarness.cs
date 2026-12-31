@@ -502,6 +502,15 @@ public partial class GameManager
     /// <summary>The aftermath of a won fight alone (RunAftermath, gameplay loop step 28), with nothing to loot.</summary>
     internal void Harness_RunAftermath() => RunAftermath(new PostFightContext());
 
+    /// <summary>The durations that a fight's round boundary ticks (OnNewRound), without the rest of a new round.</summary>
+    internal void Harness_TickRoundBoundary()
+    {
+        TickAllSpellDurations(TicksAtRoundBoundary, roundBoundary: true);
+        TickControlLinkDurations(TicksAtRoundBoundary);
+        _conditionService?.OnRoundBoundary(TicksAtRoundBoundary);
+        TickEmanations();
+    }
+
     /// <summary>The way to the next fight without a rest (LeaveFieldWithoutRest).</summary>
     internal void Harness_LeaveFieldWithoutRest() => LeaveFieldWithoutRest();
 

@@ -181,12 +181,13 @@ public partial class GameManager
 
     /// <summary>
     /// What happens to the party between the last blow and the looting (gameplay loop step 28; the minute after the fight comes
-    /// with step 31): the states of the fight end, the links to the creatures of this fight are cut, crossbows are loaded and
+    /// with step 31): the hours it crossed are worked off (step 29), the states of the fight end, the links to the creatures of this fight are cut, crossbows are loaded and
     /// the party's own gear is picked up. The enemies stay as they are, but for a grapple or a feint they shared.
     /// </summary>
     private void RunAftermath(PostFightContext ctx)
     {
         ctx.AftermathRan = true;
+        Campaign.Clock.ReportFightTime(); // the hours and the dawn that fell inside the fight; its rounds the fight has ticked itself
         List<CharacterController> party = PCs.Where(IsMemberOnField).ToList();
         BardicMusicRules.EndAllPerformances(party); // the songs, and what lingers of them in the party (PHB p.29)
         foreach (CharacterController member in party)

@@ -92,6 +92,12 @@ namespace Tests.Scenarios
         /// decision W10; gameplay loop step 25). Other jobs ignore it.
         /// </summary>
         public bool FullBreaks;
+        /// <summary>
+        /// carry=fresh|day|carryon: what the party of a campaign keeps between two fights (LegCarry; gameplay loop step 29), over its
+        /// scenario's own; the campaign's checks, which are written for that one, are then skipped. Null: the scenario's. Other
+        /// jobs ignore it.
+        /// </summary>
+        public LegCarry? Carry;
 
         public const float DefaultWallCapSeconds = 120f;
 
@@ -145,6 +151,15 @@ namespace Tests.Scenarios
                     case "break":
                         if (val != "full" && val != "none") { error = "break must be full or none"; return null; }
                         o.FullBreaks = val == "full";
+                        break;
+                    case "carry":
+                        switch (val.ToLowerInvariant())
+                        {
+                            case "fresh": o.Carry = LegCarry.Fresh; break;
+                            case "day": o.Carry = LegCarry.Day; break;
+                            case "carryon": o.Carry = LegCarry.CarryOn; break;
+                            default: error = "carry must be fresh, day or carryon"; return null;
+                        }
                         break;
                     case "sweep":
                         if (!int.TryParse(val, out int sw) || sw < 1 || sw > 200) { error = "sweep must be 1-200"; return null; }
@@ -255,7 +270,8 @@ namespace Tests.Scenarios
                + (Legs.HasValue ? ";legs=" + Legs : "")
                + (PostFight != PostFightMode.Windows ? ";postfight=policy" : "")
                + (Multiclass != null ? ";multiclass=" + Multiclass : "")
-               + (FullBreaks ? ";break=full" : "");
+               + (FullBreaks ? ";break=full" : "")
+               + (Carry.HasValue ? ";carry=" + Carry.Value.ToString().ToLowerInvariant() : "");
 
         /// <summary>The playback a job runs with: the playback= option, else timed in watch mode and instant otherwise.</summary>
         public PlaybackMode PlaybackFor(string mode) => Playback ?? (mode == "watch" ? PlaybackMode.Timed : PlaybackMode.Instant);
@@ -900,7 +916,7 @@ namespace Tests.Scenarios
                         };
                         if (def.Campaign != null)
                         {
-                            var campaign = new CampaignRun(def, seed, rep, options.Legs, options.FullBreaks);
+                            var campaign = new CampaignRun(def, seed, rep, options.Legs, options.FullBreaks, options.Carry);
                             campaign.Enter(job, campaign.NextLeg(null, def.Campaign.StartLevel));
                         }
                         Jobs.Add(job);
@@ -1541,7 +1557,10 @@ namespace Tests.Scenarios
         public const string LegFileName = "leg.txt";
 
         private static List<HeroRecord> PartyNow(ScenarioJob job)
-            => job.Def.Actors.Where(a => a.Source.IsPcSlot && job.Ctx.Actors.ContainsKey(a.Key)).Select(a => HeroRecord.Of(a.Key, job.Ctx.Actors[a.Key])).ToList();
+            => PartyControllers(job).Select(p => HeroRecord.Of(p.Key, p.Value)).ToList();
+
+        private static List<KeyValuePair<string, CharacterController>> PartyControllers(ScenarioJob job)
+            => job.Def.Actors.Where(a => a.Source.IsPcSlot && job.Ctx.Actors.ContainsKey(a.Key)).Select(a => new KeyValuePair<string, CharacterController>(a.Key, job.Ctx.Actors[a.Key])).ToList();
 
         /// <summary>
         /// The world check before a later leg: what a clean world would not hold is a note and stays in the record, and a
@@ -1782,6 +1801,8 @@ namespace Tests.Scenarios
                     else if (record.Errors.Count == 0 && job.Leg.Number < campaign.MaxLegs)
                         Press("Break", () => campaign.Spec.Break?.Invoke(job.Leg));
                     record.HandedOver = PartyNow(job);
+                    record.CountersAfter = CounterRecord.Of(PartyControllers(job), gm);
+                    record.Errors.AddRange(CounterRecord.Problems(record.CountersBefore, record.CountersAfter));
                 }
             }
             record.GoldEnd = gm != null ? gm.PartyGold : 0;
@@ -1797,7 +1818,7 @@ namespace Tests.Scenarios
 
             var problems = new List<string>(record.Errors.Select(e => "between fights: " + e));
             if (CampaignRun.IsResult(stop) && campaign.ChecksSkipped > 0)
-                result.Notes.Add(campaign.ChecksSkipped + " campaign checks skipped: legs=" + campaign.MaxLegs + ", and they are written for " + campaign.Spec.MaxLegs);
+                result.Notes.Add(campaign.ChecksSkipped + " campaign checks skipped: " + campaign.MaxLegs + " legs, carry=" + campaign.Carry + ", and they are written for " + campaign.Spec.MaxLegs + ", " + campaign.Spec.Carry);
             else if (CampaignRun.IsResult(stop))
                 foreach (KeyValuePair<string, Func<CampaignRun, string>> check in campaign.Spec.Checks)
                 {
@@ -2309,6 +2330,8 @@ namespace Tests.Scenarios
             job.PostFight = job.Campaign == null ? new HarnessPostFightDecider(campaign: false)
                 : job.Options.PostFight == PostFightMode.Policy ? new PolicyPostFightDecider(() => RecordAfterLoot(job, gm), job.Campaign.RestsAfter(job.Leg), job.Campaign.Days)
                 : new HarnessPostFightDecider(campaign: true, fullRest: job.Campaign.RestsAfter(job.Leg), days: job.Campaign.Days);
+            if (job.Campaign != null)
+                job.PostFight.BeforeWhatFollows = () => job.LegRecord.CountersBefore = CounterRecord.Of(PartyControllers(job), gm);
             ScenarioHooks.PostFightDecider = job.PostFight;
             if (job.Campaign != null)
                 ScenarioHooks.LevelUpDecider = new CampaignPolicy(job.Options.Multiclass, line => job.LegRecord.LevelUps.Add(line));

@@ -180,12 +180,17 @@ namespace Tests.Scenarios
         /// Three fights against one goblin of 1 hit point, two to a day, in Day mode (gameplay loop step 8): between the fights
         /// of a day nobody rests, after the day's last one everybody does. In each fight the fighter loses 2 hit points and a
         /// dog is summoned, which goes with or without a rest. The cleric has one Shield of Faith a day: in the second fight she
-        /// has none left. Until time passes (step 29) the first one still runs then; the check on it changes there.
+        /// has none left, and the first one is over: it lasts a minute, and the break between the two fights is two hours of the
+        /// campaign's clock (step 29). The fighter's 3 nonlethal damage heals in it, 1 an hour.
         /// </summary>
         private static ScenarioDef SmokeDay()
         {
-            const int lost = 2;
-            var spec = new CampaignSpec { MaxLegs = 3, FightsPerDay = level => 2, Carry = LegCarry.Day }
+            const int lost = 2, bruised = 3;
+            var spec = new CampaignSpec
+            {
+                MaxLegs = 3, FightsPerDay = level => 2, Carry = LegCarry.Day,
+                Break = leg => leg.Gm.Campaign.Clock.Advance(CampaignLoop.BreakRounds, TimeReason.Break)
+            }
             .Check("Three won fights, the third on day 2", run => First(run, l =>
                 run.Legs.Count == 3 && run.StopReason == CampaignRun.AllPlayed && l.Outcome == Outcome.Victory && l.Leg.Day == (l.Leg.Number <= 2 ? 1 : 2),
                 l => run.Legs.Count + " legs, " + run.StopReason + "; day " + l.Leg.Day + ", " + l.Outcome))
@@ -198,10 +203,19 @@ namespace Tests.Scenarios
             .Check("The cleric's one casting of the day is spent in the first fight, still spent in the second and back after the day", run => First(run, l =>
                 l.Hero(l.Start, "cleric").SlotsSpent == (l.Leg.FightOfDay == 2 ? 1 : 0) && l.Hero(l.FightEnd, "cleric").SlotsSpent == 1
                 && l.Hero(l.AfterRest, "cleric").SlotsSpent == (l.Leg.FightOfDay == 2 ? 0 : 1), l => l.Hero(l.Start, "cleric").SlotsSpent + ", " + l.Hero(l.FightEnd, "cleric").SlotsSpent + ", " + l.Hero(l.AfterRest, "cleric").SlotsSpent + " spent"))
-            .Check("The spell on the wizard runs on without a rest and ends with one", run => First(run, l =>
-                l.Hero(l.FightEnd, "wizard").Line().Contains("| spells: " + SpellNames.SHIELD_OF_FAITH + " ")
+            .Check("The spell on the wizard outlasts the fight it was cast in, and nobody has it in the day's second one", run => First(run, l =>
+                l.Hero(l.FightEnd, "wizard").Line().Contains("| spells: " + SpellNames.SHIELD_OF_FAITH + " ") == (l.Leg.FightOfDay == 1)
                 && l.Hero(l.AfterRest, "wizard").Line().Contains("| spells: ") == (l.Leg.FightOfDay == 1),
                 l => l.Hero(l.AfterRest, "wizard").Line()))
+            .Check("The break takes two hours, and the spell of a minute is over after it (PHB p.176)", run => First(run, l =>
+                l.Leg.FightOfDay == 2 || l.Leg.Number == run.Legs.Count
+                || (run.Legs[l.Leg.Number].ClockStart == l.ClockEnd + CampaignLoop.BreakRounds && !l.Hero(l.HandedOver, "wizard").Line().Contains("| spells: ")
+                    && l.CountersBefore.Heroes["wizard"].Count > 0 && l.CountersAfter.Heroes["wizard"].Count == 0),
+                l => l.CountersBefore + " -> " + l.CountersAfter + ", clock " + l.ClockEnd))
+            .Check("Nonlethal damage heals 1 an hour at 1st level (PHB p.146), without a rest", run => First(run, l =>
+                l.Hero(l.AfterRest, "fighter").Nonlethal == (l.Leg.FightOfDay == 1 ? bruised : 0)
+                && l.Hero(l.HandedOver, "fighter").Nonlethal == (l.Leg.FightOfDay == 1 && l.Leg.Number < run.Legs.Count ? bruised - 2 : l.Hero(l.AfterRest, "fighter").Nonlethal),
+                l => l.Hero(l.AfterRest, "fighter").Nonlethal + ", " + l.Hero(l.HandedOver, "fighter").Nonlethal))
             .Check("The next fight starts in a clean world: no enemy, summon, loose item or grapple is left", run => First(run, l =>
                 l.CheckNotes.Count == 0, l => string.Join("; ", l.CheckNotes)));
 
@@ -221,6 +235,8 @@ namespace Tests.Scenarios
                 .Turn("fighter", 1, Step.Assert("the fighter is wounded and a dog is summoned", ctx =>
                 {
                     ctx.Get("fighter").Stats.CurrentHP -= lost;
+                    if (ctx.Leg.FightOfDay == 1)
+                        ctx.Get("fighter").Stats.ApplyNonlethalDamage(bruised);
                     return ctx.Gm.Harness_SummonIntoFight(ctx.Get("wizard"), new Vector2Int(3, 9),
                         new SummonMonsterOption { DisplayName = "Dog", NpcDefinitionId = "dog", TemplateId = "celestial", SummonedCreatureAlignment = Alignment.LawfulGood }, 10) != null;
                 }))

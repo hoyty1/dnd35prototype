@@ -60,6 +60,9 @@ public class TrueStrikeEffect : MonoBehaviour
         Destroy(this);
     }
 
+    /// <summary>A round outside a fight has passed: the end of the next round, the last moment for its one attack (PHB p.296), is over.</summary>
+    public void EndUnused() => CheckExpirationAtTurnEnd(_caster, int.MaxValue);
+
     /// <summary>
     /// Called at turn end. True Strike expires at end of caster's next turn after casting.
     /// </summary>

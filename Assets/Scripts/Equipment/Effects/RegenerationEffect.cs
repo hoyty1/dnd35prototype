@@ -3,14 +3,12 @@ using UnityEngine;
 // ════════════════════════════════════════════════════════════════════════════
 //  Regeneration Effect — D&D 3.5e Sprint 3 Ring of Regeneration System
 //
-//  DMG p.232: "This white gold ring continually allows a living wearer to
-//  heal 1 point of damage per level every hour until the ring is removed
-//  or the wearer dies. It will even regenerate the loss of a limb or organ,
-//  the restoration occurring in 1d7 days after the ring is activated."
+//  DMG p.232: natural healing by the hour instead of by the day, nonlethal
+//  damage twelve times as fast as usual, and lost limbs grow back.
 //
 //  Implemented mechanics:
-//  1. Hourly healing: heal 1 HP per character level per hour
-//     (in prototype: triggered per-rest since we don't track real-time hours)
+//  1. Hourly healing: heal 1 HP per character level per hour of the campaign's
+//     clock (TimePassage.PassHour)
 //  2. Death prevention: character cannot die from HP damage alone while
 //     wearing the ring — stabilizes at negative HP instead of dying at -10.
 //     Exception: still dies from instant-death effects, disintegrate, etc.
@@ -18,7 +16,6 @@ using UnityEngine;
 //
 //  Integration: Added as MonoBehaviour component on equip, removed on unequip.
 //  Death prevention check is in CharacterStats.IsDead override logic.
-//  Hourly healing is processed during rest in RingActivationManager.OnRest().
 // ════════════════════════════════════════════════════════════════════════════
 
 public class RegenerationEffect : MonoBehaviour
@@ -35,18 +32,20 @@ public class RegenerationEffect : MonoBehaviour
     }
 
     /// <summary>
-    /// Apply hourly regeneration healing. Called during rest processing.
-    /// Heals 1 HP per character level.
+    /// Apply hourly regeneration healing (TimePassage.PassHour).
+    /// Heals 1 HP per character level, counted by Hit Dice as the hour's nonlethal healing is: a level not taken yet does not count.
+    /// A petrified wearer heals nothing, as in <see cref="CharacterStats.HealDamage"/>. The ring speeds up natural healing (DMG p.232),
+    /// so it does not stop a bleeding wound as healing magic does (delegated RAW reading 2026-12-31, RULES_COVERAGE 4.1).
     /// </summary>
     public int ApplyHourlyRegeneration()
     {
         if (!IsActive) return 0;
         if (_owner == null) _owner = GetComponent<CharacterController>();
         if (_owner == null || _owner.Stats == null) return 0;
-        if (_owner.Stats.IsDead) return 0;
+        if (_owner.Stats.IsDead || _owner.HasCondition(CombatConditionType.Petrified)) return 0;
 
         // Heal 1 HP per character level
-        int charLevel = Mathf.Max(1, _owner.Stats.Level);
+        int charLevel = Mathf.Max(1, _owner.Stats.GetHitDice());
         int healAmount = charLevel;
 
         // Only heal if damaged

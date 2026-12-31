@@ -3,9 +3,10 @@
 /// creature the swarm damages loses 1 hit point a round from then on; several wounds bleed no faster than one; a DC 10 Heal
 /// check (the First Aid action, GameManager.ActionCore_FirstAid) or any healing magic (CharacterStats.HealDamage) stops it.
 /// The state is <see cref="CombatConditionType.Bleeding"/> with no duration, so it goes with the creature's other conditions
-/// at its death, at the end of the fight and on slot reuse. Delegated RAW readings 2026-12-23 (RULES_COVERAGE 4.1): the hit
+/// at its death, in the full rest and on slot reuse. Delegated RAW reading 2026-12-23 (RULES_COVERAGE 4.1): the hit
 /// point is lost at the start of the victim's own turn, whether or not it can act (<see cref="AtTurnStart"/>, from
-/// GameManager.BeginCombatantTurn); the wound of a survivor is tended once the fight is over.
+/// GameManager.BeginCombatantTurn). After the fight the wound bleeds on, a hit point in each round that passes, until it is
+/// tended (GameManager.TickRoundOutsideFight; LastingEffects); that somebody tends it then comes with gameplay loop step 31.
 /// </summary>
 public static class BleedingRules
 {

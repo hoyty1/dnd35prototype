@@ -342,6 +342,11 @@ public class ConditionManager : MonoBehaviour
                 Owner?.RefreshActionLimits(); // never gives back an action already spent
                 Debug.Log($"[ConditionManager] {_stats.CharacterName}: {condition.Type} removed (move-only limit lifted)");
                 break;
+            case CombatConditionType.Shaken:
+            case CombatConditionType.Frightened:
+                if (!HasCondition(condition.Type))
+                    Owner?.DropFearAndParalysisRecordsFor(ConditionRules.Normalize(condition.Type));
+                break;
             case CombatConditionType.Stunned:
             case CombatConditionType.Paralyzed:
             case CombatConditionType.Helpless:
@@ -349,6 +354,8 @@ public class ConditionManager : MonoBehaviour
             case CombatConditionType.Dazed:
             case CombatConditionType.Panicked:
             case CombatConditionType.Invisible:
+                if (!HasCondition(condition.Type))
+                    Owner?.DropFearAndParalysisRecordsFor(ConditionRules.Normalize(condition.Type));
                 Debug.Log($"[ConditionManager] {_stats.CharacterName}: {condition.Type} removed (stub hook)");
                 break;
             case CombatConditionType.Petrified:

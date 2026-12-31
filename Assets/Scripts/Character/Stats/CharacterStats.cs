@@ -6378,6 +6378,14 @@ public class CharacterStats
         NonlethalDamage = 0;
     }
 
+    /// <summary>Takes up to <paramref name="amount"/> off the nonlethal damage alone and returns how much; none from a petrified creature, as in <see cref="HealDamage"/>.</summary>
+    public int HealNonlethalDamage(int amount)
+    {
+        int healed = HasNormalizedCondition(CombatConditionType.Petrified) ? 0 : Mathf.Clamp(amount, 0, NonlethalDamage);
+        NonlethalDamage -= healed;
+        return healed;
+    }
+
     /// <summary>
     /// Heal damage with D&D 3.5 nonlethal-first ordering.
     /// Healing removes nonlethal damage first, then restores lethal HP damage.

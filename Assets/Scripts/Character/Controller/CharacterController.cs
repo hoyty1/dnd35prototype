@@ -3798,6 +3798,18 @@ public class CharacterController : MonoBehaviour
     }
 
     /// <summary>
+    /// The records of Scare and Ghoul Touch end with the condition each stands for, which carries the duration (gameplay loop
+    /// step 29). Called by ConditionManager when <paramref name="ended"/> was removed and nothing else keeps it up.
+    /// </summary>
+    internal void DropFearAndParalysisRecordsFor(CombatConditionType ended)
+    {
+        if (ActiveScareEffect != null && (ActiveScareEffect.IsShaken ? CombatConditionType.Shaken : CombatConditionType.Frightened) == ended)
+            ActiveScareEffect = null;
+        if (ActiveGhoulTouchEffect != null && ended == CombatConditionType.Paralyzed)
+            ActiveGhoulTouchEffect = null;
+    }
+
+    /// <summary>
     /// Applies a blindness effect from the Blindness/Deafness spell.
     /// Also applies the Blinded condition to the condition system for combat integration.
     /// PHB p.206, p.305: -2 AC, lose Dex to AC, 50% miss chance, half speed.
@@ -5692,6 +5704,24 @@ public class CharacterController : MonoBehaviour
         TickBreathWeaponCooldown();
         TickRangedSpecialAttackCooldown();
         TickTerrainManipulationDuration();
+    }
+
+    /// <summary>
+    /// The counts that pass at this creature's turn start (<see cref="TickTurnCooldowns"/>,
+    /// <see cref="ApplyRegenerationAtTurnStart"/>), for time outside a fight (<see cref="RoundCounters"/>). Regeneration works in
+    /// every round while there is something to mend or it is held up.
+    /// </summary>
+    internal void AddTurnCounters(List<RoundCounter> counters)
+    {
+        if (_breathWeaponCooldownRemaining > 0)
+            counters.Add(new RoundCounter("breath recharge", _breathWeaponCooldownRemaining, n => _breathWeaponCooldownRemaining -= n));
+        if (_rangedSpecialAttackCooldownRounds > 0)
+            counters.Add(new RoundCounter("ranged special recharge", _rangedSpecialAttackCooldownRounds, n => _rangedSpecialAttackCooldownRounds -= n));
+        if (_terrainManipulation != null && _terrainManipulationDurationRemaining > 0)
+            counters.Add(new RoundCounter("terrain manipulation", _terrainManipulationDurationRemaining, n => _terrainManipulationDurationRemaining -= n));
+        if (_regenerationAmountPerRound > 0 && Stats != null
+            && (_regenerationSuppressedRoundsRemaining > 0 || Stats.CurrentHP < Stats.TotalMaxHP || Stats.NonlethalDamage > 0))
+            counters.Add(new RoundCounter("regeneration", 1, null));
     }
 
     /// <summary>

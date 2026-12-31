@@ -766,6 +766,28 @@
       "notes": "Gameplay loop step 26 (2026-12-30; SPL-581): the three groups of the rest after a fight (GameManager.Rest.cs), each alone: EndBattlefield clears the field, the squares, a started action and poisons and leaves wounds, spells, slots, uses, conditions and curses; ReadyForNextFight puts each on his start square with a fresh turn and heals nothing; MakePartyFresh restores, counts one rest and moves nobody. In order, by the whole rest and by the three groups one after the other: an enlarged hero on another's start square does not keep him off it, and one who had no room on his own square while enlarged has it after the restore; a nauseated one begins a whole turn. Curses through the game's own Bestow Curse handler (PHB p.203): the full restore gives the score back and drops the record for each ability, leaves other ability damage, ends the two curses that are conditions; without a rest Remove Curse still finds the curse; a member off the field and an enemy keep theirs, and he his started action and poison; a fight whose turn order runs dry (OnCombatEnded) keeps the record too, and the rest after it lifts the curse. Needs a scene GameManager and grid."
     },
     {
+      "type": "Tests.Campaign.TimePassageTests",
+      "needs": "play",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 102,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Gameplay loop step 29 (2026-12-31; SPL-484): time passes for the party outside a fight (TimePassage, RoundCounters). 27 kinds of counts (tracked spells, conditions, the energy spells, enfeeblement, idiocy, Vampiric Touch's hit points, control links, spells on items, a magic circle, wild shape, the ten cleric flags without a tracked effect, rage, two domain powers, three recharges), each with 1, 9, 10, 11, 1,200 and 4,800 rounds: ten rounds one by one equal ten at once in the creature's state and in the log, n rounds end it and n - 1 do not; those a fight ticks at its round boundary end up the same by that tick. What acts each round (acid, bleeding, regeneration, a lingering song, True Strike), a flag with its tracked effect, the order of two ends, Color Spray's next stage, what never ends, a death on the way, a member on an inactive object, the spells on the stash's, the dead's and melded gear, the records of Scare and Ghoul Touch. By the clock: nonlethal damage by the hour, a ring of regeneration, the hour that falls inside a fight, a day's spells at 3rd and 5th caster level (W10), the last dawn. Needs a scene GameManager and grid."
+    },
+    {
+      "type": "Tests.Campaign.RoundCounterLintTests",
+      "needs": "either",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 6,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Gameplay loop step 29 (2026-12-31): no count of rounds is forgotten when time passes outside a fight. Every place in Assets/Scripts (without Tests) that takes a round off something, found by its text, and every field of CharacterStats that holds rounds is sorted in the suite: counted by RoundCounters, a repeat of a tracked effect, gone with the battlefield, or out of reach in play, with the reason. A new countdown fails until it is sorted, and so does a line that is out of date."
+    },
+    {
       "type": "Tests.Campaign.LastingEffectsTests",
       "needs": "play",
       "skip": "",
@@ -2788,11 +2810,11 @@
       "needs": "either",
       "skip": "",
       "expectThrow": "",
-      "passed": 28,
+      "passed": 36,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "Gameplay loop step 4 (2026-12-27): the bookkeeping of the harness's campaigns (CampaignRun, CampaignSpec) without a fight: days and fights of the day, the legs' seeds and ids, a job of no campaign keeping its own seed, the validation, the legs= and postfight= options (the second since step 5), the skipped checks, the won fights and which ends leave a campaign to be played again. The legs themselves are played by campaign/smoke. Since step 7: the multiclass= option. Since step 8: after which legs the party rests (LegCarry), and Day and CarryOn are valid. Since step 25 (2026-12-28): the seed of a fight day, that a day is the same whatever was rolled before it and leaves the dice outside alone, who waits out the breaks, and the break= option; 28 assertions."
+      "notes": "Gameplay loop step 4 (2026-12-27): the bookkeeping of the harness's campaigns (CampaignRun, CampaignSpec) without a fight: days and fights of the day, the legs' seeds and ids, a job of no campaign keeping its own seed, the validation, the legs= and postfight= options (the second since step 5), the skipped checks, the won fights and which ends leave a campaign to be played again. The legs themselves are played by campaign/smoke. Since step 7: the multiclass= option. Since step 8: after which legs the party rests (LegCarry), and Day and CarryOn are valid. Since step 25 (2026-12-28): the seed of a fight day, that a day is the same whatever was rolled before it and leaves the dice outside alone, who waits out the breaks, and the break= option; 28 assertions. Since step 29 (2026-12-31): the carry= option, and the check that the counts of rounds on the party follow the clock between two fights (CounterRecord)."
     },
     {
       "type": "Tests.Scenarios.CampaignStatsTests",

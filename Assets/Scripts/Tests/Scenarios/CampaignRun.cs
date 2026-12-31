@@ -177,6 +177,54 @@ namespace Tests.Scenarios
         }
     }
 
+    /// <summary>
+    /// Every count of rounds that runs on the party at one moment between two fights (RoundCounters; gameplay loop step 29), and the
+    /// check that the time between two such moments was taken off each of them.
+    /// </summary>
+    internal sealed class CounterRecord
+    {
+        public long Clock;
+        /// <summary>By hero. A hero who is dead has none.</summary>
+        public readonly SortedDictionary<string, List<RoundCounter>> Heroes = new SortedDictionary<string, List<RoundCounter>>(StringComparer.Ordinal);
+
+        public static CounterRecord Of(IEnumerable<KeyValuePair<string, CharacterController>> party, GameManager gm)
+        {
+            var record = new CounterRecord { Clock = gm.Campaign.Clock.Now };
+            foreach (KeyValuePair<string, CharacterController> hero in party)
+                if (hero.Value != null && hero.Value.Stats != null && !hero.Value.Stats.IsDead)
+                    record.Heroes[hero.Key] = RoundCounters.Of(hero.Value).Concat(RoundCounters.OfItems(RoundCounters.ItemsOn(hero.Value))).OrderBy(c => c.Name, StringComparer.Ordinal).ToList();
+            return record;
+        }
+
+        /// <summary>"fighter: spell bless 40, bleeding; ..." or an empty text.</summary>
+        public override string ToString()
+            => string.Join("; ", Heroes.Where(h => h.Value.Count > 0).Select(h => h.Key + ": " + string.Join(", ", h.Value.Select(c => c.EachRound ? c.Name : c.Name + " " + c.RoundsLeft))));
+
+        /// <summary>
+        /// The counts that did not follow the clock: one that is still there longer than its rounds, one that ended before its time,
+        /// one with other rounds left than it had less the time that passed. One of a name that was not there before is no problem
+        /// (an effect may leave another), nor is a hero who has died in between.
+        /// </summary>
+        public static IEnumerable<string> Problems(CounterRecord before, CounterRecord after)
+        {
+            if (before == null || after == null)
+                yield break;
+            long passed = after.Clock - before.Clock;
+            foreach (KeyValuePair<string, List<RoundCounter>> hero in before.Heroes)
+            {
+                if (!after.Heroes.TryGetValue(hero.Key, out List<RoundCounter> now))
+                    continue;
+                foreach (IGrouping<string, RoundCounter> had in hero.Value.Where(c => !c.EachRound).GroupBy(c => c.Name))
+                {
+                    string expected = string.Join(", ", had.Select(c => c.RoundsLeft - passed).Where(left => left > 0).OrderBy(left => left));
+                    string found = string.Join(", ", now.Where(c => c.Name == had.Key).Select(c => (long)c.RoundsLeft).OrderBy(left => left));
+                    if (expected != found)
+                        yield return passed + " rounds passed, and " + hero.Key + "'s " + had.Key + " went from " + string.Join(", ", had.Select(c => c.RoundsLeft)) + " to " + (found.Length > 0 ? found : "none");
+                }
+            }
+        }
+    }
+
     /// <summary>What one leg of a campaign did, from its start to the start of the next.</summary>
     internal sealed class LegRecord
     {
@@ -188,6 +236,10 @@ namespace Tests.Scenarios
         public List<HeroRecord> Start = new List<HeroRecord>(), FightEnd = new List<HeroRecord>(), AfterLoot = new List<HeroRecord>(), AfterRest = new List<HeroRecord>();
         /// <summary>The party as the next leg gets it: after the break or the day off.</summary>
         public List<HeroRecord> HandedOver = new List<HeroRecord>();
+        /// <summary>What runs on the party when the after-fight stages are over, and when the next leg gets it: in the record's lines when it does not rest after every fight.</summary>
+        public CounterRecord CountersBefore, CountersAfter;
+        /// <summary>What the party keeps between the fights of this campaign.</summary>
+        public LegCarry Carry;
         public int GoldStart, GoldEnd, Coins, StashStart, StashEnd;
         /// <summary>The campaign's clock before and after the fight, in rounds. It stays out of the record's lines (gameplay loop step 14).</summary>
         public long ClockStart, ClockEnd;
@@ -251,6 +303,11 @@ namespace Tests.Scenarios
             lines.AddRange(LevelUps.Select(l => "level-up | " + l));
             Add(lines, "after rest", AfterRest);
             Add(lines, "handed over", HandedOver);
+            if (Carry != LegCarry.Fresh && CountersBefore != null && CountersAfter != null) // a Fresh record keeps the lines of baseline B
+            {
+                lines.Add("running after the fight | " + CountersBefore);
+                lines.Add("running after " + (CountersAfter.Clock - CountersBefore.Clock) + " rounds | " + CountersAfter);
+            }
             lines.AddRange(CheckNotes.Select(n => "leg check: " + n));
             lines.AddRange(Errors.Select(e => "error: " + e));
             if (StopReason != null)
@@ -287,8 +344,10 @@ namespace Tests.Scenarios
         public int Won => Legs.Count(l => l.Won);
         /// <summary>The run stopped it, neither the game nor a fault: it must be played again.</summary>
         public bool IsCutOff => StopReason == null || StopReason == Aborted || StopReason == Interrupted || StopReason == "ended " + Outcome.Halted;
-        /// <summary>How many of the definition's checks this campaign leaves out: all when legs= asks for another number of fights than they are written for.</summary>
-        public int ChecksSkipped => MaxLegs != Spec.MaxLegs ? Spec.Checks.Count : 0;
+        /// <summary>What the party keeps between two fights: the run's carry=, else the definition's.</summary>
+        public readonly LegCarry Carry;
+        /// <summary>How many of the definition's checks this campaign leaves out: all when legs= or carry= asks for something else than they are written for.</summary>
+        public int ChecksSkipped => MaxLegs != Spec.MaxLegs || Carry != Spec.Carry ? Spec.Checks.Count : 0;
 
         public CampaignSpec Spec => Def.Campaign;
         /// <summary>Who decides between the fights in campaign mode; null in the skirmish.</summary>
@@ -303,12 +362,14 @@ namespace Tests.Scenarios
         public static bool IsResult(string stop) => stop == Lost || stop == LostAfterVictory || stop == Stalemate || stop == AllPlayed;
 
         /// <param name="fullBreaks">The run's break=full.</param>
-        public CampaignRun(ScenarioDef def, int seed, int rep, int? maxLegs, bool fullBreaks = false)
+        /// <param name="carry">The run's carry=, or null.</param>
+        public CampaignRun(ScenarioDef def, int seed, int rep, int? maxLegs, bool fullBreaks = false, LegCarry? carry = null)
         {
             Def = def;
             Seed = seed;
             Rep = rep;
             MaxLegs = maxLegs ?? def.Campaign.MaxLegs;
+            Carry = carry ?? def.Campaign.Carry;
             if (def.Campaign.Mode == SessionMode.Campaign)
                 Days = new DayPolicy(seed, fullBreaks || def.Campaign.WaitsOutBreaks);
         }
@@ -337,14 +398,14 @@ namespace Tests.Scenarios
 
         /// <summary>Whether the game's full rest follows the leg: always in a Fresh campaign, after the last fight of a day in a Day one, never in CarryOn.</summary>
         public bool RestsAfter(CampaignLeg leg)
-            => Spec.Carry == LegCarry.Fresh || (Spec.Carry == LegCarry.Day && leg.FightOfDay >= leg.FightsToday);
+            => Carry == LegCarry.Fresh || (Carry == LegCarry.Day && leg.FightOfDay >= leg.FightsToday);
 
         /// <summary>Makes <paramref name="job"/> the job of <paramref name="leg"/>.</summary>
         public void Enter(ScenarioJob job, CampaignLeg leg)
         {
             job.Campaign = this;
             job.Leg = leg;
-            job.LegRecord = new LegRecord { Leg = leg };
+            job.LegRecord = new LegRecord { Leg = leg, Carry = Carry };
             job.Def = Def.ForLeg(leg.Number);
         }
 

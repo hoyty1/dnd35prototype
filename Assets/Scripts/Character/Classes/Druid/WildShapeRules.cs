@@ -12,6 +12,7 @@ public sealed class WildShapeState
     public string FormId;
     public string FormName;
     public int FormHitDice;
+    /// <summary>The rounds the shape has left (<see cref="WildShapeRules.TickRound"/>).</summary>
     public int DurationRounds;
 
     public int StrengthDelta;
@@ -80,7 +81,7 @@ public struct WildShapeResult
 /// points with it, until the gear returns). On changing into the form she regains hit points as for a night's rest (1 per
 /// character level, PHB p.146); changing back heals nothing. A change of hit points either way moves her HP state
 /// (disabled, dying, dead; PHB p.145) as damage or healing would. Slain, she reverts and stays dead. The effect lasts 1
-/// hour per druid level; the post-combat rest ends it.
+/// hour per druid level (<see cref="TickRound"/>); the post-combat rest ends it.
 ///
 /// Delegated RAW readings 2026-10-14 (RULES_COVERAGE 4.1): the forms are the animals of the game's bestiary
 /// (NPCDatabase entries of the animal type: the game keeps no record of where a druid has been, so every listed animal
@@ -362,6 +363,16 @@ public static class WildShapeRules
             return false;
         RestoreOwnForm(actor, keepCurrentHitPoints: slain);
         return true;
+    }
+
+    /// <summary>One round of the shape's hours passes, in a fight or outside one; when they are over she is herself again (PHB p.37).</summary>
+    public static void TickRound(CharacterController actor, System.Action<string> logCallback)
+    {
+        WildShapeState state = actor != null && actor.Stats != null ? actor.Stats.ActiveWildShape : null;
+        if (state == null || state.DurationRounds <= 0 || --state.DurationRounds > 0)
+            return;
+        EndWithoutAction(actor, slain: false);
+        logCallback?.Invoke(CombatLogHelper.Expired("⏱", $"{PartyLog.Who(actor)}'s wild shape is over: no longer a {state.FormName}."));
     }
 
     /// <summary>

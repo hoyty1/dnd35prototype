@@ -1,4 +1,5 @@
 #if UNITY_EDITOR
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
@@ -24,6 +25,7 @@ namespace Tests.Scenarios
             TestDays();
             TestSeedsAndIds();
             TestDayDice();
+            TestCounters();
             TestValidation();
             TestOption();
             TestEnds();
@@ -118,6 +120,27 @@ namespace Tests.Scenarios
                 "A party waits out its breaks by its scenario or by break=full, and the skirmish has no breaks");
         }
 
+        /// <summary>The check that the counts of rounds follow the clock between two fights (step 29).</summary>
+        private static void TestCounters()
+        {
+            CounterRecord At(long clock, params (string name, int left)[] counters)
+            {
+                var r = new CounterRecord { Clock = clock };
+                r.Heroes["hero"] = counters.Select(c => new RoundCounter(c.name, c.left, c.left > 0 ? n => { } : (Action<int>)null)).ToList();
+                return r;
+            }
+            string Problems(CounterRecord before, CounterRecord after) => string.Join(" / ", CounterRecord.Problems(before, after));
+            CounterRecord start = At(100, ("bless", 50), ("shield", 10), ("bleeding", 0), ("bane", 11), ("bane", 30));
+            Assert(Problems(start, At(110, ("bless", 40), ("bleeding", 0), ("bane", 1), ("bane", 20), ("fatigue", 5))) == "",
+                "Ten rounds later each count is ten lower or over, and a new one is no problem", Problems(start, At(110, ("bless", 40), ("bane", 1), ("bane", 20))));
+            Assert(Problems(start, start) == "" && Problems(start, null) == "" && start.ToString() == "hero: bless 50, shield 10, bleeding, bane 11, bane 30", "No time, no change", start.ToString());
+            Assert(Problems(start, At(110, ("bless", 50), ("bane", 1), ("bane", 20))).Contains("hero's bless went from 50 to 50"), "A frozen count is found");
+            Assert(Problems(start, At(110, ("bless", 40), ("shield", 1), ("bane", 1), ("bane", 20))).Contains("shield"), "One that outlives its rounds too");
+            Assert(Problems(start, At(110, ("bless", 40), ("bane", 20))).Contains("bane went from 11, 30 to 20"), "And one that ended before its time");
+            var fallen = new CounterRecord { Clock = 110 };
+            Assert(Problems(start, fallen) == "", "Who died in between has no counts left");
+        }
+
         private static void TestValidation()
         {
             Assert(Def(new CampaignSpec()).Validate().Count == 0, "A campaign with a party of its start level is valid");
@@ -153,6 +176,10 @@ namespace Tests.Scenarios
             Assert(o != null && error == null && o.FullBreaks && o.ToString().EndsWith(";break=full") && !RunOptions.Parse("break=none", out _).FullBreaks
                    && !RunOptions.Parse("", out _).FullBreaks && RunOptions.Parse("break=half", out _) == null,
                 "break=full is read and written, without it or with break=none the party sets out at once, and anything else is refused", error);
+            o = RunOptions.Parse("carry=day", out error);
+            Assert(o != null && error == null && o.Carry == LegCarry.Day && o.ToString().EndsWith(";carry=day") && RunOptions.Parse("carry=carryon", out _).Carry == LegCarry.CarryOn
+                   && RunOptions.Parse("", out _).Carry == null && RunOptions.Parse("carry=night", out _) == null,
+                "carry= is read and written, the scenario decides without it, and anything else is refused", error);
             string hint = ScenarioCatalog.NoMatch("campaign/test/leg-07");
             Assert(hint.Contains("'campaign/test' ") && hint.Contains("legs=7,") && !ScenarioCatalog.NoMatch("rules/x").Contains("legs="), "A leg's id as a filter names the campaign and legs= to run in its place", hint);
         }
@@ -163,6 +190,10 @@ namespace Tests.Scenarios
             Assert(new CampaignRun(Def(spec), 1, 1, null).ChecksSkipped == 0 && new CampaignRun(Def(spec), 1, 1, 4).ChecksSkipped == 0
                    && new CampaignRun(Def(spec), 1, 1, 2).ChecksSkipped == 1 && new CampaignRun(Def(spec), 1, 1, 8).ChecksSkipped == 1,
                 "The campaign's checks are skipped only when legs= asks for another number of fights");
+            var day = new CampaignRun(Def(spec), 1, 1, null, carry: LegCarry.Day);
+            CampaignLeg first = day.NextLeg(null, 1);
+            Assert(day.Carry == LegCarry.Day && !day.RestsAfter(first) && day.ChecksSkipped == 1 && new CampaignRun(Def(spec), 1, 1, null, carry: LegCarry.Fresh).ChecksSkipped == 0,
+                "carry= wins over the scenario's own, whose checks are then skipped");
             var run = new CampaignRun(Def(spec), 1, 1, null);
             run.Legs.Add(new LegRecord { Outcome = Outcome.Victory });
             run.Legs.Add(new LegRecord { Outcome = Outcome.Victory, StopReason = CampaignRun.LostAfterVictory });
