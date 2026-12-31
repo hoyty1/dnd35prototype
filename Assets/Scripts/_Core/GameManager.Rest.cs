@@ -256,6 +256,7 @@ public partial class GameManager
         pc.ClearMelfsAcidArrowEffect();
         pc.ClearEnfeeblementEffects();
         pc.ClearTouchOfIdiocyEffect();
+        pc.RemoveFalseLifeEffect(); // Vampiric Touch's record, which no tracked effect holds (SPL-484)
         stats.ResetCurrentSizeToBase();
         pc.UpdateVisualSize(false);
 

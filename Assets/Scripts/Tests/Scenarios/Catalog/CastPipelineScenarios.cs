@@ -102,6 +102,8 @@ namespace Tests.Scenarios
             yield return S("area-globe", AreaGlobe);
             yield return S("cast-globe-held-touch", GlobeHeldTouch);
             yield return S("cast-globe-dispel", GlobeDispel);
+            yield return S("dispel-ends-spells-pc", () => DispelEndsSpells(true));
+            yield return S("dispel-ends-spells-npc", () => DispelEndsSpells(false));
             yield return S("cast-globe-grease-armor", GlobeGreaseArmor);
             yield return S("prayer-globe", PrayerGlobe);
             yield return S("area-globe-invisible", AreaGlobeInvisible);
@@ -4198,6 +4200,66 @@ namespace Tests.Scenarios
                 .Expect("The Ui Dispel Magic ran", Expect.StepStatus("wizard", 2, "Cast", 0, "done"))
                 .Expect("Before the dispel the globe covers the dummy, which also has Shield", FactsAre(("globe.raised", true), ("blocks.before", true), ("shield.before", true)))
                 .Expect("The targeted dispel ends the globe and leaves the Shield on the creature inside (PHB p.236, p.223)", FactsAre(("blocks.after", false), ("shield.after", true)))
+                .Build();
+        }
+
+        // ── rules/dispel-ends-spells-<pc|npc> (SPL-058) ─────────────────
+
+        /// <summary>
+        /// A dispelled spell ends as if its time had run out (PHB p.223), all of it (SpellEffectEndings; gameplay loop step 27). In
+        /// round 1 the warrior's own caster gives him Haste by a cast, and Death Ward through its handler; the other side's caster
+        /// dispels him in the same round (each dispel check a 20). Haste's +1 on attack rolls and armor class and the extra attack
+        /// are gone, and so is Death Ward's immunity, a flag that a dispel left standing before. The same with the sides changed.
+        /// </summary>
+        private static ScenarioDef DispelEndsSpells(bool pc)
+        {
+            string friend = pc ? "wizard" : "mage", other = pc ? "mage" : "wizard";
+            Step Read(string when) => Step.Assert("read " + when, ctx =>
+            {
+                CharacterController w = ctx.Get("warrior");
+                Fact(ctx, "attack." + when, w.Stats.ConditionAttackPenalty);
+                Fact(ctx, "ac." + when, w.Stats.ArmorClass - ctx.Get("bystander").Stats.ArmorClass);
+                Fact(ctx, "extra." + when, w.HasHasteExtraAttack);
+                Fact(ctx, "ward." + when, w.Stats.DeathWardActive);
+                Fact(ctx, "tracked." + when, w.StatusEffectManager.ActiveEffects.Count);
+                return true;
+            });
+
+            ScenarioBuilder b = Rules("rules/dispel-ends-spells-" + (pc ? "pc" : "npc"), "A dispelled " + (pc ? "party member" : "enemy") + " loses all of his Haste and his Death Ward")
+                .Covers("SPL-058", "PHB p.223", "PHB p.239", "PHB p.217")
+                .MaxRounds(1)
+                .Pc("wizard", ActorSource.Stats(() => Wizard("Dispel Ends Wizard", 5)), 4, 10, Control.Ui)
+                .Npc("mage", "neutral_mage_test", 12, 10, Control.Scripted)
+                .Npc("bystander", "orc_warrior", 18, 18, Control.Idle)
+                .Tweak("mage", Sturdy)
+                .Tweak(friend, c => AddWizardSlot(c, 3, SpellNames.HASTE))
+                .Tweak(other, c => AddWizardSlot(c, 3, SpellNames.DISPEL_MAGIC));
+            b = pc ? b.Pc("warrior", ActorSource.Stats(() => Caster("Dispelled Fighter", "Fighter", 5, 10, 10)), 6, 10, Control.Idle)
+                   : b.Npc("warrior", "orc_warrior", 10, 10, Control.Idle);
+            return b
+                .Initiative("warrior", "bystander", friend, other) // he has acted, so he is not flat-footed and keeps the dodge bonus
+                .Force(20, 20, DispelMagicService.DispelCheckContext, -1)
+                .Turn(friend, 1,
+                    Read("before"),
+                    Step.Cast(SpellNames.HASTE, "warrior"),
+                    Step.Assert("Death Ward", ctx => ctx.Gm.Harness_RunSingleTargetHandler(ctx.Get(friend), ctx.Get("warrior"), SpellDatabase.GetSpell(SpellNames.DEATH_WARD).Clone())),
+                    Read("spells"))
+                .Turn(other, 1,
+                    Step.Cast(SpellNames.DISPEL_MAGIC, "warrior"),
+                    Read("dispelled"))
+                .Expect("Both casts ran", Expect.All(Expect.StepStatus(friend, 1, "Cast", 0, "done"), Expect.StepStatus(other, 1, "Cast", 0, "done"), Expect.AssertsPass()))
+                .Expect("Before, no spell is on him", FactsAre(("extra.before", false), ("ward.before", false), ("tracked.before", 0)))
+                .Expect("Haste and Death Ward run", FactsAre(("extra.spells", true), ("ward.spells", true), ("tracked.spells", 2)))
+                .Expect("Haste gives +1 on attack rolls and +1 to armor class (PHB p.239)", v =>
+                {
+                    bool read = int.TryParse(FactOf(v, "attack.before"), out int attack) & int.TryParse(FactOf(v, "attack.spells"), out int hasted)
+                        & int.TryParse(FactOf(v, "ac.before"), out int ac) & int.TryParse(FactOf(v, "ac.spells"), out int hastedAc);
+                    string detail = $"attack {attack} -> {hasted}, AC {ac} -> {hastedAc} (against the bystander's)";
+                    return read && hasted == attack + 1 && hastedAc == ac + 1 ? ExpectResult.Pass(detail) : ExpectResult.Fail(detail);
+                })
+                .Expect("The dispel takes the +1 on attack rolls", FactsEqual("attack.before", "attack.dispelled"))
+                .Expect("The dispel takes the +1 to armor class", FactsEqual("ac.before", "ac.dispelled"))
+                .Expect("No extra attack, no immunity to death effects and no tracked spell is left (PHB p.223)", FactsAre(("extra.dispelled", false), ("ward.dispelled", false), ("tracked.dispelled", 0)))
                 .Build();
         }
 

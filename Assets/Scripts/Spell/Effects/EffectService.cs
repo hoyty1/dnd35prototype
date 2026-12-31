@@ -163,14 +163,15 @@ public static class EffectService
     /// <summary>
     /// Remove a Magic Circle effect (on death, dispel, etc.).
     /// Removes only <see cref="MagicCircleEffectData"/> emanations centered
-    /// on the creature.
+    /// on the creature: the one <paramref name="spellId"/> raised, or any when it is null.
     /// </summary>
-    public static void RemoveMagicCircle(CharacterController centerCreature)
+    public static void RemoveMagicCircle(CharacterController centerCreature, string spellId = null)
     {
         if (centerCreature == null) return;
         for (int i = _activeEmanations.Count - 1; i >= 0; i--)
         {
-            if (_activeEmanations[i] is MagicCircleEffectData mc && mc.CenterCreature == centerCreature)
+            if (_activeEmanations[i] is MagicCircleEffectData mc && mc.CenterCreature == centerCreature
+                && (spellId == null || string.Equals(mc.SourceSpellId, spellId, StringComparison.Ordinal)))
             {
                 Debug.Log($"[MagicCircle] Removed {mc.GetSpellName()} from {centerCreature.Stats?.CharacterName}");
                 _activeEmanations.RemoveAt(i);
@@ -544,6 +545,7 @@ public static class EffectService
                 character.Stats.PrayerRoundsRemaining--;
                 if (character.Stats.PrayerRoundsRemaining <= 0)
                 {
+                    // Not by its row, which keeps the flag while a bonus copy is tracked: in a fight that copy ends after this count.
                     character.Stats.PrayerActive = false;
                     logCallback?.Invoke(CombatLogHelper.ConditionFaded(
                         "🙏", character.Stats.CharacterName, "Prayer effect"));
@@ -573,7 +575,7 @@ public static class EffectService
                 character.Stats.DeathWardRoundsRemaining--;
                 if (character.Stats.DeathWardRoundsRemaining <= 0)
                 {
-                    character.Stats.DeathWardActive = false;
+                    SpellEffectEndings.End(SpellNames.DEATH_WARD, character);
                     logCallback?.Invoke(CombatLogHelper.ConditionFaded(
                         "🛡", character.Stats.CharacterName, "Death Ward"));
                     Debug.Log($"[DeathWard] Expired on {character.Stats.CharacterName}");
@@ -589,15 +591,7 @@ public static class EffectService
                 character.Stats.DivinePowerRoundsRemaining--;
                 if (character.Stats.DivinePowerRoundsRemaining <= 0)
                 {
-                    character.Stats.STR -= character.Stats.DivinePowerStrBonus;
-                    character.Stats.TempHP = Mathf.Max(0, character.Stats.TempHP - character.Stats.DivinePowerTempHP);
-                    character.Stats.BaseAttackBonus -= character.Stats.DivinePowerBABBonus;
-
-                    character.Stats.DivinePowerActive = false;
-                    character.Stats.DivinePowerStrBonus = 0;
-                    character.Stats.DivinePowerTempHP = 0;
-                    character.Stats.DivinePowerBABBonus = 0;
-
+                    SpellEffectEndings.End(SpellNames.DIVINE_POWER, character);
                     logCallback?.Invoke(CombatLogHelper.ConditionFaded(
                         "⚔", character.Stats.CharacterName, "Divine Power"));
                     Debug.Log($"[DivinePower] Expired on {character.Stats.CharacterName}");
@@ -613,7 +607,7 @@ public static class EffectService
                 character.Stats.FreedomOfMovementRoundsRemaining--;
                 if (character.Stats.FreedomOfMovementRoundsRemaining <= 0)
                 {
-                    character.Stats.FreedomOfMovementActive = false;
+                    SpellEffectEndings.End(SpellNames.FREEDOM_OF_MOVEMENT, character);
                     logCallback?.Invoke(CombatLogHelper.ConditionFaded(
                         "🦅", character.Stats.CharacterName, "Freedom of Movement"));
                     Debug.Log($"[FreedomOfMovement] Expired on {character.Stats.CharacterName}");
@@ -629,8 +623,7 @@ public static class EffectService
                 character.Stats.SpellImmunityRoundsRemaining--;
                 if (character.Stats.SpellImmunityRoundsRemaining <= 0)
                 {
-                    character.Stats.SpellImmunityActive = false;
-                    character.Stats.SpellImmunitySpellId = null;
+                    SpellEffectEndings.End(SpellNames.SPELL_IMMUNITY, character);
                     logCallback?.Invoke(CombatLogHelper.ConditionFaded(
                         "🛡🔮", character.Stats.CharacterName, "Spell Immunity"));
                     Debug.Log($"[SpellImmunity] Expired on {character.Stats.CharacterName}");
@@ -646,7 +639,7 @@ public static class EffectService
                 character.Stats.RepelVerminRoundsRemaining--;
                 if (character.Stats.RepelVerminRoundsRemaining <= 0)
                 {
-                    character.Stats.RepelVerminActive = false;
+                    SpellEffectEndings.End(SpellNames.REPEL_VERMIN, character);
                     logCallback?.Invoke(CombatLogHelper.ConditionFaded(
                         "🐛", character.Stats.CharacterName, "Repel Vermin"));
                     Debug.Log($"[RepelVermin] Expired on {character.Stats.CharacterName}");
@@ -662,7 +655,7 @@ public static class EffectService
                 character.Stats.NeutralizePoisonImmunityRoundsRemaining--;
                 if (character.Stats.NeutralizePoisonImmunityRoundsRemaining <= 0)
                 {
-                    character.Stats.NeutralizePoisonImmunityActive = false;
+                    SpellEffectEndings.End(SpellNames.NEUTRALIZE_POISON, character);
                     logCallback?.Invoke(CombatLogHelper.ConditionFaded(
                         "🌿", character.Stats.CharacterName, "poison immunity"));
                     Debug.Log($"[NeutralizePoison] Immunity expired on {character.Stats.CharacterName}");

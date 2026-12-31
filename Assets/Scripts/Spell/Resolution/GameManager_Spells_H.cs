@@ -276,13 +276,7 @@ public partial class GameManager
         // If target has Slow, Haste dispels it
         if (recipient.HasActiveSlowEffect)
         {
-            recipient.ClearSlowEffect();
-            recipient.Stats.SlowAttackPenalty = 0;
-            recipient.Stats.SlowACPenalty = 0;
-            recipient.Stats.SlowReflexPenalty = 0;
-            recipient.Stats.SlowSpeedMultiplier = 1f;
-
-            // Remove Slow from StatusEffectManager
+            SpellEffectEndings.End(SpellNames.SLOW, recipient); // a slowed state no tracked effect holds, too
             recipientStatusMgr.RemoveEffectsBySpellId(SpellNames.SLOW);
 
             string casterName2 = caster != null && caster.Stats != null ? caster.Stats.CharacterName : "Caster";

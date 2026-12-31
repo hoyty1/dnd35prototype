@@ -170,16 +170,16 @@ public partial class GameManager
         string immuneSpellId = SpellNames.MAGIC_MISSILE;
         string immuneSpellName = "Magic Missile";
 
-        target.Stats.SpellImmunityActive = true;
-        target.Stats.SpellImmunityRoundsRemaining = durationRounds;
-        target.Stats.SpellImmunitySpellId = immuneSpellId;
-
         var statusMgr = target.StatusEffectManager;
         if (statusMgr != null)
         {
             var effect = statusMgr.AddEffect(spell, casterName, casterLevel);
             if (effect != null) effect.RemainingRounds = durationRounds;
         }
+
+        target.Stats.SpellImmunityActive = true;
+        target.Stats.SpellImmunityRoundsRemaining = durationRounds;
+        target.Stats.SpellImmunitySpellId = immuneSpellId;
 
         CombatUI?.ShowCombatLog(CombatLogHelper.PaleBlue("🛡", $"🔮 Spell Immunity! {PartyLog.Who(caster, casterName)} grants {PartyLog.Who(target, targetName)} immunity{PartyLog.Defense(target, $" to {immuneSpellName}")} for {durationRounds} rounds."));
         Debug.Log($"[SpellImmunity] {casterName} -> {targetName}: immune to {immuneSpellId}, duration {durationRounds} rounds");
@@ -277,11 +277,7 @@ public partial class GameManager
 
         if (target.HasActiveHasteEffect)
         {
-            target.ClearHasteEffect();
-            target.Stats.HasteAttackBonus = 0;
-            target.Stats.HasteACBonus = 0;
-            target.Stats.HasteReflexBonus = 0;
-
+            SpellEffectEndings.End(SpellNames.HASTE, target); // a haste no tracked effect holds, too
             targetStatusMgr.RemoveEffectsBySpellId(SpellNames.HASTE);
 
             CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"  🐌 Slow dispels Haste on {PartyLog.Who(target)}!"));
@@ -688,12 +684,6 @@ public partial class GameManager
         int casterLevel = SpellCastingHelper.GetEffectiveCasterLevel(caster, spell);
         int durationRounds = SpellCastingHelper.CalculateDuration(spell, casterLevel); // PHB p.283: 1 round/level, no cap (SPL-002)
 
-        // Set up the spiritual weapon tracking on the caster
-        caster.Stats.SpiritualWeaponActive = true;
-        caster.Stats.SpiritualWeaponTarget = target;
-        caster.Stats.SpiritualWeaponCasterLevel = casterLevel;
-        caster.Stats.SpiritualWeaponRoundsRemaining = durationRounds;
-
         // Track via StatusEffectManager
         var statusMgr = caster.StatusEffectManager;
         if (statusMgr != null)
@@ -702,6 +692,12 @@ public partial class GameManager
             if (effect != null)
                 effect.RemainingRounds = durationRounds;
         }
+
+        // Set up the spiritual weapon tracking on the caster
+        caster.Stats.SpiritualWeaponActive = true;
+        caster.Stats.SpiritualWeaponTarget = target;
+        caster.Stats.SpiritualWeaponCasterLevel = casterLevel;
+        caster.Stats.SpiritualWeaponRoundsRemaining = durationRounds;
 
         // Make the initial attack on casting
         string attackLog = ResolveSpiritualWeaponAttack(caster, target, casterLevel, SpellDiceRules.MetamagicOf(spell));

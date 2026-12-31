@@ -58,9 +58,12 @@ public class StatusEffectManager : MonoBehaviour
     /// Returns the created ActiveSpellEffect, or null if the effect was not added.
     /// <paramref name="durationRounds"/> overrides the spell's default duration before the same-spell comparison, for a
     /// caller whose rule sets its own count (CMB-006). <paramref name="castSpellLevel"/>: <see cref="ActiveSpellEffect.CastSpellLevel"/>;
-    /// a copy of a higher one replaces an equal copy.
+    /// a copy of a higher one replaces an equal copy. <paramref name="sideStateGoesOn"/>: for a caller that adds the effect
+    /// without the spell's handler (a potion, a staff; ITM-080): what a running copy keeps beside its effect
+    /// (<see cref="SpellEffectEndings"/>) goes on under the copy that replaces it and ends with that one.
     /// </summary>
-    public ActiveSpellEffect AddEffect(SpellData spell, string casterName, int casterLevel, int? durationRounds = null, int castSpellLevel = 0)
+    public ActiveSpellEffect AddEffect(SpellData spell, string casterName, int casterLevel, int? durationRounds = null, int castSpellLevel = 0,
+        bool sideStateGoesOn = false)
     {
         if (spell == null || _stats == null) return null;
 
@@ -101,7 +104,7 @@ public class StatusEffectManager : MonoBehaviour
             {
                 Debug.Log($"[StatusEffect] {_stats.CharacterName}: Replacing {spell.Name} with a copy at least as strong and as long " +
                           $"(+{oldPower} → +{newPower}, {existing.RemainingRounds} → {effect.RemainingRounds} rounds)");
-                RemoveEffect(existing);
+                RemoveEffect(existing, endSideState: !sideStateGoesOn);
                 continue;
             }
 
@@ -119,7 +122,7 @@ public class StatusEffectManager : MonoBehaviour
             {
                 Debug.Log($"[StatusEffect] {_stats.CharacterName}: Replacing {spell.Name} with a stronger, shorter copy " +
                           $"(+{oldPower} → +{newPower}, {existing.RemainingRounds} → {effect.RemainingRounds} rounds)");
-                RemoveEffect(existing);
+                RemoveEffect(existing, endSideState: !sideStateGoesOn);
             }
             else
             {
@@ -346,9 +349,12 @@ public class StatusEffectManager : MonoBehaviour
     }
 
     /// <summary>
-    /// Remove a specific effect and reverse its stat modifications.
+    /// Remove a specific effect, reverse its stat modifications and end what the spell keeps beside it
+    /// (<see cref="SpellEffectEndings"/>). Every way a tracked spell ends comes through here.
     /// </summary>
-    public void RemoveEffect(ActiveSpellEffect effect)
+    public void RemoveEffect(ActiveSpellEffect effect) => RemoveEffect(effect, endSideState: true);
+
+    private void RemoveEffect(ActiveSpellEffect effect, bool endSideState)
     {
         if (effect == null) return;
 
@@ -362,77 +368,16 @@ public class StatusEffectManager : MonoBehaviour
         if (effect.Spell != null && LightEmission.OfSpell(effect.Spell.SpellId) != null)
             LightBearers.Sync(_controller); // batch 17 step 5b
 
-        if (effect.Spell != null && string.Equals(effect.Spell.SpellId, SpellNames.PROTECTION_FROM_ARROWS, System.StringComparison.Ordinal) && _stats != null)
-            _stats.ActiveProtectionFromArrowsEffect = null;
-
-        if (effect.Spell != null && string.Equals(effect.Spell.SpellId, SpellNames.STONESKIN, System.StringComparison.Ordinal) && _stats != null)
-            _stats.ActiveStoneskinEffect = null;
-
-        // D&D 3.5e: Clear Sanctuary flag when the spell effect expires or is removed.
-        if (effect.Spell != null && string.Equals(effect.Spell.SpellId, SpellNames.SANCTUARY, System.StringComparison.Ordinal) && _stats != null)
-        {
-            _stats.SanctuaryActive = false;
-            _stats.SanctuaryDC = 0;
-            _stats.SanctuaryCasterLevel = 0;
-            if (_stats.ActiveSanctuaryEffect == effect)
-                _stats.ActiveSanctuaryEffect = null;
-            // The attackers' saves against this casting end with it (D6; a flag-only fixture keys on the stats).
-            WardSaveLedger.ForgetWard(effect);
-            WardSaveLedger.ForgetWard(_stats);
-        }
-
-        // D&D 3.5e: Clear Hide from Undead flag when the spell effect expires or is removed.
-        if (effect.Spell != null && string.Equals(effect.Spell.SpellId, SpellNames.HIDE_FROM_UNDEAD, System.StringComparison.Ordinal) && _stats != null)
-        {
-            _stats.HideFromUndeadActive = false;
-            _stats.HideFromUndeadDC = 0;
-            _stats.HideFromUndeadCasterLevel = 0;
-            if (_stats.ActiveHideFromUndeadEffect == effect)
-                _stats.ActiveHideFromUndeadEffect = null;
-            WardSaveLedger.ForgetWard(effect);
-            WardSaveLedger.ForgetWard(_stats);
-        }
-
-        // D&D 3.5e: Clear Remove Fear morale bonus when the spell effect expires or is removed.
-        if (effect.Spell != null && string.Equals(effect.Spell.SpellId, SpellNames.REMOVE_FEAR, System.StringComparison.Ordinal) && _stats != null)
-        {
-            _stats.RemoveFearMoraleBonus = 0;
-        }
-
-        // D&D 3.5e: Clear Entropic Shield when the spell effect expires or is removed.
-        if (effect.Spell != null && string.Equals(effect.Spell.SpellId, SpellNames.ENTROPIC_SHIELD, System.StringComparison.Ordinal) && _stats != null)
-        {
-            _stats.EntropicShieldActive = false;
-            _stats.EntropicShieldCasterLevel = 0;
-        }
-
-        // D&D 3.5e: Clear Magic Stone when the spell effect expires or is removed.
-        if (effect.Spell != null && string.Equals(effect.Spell.SpellId, SpellNames.MAGIC_STONE, System.StringComparison.Ordinal) && _stats != null)
-        {
-            _stats.MagicStoneActive = false;
-            _stats.MagicStoneCharges = 0;
-            _stats.MagicStoneCasterLevel = 0;
-        }
+        // What the spell keeps beside its tracked effect (flags, records, links, areas) ends with its last copy, whatever ended
+        // it (PHB p.223; SPL-058). A bonus copy and a penalty copy of one spell are two effects (Prayer).
+        if (endSideState && effect.Spell != null && !HasOtherCopyOfSameSign(effect))
+            SpellEffectEndings.End(effect.Spell.SpellId, _controller != null ? _controller : GetComponent<CharacterController>());
 
         // Shield of Faith: ReverseStatModifications above already removed its deflection (AppliedDeflectionBonus);
         // only the indicator field follows the copies left, so the bonus is not subtracted twice (ITM-001). Two copies
         // may coexist (the better applies, PHB p.172), so the indicator shows the best one still active.
         if (effect.Spell != null && string.Equals(effect.Spell.SpellId, SpellNames.SHIELD_OF_FAITH, System.StringComparison.Ordinal) && _stats != null)
             _stats.ShieldOfFaithDeflectionBonus = BestAppliedDeflection(SpellNames.SHIELD_OF_FAITH);
-
-        // SPL-003: Death Knell, Silence and Align Weapon flags end with their tracked effect (expiry, dispel or rest).
-        // Death Knell's +2 STR is an applied stat of the effect, so ReverseStatModifications above already took it back.
-        if (effect.Spell != null && _stats != null)
-            EffectService.ClearClericSpell2Flags(_stats, effect.Spell.SpellId, reverseDeathKnellStr: false);
-
-        // Shield Other (PHB p.278, 1 hour/level): the damage-sharing link ends with the spell on the protected subject.
-        if (effect.Spell != null && string.Equals(effect.Spell.SpellId, SpellNames.SHIELD_OTHER, System.StringComparison.Ordinal) && _stats != null)
-            ClearShieldOtherLink(_stats);
-
-        // Globe of Invulnerability (PHB p.236): the emanation around the caster ends with the caster's tracked effect,
-        // whether it expires, is dispelled or is cleared (SPL-037).
-        if (effect.Spell != null && string.Equals(effect.Spell.SpellId, SpellNames.GLOBE_OF_INVULNERABILITY, System.StringComparison.Ordinal))
-            LesserGlobeOfInvulnerabilityAreaEffect.EndGlobesOf(_controller != null ? _controller : GetComponent<CharacterController>(), SpellNames.GLOBE_OF_INVULNERABILITY);
 
         // Also remove from SpellcastingComponent's ActiveBuffs for backward compat (unless another copy still operates)
         if (_spellComp != null && effect.Spell != null && !HasEffect(effect.Spell.SpellId))
@@ -441,24 +386,6 @@ public class StatusEffectManager : MonoBehaviour
         }
 
         Debug.Log($"[StatusEffect] {_stats.CharacterName}: {effect.Spell?.Name ?? "Unknown"} effect removed");
-    }
-
-    /// <summary>Ends the Shield Other link that protects this subject, on both sides of the link.</summary>
-    private static void ClearShieldOtherLink(CharacterStats protectedStats)
-    {
-        if (protectedStats == null || !protectedStats.ShieldOtherProtectedActive)
-            return;
-
-        CharacterController protector = protectedStats.ShieldOtherProtector;
-        if (protector != null && protector.Stats != null && protector.Stats.ShieldOtherProtected != null
-            && protector.Stats.ShieldOtherProtected.Stats == protectedStats)
-        {
-            protector.Stats.ShieldOtherProtectorActive = false;
-            protector.Stats.ShieldOtherProtected = null;
-        }
-
-        protectedStats.ShieldOtherProtectedActive = false;
-        protectedStats.ShieldOtherProtector = null;
     }
 
     /// <summary>
@@ -755,7 +682,7 @@ public class StatusEffectManager : MonoBehaviour
         if (effect.AppliedNaturalArmorEnhancementBonus != 0)
             RecomputeSpellNaturalArmorEnhancement(null, effect);
 
-        // False Life temp HP removal is handled by CharacterController.RemoveFalseLifeEffect()
+        // False Life's temporary hit points are its record's (SpellEffectEndings, CharacterController.RemoveFalseLifeEffect)
         if (effect.AppliedTempHP != 0 && (effect.Spell == null || effect.Spell.SpellId != SpellNames.FALSE_LIFE))
         {
             _stats.TempHP = Mathf.Max(0, _stats.TempHP - effect.AppliedTempHP);
@@ -977,9 +904,9 @@ public class StatusEffectManager : MonoBehaviour
             Take(active);
         }
         _stats.SpellACBonus = best + worst;
-        if (_spellComp != null)
+        if (_spellComp != null && best > 0) // the last copy's end clears them (SpellEffectEndings)
         {
-            _spellComp.MageArmorActive = best > 0;
+            _spellComp.MageArmorActive = true;
             _spellComp.MageArmorACBonus = best;
         }
     }
@@ -1034,6 +961,10 @@ public class StatusEffectManager : MonoBehaviour
     private bool HasOtherCopy(ActiveSpellEffect ending)
         => ActiveEffects.Any(e => e != null && e != ending && e.Spell != null && e.Spell.SpellId == ending.Spell.SpellId);
 
+    /// <summary>As <see cref="HasOtherCopy"/>, but a penalty copy does not stand in for a bonus copy, nor the other way round (Prayer).</summary>
+    private bool HasOtherCopyOfSameSign(ActiveSpellEffect ending)
+        => ActiveEffects.Any(e => e != null && e != ending && e.Spell != null && e.Spell.SpellId == ending.Spell.SpellId && EffectSign(e) == EffectSign(ending));
+
     /// <summary>
     /// Handles spell-specific mechanics that are not represented by generic bonus fields.
     /// Currently used for Enlarge Person / Reduce Person size-shift behavior.
@@ -1044,15 +975,6 @@ public class StatusEffectManager : MonoBehaviour
 
         string spellId = effect.Spell.SpellId;
         if (string.IsNullOrEmpty(spellId)) return;
-
-        if (spellId == SpellNames.FALSE_LIFE)
-        {
-            if (!applying)
-            {
-                _controller?.RemoveFalseLifeEffect();
-            }
-            return;
-        }
 
         // Attribute Enhancement Spells: Bear's Endurance, Bull's Strength, Cat's Grace,
         // Eagle's Splendor, Fox's Cunning, Owl's Wisdom
@@ -1100,35 +1022,12 @@ public class StatusEffectManager : MonoBehaviour
             return;
         }
 
-        // Alter Self (PHB p.197; SPL-135): the form ends with the spell (expiry, dispel, the rest), restoring the caster's
-        // own physical qualities. The handler applies the form (GameManager.ApplyAlterSelfEffect, AlterSelfRules.Apply).
-        if (spellId == SpellNames.ALTER_SELF)
-        {
-            if (!applying)
-                AlterSelfRules.End(_controller != null ? _controller : GetComponent<CharacterController>());
-            return;
-        }
-
         if (spellId == SpellNames.DISGUISE_SELF)
         {
             if (applying)
-            {
                 _stats.DisguiseCompetenceBonus += 10;
-            }
             else
-            {
                 _stats.DisguiseCompetenceBonus = Mathf.Max(0, _stats.DisguiseCompetenceBonus - 10);
-                _controller?.ClearDisguiseSelfEffect();
-            }
-
-            return;
-        }
-
-        if (spellId == SpellNames.EXPEDITIOUS_RETREAT)
-        {
-            if (!applying)
-                _controller?.ClearExpeditiousRetreatEffect();
-
             return;
         }
 
@@ -1152,31 +1051,6 @@ public class StatusEffectManager : MonoBehaviour
                 _controller.ApplyInvisibilityEffectData(spellId == SpellNames.MISLEAD
                     ? InvisibilityEffectData.CreateMislead(rounds, _controller)
                     : InvisibilityEffectData.CreateGreaterInvisibility(rounds, _controller));
-            return;
-        }
-
-        // Invisibility Sphere: the recipient's tracked effect stands for the whole sphere; each member's record is the
-        // InvisibilitySphereEffect's (GameManager.ApplyInvisibilitySphere). When this effect ends, the sphere ends for all.
-        if (spellId == SpellNames.INVISIBILITY_SPHERE)
-        {
-            if (!applying)
-                InvisibilitySphereEffect.EndFor(_controller, "spell ended");
-            return;
-        }
-
-        // Invisibility Purge: the area round the caster ends with its tracked effect, however that ends (SPL-192, SPL-058).
-        if (spellId == SpellNames.INVISIBILITY_PURGE)
-        {
-            if (!applying && !HasOtherCopy(effect))
-                InvisibilityPurgeEffect.EndFor(_controller);
-            return;
-        }
-
-        if (spellId == SpellNames.GLITTERDUST)
-        {
-            if (!applying)
-                _controller?.ClearGlitterdustEffect();
-
             return;
         }
 

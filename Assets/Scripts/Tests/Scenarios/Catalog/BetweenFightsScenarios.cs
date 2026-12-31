@@ -363,7 +363,7 @@ namespace Tests.Scenarios
                 R("daily-item", "Items' daily uses are back", ctx => ctx.Get("cleric").InventoryComp.CharacterInventory.GeneralSlots.Where(i => i != null && i.IsWondrous).Sum(i => i.WondrousUsesToday).ToString(), "1", "0"),
                 R("ability", "Today ability damage does not heal (CORE-035)", ctx => ctx.Get("cleric").Stats.AbilityScoreDamage.GetDamage(AbilityType.STR).ToString(), "2", "2", "CORE-035"),
                 R("disease", "Today a disease neither progresses nor ends (CORE-035)", ctx => ctx.Get("cleric").ActiveDiseases.Count + " " + string.Join(" ", ctx.Get("cleric").ActiveDiseases.Select(d => d.DaysUntilActive)), null, null, "CORE-035"),
-                R("haste", "Today Haste's bonus outlasts the rest that ended the spell (SPL-058)", ctx => ctx.Get("barbarian").Stats.HasteAttackBonus + " " + YesNo(ctx.Get("barbarian").HasHasteExtraAttack), "1 yes", "1 yes", "SPL-058"),
+                R("haste", "Haste's bonus and extra attack end with the spell", ctx => ctx.Get("barbarian").Stats.HasteAttackBonus + " " + YesNo(ctx.Get("barbarian").HasHasteExtraAttack), "1 yes", "0 no"),
             };
 
             return Rules("rules/gl-rest-restores", "The rest after a fight, line by line: what it ends, what it gives back and what it leaves (CORE-015)")

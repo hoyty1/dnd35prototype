@@ -2,7 +2,7 @@
 
 ## 1. Status
 
-> Status (2026-12-27): **being built. Launched by the owner on 2026-12-27; re-anchored on 15a8ba42 the same day; steps 1 to 14 are built and step 15, the midpoint regression, closed block 1 on 2026-12-28 (everything passes, no old hash moved, baseline B equal; `docs/TESTING.md` 3.2); of block 2 steps 16 to 25 are built (2026-12-28), and step 25 closed the block with the full set (0 Fail, no old hash moved since step 21; the owner's day with the mouse is open); of block 3 step 26 is built (2026-12-30, a light step); the others are not built.** The code was read on master 92865c31, and since then only documents changed (this plan and the lines that point to it), so the line numbers still hold: every file, line, member and issue named here was looked up again at 15a8ba42 (that it is there, not every statement about it). Corrected in the re-anchoring: the reflection list and the input pin (8.0), the counter list of step 29, the callers in step 36, the death sites of step 45, and the launch baseline (section 10). The compile check gives 0 errors and 464 warnings. Nothing here is verified in Play mode until its step is built. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
+> Status (2026-12-27): **being built. Launched by the owner on 2026-12-27; re-anchored on 15a8ba42 the same day; steps 1 to 14 are built and step 15, the midpoint regression, closed block 1 on 2026-12-28 (everything passes, no old hash moved, baseline B equal; `docs/TESTING.md` 3.2); of block 2 steps 16 to 25 are built (2026-12-28), and step 25 closed the block with the full set (0 Fail, no old hash moved since step 21; the owner's day with the mouse is open); of block 3 step 26 and part 1 of step 27 are built (2026-12-30, light steps); the others are not built.** The code was read on master 92865c31, and since then only documents changed (this plan and the lines that point to it), so the line numbers still hold: every file, line, member and issue named here was looked up again at 15a8ba42 (that it is there, not every statement about it). Corrected in the re-anchoring: the reflection list and the input pin (8.0), the counter list of step 29, the callers in step 36, the death sites of step 45, and the launch baseline (section 10). The compile check gives 0 errors and 464 warnings. Nothing here is verified in Play mode until its step is built. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
 
 58 steps in six blocks. When they are built, the loop can be played as the owner defined it: a 1st-level party of four, days of three or four hidden fights with up to two hours between them, and a day off in town where everything costs what the books say.
 
@@ -1873,6 +1873,19 @@ public interface IDayDecider {                                 // the pattern of
 
 ### 27. A spell's end ends all of it (`day-effect-ends`)
 
+> **Part 1 (points 1 and 4) built 2026-12-30,** as a light step. The runs are in `docs/TESTING.md` 3.2: one hash moved, `rules/gl-rest-restores`, whose Haste row now says the rule; no fight of the campaign yardstick moved. SPL-439 (a dispelled Magic Circle kept its ward) is closed on the way; SPL-058 is narrowed to points 2 and 3. Where it differs from the text below, and what the later steps need:
+>
+> - *The table has 44 rows,* not only the spells named below: also the rows `RemoveEffect` had already, Magic Vestment (its bonus never ended), Spiritual Weapon, Spectral Hand (the hand and its hit points now go at its end by time and in the rest too, PHB p.282; SPL-468 narrowed), Alter Self and the emanations.
+> - *A dispelled Death Ward, Divine Power, Freedom of Movement, Spell Immunity, Repel Vermin, Neutralize Poison or Prayer loses its flag already in part 1:* that is point 1. Their counters still run for themselves, and in a fight they fall first, at the round boundary, so the end by time is as before. An effect with no anchor in the turn order ends at the same boundary, just before its counter: there the counter's own line in the log is no longer written. **For part 2.**
+> - *Handlers add the tracked effect first and set their fields after it.* A new copy that replaces a running one ends the old one's fields inside `AddEffect`. Nine handlers were turned round. For Divine Power this is most of point 3: a new copy that replaces the running one no longer adds up. **Left for part 2:** the case in which `AddEffect` keeps the running copy and returns null.
+> - *A potion, a staff, and a scroll or wand used outside the cast core add the tracked effect without the handler (ITM-080).* They pass `sideStateGoesOn` to `AddEffect`, so a hasted drinker of a potion of Haste keeps his +1s and his extra attack (found in the review). An unhasted drinker still gets the speed alone.
+> - *False Life's row asks whose record it is:* Vampiric Touch keeps its points in the same place, for an hour of their own (PHB p.298).
+> - *Without a row, on purpose:* Mirror Image (its figures end with a log line of their own), Imbue with Spell Ability (its link lasts until its spells are cast, PHB p.243, so the rest leaves it and its locked slots), Bestow Curse, Ghoul Touch and the other records that stand for a condition (CMB-034). `SpellEffectEndingsTests` has the list with the reasons.
+> - *Mage Armor's fields* followed the best copy already; only their end moved to the table.
+> - *Vampiric Touch's record* ends in the rest (`EndSpellRecords`); its counter is step 29's (SPL-484).
+> - *The scan* covers all of `Assets/Scripts/Spell`, and the controller's `Active...Effect` records: a new field without a row or a reason fails the suite. Step 28 will meet it when Bestow Curse gets a penalty of its own.
+> - *Emanations* (the open point 3 of 11.4): all three kinds have a tracked effect on their centre creature and end with it. None needs a counter of its own in step 29 but for the round boundary tick they have.
+
 **Goal.** Whatever ends a tracked spell effect (time, a dispel, death, a rest) also ends its side fields. After this no bonus can stay behind with nothing left to end it.
 
 **Rule.** PHB p.176 and p.223.
@@ -3203,6 +3216,7 @@ They are the builder's, not the owner's, except that the first would change a re
    - (a) Those that do end with it.
    - (b) Those that do not get a tracked effect, or stay a counter of their own in step 29.
    The step lists them.
+   **Answered in step 27 (2026-12-30): (a) for all of them.** Magic Circle on the touched creature, Invisibility Sphere on its recipient, Invisibility Purge on the caster; Globe of Invulnerability, an area effect, has one on its caster too. Lesser Globe of Invulnerability has none: it is an area with a count of its own.
 
 ## 12. What is most likely to go wrong, and what was not confirmed
 

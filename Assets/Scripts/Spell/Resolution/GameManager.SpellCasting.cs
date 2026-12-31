@@ -6553,7 +6553,7 @@ public partial class GameManager
             if (expired)
             {
                 CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"{detSpellName} expires on {PartyLog.Who(character)}."));
-                ClearDetectionHighlights(character);
+                ClearDetectionHighlights();
             }
         }
     }
@@ -6579,6 +6579,8 @@ public partial class GameManager
             var expired = statusMgr.TickEffects(ticksForAnchor);
             anyExpired = expired.Count > 0;
 
+            // Only the log lines: what each spell kept beside its effect has ended with it (SpellEffectEndings, SPL-058). A
+            // Mirror Image's figures are the exception; they end with a line of their own.
             foreach (var effect in expired)
             {
                 string msg = $"⏱ {effect.Spell?.Name ?? "Unknown"} has expired on {PartyLog.Who(character)}!";
@@ -6591,8 +6593,7 @@ public partial class GameManager
                 }
                 else if (effect.Spell != null && string.Equals(effect.Spell.SpellId, SpellNames.EXPEDITIOUS_RETREAT, StringComparison.Ordinal))
                 {
-                    ExpeditiousRetreatEffectData expiredData = character.RemoveExpeditiousRetreatEffect();
-                    int speedDelta = expiredData != null ? Mathf.Max(0, expiredData.SpeedBonusFeet) : Mathf.Max(0, effect.AppliedSpeedBonusFeet);
+                    int speedDelta = Mathf.Max(0, effect.AppliedSpeedBonusFeet);
                     CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"Expeditious Retreat expires on {PartyLog.Who(character)}: speed -{speedDelta} ft."));
                 }
                 else if (effect.Spell != null && (string.Equals(effect.Spell.SpellId, SpellNames.INVISIBILITY, StringComparison.Ordinal)
@@ -6604,27 +6605,22 @@ public partial class GameManager
                 }
                 else if (effect.Spell != null && string.Equals(effect.Spell.SpellId, SpellNames.SEE_INVISIBLE, StringComparison.Ordinal))
                 {
-                    character.ClearSeeInvisibilityEffect();
                     CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"{PartyLog.Who(character)}'s See Invisible expires."));
                 }
                 else if (effect.Spell != null && string.Equals(effect.Spell.SpellId, SpellNames.GLITTERDUST, StringComparison.Ordinal))
                 {
-                    character.ClearGlitterdustEffect();
                     CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"Glitterdust fades from {PartyLog.Who(character)}."));
                 }
                 else if (effect.Spell != null && string.Equals(effect.Spell.SpellId, SpellNames.PROTECTION_FROM_ARROWS, StringComparison.Ordinal))
                 {
-                    character.Stats.ActiveProtectionFromArrowsEffect = null;
                     CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"Protection from Arrows expires on {PartyLog.Who(character)}."));
                 }
                 else if (effect.Spell != null && string.Equals(effect.Spell.SpellId, SpellNames.STONESKIN, StringComparison.Ordinal))
                 {
-                    character.Stats.ActiveStoneskinEffect = null;
                     CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"Stoneskin expires on {PartyLog.Who(character)}."));
                 }
                 else if (effect.Spell != null && string.Equals(effect.Spell.SpellId, SpellNames.DIMENSIONAL_ANCHOR, StringComparison.Ordinal))
                 {
-                    character.Stats.ActiveDimensionalAnchorEffect = null;
                     CombatUI?.ShowCombatLog(CombatLogHelper.Info("⏱", $"Dimensional Anchor fades from {PartyLog.Who(character)}. Extradimensional travel is no longer blocked."));
                 }
                 else if (effect.Spell != null && string.Equals(effect.Spell.SpellId, SpellNames.MIRROR_IMAGE, StringComparison.Ordinal))
@@ -6633,42 +6629,18 @@ public partial class GameManager
                 }
                 else if (effect.Spell != null && string.Equals(effect.Spell.SpellId, SpellNames.HASTE, StringComparison.Ordinal))
                 {
-                    character.ClearHasteEffect();
-                    if (character.Stats != null)
-                    {
-                        character.Stats.HasteAttackBonus = 0;
-                        character.Stats.HasteACBonus = 0;
-                        character.Stats.HasteReflexBonus = 0;
-                    }
                     CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"Haste expires on {PartyLog.Who(character)}: attack, AC, Reflex, and speed bonuses removed."));
                 }
                 else if (effect.Spell != null && string.Equals(effect.Spell.SpellId, SpellNames.SLOW, StringComparison.Ordinal))
                 {
-                    character.ClearSlowEffect();
-                    if (character.Stats != null)
-                    {
-                        character.Stats.SlowAttackPenalty = 0;
-                        character.Stats.SlowACPenalty = 0;
-                        character.Stats.SlowReflexPenalty = 0;
-                        character.Stats.SlowSpeedMultiplier = 1f;
-                    }
                     CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"Slow expires on {PartyLog.Who(character)}: penalties removed, full actions restored."));
                 }
                 else if (effect.Spell != null && string.Equals(effect.Spell.SpellId, SpellNames.FIRE_SHIELD, StringComparison.Ordinal))
                 {
-                    if (character.Stats != null)
-                    {
-                        character.Stats.FireShieldActive = false;
-                        character.Stats.FireShieldIsWarm = false;
-                        character.Stats.FireShieldCasterLevel = 0;
-                        character.Stats.FireShieldDurationRounds = 0;
-                    }
                     CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"Fire Shield expires on {PartyLog.Who(character)}: retribution and elemental damage reduction removed."));
                 }
                 else if (effect.Spell != null && AlignmentDetectionEffectData.IsDetectionSpell(effect.Spell.SpellId))
                 {
-                    character.RemoveAlignmentDetectionEffect();
-                    ClearDetectionHighlights(character);
                     CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"{effect.Spell.Name} expires on {PartyLog.Who(character)}."));
                 }
                 // NOTE: Resilient Sphere expiry is now handled by the area effect system
@@ -7720,7 +7692,7 @@ public partial class GameManager
             string emoji = GetDetectionEmoji(detection.Type);
             CombatUI?.ShowCombatLog(CombatLogHelper.Expired(emoji, $"{PartyLog.Who(character)}'s {detection.SpellDisplayName} expires."));
             character.RemoveAlignmentDetectionEffect();
-            ClearDetectionHighlights(character);
+            ClearDetectionHighlights();
             return;
         }
 
@@ -7792,7 +7764,7 @@ public partial class GameManager
     /// <summary>
     /// Clear visual highlights from all cells when detection ends.
     /// </summary>
-    private void ClearDetectionHighlights(CharacterController detector)
+    internal void ClearDetectionHighlights()
     {
         // Clear all cell highlights (they'll be restored by normal game logic)
         if (Grid != null)

@@ -5883,7 +5883,8 @@ public partial class GameManager : MonoBehaviour
                 statusMgr.Init(actor.Stats);
             }
 
-            var effect = statusMgr.AddEffect(consumableSpell, item.Name, casterLevel);
+            // No handler runs here (ITM-080), so a running copy's fields go on under this one: Haste's +1s and extra attack stay.
+            var effect = statusMgr.AddEffect(consumableSpell, item.Name, casterLevel, sideStateGoesOn: true);
             if (effect == null)
             {
                 summary = $"{consumableSpell.Name} could not be applied (stacking or stronger existing effect).";
@@ -6779,7 +6780,7 @@ public partial class GameManager : MonoBehaviour
                         statusMgr = actor.gameObject.AddComponent<StatusEffectManager>();
                         statusMgr.Init(actor.Stats);
                     }
-                    var effect = statusMgr.AddEffect(staffSpell, staffName, staffCL);
+                    var effect = statusMgr.AddEffect(staffSpell, staffName, staffCL, sideStateGoesOn: true); // no handler here either (ITM-080)
                     if (effect != null)
                         CombatUI?.ShowCombatLog(CombatLogHelper.Damage("⚡", $"{spellEntry.SpellName} applied [{effect.GetDurationDisplayString()}] at CL {staffCL}."));
                     else

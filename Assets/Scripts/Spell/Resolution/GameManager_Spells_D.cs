@@ -34,15 +34,15 @@ public partial class GameManager
         int casterLevel = SpellCastingHelper.GetEffectiveCasterLevel(caster, spell);
         int durationRounds = SpellCastingHelper.CalculateDuration(spell, casterLevel); // SpellDurationRules (SPL-002)
 
-        target.Stats.DeathWardActive = true;
-        target.Stats.DeathWardRoundsRemaining = durationRounds;
-
         var statusMgr = target.StatusEffectManager;
         if (statusMgr != null)
         {
             var effect = statusMgr.AddEffect(spell, casterName, casterLevel);
             if (effect != null) effect.RemainingRounds = durationRounds;
         }
+
+        target.Stats.DeathWardActive = true;
+        target.Stats.DeathWardRoundsRemaining = durationRounds;
 
         CombatUI?.ShowCombatLog(CombatLogHelper.Success("🛡✨", $"Death Ward! {PartyLog.Who(caster, casterName)} wards {PartyLog.Who(target, targetName)} against death effects for {durationRounds} rounds."));
         Debug.Log($"[DeathWard] {casterName} -> {targetName}: duration {durationRounds} rounds");
@@ -74,6 +74,18 @@ public partial class GameManager
         int casterLevel = SpellCastingHelper.GetEffectiveCasterLevel(caster, spell);
         int durationRounds = SpellCastingHelper.CalculateDuration(spell, casterLevel); // SpellDurationRules (SPL-002)
 
+        // The tracked effect first: a running casting it replaces ends here and takes its own bonuses back (SpellEffectEndings).
+        var statusMgr = target.StatusEffectManager;
+        if (statusMgr != null)
+        {
+            var effect = statusMgr.AddEffect(spell, casterName, casterLevel);
+            if (effect != null)
+            {
+                effect.RemainingRounds = durationRounds;
+                // BAB is restored from DivinePowerBABBonus when the spell ends (SpellEffectEndings); not an attack bonus.
+            }
+        }
+
         // +6 enhancement to STR
         int strBonus = target.Stats.HasStrength() ? 6 : 0; // no Strength score, no bonus (MM p.312; CRE-044)
         target.Stats.DivinePowerActive = true;
@@ -92,17 +104,6 @@ public partial class GameManager
         int babBonus = Mathf.Max(0, characterLevel - currentBAB);
         target.Stats.DivinePowerBABBonus = babBonus;
         target.Stats.BaseAttackBonus += babBonus;
-
-        var statusMgr = target.StatusEffectManager;
-        if (statusMgr != null)
-        {
-            var effect = statusMgr.AddEffect(spell, casterName, casterLevel);
-            if (effect != null)
-            {
-                effect.RemainingRounds = durationRounds;
-                // BAB is restored from DivinePowerBABBonus when the spell ends (EffectService); not an attack bonus.
-            }
-        }
 
         CombatUI?.ShowCombatLog(CombatLogHelper.Special("⚔✨", $"Divine Power! {PartyLog.Who(caster, casterName)} gains +{strBonus} STR,{PartyLog.Hp(caster, $" +{tempHP} temp HP,")} BAB +{babBonus} for {durationRounds} rounds."));
         Debug.Log($"[DivinePower] {casterName}: STR+{strBonus}, tempHP+{tempHP}, BAB+{babBonus}, duration {durationRounds} rounds");
@@ -662,8 +663,6 @@ public partial class GameManager
         DimensionalAnchorEffectData effectData = DimensionalAnchorEffectData.Create(
             casterLevel, casterName, durationRounds);
 
-        target.Stats.ActiveDimensionalAnchorEffect = effectData;
-
         // Add tracked spell effect for duration management
         StatusEffectManager statusMgr = target.StatusEffectManager;
         if (statusMgr != null)
@@ -672,6 +671,8 @@ public partial class GameManager
             if (spellEffect != null)
                 spellEffect.RemainingRounds = durationRounds;
         }
+
+        target.Stats.ActiveDimensionalAnchorEffect = effectData;
 
         // Combat log with emerald/green styling
         CombatUI?.ShowCombatLog(CombatLogHelper.Success("🟢", $"{PartyLog.Who(caster, casterName)}'s green ray strikes {PartyLog.Who(target, targetName)}! A shimmering emerald field envelops {PartyLog.Who(target, targetName)}, blocking all extradimensional travel for {durationRounds} rounds ({durationRounds / 10} minutes)."));

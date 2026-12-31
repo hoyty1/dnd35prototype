@@ -75,9 +75,6 @@ public partial class GameManager
         int casterLevel = SpellCastingHelper.GetEffectiveCasterLevel(caster, spell);
         int durationRounds = SpellCastingHelper.CalculateDuration(spell, casterLevel); // SpellDurationRules (SPL-002)
 
-        target.Stats.FreedomOfMovementActive = true;
-        target.Stats.FreedomOfMovementRoundsRemaining = durationRounds;
-
         // Remove existing paralysis/entanglement
         if (target.HasCondition(CombatConditionType.Paralyzed))
             target.RemoveCondition(CombatConditionType.Paralyzed);
@@ -90,6 +87,9 @@ public partial class GameManager
             var effect = statusMgr.AddEffect(spell, casterName, casterLevel);
             if (effect != null) effect.RemainingRounds = durationRounds;
         }
+
+        target.Stats.FreedomOfMovementActive = true;
+        target.Stats.FreedomOfMovementRoundsRemaining = durationRounds;
 
         CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("🦅✨", $"Freedom of Movement! {PartyLog.Who(caster, casterName)} grants {PartyLog.Who(target, targetName)} freedom from movement restrictions for {durationRounds} rounds."));
         Debug.Log($"[FreedomOfMovement] {casterName} -> {targetName}: duration {durationRounds} rounds");

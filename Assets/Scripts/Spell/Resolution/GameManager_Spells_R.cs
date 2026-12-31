@@ -175,15 +175,15 @@ public partial class GameManager
         int durationRounds = SpellCastingHelper.CalculateDuration(spell, casterLevel); // SpellDurationRules (SPL-002)
         int radiusFeet = casterLevel * 10; // 10 ft/level
 
-        target.Stats.RepelVerminActive = true;
-        target.Stats.RepelVerminRoundsRemaining = durationRounds;
-
         var statusMgr = target.StatusEffectManager;
         if (statusMgr != null)
         {
             var effect = statusMgr.AddEffect(spell, casterName, casterLevel);
             if (effect != null) effect.RemainingRounds = durationRounds;
         }
+
+        target.Stats.RepelVerminActive = true;
+        target.Stats.RepelVerminRoundsRemaining = durationRounds;
 
         CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"🐛🚫 Repel Vermin! {PartyLog.Who(caster, casterName)} creates a {radiusFeet}-ft anti-vermin emanation for {durationRounds} rounds."));
         Debug.Log($"[RepelVermin] {casterName}: radius {radiusFeet} ft, duration {durationRounds} rounds");

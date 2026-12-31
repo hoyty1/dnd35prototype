@@ -263,6 +263,11 @@ public static class BetweenFightsTests
                 new Spent("a held touch charge", () => spells.SetHeldTouchCharge(Clone(SpellNames.SHOCKING_GRASP), null), () => spells.HasHeldTouchCharge),
                 new Spent("the caster's list of running buffs", () => spells.ActiveBuffs[SpellNames.SHIELD] = 5, () => spells.ActiveBuffs.Count > 0),
                 new Spent("Mage Armor's own fields", () => { spells.MageArmorActive = true; spells.MageArmorACBonus = 4; }, () => spells.MageArmorActive || spells.MageArmorACBonus != 0),
+                new Spent("Haste with its bonuses, by the game's own casting (SPL-058)", () => gm.Harness_ApplySpellBuff(wizard, fighter, Clone(SpellNames.HASTE)),
+                    () => fighter.HasActiveHasteEffect || s.HasteAttackBonus != 0 || s.HasteACBonus != 0 || s.HasteReflexBonus != 0),
+                new Spent("the record of Vampiric Touch's temporary hit points, which no tracked effect holds (SPL-484)",
+                    () => fighter.ApplyFalseLifeEffect(FalseLifeEffectData.CreateGenericTempHP(SpellNames.VAMPIRIC_TOUCH, "Vampiric Touch", 9, 5, 600, fighter)),
+                    () => fighter.ActiveFalseLifeEffect != null || s.TempHP != 0),
                 new Spent("a tracked spell effect", () => fighter.StatusEffectManager.AddEffect(Clone(SpellNames.SHIELD_OF_FAITH), "Wizard", 5),
                     () => fighter.StatusEffectManager.HasEffect(SpellNames.SHIELD_OF_FAITH)),
                 new Spent("Disguise Self", () => fighter.ApplyDisguiseSelfEffect("Elf", 10, wizard), () => fighter.ActiveDisguiseSelfEffect != null),
@@ -317,8 +322,6 @@ public static class BetweenFightsTests
             fighter.ActiveDiseases.Add(disease);
             string DiseaseState() => $"{fighter.ActiveDiseases.Count} disease(s), {disease.DaysUntilActive} days, incubating {disease.IsIncubating}, {disease.ConsecutiveSuccessfulSaves} saves";
             string diseaseBefore = DiseaseState();
-            fighter.ApplyHasteEffect(5, wizard);
-            s.HasteAttackBonus = 1;
             int gold = gm.PartyGold;
 
             gm.Harness_RestorePartyAfterCombat();
@@ -330,7 +333,6 @@ public static class BetweenFightsTests
                 "Today the rest heals no ability damage (CORE-035); drain it rightly leaves (PHB p.304)");
             Assert(fighter.ActiveDiseases.Contains(disease) && DiseaseState() == diseaseBefore,
                 "Today a disease neither progresses nor ends with the rest (CORE-035)", $"({diseaseBefore} -> {DiseaseState()})");
-            Assert(fighter.HasActiveHasteEffect && s.HasteAttackBonus == 1, "Today Haste's bonus outlasts the rest (SPL-058)");
         });
     }
 

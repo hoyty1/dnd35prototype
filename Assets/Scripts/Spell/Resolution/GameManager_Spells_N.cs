@@ -41,16 +41,16 @@ public partial class GameManager
         if (StenchRules.RemoveStenchSickness(target, this))
             CombatUI?.ShowCombatLog(CombatLogHelper.Success("🌿", $"The stench's sickness on {PartyLog.Who(target, targetName)} ends."));
 
-        // Grant immunity
-        target.Stats.NeutralizePoisonImmunityActive = true;
-        target.Stats.NeutralizePoisonImmunityRoundsRemaining = durationRounds;
-
         var statusMgr = target.StatusEffectManager;
         if (statusMgr != null)
         {
             var effect = statusMgr.AddEffect(spell, casterName, casterLevel);
             if (effect != null) effect.RemainingRounds = durationRounds;
         }
+
+        // Grant immunity
+        target.Stats.NeutralizePoisonImmunityActive = true;
+        target.Stats.NeutralizePoisonImmunityRoundsRemaining = durationRounds;
 
         string curedMsg = wasPoisoned ? " Poison cured!" : "";
         CombatUI?.ShowCombatLog(CombatLogHelper.Success("🌿✨", $"Neutralize Poison! {PartyLog.Who(caster, casterName)} neutralizes poison on {PartyLog.Who(target, targetName)}.{curedMsg} Poison immunity for {durationRounds} rounds."));

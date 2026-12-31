@@ -192,15 +192,15 @@ What all of it together changes:
 | Cleared or restored | Kept |
 |---|---|
 | HP to `TotalMaxHP`; nonlethal damage; temp HP; `BonusMaxHP` | XP, class levels, `PendingLevelUps` |
-| All `StatusEffectManager` effects, all conditions (including `EnergyDrained`, prone, fatigue) | Ability damage and drain (`AbilityScoreDamage`), but for the penalty of a lifted curse |
+| All `StatusEffectManager` effects with all that each spell keeps beside its effect: Haste's, Slow's and Fire Shield's modifiers, Death Ward and the like, a Magic Circle around the member (`SpellEffectEndings`, gameplay loop step 27); all conditions (including `EnergyDrained`, prone, fatigue) | Ability damage and drain (`AbilityScoreDamage`), but for the penalty of a lifted curse |
 | All spell slots (prepared spells kept), held touch charges, `ActiveBuffs`, Mage Armor | Prepared spell choices |
-| Rage, Turn Undead, Bardic Music, Stunning Fist, wild shape, domain-power and template-smite counters, paladin smites and Lay on Hands pool, a race's spell-like abilities; `TemporarySTRBonus`, `IsFatigued` | The bonuses of Haste, Slow and Fire Shield, though their tracked effect ends, and the effects `EffectService` counts by itself (SPL-058) |
-| Size back to base; Disguise Self, Expeditious Retreat, invisibility, See Invisibility, Glitterdust, Acid Arrow, Ray of Enfeeblement and Touch of Idiocy side-state; Resist Energy, Protection from Energy, Protection from Arrows, Stoneskin and Dimensional Anchor records | `ActiveDiseases` |
+| Rage, Turn Undead, Bardic Music, Stunning Fist, wild shape, domain-power and template-smite counters, paladin smites and Lay on Hands pool, a race's spell-like abilities; `TemporarySTRBonus`, `IsFatigued` | An Imbue with Spell Ability link, with the caster's locked slots |
+| Size back to base; Disguise Self, Expeditious Retreat, invisibility, See Invisibility, Glitterdust, Acid Arrow, Ray of Enfeeblement and Touch of Idiocy side-state; Resist Energy, Protection from Energy, Protection from Arrows, Stoneskin and Dimensional Anchor records; Vampiric Touch's record | `ActiveDiseases` |
 | `ActivePoisons`; temporary item spell effects on equipped and backpack items | Inherent bonuses (Wish, tomes) |
 | Area, wind, summon, Mirror Image and melee-reaction state; the curses of the members on the field | Wand charges, item HP and broken state, rod uses |
 | Ring and wondrous daily uses (via `OnRest`) | Inventories, stash, the purse, the campaign's clock (the rest takes no time on it; the plan's decision c9) |
 
-The rest does not call `ConditionService.CleanupOnCombatEnd`, `EffectService.ClearAll` or `AIService.ClearAuraSaveImmunities` (CORE-002). Some combat statics, such as grapple links and mounts, also outlive the encounter (CMB-038).
+The rest does not call `ConditionService.CleanupOnCombatEnd`, `EffectService.ClearAll` (the emanations round a member end with his tracked effects) or `AIService.ClearAuraSaveImmunities` (CORE-002). Some combat statics, such as grapple links and mounts, also outlive the encounter (CMB-038).
 
 ### 2.8 Issues filed from this review
 

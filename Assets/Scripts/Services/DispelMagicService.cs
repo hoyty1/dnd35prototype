@@ -461,8 +461,9 @@ public class DispelMagicService : MonoBehaviour
     }
 
     /// <summary>
-    /// Handle special cleanup when specific spells are dispelled.
-    /// Some spells have side effects on removal (e.g., Bear's Endurance can kill from HP loss).
+    /// Handle special cleanup when specific spells are dispelled: only what needs a log line or a death check of its own.
+    /// Some spells have side effects on removal (e.g., Bear's Endurance can kill from HP loss). Everything a spell keeps
+    /// beside its tracked effect ends in StatusEffectManager.RemoveEffect, as at its expiry (SpellEffectEndings, PHB p.223).
     /// </summary>
     private void HandleDispelSpecialCleanup(CharacterController target, string spellId, ActiveSpellEffect effect)
     {
@@ -507,26 +508,10 @@ public class DispelMagicService : MonoBehaviour
             return;
         }
 
-        // --- Spectral Hand ---
-        // Dispelling Spectral Hand: caster regains HP (hand wasn't destroyed, it was dispelled)
-        if (spellId == SpellNames.SPECTRAL_HAND)
-        {
-            target.RemoveSpectralHandEffect(); // This restores HP to caster
-            Debug.Log($"[DispelMagic] Spectral Hand dispelled — caster regains lost HP");
-            return;
-        }
-
         // --- Invisibility ---
         if (spellId == SpellNames.INVISIBILITY)
         {
             target.ForceEndInvisibility("dispelled", SpellNames.INVISIBILITY); // no other source (SPL-418)
-            return;
-        }
-
-        // --- See Invisibility ---
-        if (spellId == SpellNames.SEE_INVISIBLE || spellId == SpellNames.SEE_INVISIBILITY_LEGACY)
-        {
-            target.ClearSeeInvisibilityEffect();
             return;
         }
 
@@ -537,67 +522,6 @@ public class DispelMagicService : MonoBehaviour
             {
                 target.RemoveCommandUndeadEffect();
                 CombatUI?.ShowCombatLog(CombatLogHelper.Damage("💀", $"Command Undead control broken on {PartyLog.Who(target, target.Stats?.CharacterName)}!"));
-            }
-            return;
-        }
-
-        // --- False Life ---
-        if (spellId == SpellNames.FALSE_LIFE)
-        {
-            target.RemoveFalseLifeEffect();
-            return;
-        }
-
-        // --- Disguise Self ---
-        if (spellId == SpellNames.DISGUISE_SELF)
-        {
-            target.ClearDisguiseSelfEffect();
-            return;
-        }
-
-        // --- Expeditious Retreat ---
-        if (spellId == SpellNames.EXPEDITIOUS_RETREAT)
-        {
-            target.ClearExpeditiousRetreatEffect();
-            return;
-        }
-
-        // --- Haste ---
-        if (spellId == SpellNames.HASTE)
-        {
-            target.ClearHasteEffect();
-            if (target.Stats != null)
-            {
-                target.Stats.HasteAttackBonus = 0;
-                target.Stats.HasteACBonus = 0;
-                target.Stats.HasteReflexBonus = 0;
-            }
-            return;
-        }
-
-        // --- Slow ---
-        if (spellId == SpellNames.SLOW)
-        {
-            target.ClearSlowEffect();
-            if (target.Stats != null)
-            {
-                target.Stats.SlowAttackPenalty = 0;
-                target.Stats.SlowACPenalty = 0;
-                target.Stats.SlowReflexPenalty = 0;
-                target.Stats.SlowSpeedMultiplier = 1f;
-            }
-            return;
-        }
-
-        // --- Fire Shield ---
-        if (spellId == SpellNames.FIRE_SHIELD)
-        {
-            if (target.Stats != null)
-            {
-                target.Stats.FireShieldActive = false;
-                target.Stats.FireShieldIsWarm = false;
-                target.Stats.FireShieldCasterLevel = 0;
-                target.Stats.FireShieldDurationRounds = 0;
             }
             return;
         }
@@ -639,7 +563,7 @@ public class DispelMagicService : MonoBehaviour
             return;
         }
 
-        // For other spells, StatusEffectManager.RemoveEffect() handles the stat reversal
+        // For other spells, StatusEffectManager.RemoveEffect() handles the stat reversal and the side state
     }
 
     // ═══════════════════════════════════════════════════════════════════

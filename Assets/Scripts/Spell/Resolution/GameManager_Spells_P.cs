@@ -63,12 +63,12 @@ public partial class GameManager
             statusMgr = creature.gameObject.AddComponent<StatusEffectManager>();
             statusMgr.Init(creature.Stats);
         }
+        effect = statusMgr.AddEffect(PrayerEffectSpell(spell, isAlly), casterName, casterLevel, durationRounds);
         if (isAlly)
         {
             creature.Stats.PrayerActive = true;
             creature.Stats.PrayerRoundsRemaining = durationRounds;
         }
-        effect = statusMgr.AddEffect(PrayerEffectSpell(spell, isAlly), casterName, casterLevel, durationRounds);
         return isAlly;
     }
 

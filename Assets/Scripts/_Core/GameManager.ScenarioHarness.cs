@@ -1087,6 +1087,9 @@ public partial class GameManager
         return RunSingleTargetHandlers(caster, target ?? caster, spell, landed, false, out _);
     }
 
+    /// <summary>Gives <paramref name="drinker"/> the spell of a potion, or of a scroll or wand used on himself outside the cast core, as its use does (TryApplySpellConsumableEffect), without the action and the item's cost.</summary>
+    internal bool Harness_ApplyItemSpell(CharacterController drinker, ItemData item) => TryApplySpellConsumableEffect(drinker, item, out _);
+
     /// <summary>The AoO confirmation the player is being asked to answer, or null.</summary>
     internal AoOProvokingActionInfo Harness_PendingAoO
         => _waitingForAoOConfirmation ? _pendingAoOAction : null;
