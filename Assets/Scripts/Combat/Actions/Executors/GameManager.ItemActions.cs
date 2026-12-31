@@ -346,7 +346,7 @@ public partial class GameManager
     }
 
     /// <summary>
-    /// The spell types whose scroll or wand needs a target or an aim, so its use enters the cast core in an encounter
+    /// The spell types whose scroll or wand needs a target or an aim, so its use enters the cast core
     /// (InitiateScrollCastThroughPipeline, InitiateWandCastThroughPipeline, or RunItemCastForAI); the rest apply to the
     /// user at once (TryApplySpellConsumableEffect).
     /// </summary>
@@ -366,10 +366,13 @@ public partial class GameManager
             AoESystem.RoutesToArea(spell)); // an Area target type or an area shape (Prayer), batch 11 step 23
     }
 
-    /// <summary>True when using <paramref name="item"/> now enters the cast core, which pays and provokes for it.</summary>
-    private bool ItemUseOpensCast(ItemData item)
+    /// <summary>
+    /// True when using <paramref name="item"/> enters the cast core, which pays and provokes for it: every scroll and wand whose
+    /// spell is aimed, in a fight and outside one (gameplay loop step 30).
+    /// </summary>
+    private static bool ItemUseOpensCast(ItemData item)
     {
-        if (item == null || !IsCombatEncounterRunning())
+        if (item == null)
             return false;
         if (item.IsScroll)
             return ItemSpellNeedsTargeting(ResolveScrollSpell(item));
@@ -389,40 +392,16 @@ public partial class GameManager
     private bool RunItemCastForAI(CharacterController actor, ItemData item, int inventoryIndex, SpellData baseSpell, CastSourceKind kind,
         out string resultMessage)
     {
-        MetamagicData metamagic;
-        int casterLevel;
-        SpellData spell = kind == CastSourceKind.Scroll
-            ? BuildScrollPipelineSpell(item, baseSpell, out metamagic, out casterLevel)
-            : BuildWandPipelineSpell(item, baseSpell, out metamagic, out casterLevel);
         CharacterController target = _itemCastAiTarget != null ? _itemCastAiTarget : actor;
-        var source = new CastSource
-        {
-            Kind = kind,
-            Item = item,
-            ItemIndex = inventoryIndex,
-            ItemCasterLevel = casterLevel,
-            SaveDCOverride = spell.SaveDC > 0 ? spell.SaveDC : (int?)null
-        };
         string symbol = kind == CastSourceKind.Scroll ? "📜" : "🪄";
         string verb = kind == CastSourceKind.Scroll ? "reads" : "activates";
-
-        // An area item (batch 15 step 16, AI-009): aimed at the placement the AI's chooser found, else at the best one the
-        // AI's area search finds now (AreaAimSearch, as for a slot's area), through the area request with the item's source
-        // (SpellCastRequest.ForAIArea with a CastSource). No worthwhile aim: nothing is cast or paid.
-        AreaPlacement aim = null;
-        if (AreaAimSearch.IsAreaCastForAI(spell))
+        SpellCastRequest request = BuildItemCastRequest(actor, item, inventoryIndex, baseSpell, kind, _itemCastAiTarget, _itemCastAiPlacement, out AreaPlacement aim);
+        if (request == null)
         {
-            aim = _itemCastAiPlacement ?? AiItemAreaAim(actor, spell, source, _itemCastAiTarget);
-            if (aim == null)
-            {
-                _itemCastPaid = false;
-                resultMessage = $"{symbol} {PartyLog.Who(actor)} finds no aim for {item.Name} now.";
-                return false;
-            }
+            _itemCastPaid = false;
+            resultMessage = $"{symbol} {PartyLog.Who(actor)} finds no aim for {item.Name} now.";
+            return false;
         }
-        SpellCastRequest request = aim != null
-            ? BuildAiAreaRequest(actor, spell, aim, metamagic ?? new MetamagicData(), source)
-            : SpellCastRequest.ForAIPrebuilt(actor, target, spell, metamagic, source);
 
         // The readied actions waiting for this casting (T2; combat basics step 16, PHB p.160) fire just before it, here, not
         // inside the synchronous run. One that drops the user, leaves it unable to act or cast (ReadyRules.CasterStoppedByReadied),
@@ -449,6 +428,42 @@ public partial class GameManager
             ? $"{symbol} {PartyLog.Who(actor)} {verb} {item.Name} at {at}."
             : $"{symbol} {PartyLog.Who(actor)} cannot use {item.Name} now ({(outcome != null ? outcome.ToString() : "no cast")}).";
         return cast;
+    }
+
+    /// <summary>
+    /// The request of a scroll's or wand's cast that no player aims now: the item's spell (its caster level, metamagic and DC) at
+    /// <paramref name="target"/> (the user when null), with the AI decider, or outside a fight with the choices made before
+    /// (<see cref="_campChoices"/>). An area item (batch 15 step 16, AI-009) is aimed at <paramref name="placement"/>, else at the
+    /// best one the AI's area search finds now (AreaAimSearch, as for a slot's area), through the area request with the item's
+    /// source (SpellCastRequest.ForAIArea with a CastSource); null when there is no worthwhile aim.
+    /// </summary>
+    private SpellCastRequest BuildItemCastRequest(CharacterController actor, ItemData item, int inventoryIndex, SpellData baseSpell, CastSourceKind kind,
+        CharacterController target, AreaPlacement placement, out AreaPlacement aim)
+    {
+        MetamagicData metamagic;
+        int casterLevel;
+        SpellData spell = kind == CastSourceKind.Scroll
+            ? BuildScrollPipelineSpell(item, baseSpell, out metamagic, out casterLevel)
+            : BuildWandPipelineSpell(item, baseSpell, out metamagic, out casterLevel);
+        var source = new CastSource
+        {
+            Kind = kind,
+            Item = item,
+            ItemIndex = inventoryIndex,
+            ItemCasterLevel = casterLevel,
+            SaveDCOverride = spell.SaveDC > 0 ? spell.SaveDC : (int?)null
+        };
+        aim = null;
+        if (AreaAimSearch.IsAreaCastForAI(spell))
+        {
+            aim = placement ?? AiItemAreaAim(actor, spell, source, target);
+            if (aim == null)
+                return null;
+        }
+        SpellCastRequest request = aim != null
+            ? BuildAiAreaRequest(actor, spell, aim, metamagic ?? new MetamagicData(), source)
+            : SpellCastRequest.ForAIPrebuilt(actor, target != null ? target : actor, spell, metamagic, source);
+        return _campChoices != null ? SpellCastRequest.ForCamp(request, _campChoices) : request;
     }
 
     /// <summary>
@@ -629,6 +644,7 @@ public partial class GameManager
         {
             if (retrieved)
             {
+                o.OnlyRetrieved = true;
                 CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{PartyLog.Who(actor, name)} holds {item.Name}; using it takes {ItemUseRules.Describe(cost)}."));
                 yield break;
             }
@@ -780,6 +796,8 @@ public partial class GameManager
             _itemActivationRolled = false;
             _itemCastPaid = false;
         }
+
+        o.Message = resultMessage;
 
         // A scroll or wand whose spell entered the PC's targeting: the cast spends the item and pays its action, and the
         // cast's own UI (the targeting) continues the PC's turn.

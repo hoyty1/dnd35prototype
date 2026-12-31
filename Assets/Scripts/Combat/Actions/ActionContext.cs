@@ -139,6 +139,15 @@ public sealed class ActionOutcome
     /// </summary>
     public ActionCostType Spent = ActionCostType.NotAnAction;
 
+    /// <summary>
+    /// A stored item was retrieved and its use takes an action that is no longer left this round: it is in hand, and the same
+    /// use goes on in the next round (GameManager.ActionCore_UseItem).
+    /// </summary>
+    public bool OnlyRetrieved;
+
+    /// <summary>What an item's use did, as the combat log says it; null for any other action.</summary>
+    public string Message;
+
     /// <summary>The action provoked attacks of opportunity that were taken.</summary>
     public bool Provoked;
 

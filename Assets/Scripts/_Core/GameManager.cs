@@ -4374,8 +4374,8 @@ public partial class GameManager : MonoBehaviour
     }
 
     /// <summary>
-    /// The Use Item panel's and the character sheet's call (and the harness's Ui UseItem step). Outside combat the item is
-    /// used at once, with no action. In combat this is the PC's entry to the catalog's use-item action (batch 13 step 14):
+    /// The Use Item panel's and the character sheet's call (and the harness's Ui UseItem step). Outside combat the character
+    /// uses it on himself, in its time (<see cref="RunOutOfFight"/>). In combat this is the PC's entry to the catalog's use-item action (batch 13 step 14):
     /// the PC UI's own gates (the active character, choosing an action, no prompt open), then <see cref="RunPlayerAction"/>
     /// with the use-item entry, whose executor (UseItemActionExecutor, core ActionCore_UseItem) is the one the AI and the
     /// harness run too; the runner continues the PC UI after it. True when the use started (its outcome is the runner's).
@@ -4453,15 +4453,12 @@ public partial class GameManager : MonoBehaviour
             return true;
         }
 
-        if (!ApplyConsumableEffectAndConsume(actor, inventoryIndex, out string outOfCombatResult))
-        {
-            feedback = outOfCombatResult;
-            return false;
-        }
-
-        feedback = outOfCombatResult;
-        UpdateAllStatsUI();
-        return true;
+        ActionContext campCtx = ActionContext.For(ActionIds.UseItem, actor, ActorSource.AI);
+        campCtx.Item = item;
+        campCtx.InventoryIndex = inventoryIndex;
+        OutOfFightAction use = RunOutOfFight(campCtx);
+        feedback = use.Refusal ?? use.Outcome.Message;
+        return use.Refusal == null;
     }
 
     /// <summary>
@@ -5928,7 +5925,7 @@ public partial class GameManager : MonoBehaviour
 
     /// <summary>
     /// The cast core's Distraction and Failure checks for a scroll or wand use that resolves outside the core
-    /// (TryApplySpellConsumableEffect: a spell with no target to pick, or any use outside an encounter), the same rules in
+    /// (TryApplySpellConsumableEffect: a spell with no target to pick), the same rules in
     /// the same order (batch 11 step 13): the entangled and grappled or pinned Concentration checks for a scroll (DMG
     /// p.238; not a wand, CastComponentRules.CastingDistractionApplies), arcane spell failure
     /// (CastComponentRules.ArcaneFailureApplies), the blinking user's 20% (BlinkCastRules.TryCasterFailure)
@@ -6124,10 +6121,10 @@ public partial class GameManager : MonoBehaviour
         SpellData scrollSpell = ResolveScrollSpell(scrollItem);
         bool needsTargeting = ItemSpellNeedsTargeting(scrollSpell);
 
-        if (needsTargeting && IsCombatEncounterRunning() && _itemCastForAI)
+        if (needsTargeting && _itemCastForAI)
             return RunItemCastForAI(actor, scrollItem, inventoryIndex, scrollSpell, CastSourceKind.Scroll, out resultMessage);
 
-        if (needsTargeting && IsCombatEncounterRunning())
+        if (needsTargeting)
         {
             // Reading a scroll is casting its spell (DMG p.213), so it ends the reader's concentration (decision D1): the
             // player is told before the targeting; the cast core ends it once the cast goes ahead. (The direct path below
@@ -6523,7 +6520,7 @@ public partial class GameManager : MonoBehaviour
 
         bool needsTargeting = ItemSpellNeedsTargeting(wandSpell);
 
-        if (needsTargeting && IsCombatEncounterRunning() && _itemCastForAI)
+        if (needsTargeting && _itemCastForAI)
             return RunItemCastForAI(actor, wandItem, inventoryIndex, wandSpell, CastSourceKind.Wand, out resultMessage);
 
         // A wand use does not end the user's concentration (SPL-114), but it takes the standard action that maintaining
@@ -6535,7 +6532,7 @@ public partial class GameManager : MonoBehaviour
                 CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", wandWarning));
         }
 
-        if (needsTargeting && IsCombatEncounterRunning())
+        if (needsTargeting)
         {
             // Route through the full spell targeting pipeline
             if (!InitiateWandCastThroughPipeline(actor, wandItem, inventoryIndex, wandSpell))

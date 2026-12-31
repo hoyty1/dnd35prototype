@@ -412,8 +412,15 @@ public partial class GameManager
     {
         if (o == null)
             o = new ActionOutcome();
+        RunToItsEnd(RunAIAction(ctx, o), ctx);
+        return o;
+    }
+
+    /// <summary>Drains <paramref name="run"/>, an action of <paramref name="ctx"/>, in place (<see cref="RunAIActionNow"/>, <see cref="RunOutOfFight"/>).</summary>
+    private void RunToItsEnd(IEnumerator run, ActionContext ctx)
+    {
         var stack = new Stack<IEnumerator>();
-        stack.Push(RunAIAction(ctx, o));
+        stack.Push(run);
         int steps = 0;
         bool warned = false;
         // Nothing inside may wait for the player (combat basics step 17: the readied-action prompt is not asked here).
@@ -449,7 +456,6 @@ public partial class GameManager
         {
             _syncActionRunDepth--;
         }
-        return o;
     }
 
     /// <summary>

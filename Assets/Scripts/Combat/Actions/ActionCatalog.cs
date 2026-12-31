@@ -118,6 +118,13 @@ public static class ActionCatalog
         return d;
     }
 
+    /// <summary>The action can be taken outside a fight (ActionDefinition.OutOfFight), always or <paramref name="when"/> says so.</summary>
+    private static ActionDefinition InCamp(this ActionDefinition d, Func<ActionContext, bool> when = null)
+    {
+        d.OutOfFight = when ?? (_ => true);
+        return d;
+    }
+
     private static ActionDefinition Costs(this ActionDefinition d, Func<CharacterController, ActionContext, ActionCostType> rule)
     {
         d.CostRule = rule;
@@ -304,7 +311,8 @@ public static class ActionCatalog
         l.Add(Def(ActionIds.FirstAid, "First Aid", ActionCategory.Skill, ActionCostType.Standard, ProvokeRule.Yes, ActionTargetKind.Creature, ActionRoles.Heal | ActionRoles.Support,
                 "PHB p.75-76 (Heal: first aid, DC 15, a standard action, untrained; makes a dying creature stable; DC 10 stops a bleeding wound, MM p.238), p.141 Table 8-2 (make a dying friend stable: standard, provokes), p.145; combat basics step 12, CMB-224",
                 ImplStatus.New)
-            .Run(new FirstAidActionExecutor(), ActionUiAfter.AttackDelay, 0.9f));
+            .Run(new FirstAidActionExecutor(), ActionUiAfter.AttackDelay, 0.9f)
+            .InCamp());
         l.Add(Def(ActionIds.Grope, "Grope", ActionCategory.Skill, ActionCostType.Standard, ProvokeRule.Varies, ActionTargetKind.Cell, ActionRoles.Support,
                 "DMG p.295, p.302-303 (a touch attack into each of two adjacent squares, 50% miss chance, no damage; a hit tells the unseen creature's square)",
                 ImplStatus.New)
@@ -337,7 +345,8 @@ public static class ActionCatalog
                 "PHB p.140-141, p.174 (casting time), p.98 (Quicken Spell: free, no AoO), Table 8-2", ImplStatus.Delegating)
             .Run(new CastActionExecutor(), ActionUiAfter.None)
             .For(c => c.Spellcasting != null || SpellLikeAbilityRules.HasAny(c)) // a spell-like ability is cast too (batch 16 step 15)
-            .Costs(CastCostFor));
+            .Costs(CastCostFor)
+            .InCamp());
         l.Add(Def(ActionIds.MaintainConcentration, "Maintain Concentration", Mg, ActionCostType.Standard, ProvokeRule.No, ActionTargetKind.Self, ActionRoles.Support,
                 "PHB p.176 (concentration), Table 8-2", ImplStatus.Delegating)
             .Run(new MaintainConcentrationActionExecutor(), ActionUiAfter.ShowChoices)
@@ -357,7 +366,8 @@ public static class ActionCatalog
                 "PHB p.141-142, Table 8-2 (retrieve: move, Yes; potion, oil: standard, Yes); DMG p.213 (scroll: the casting time, Yes; wand: standard, No), p.229 (administer: full-round); D7",
                 ImplStatus.Extracted)
             .Run(new UseItemActionExecutor(), ActionUiAfter.ShowChoices)
-            .Costs(UseItemCostFor));
+            .Costs(UseItemCostFor)
+            .InCamp());
         l.Add(Def(ActionIds.RetrieveItem, "Retrieve a Stored Item", I, ActionCostType.Move, ProvokeRule.Yes, ActionTargetKind.Item,
                 ActionRoles.Item, "PHB p.141-142, Table 8-2 (retrieve a stored item: move, Yes); D7 (the item stays in hand)", ImplStatus.New)
             .Run(new RetrieveItemActionExecutor(), ActionUiAfter.ShowChoices));
@@ -416,11 +426,13 @@ public static class ActionCatalog
         l.Add(Def(ActionIds.LayOnHands, "Lay on Hands", C, ActionCostType.Standard, ProvokeRule.No, ActionTargetKind.Creature, ActionRoles.Heal | ActionRoles.Attack,
                 "PHB p.44 (a standard action), Table 8-2 (use supernatural ability: No)", ImplStatus.Delegating)
             .Run(new LayOnHandsActionExecutor(), ActionUiAfter.AttackDelay, 0.6f)
-            .For(c => LayOnHandsRules.HasAbility(c.Stats)));
+            .For(c => LayOnHandsRules.HasAbility(c.Stats))
+            .InCamp());
         l.Add(Def(ActionIds.WildShape, "Wild Shape", C, ActionCostType.Standard, ProvokeRule.No, ActionTargetKind.Self, ActionRoles.Support | ActionRoles.Defend,
                 "PHB p.37 (a standard action), Table 8-2 (use supernatural ability: No)", ImplStatus.Delegating)
             .Run(new WildShapeActionExecutor(), ActionUiAfter.AttackDelay, 0.6f)
-            .For(c => WildShapeRules.HasAbility(c.Stats)));
+            .For(c => WildShapeRules.HasAbility(c.Stats))
+            .InCamp()); // it heals and lasts for hours
         l.Add(Def(ActionIds.BardicMusic, "Bardic Music", C, ActionCostType.Standard, ProvokeRule.Varies, ActionTargetKind.Creature, ActionRoles.Support | ActionRoles.Attack,
                 "PHB p.29-30 (starting is a standard action; Su and Sp effects), Table 8-2", ImplStatus.Delegating)
             .Run(new BardicMusicActionExecutor(), ActionUiAfter.AttackDelay, 0.6f)
@@ -434,7 +446,8 @@ public static class ActionCatalog
                 "PHB p.32, p.185-189 (granted powers), Table 8-2 (use supernatural ability: No)", ImplStatus.Extracted)
             .Run(new DomainPowerActionExecutor(), ActionUiAfter.AttackDelay, 0.6f)
             .Costs((c, ctx) => ctx != null && !string.IsNullOrEmpty(ctx.Variant) ? DomainPowerActionExecutor.CostOf(ctx.Variant) : ActionCostType.Standard)
-            .For(c => c.Stats.ChosenDomains != null && c.Stats.ChosenDomains.Count > 0));
+            .For(c => c.Stats.ChosenDomains != null && c.Stats.ChosenDomains.Count > 0)
+            .InCamp(ctx => ctx.Variant == "Travel")); // the one that protects; the others are for a blow, a check or a foe
 
         // ── Equipment ──
         l.Add(Def(ActionIds.Reload, "Reload", E, ActionCostType.Move, ProvokeRule.Yes, ActionTargetKind.Self, ActionRoles.Equip,

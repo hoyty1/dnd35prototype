@@ -507,6 +507,11 @@ public class SpellData
 
     // ========== CASTING ==========
     public SpellActionType ActionType;  // Standard, FullRound, Swift, Free
+    /// <summary>
+    /// The casting time in rounds when it is longer than one (PHB p.174), else 0. It counts outside a fight only
+    /// (GameManager.RunOutOfFight; gameplay loop step 30); in a fight such a spell is still cast by its ActionType (SPL-167).
+    /// </summary>
+    public int CastingTimeRounds;
     public bool ProvokesAoO;            // Most spells provoke AoO (true by default)
     public bool HasVerbalComponent = true; // Most spells include verbal components unless explicitly overridden.
     public bool HasSomaticComponent = true; // Most spells include somatic components unless explicitly overridden.

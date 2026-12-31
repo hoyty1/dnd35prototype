@@ -120,7 +120,7 @@ public static class TimePassageTests
             .Concat(EffectService.GetActiveEmanations().Exists(e => e.CenterCreature == hero) ? RoundCounters.OfEmanations() : new List<RoundCounter>()).ToList();
 
     /// <summary>The creature as text: every number and flag of its stats, what runs on it, its hit points and shape.</summary>
-    private static string State(CharacterController hero)
+    internal static string State(CharacterController hero)
     {
         IEnumerable<string> fields = typeof(CharacterStats).GetFields(BindingFlags.Instance | BindingFlags.Public)
             .Where(f => f.FieldType == typeof(int) || f.FieldType == typeof(bool) || f.FieldType == typeof(float)).Select(f => f.Name + "=" + f.GetValue(hero.Stats));
@@ -130,7 +130,7 @@ public static class TimePassageTests
     }
 
     /// <summary>The first field in which two states differ.</summary>
-    private static string Difference(string a, string b)
+    internal static string Difference(string a, string b)
     {
         string[] x = a.Split(';', '|'), y = b.Split(';', '|');
         for (int i = 0; i < Math.Min(x.Length, y.Length); i++)

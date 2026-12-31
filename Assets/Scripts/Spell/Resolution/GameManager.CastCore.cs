@@ -1269,7 +1269,42 @@ public partial class GameManager
         // The scenario harness's SpellCast hook fires once the Ward stage has passed (CastStageWard): a cast lost to a
         // ward save was never cast.
 
-        SpellcastingComponent spellComp = caster.Spellcasting;
+        if (!SetWhatTheCastSpends(ctx))
+        {
+            RefundAfterFailedSpend(ctx);
+            Debug.LogError($"[GameManager] {(IsAreaCast(ctx) ? "PerformAoESpellCast" : "PerformSpellCast")}: No SpellcastingComponent!");
+            FinishCast(ctx, new CastOutcome(CastOutcomeKind.Failed, CastStage.Cost, CastOutcome.ReasonNoSpellcasting));
+            return;
+        }
+
+        // The result log's quickened and spontaneous prefixes, built once (SPL-063): quickened first, then spontaneous.
+        string prefix = "";
+        if (isQuickened && sourceKind != CastSourceKind.SpellLike)
+            prefix += $"⚡ {caster.Stats.CharacterName} casts QUICKENED {spell.Name}! (Free Action)\n";
+        if (ctx.IsSpontaneousConversion)
+        {
+            string sacrificeInfo = !string.IsNullOrEmpty(ctx.SpontaneousSacrificedSpellId)
+                ? $"Sacrificed: {ctx.SpontaneousSacrificedSpellId}"
+                : "Converted prepared spell";
+            prefix += $"⟳ {caster.Stats.CharacterName} spontaneously casts {spell.Name}! ({sacrificeInfo})\n";
+        }
+        ctx.LogPrefix = prefix;
+
+        CastStageWard(ctx);
+    }
+
+    /// <summary>
+    /// Sets on <paramref name="ctx"/> what its cast spends (<see cref="SpendCastSlot"/>): the spellcasting component, the slot's
+    /// level with the metamagic and the spell a conversion gives up. False for a caster without spellcasting whose cast is no
+    /// spell-like ability.
+    /// </summary>
+    private static bool SetWhatTheCastSpends(CastContext ctx)
+    {
+        SpellCastRequest req = ctx.Request;
+        SpellData spell = req.Spell;
+        MetamagicData metamagic = req.Metamagic;
+        CastSourceKind sourceKind = req.Source.Kind;
+        SpellcastingComponent spellComp = req.Caster.Spellcasting;
         if (sourceKind == CastSourceKind.SpellLike)
         {
             // A spell-like ability needs no SpellcastingComponent (batch 16 step 15, F3): it spends a use of the ability, with
@@ -1281,23 +1316,16 @@ public partial class GameManager
             ctx.IsSpontaneousConversion = false;
             ctx.SpontaneousLevel = -1;
             ctx.SpontaneousSacrificedSpellId = null;
-            ctx.LogPrefix = "";
-            CastStageWard(ctx);
-            return;
+            return true;
         }
         if (spellComp == null)
-        {
-            RefundAfterFailedSpend(ctx);
-            Debug.LogError($"[GameManager] {(IsAreaCast(ctx) ? "PerformAoESpellCast" : "PerformSpellCast")}: No SpellcastingComponent!");
-            FinishCast(ctx, new CastOutcome(CastOutcomeKind.Failed, CastStage.Cost, CastOutcome.ReasonNoSpellcasting));
-            return;
-        }
+            return false;
         ctx.SpellComp = spellComp;
 
         // A cleric converting a specific prepared spell: the cast's own source, which the spell menu filled once from its
         // Convert button (batch 11 step 4), so a cancelled conversion cannot make a later cast spontaneous. A hold of the
         // converted spell spends the sacrificed spell too (PHB p.32, p.141; batch 11 step 14, SPL-154).
-        bool isSpontaneous = !isDeliveringHeldCharge && sourceKind == CastSourceKind.SpontaneousConversion;
+        bool isSpontaneous = sourceKind == CastSourceKind.SpontaneousConversion; // a held charge's delivery is another kind
 
         // The slot to spend; 0-level spells spend a slot too (SPL-138). The spell's level is its casting class's (R5;
         // batch 15 step 4, SPL-008): a conversion's spell its converting class's level (a cure spell's cleric level, a
@@ -1325,21 +1353,7 @@ public partial class GameManager
         ctx.SpontaneousSacrificedSpellId = isSpontaneous && (!hasMetamagicApplied || req.Source.ConversionLevel == slotLevelToConsume)
             ? req.Source.SacrificedSpellId
             : null;
-
-        // The result log's quickened and spontaneous prefixes, built once (SPL-063): quickened first, then spontaneous.
-        string prefix = "";
-        if (isQuickened)
-            prefix += $"⚡ {caster.Stats.CharacterName} casts QUICKENED {spell.Name}! (Free Action)\n";
-        if (isSpontaneous)
-        {
-            string sacrificeInfo = !string.IsNullOrEmpty(ctx.SpontaneousSacrificedSpellId)
-                ? $"Sacrificed: {ctx.SpontaneousSacrificedSpellId}"
-                : "Converted prepared spell";
-            prefix += $"⟳ {caster.Stats.CharacterName} spontaneously casts {spell.Name}! ({sacrificeInfo})\n";
-        }
-        ctx.LogPrefix = prefix;
-
-        CastStageWard(ctx);
+        return true;
     }
 
     /// <summary>
@@ -1566,6 +1580,30 @@ public partial class GameManager
         log?.Invoke();
         ClearSpellcastResourceSnapshot();
         FinishCast(ctx, LostCastOutcome(CastOutcomeKind.Failed, CastStage.Failure, reason));
+    }
+
+    /// <summary>
+    /// A casting of more than a round that was begun and cannot be ended (GameManager.LongCasting; gameplay loop step 30): the spell
+    /// is lost as at the Failure stage, its slot, scroll or charge and its priced components with it (PHB p.171, p.174).
+    /// <paramref name="why"/> is a sentence for the log. False when there was nothing to spend.
+    /// </summary>
+    private bool LoseCast(SpellCastRequest req, string why)
+    {
+        if (req == null || req.Caster == null || req.Spell == null)
+            return false;
+        CastContext ctx = BeginCast(req);
+        try
+        {
+            if (!SetWhatTheCastSpends(ctx) || !SpendCastSlot(ctx))
+                return false;
+            CheckConcentrationOnLostCast(ctx);
+            CombatUI?.ShowCombatLog(CombatLogHelper.Interrupted("💥", $"{PartyLog.Who(req.Caster)}'s casting of {req.Spell.Name} comes to nothing, and the spell is lost (PHB p.171, p.174). {why}"));
+            return true;
+        }
+        finally
+        {
+            EndCast(ctx);
+        }
     }
 
     /// <summary>

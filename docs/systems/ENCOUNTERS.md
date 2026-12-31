@@ -50,7 +50,7 @@ BeginPlay -> FightDayRoller.Roll(1, party level) -> EnterStage(Morning)     _Cor
 - `CampaignLoop.Next` (`Campaign/Day/CampaignLoop.cs`) says what follows a stage, `GameManager.EnterStage` carries it out and keeps it in `CampaignState.Stage`. An `IDayDecider` answers when the party goes on: `UiDayDecider` with the screen `CampUI` ([UI.md](UI.md)), or `ScenarioHooks.DayDecider`. Its `goOn` leads out of a stage once; a second call is an error in the log.
 - Until a held fight begins nothing of its foes is on the map, in `NPCDatabase` or in the combat log, whose first line then says only which fight of the day begins (`AnnounceHeldFight`). The fight's time runs from the end of the last one: a party that sets out at once fights again in the next round (the owner's decision W10).
 - A lost fight ends the campaign (`LoopStage.Over`): the defeat screen, then the start menu. "End campaign" on the screen between fights goes there after a question.
-- The time that passes is lived through since step 29 (2026-12-31): every spell, condition and other count of rounds on the party runs by the clock (`TimePassage`, [PARTY_MANAGEMENT.md](PARTY_MANAGEMENT.md) 2.6). The full rest still follows every fight until step 33 and ends most of it first.
+- The time that passes is lived through since step 29 (2026-12-31): every spell, condition and other count of rounds on the party runs by the clock (`TimePassage`, [PARTY_MANAGEMENT.md](PARTY_MANAGEMENT.md) 2.6). The full rest still follows every fight until step 33 and ends most of it first. What a member does between two fights takes its rounds since step 30 (the same day; `GameManager.RunOutOfFight`) and is refused when it does not fit in the time left of the morning or the break.
 
 ## 2. The four encounter sources
 

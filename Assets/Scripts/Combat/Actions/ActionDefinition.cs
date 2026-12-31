@@ -174,6 +174,12 @@ public sealed class ActionDefinition
     /// <summary>The creatures that have the action at all (null: every creature); a per-creature ability (breath, spittle, engulf) tests its data.</summary>
     public Func<CharacterController, bool> Availability;
 
+    /// <summary>
+    /// Whether the action can be taken outside a fight as the context asks for it (GameManager.RunOutOfFight; gameplay loop step
+    /// 30); null: never. Magic, items, first aid and the powers that heal or protect; no attack, maneuver, move or posture.
+    /// </summary>
+    public Func<ActionContext, bool> OutOfFight;
+
     /// <summary>The AI's interim mode chooser, on the attack and full attack entries only (C2, batch 13 step 6).</summary>
     public AiModeValuation AiModeValuation;
 

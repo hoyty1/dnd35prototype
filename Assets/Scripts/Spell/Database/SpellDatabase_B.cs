@@ -264,7 +264,8 @@ public static partial class SpellDatabase
                     AllowsSavingThrow = false,
                     SpellResistanceApplies = false,
                     DurationType = DurationType.Instantaneous,
-                    ActionType = SpellActionType.Standard, // Simplified from 1 minute for prototype
+                    ActionType = SpellActionType.Standard, // in a fight (SPL-167)
+                    CastingTimeRounds = SpellDurationRules.RoundsPerMinute, // PHB p.207
                     ProvokesAoO = true,
                     HasVerbalComponent = true,
                     HasSomaticComponent = true,

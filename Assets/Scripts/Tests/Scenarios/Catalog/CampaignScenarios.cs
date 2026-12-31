@@ -21,6 +21,7 @@ namespace Tests.Scenarios
             yield return ScenarioCatalog.Safe("CampaignScenarios campaign/smoke-levelup", SmokeLevelUp);
             yield return ScenarioCatalog.Safe("CampaignScenarios campaign/smoke-day", SmokeDay);
             yield return ScenarioCatalog.Safe("CampaignScenarios campaign/smoke-purse", SmokePurse);
+            yield return ScenarioCatalog.Safe("CampaignScenarios campaign/smoke-camp", SmokeCamp);
             yield return ScenarioCatalog.Safe("CampaignScenarios campaign/chain-smoke", () => ChainSmoke("campaign/chain-smoke", waits: false));
             yield return ScenarioCatalog.Safe("CampaignScenarios campaign/chain-smoke-wait", () => ChainSmoke("campaign/chain-smoke-wait", waits: true));
             yield return ScenarioCatalog.Safe("CampaignScenarios campaign/dmg-dungeon", () => DmgDungeon("campaign/dmg-dungeon", 1));
@@ -299,6 +300,91 @@ namespace Tests.Scenarios
                     string detail = gold + " gp, the cast " + cast.Str("status") + ", " + (cast.Str("note") ?? "no note");
                     return cast.Str("status") == (gold >= ConsecrateGp ? "done" : "refused") ? ExpectResult.Pass(detail, cast.Seq) : ExpectResult.Fail(detail, cast.Seq);
                 })
+                .Build();
+        }
+
+        // ── campaign/smoke-camp ─────────────────────────────────────────
+
+        /// <summary>
+        /// Two fights of one day against a goblin of 1 hit point, and between them three actions outside a fight (gameplay loop step
+        /// 30; GameManager.RunOutOfFight): the wizard casts Mage Armor, the cleric cures the fighter, the fighter drinks a potion.
+        /// Each takes a round of the clock; in the second fight the armor is on and the slots and the potion are gone.
+        /// </summary>
+        private static ScenarioDef SmokeCamp()
+        {
+            const int lost = 7, mageArmor = 4;
+            int bareArmorClass = 0;
+            var refused = new List<string>();
+            var spec = new CampaignSpec
+            {
+                MaxLegs = 2, FightsPerDay = level => 2, Carry = LegCarry.Day,
+                Break = leg =>
+                {
+                    CharacterController fighter = leg.Gm.PC1, cleric = leg.Gm.PC3, wizard = leg.Gm.PC4;
+                    refused.Clear();
+                    void Run(ActionContext ctx)
+                    {
+                        string refusal = leg.Gm.RunOutOfFight(ctx).Refusal;
+                        if (refusal != null)
+                            refused.Add(ctx.Definition.Name + ": " + refusal);
+                    }
+                    ActionContext Spell(CharacterController caster, string id, CharacterController target)
+                    {
+                        ActionContext ctx = ActionContext.For(ActionIds.CastSpell, caster, global::ActorSource.AI, target);
+                        ctx.Spell = SpellDatabase.GetSpell(id);
+                        return ctx;
+                    }
+                    Run(Spell(wizard, SpellNames.MAGE_ARMOR, wizard));
+                    Run(Spell(cleric, SpellNames.CURE_LIGHT_WOUNDS, fighter));
+                    ActionContext drink = ActionContext.For(ActionIds.UseItem, fighter, global::ActorSource.AI);
+                    drink.InventoryIndex = Array.FindIndex(fighter.InventoryComp.CharacterInventory.GeneralSlots, i => i != null && i.Id == ItemIDs.POTION_HEALING);
+                    Run(drink);
+                }
+            }
+            .Check("Two won fights, and nothing was refused between them", run => First(run, l =>
+                run.Legs.Count == 2 && run.StopReason == CampaignRun.AllPlayed && l.Outcome == Outcome.Victory && refused.Count == 0,
+                l => run.Legs.Count + " legs, " + run.StopReason + ", " + l.Outcome + "; " + string.Join("; ", refused)))
+            .Check("Three actions take three rounds of the clock", run => run.Legs[1].ClockStart == run.Legs[0].ClockEnd + 3 ? null : run.Legs[0].ClockEnd + " -> " + run.Legs[1].ClockStart)
+            .Check("They cost a slot of each caster and a potion, and the fighter is better", run =>
+            {
+                LegRecord first = run.Legs[0], second = run.Legs[1];
+                HeroRecord before = first.Hero(first.AfterRest, "fighter"), after = second.Hero(second.Start, "fighter");
+                return second.Hero(second.Start, "wizard").SlotsSpent == 1 && second.Hero(second.Start, "cleric").SlotsSpent == 1 && first.Hero(first.AfterRest, "wizard").SlotsSpent == 0
+                       && after.Count(ItemIDs.POTION_HEALING) == before.Count(ItemIDs.POTION_HEALING) - 1 && after.Hp > before.Hp
+                    ? null : before.Line() + " / " + after.Line();
+            });
+
+            return Scenario.Define("campaign/smoke-camp", "A spell, a cure and a potion between two fights of a day")
+                .Tags("campaign")
+                .Covers("SPL-567", "PHB p.174")
+                .MaxRounds(3)
+                .Campaign(spec)
+                .Pc("fighter", ActorSource.QuickStart("Fighter", 1), 6, 9, Control.Scripted)
+                .Pc("rogue", ActorSource.QuickStart("Rogue", 1), 6, 11, Control.Scripted)
+                .Pc("cleric", ActorSource.QuickStart("Cleric", 1), 5, 10, Control.Idle)
+                .Pc("wizard", ActorSource.QuickStart("Wizard", 1), 4, 11, Control.Idle)
+                .Npc("goblin", "goblin", 9, 9, Control.Idle)
+                .Hp("goblin", 1)
+                .Tweak("wizard", c => CastPipelineScenarios.Prepare(c, 1, SpellNames.MAGE_ARMOR))
+                .Tweak("cleric", c => CastPipelineScenarios.Prepare(c, 1, SpellNames.CURE_LIGHT_WOUNDS))
+                .Initiative("fighter", "rogue", "cleric", "wizard", "goblin")
+                .Force(20, 19, null, -1)
+                .Turn("fighter", 1, Step.Assert("the armor of the break is on in the second fight, and in a fight nothing goes around the turn", ctx =>
+                {
+                    CharacterController fighter = ctx.Get("fighter"), wizard = ctx.Get("wizard");
+                    ActionContext drink = ActionContext.For(ActionIds.UseItem, fighter, global::ActorSource.AI);
+                    drink.InventoryIndex = Array.FindIndex(fighter.InventoryComp.CharacterInventory.GeneralSlots, i => i != null && i.Id == ItemIDs.POTION_HEALING);
+                    bool refusedInFight = ctx.Gm.RunOutOfFight(drink).Refusal == "A fight is running.";
+                    if (ctx.Leg.FightOfDay == 1)
+                    {
+                        fighter.Stats.CurrentHP -= lost;
+                        bareArmorClass = wizard.Stats.ArmorClass; // flat-footed, as at the same moment of the second fight
+                    }
+                    ctx.Note("wizard's armor class " + wizard.Stats.ArmorClass + ", in the first fight " + bareArmorClass);
+                    return refusedInFight && (ctx.Leg.FightOfDay == 1 || (wizard.Stats.ArmorClass == bareArmorClass + mageArmor && wizard.StatusEffectManager.HasEffect(SpellNames.MAGE_ARMOR)));
+                }))
+                .Turn("rogue", 1, Step.Move(8, 10), Step.Attack("goblin"))
+                .Expect("The game detects the victory", Expect.All(Expect.GameDetectedEnd(), Expect.Outcome(Outcome.Victory), Expect.AssertsPass()))
                 .Build();
         }
 

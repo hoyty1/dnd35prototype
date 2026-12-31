@@ -250,6 +250,7 @@ public static partial class SpellDatabase
                     SavingThrowType = "Will", // negates (harmless), as Lesser Restoration, PHB p.272
                     SpellResistanceApplies = true, // as Lesser Restoration, PHB p.272
                     ActionType = SpellActionType.Standard,
+                    CastingTimeRounds = 3, // as Lesser Restoration, PHB p.272
                     ProvokesAoO = true
                 });
 
@@ -266,6 +267,7 @@ public static partial class SpellDatabase
                     HealingResolvedByHandler = true, // no hit points: the ApplySpellBuff branch does the restoring (SPL-037)
                     SpellResistanceApplies = true, // PHB p.272
                     ActionType = SpellActionType.Standard,
+                    CastingTimeRounds = 10 * SpellDurationRules.RoundsPerMinute, // PHB p.272
                     ProvokesAoO = true
                 });
 
@@ -556,7 +558,8 @@ public static partial class SpellDatabase
                     DurationType = DurationType.Instantaneous,
                     AllowsSavingThrow = false,
                     SpellResistanceApplies = false,
-                    ActionType = SpellActionType.Standard, // 10-minute casting normally, but staff is Standard
+                    ActionType = SpellActionType.Standard, // in a fight (SPL-167)
+                    CastingTimeRounds = 10 * SpellDurationRules.RoundsPerMinute, // PHB p.272
                     ProvokesAoO = true,
                     HasVerbalComponent = true,
                     HasSomaticComponent = true,

@@ -194,6 +194,32 @@ public sealed class SpellCastRequest
     }
 
     /// <summary>
+    /// A cast outside a fight (gameplay loop step 30; GameManager.RunOutOfFight), by anybody, a member of the party or not:
+    /// <paramref name="spell"/> at <paramref name="target"/> from <paramref name="source"/>, one of the sources the spell menu
+    /// gives (a slot, a conversion, a spell-like ability), cloned with its metamagic as <see cref="ForUi"/> does, and with the
+    /// <paramref name="choices"/> made before the cast (<see cref="CampCastDecider"/>).
+    /// </summary>
+    public static SpellCastRequest ForCamp(CharacterController caster, CharacterController target, SpellData spell, MetamagicData metamagic,
+        CastSource source, CastChoices choices)
+    {
+        SpellCastRequest request = ForCamp(ForUi(caster, spell, metamagic, source), choices);
+        request.Aim.Target = target;
+        return request;
+    }
+
+    /// <summary>
+    /// Turns <paramref name="request"/>, whatever built it (an item's), into a cast outside a fight with <paramref name="choices"/>;
+    /// null keeps those it has.
+    /// </summary>
+    public static SpellCastRequest ForCamp(SpellCastRequest request, CastChoices choices)
+    {
+        request.Decider = CampCastDecider.Instance;
+        if (choices != null)
+            request.Choices = choices;
+        return request;
+    }
+
+    /// <summary>
     /// The PC area builder (batch 11 step 9): turns the open Ui cast <paramref name="request"/> (built by
     /// <see cref="ForUi"/> or <see cref="ForUiPrebuilt"/> when the spell, scroll, wand or F12 cast was chosen) into an area
     /// cast aimed at <paramref name="cells"/> with the creatures in them, <paramref name="targets"/> (the core's Legality

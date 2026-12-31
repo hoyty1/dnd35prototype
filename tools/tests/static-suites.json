@@ -777,6 +777,17 @@
       "notes": "Gameplay loop step 29 (2026-12-31; SPL-484): time passes for the party outside a fight (TimePassage, RoundCounters). 27 kinds of counts (tracked spells, conditions, the energy spells, enfeeblement, idiocy, Vampiric Touch's hit points, control links, spells on items, a magic circle, wild shape, the ten cleric flags without a tracked effect, rage, two domain powers, three recharges), each with 1, 9, 10, 11, 1,200 and 4,800 rounds: ten rounds one by one equal ten at once in the creature's state and in the log, n rounds end it and n - 1 do not; those a fight ticks at its round boundary end up the same by that tick. What acts each round (acid, bleeding, regeneration, a lingering song, True Strike), a flag with its tracked effect, the order of two ends, Color Spray's next stage, what never ends, a death on the way, a member on an inactive object, the spells on the stash's, the dead's and melded gear, the records of Scare and Ghoul Touch. By the clock: nonlethal damage by the hour, a ring of regeneration, the hour that falls inside a fight, a day's spells at 3rd and 5th caster level (W10), the last dawn. Needs a scene GameManager and grid."
     },
     {
+      "type": "Tests.Campaign.CampActionTests",
+      "needs": "play",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 78,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Gameplay loop step 30 (2026-12-31, SPL-567): one action outside a fight (GameManager.RunOutOfFight, CampCastDecider, SpellCampRules, CampTasks). Which entries of the catalog can be used there and which spells a screen offers, with a reason for the others. A cure for a friend three squares away, a conversion, Bless over the party, Mass Enlarge Person with room to grow; the casting time of a minute, and a long casting's effect that begins at its end; potions for oneself and for an unconscious friend, scrolls for a friend and over the party, a scroll without its choice, a store wand that heals only its user (ITM-442); nine refusals that cost nothing; the time left in a break; long tasks side by side, a member with two of them and a busy helper; first aid, lay on hands, wild shape; the strain of a disabled caster; an NPC with the same dice gives the same result. A sweep casts every offered spell that a 9th-level cleric, wizard or druid has, once, on somebody with many ills, and none is refused or changes nothing. Needs a scene GameManager and grid; the party list holds the suite's own heroes."
+    },
+    {
       "type": "Tests.Campaign.RoundCounterLintTests",
       "needs": "either",
       "skip": "",
