@@ -227,7 +227,7 @@ To add an action button you need: a public `Button` field on `CombatUI`, a `Crea
 | Encounter selection | UI/Encounter/EncounterSelectionUI.cs | Lazy (GameManager object) | `GameManager.PromptEncounterSelection` |
 | Random / DMG / custom generators | RandomEncounterGeneratorUI, DungeonEncounterGeneratorUI, CustomEncounterBuilderUI | Lazy (EncounterSelectionUI object) | Footer buttons "Random Encounter", "DMG Tables", "Custom Encounter" |
 | Pre-combat hub | UI/Encounter/PreCombatHubUI.cs | Lazy | `GameManager.OpenPreCombatHubPhase` (GameManager.cs:1403) |
-| Screen between the fights of a campaign (gameplay loop step 23) | UI/Encounter/CampUI.cs | Lazy, on the canvas of `CombatUI` | `GameManager.OpenCamp`, called by `UiDayDecider` for each morning, break and day off (step 24); its entries open the four windows below ([UI.md](../systems/UI.md)) |
+| Screen between the fights of a campaign (gameplay loop steps 23 and 32) | UI/Encounter/CampUI.cs | Lazy, on the canvas of `CombatUI` | `GameManager.OpenCamp`, called by `UiDayDecider` for each morning, break and day off (step 24); its picker casts, uses items and tends (`CampPicker`), and its other entries open the four windows below ([UI.md](../systems/UI.md)) |
 | Store | Equipment/Store/StoreUI.cs | Lazy | `OpenStoreFromPreCombat` (1499) |
 | Party stash inventory | UI/Inventory/PreCombatInventoryUI.cs | Lazy | `OpenInventoryFromPreCombat` (1480) |
 | Crafting workshop | UI/Crafting/CraftingWorkshopUI.cs | Lazy | `OpenCraftingWorkshopFromPreCombat` (1439); does nothing unless a party member has an item creation feat |

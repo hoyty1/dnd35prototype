@@ -19,8 +19,10 @@ public partial class GameManager
     private Action _subWindowHome;
 
     /// <summary>
-    /// Opens the screen between fights. <paramref name="goOn"/> is called once, when the player goes on and has answered the
-    /// question about unprepared casters (not asked on the day off, for the morning follows it); the screen is shut by then.
+    /// Opens the screen between fights. <paramref name="goOn"/> is called once, when the player goes on and has answered what there is to
+    /// ask; the screen is shut by then. A morning asks about unprepared casters who can still prepare, and its hour passes before the
+    /// fight (R3), so it lists what would be over by then. A break asks nothing: the fight begins in the next round (the owner's
+    /// decision W11). Nor does the day off, for the morning follows it.
     /// </summary>
     internal void OpenCamp(CampContext context, Action goOn)
     {
@@ -38,16 +40,21 @@ public partial class GameManager
             CloseCamp();
             goOn();
         }
-        CampUI.Open(CombatUI.GetComponentInParent<UnityEngine.Canvas>().transform, context, CampEntries(context.Kind), CampPartyText, () =>
+        void LetPass(long rounds, Action passed) => ConfirmWhatEnds(rounds, "Wait", () =>
         {
-            if (context.Kind == CampKind.DayOff)
+            WaitInCamp(context, rounds);
+            passed();
+        });
+        CampUI.Open(CombatUI.GetComponentInParent<UnityEngine.Canvas>().transform, context, CampEntries(context.Kind), () => CampPartyText(context), () =>
+        {
+            if (context.Kind != CampKind.Morning)
             {
                 Leave();
                 return;
             }
             _subWindowHome = CampUI.Show; // for the spell window the question may lead to
-            ConfirmUnpreparedCasters(Leave, "Go On Anyway");
-        }, rounds => WaitInBreak(context, rounds));
+            ConfirmUnpreparedCasters(() => ConfirmWhatEnds(context.TimeLeft, "To the fight", Leave), "Go On Anyway", WhoCanPrepare(context.Kind));
+        }, LetPass, CampLogText);
         StartMenuUI?.RaiseEndCampaignButton(); // the screen may follow the last one, or the encounter list, within a frame
     }
 
@@ -59,18 +66,99 @@ public partial class GameManager
     }
 
     /// <summary>
-    /// What can be done between fights. An item takes at least a day to make (DMG p.283), so crafting is there on the day off
-    /// only. Nothing here costs time yet; what does asks <see cref="CampContext.RefusalForTime"/> in its refusal.
+    /// Lists what would be over on the party when <paramref name="rounds"/> rounds have passed, and who loses hit points meanwhile or may, and
+    /// asks; <paramref name="proceed"/> follows at once when there is nothing to list.
+    /// </summary>
+    private void ConfirmWhatEnds(long rounds, string proceedLabel, Action proceed)
+    {
+        List<CharacterController> party = MembersOnField();
+        List<string> ends = PartyCards.EndingWithin(party, rounds);
+        List<string> losing = party.Select(c => (Who: c, What: LossWithin(c, rounds))).Where(l => l.What != null).Select(l => l.Who.Stats.CharacterName + " " + l.What).ToList();
+        if (rounds <= 0 || ends.Count + losing.Count == 0)
+        {
+            proceed();
+            return;
+        }
+        var lines = new List<string>();
+        if (ends.Count > 0)
+            lines.Add($"These will be over when {CampContext.Words(rounds)} have passed:\n" + string.Join("\n", ends));
+        lines.AddRange(losing);
+        CampUI.Ask(string.Join("\n\n", lines), proceedLabel, proceed);
+    }
+
+    /// <summary>
+    /// How <paramref name="c"/> loses hit points while <paramref name="rounds"/> pass, or null when he does not: round by round when he bleeds
+    /// or is dying (PHB p.145), and when nobody has tended him by the rolls that fall in that time, each hour while he lies there and at
+    /// dawn once he is awake (PHB p.146, <see cref="RecoveryRules"/>).
+    /// </summary>
+    private string LossWithin(CharacterController c, long rounds)
+    {
+        if (BleedingRules.IsBleeding(c))
+            return "bleeds and loses hit points each round.";
+        if (c.CurrentHPState == HPState.Dying)
+            return "is dying and loses a hit point each round until he is stable.";
+        if (!RecoveryRules.IsUntended(c))
+            return null;
+        if (RecoveryRules.RollsToWake(c))
+            return c.WakingRollRounds <= rounds ? "lies untended and may lose a hit point each hour." : null;
+        return c.CurrentHPState == HPState.Disabled && Campaign.Clock.RoundsUntil(CampaignClock.DawnHour) <= rounds ? "has had no help and may lose a hit point at dawn." : null;
+    }
+
+    /// <summary>
+    /// What can be done between fights. What takes time says so in its refusal when too little is left. Not in a break: preparing
+    /// spells, which would fill a spent slot again (until gameplay loop step 36 gives it its time and its rule). Nowhere but on the day off:
+    /// crafting, for an item takes at least a day (DMG p.283). On the day off nothing that costs time, until step 42.
     /// </summary>
     private IEnumerable<ICampEntry> CampEntries(CampKind kind)
     {
+        if (kind != CampKind.DayOff)
+        {
+            yield return new PickEntry("cast", "Cast a spell", c => CampPicker.CanCast(this) ? c.RefusalForTime(1) : "Nobody in the party has a spell to cast.", () => CampPicker.Cast(this), this);
+            yield return new PickEntry("items", "Use an item", c => CampPicker.HasItems(this) ? c.RefusalForTime(1) : "Nobody carries anything to use.", () => CampPicker.UseItem(this), this);
+        }
+        if (kind == CampKind.Break)
+            yield return new PickEntry("tend", "Tend somebody", c => CampPicker.CanTend(this) ? c.RefusalForTime(1) : "Nobody needs first aid, and nobody can heal by touch.", () => CampPicker.Tend(this), this);
         yield return new WindowEntry("inventory", "Inventory and stash", () => null, OpenInventoryFromPreCombat, this);
         yield return new WindowEntry("store", "Store", () => null, OpenStoreFromPreCombat, this);
-        yield return new WindowEntry("spells", "Prepare spells",
-            () => GetActivePartyMembersForPreCombat().Any(IsPreparedCaster) ? null : "Nobody in the party prepares spells.", OpenSpellPreparationFromPreCombat, this);
+        if (kind != CampKind.Break)
+            yield return new WindowEntry("spells", "Prepare spells",
+                () => !GetActivePartyMembersForPreCombat().Any(IsPreparedCaster) ? "Nobody in the party prepares spells."
+                    : WhoCanPrepare(kind).Count == 0 ? "Who prepares spells has cast one today: a spent slot stays empty until after the next rest." : null,
+                _ => OpenSpellPreparationFromPreCombat(WhoCanPrepare(kind)), this);
         if (kind == CampKind.DayOff)
             yield return new WindowEntry("crafting", "Crafting workshop",
                 () => FirstCrafter(GetActivePartyMembersForPreCombat()) != null ? null : "Nobody in the party has an item creation feat.", OpenCraftingWorkshopFromPreCombat, this);
+    }
+
+    /// <summary>
+    /// The prepared casters whose spells can be chosen now: on a morning only those who have spent no slot yet, because the window fills a
+    /// spent one again, which the rule forbids until the next rest. That is stricter than the rule, as the closed break is: whoever has cast
+    /// may still fill the slots he left open (PHB p.178), and those of another class. Gameplay loop step 36 goes by the slot.
+    /// </summary>
+    private List<CharacterController> WhoCanPrepare(CampKind kind)
+        => GetActivePartyMembersForPreCombat().Where(c => IsPreparedCaster(c) && (kind != CampKind.Morning || !c.Spellcasting.SpellSlots.Exists(s => s != null && s.IsUsed))).ToList();
+
+    /// <summary>An entry that puts rows to choose from in the place of the list (<see cref="CampPicker"/>).</summary>
+    private sealed class PickEntry : ICampEntry
+    {
+        private readonly string _label;
+        private readonly Func<CampContext, string> _refusal;
+        private readonly Func<List<CampPick>> _rows;
+        private readonly GameManager _gm;
+
+        public PickEntry(string id, string label, Func<CampContext, string> refusal, Func<List<CampPick>> rows, GameManager gm)
+        {
+            Id = id;
+            _label = label;
+            _refusal = refusal;
+            _rows = rows;
+            _gm = gm;
+        }
+
+        public string Id { get; }
+        public string Label(CampContext c) => _label;
+        public string Refusal(CampContext c) => _refusal(c);
+        public void Open(CampContext c, Action back) => _gm.CampUI.OpenPicker(_label, _rows); // its "Back" shows the list again
     }
 
     /// <summary>An entry that opens one of the hub's windows for the living party.</summary>
@@ -101,12 +189,31 @@ public partial class GameManager
         }
     }
 
-    /// <summary>A line for each member, then those of the casters as in the pre-combat hub.</summary>
-    private string CampPartyText()
+    /// <summary>A card for each member, then the lines of the casters as in the pre-combat hub.</summary>
+    private string CampPartyText(CampContext context)
+        => string.Join("\n", MembersOnField().Select(pc => PartyCards.Of(pc, context.Kind == CampKind.Morning ? context.TimeLeft : 0))
+            .Append("").Concat(BuildSpellPreparationStatusLines(GetActivePartyMembersForPreCombat())));
+
+    /// <summary>The end of the combat log: what came of the last fight and what was done since.</summary>
+    private string CampLogText()
     {
-        List<CharacterController> party = PCs.Where(pc => pc != null && pc.gameObject.activeSelf && pc.Stats != null).ToList();
-        IEnumerable<string> members = party.Select(pc =>
-            $"{pc.Stats.CharacterName}, {pc.Stats.ClassSummary}: " + (pc.IsDead ? "dead" : $"{pc.Stats.CurrentHP} of {pc.Stats.TotalMaxHP} hp"));
-        return string.Join("\n", members.Append("").Concat(BuildSpellPreparationStatusLines(GetActivePartyMembersForPreCombat())));
+        List<string> lines = CombatUI != null ? CombatUI.GetComponent<CombatLogPanel>()?.GetAllMessages() : null;
+        if (lines == null)
+            return "";
+        int first = lines.Count, letters = 0;
+        while (first > 0 && lines.Count - first < MostLogLines)
+        {
+            letters += lines[first - 1].Length + 1;
+            if (letters > MostLogLetters && first < lines.Count)
+                break;
+            first--; // whole messages only, for each closes its own color tags
+        }
+        return string.Join("\n", lines.Skip(first));
     }
+
+    /// <summary>
+    /// The log's end in messages and, one message being a line or a whole attack, in letters: one text object draws about 16,000 (65,000
+    /// corners, four to a letter), and what it cannot draw would be the newest.
+    /// </summary>
+    private const int MostLogLines = 60, MostLogLetters = 12000;
 }

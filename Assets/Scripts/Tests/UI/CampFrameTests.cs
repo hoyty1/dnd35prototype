@@ -149,8 +149,8 @@ public static class CampFrameTests
         NewParty(gm, SessionMode.Campaign, Casters);
         foreach ((CampKind kind, string title, string entries) in new[]
         {
-            (CampKind.Morning, "MORNING", "inventory, store, spells"),
-            (CampKind.Break, "BETWEEN TWO FIGHTS", "inventory, store, spells"),
+            (CampKind.Morning, "MORNING", "cast, items, inventory, store, spells"),
+            (CampKind.Break, "BETWEEN TWO FIGHTS", "cast, items, tend (refused), inventory, store"),
             (CampKind.DayOff, "DAY OFF", "inventory, store, spells, crafting"),
         })
         {
@@ -161,7 +161,7 @@ public static class CampFrameTests
         Assert(TextOf(gm, "CampClock").Contains("Time left: 2 h") && TextOf(gm, "CampNextFight").Contains("fight 2 of 3") && TextOf(gm, "CampNextFight").Contains("Nothing is known"),
             "The screen tells the time left and that nothing is known of fight 2 of 3", TextOf(gm, "CampClock") + "; " + TextOf(gm, "CampNextFight"));
         string party = TextOf(gm, "CampParty");
-        Assert(gm.PCs.All(pc => party.Contains($"{pc.Stats.CharacterName}, {pc.Stats.ClassSummary}: {pc.Stats.CurrentHP} of {pc.Stats.TotalMaxHP} hp")) && party.Contains("Prepared"),
+        Assert(gm.PCs.All(pc => party.Contains($"<b>{pc.Stats.CharacterName}</b>, {pc.Stats.ClassSummary}: {pc.Stats.CurrentHP} of {pc.Stats.TotalMaxHP} hp")) && party.Contains("Prepared"),
             "and the party with its hit points and its casters' spells", party);
         Assert(gm.GetComponent<InputService>().CurrentMode == InputService.InputMode.MenuOpen && gm.Harness_DumpState().Contains("waitingCamp=True"), "World input waits, and the state dump says why");
     }
@@ -253,15 +253,18 @@ public static class CampFrameTests
     private static void TestGoOn(GameManager gm, CharacterController[] party)
     {
         NewParty(gm, SessionMode.Campaign, Casters);
-        Func<int> gone = OpenCamp(gm, CampKind.Break);
+        Func<int> gone = OpenCamp(gm, CampKind.Morning);
         Click(gm, "CampGoOn");
         Assert(gone() == 1 && !gm.CampUI.IsOpen && !gm.WaitingForCamp, "With all spells prepared the party goes on at once", $"({gone()} times)");
 
         party[3].Spellcasting.ClearPreparedSpells();
         gone = OpenCamp(gm, CampKind.Break);
+        Click(gm, "CampGoOn");
+        Assert(gone() == 1, "In a break nobody asks about him: spells cannot be prepared there", $"({gone()} times)");
+        gone = OpenCamp(gm, CampKind.Morning);
         Assert(TextOf(gm, "CampParty").Contains("Missing Wizard prep"), "The screen names the wizard without spells", TextOf(gm, "CampParty"));
         Click(gm, "CampGoOn");
-        Assert(gone() == 0 && gm.WaitingForCamp && Shown(gm).Any(b => b.name == "Confirm"), "\"Go on\" asks about him first");
+        Assert(gone() == 0 && gm.WaitingForCamp && Shown(gm).Any(b => b.name == "Confirm"), "On a morning the way on asks about him first");
         Click(gm, "Confirm");
         Assert(gm.SpellPreparationUI.IsOpen && !gm.CampUI.IsOpen && StartButtons(gm) == "", "\"Prepare Spells\" opens his spells, without a start button", StartButtons(gm));
         Click(gm, "BackToMenuBtn");

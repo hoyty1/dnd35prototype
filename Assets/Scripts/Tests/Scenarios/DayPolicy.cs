@@ -65,7 +65,7 @@ namespace Tests.Scenarios
             _breakBegan = gm.Campaign.Clock.Now;
             Tend(gm);
             if (WaitsOutBreaks)
-                gm.WaitInBreak(c, CampaignLoop.Waits(c.TimeLeft).Last().Rounds);
+                gm.WaitInCamp(c, CampaignLoop.Waits(c.TimeLeft).Last().Rounds);
             long left = gm.Campaign.Clock.Now;
             if (!gm.Harness_WaitForSomebody()) // now and not in SetOut: the hours it takes belong to the time between the legs
                 return; // the defeat screen is open
@@ -192,7 +192,16 @@ namespace Tests.Scenarios
             return (i < a.Length ? a[i] : "nothing more") + ", at the roll " + (i < b.Length ? b[i] : "nothing more");
         }
 
-        /// <summary>What of the foes to come, or of those just beaten, can be seen between two fights: nothing should be.</summary>
+        /// <summary>The last line of the fight just won, which the log keeps (gameplay loop step 32).</summary>
+        private string _lastLine;
+
+        /// <summary>The after-fight stages are over: what the log says from here on belongs to the time between the fights.</summary>
+        public void RememberLog(GameManager gm) => _lastLine = gm.CombatUI.GetComponent<CombatLogPanel>().GetAllMessages().LastOrDefault();
+
+        /// <summary>
+        /// What of the foes to come, or of those just beaten, can be seen between two fights: nothing should be, but for the log of the
+        /// fight just won.
+        /// </summary>
         public IEnumerable<string> ShownBetweenFights(GameManager gm)
         {
             foreach (CharacterController foe in Foes(gm))
@@ -200,7 +209,8 @@ namespace Tests.Scenarios
             foreach (NPCDefinition def in NPCDatabase.AllNPCs.Where(d => d.Id.StartsWith("spawn_", StringComparison.Ordinal)))
                 yield return "between the fights " + def.Id + " is in the creature list";
             // The end of a spell may name its caster, one of the foes just beaten ("Ray of Enfeeblement expires ... (source: ...)").
-            List<string> log = gm.CombatUI.GetComponent<CombatLogPanel>().GetAllMessages().Where(line => !line.Contains("⏱")).ToList();
+            List<string> all = gm.CombatUI.GetComponent<CombatLogPanel>().GetAllMessages();
+            List<string> log = all.Skip(all.FindLastIndex(line => ReferenceEquals(line, _lastLine)) + 1).Where(line => !line.Contains("⏱")).ToList();
             IEnumerable<string> names = gm.Campaign.NextDay.Fights.SelectMany(f => HeldEncounterTruth.Look(f).Definitions.Select(d => d.Name).Append(f.Definition.Name))
                 .Concat(gm.NPCs.Where(n => n != null && n.Stats != null).Select(n => n.Stats.CharacterName))
                 .Select(n => n.Split('#')[0].Trim()).Distinct();

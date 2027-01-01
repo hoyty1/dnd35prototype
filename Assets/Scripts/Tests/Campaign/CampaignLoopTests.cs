@@ -233,9 +233,9 @@ public static class CampaignLoopTests
             Assert(_placed.Count == 2 && clock.Now == Hour, "The party may set out at once: no time has passed when the second fight begins (W10)", $"({_placed.Count}, {clock})");
 
             EndFight(gm);
-            gm.WaitInBreak(decider.Context, 100);
+            gm.WaitInCamp(decider.Context, 100);
             Assert(clock.Now == Hour + 100 && decider.Context.TimeLeft == 2 * Hour - 100, "In the next break it waits ten minutes", clock.ToString());
-            gm.WaitInBreak(decider.Context, 99999);
+            gm.WaitInCamp(decider.Context, 99999);
             Assert(clock.Now == 3 * Hour && decider.Context.TimeLeft == 0, "It can wait no longer than the two hours", clock.ToString());
             decider.GoOn();
 
@@ -266,10 +266,10 @@ public static class CampaignLoopTests
         NewCampaign(gm);
         CampaignClock clock = gm.Campaign.Clock;
         int before = _placed.Count;
-        Assert(TextOf(gm, "CampTitle") == "MORNING" && BottomRow(gm) == "Go on" && !ListOpen(gm), "The player sees the first morning, with one way on", $"({TextOf(gm, "CampTitle")}; {BottomRow(gm)})");
+        Assert(TextOf(gm, "CampTitle") == "MORNING" && BottomRow(gm) == "To the fight, Wait" && !ListOpen(gm), "The player sees the first morning, in which he can go on or wait", $"({TextOf(gm, "CampTitle")}; {BottomRow(gm)})");
         Assert(Betrayed(gm) == "" && TextOf(gm, "CampNextFight") == "The next fight (fight 1 of 3): Nothing is known.", "that names no foe", Betrayed(gm) + "; " + TextOf(gm, "CampNextFight"));
         Click(gm, "CampGoOn");
-        Assert(_placed.Count == before + 1 && Foes(gm).Count > 0 && !gm.CampUI.IsOpen && !gm.WaitingForCamp && clock.Now == Hour, "\"Go on\" leads to the fight at 8:00", $"({_placed.Count - before}, {clock})");
+        Assert(_placed.Count == before + 1 && Foes(gm).Count > 0 && !gm.CampUI.IsOpen && !gm.WaitingForCamp && clock.Now == Hour, "\"To the fight\" leads to it at 8:00", $"({_placed.Count - before}, {clock})");
 
         EndFight(gm);
         Assert(TextOf(gm, "CampTitle") == "BETWEEN TWO FIGHTS" && BottomRow(gm) == "To the fight, Wait", "In the break the player can fight or wait", BottomRow(gm));

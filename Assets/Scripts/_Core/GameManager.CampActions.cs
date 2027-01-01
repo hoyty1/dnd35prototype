@@ -48,6 +48,15 @@ public partial class GameManager
         return action;
     }
 
+    /// <summary>
+    /// Why <see cref="RunOutOfFight"/> would refuse <paramref name="ctx"/>, a context made for this question, or null; for a screen that
+    /// offers only what can be done. It asks the same tests, the time left and the target's legality included, and spends nothing.
+    /// </summary>
+    internal string RefusalOutOfFight(ActionContext ctx, CastChoices choices = null)
+        => PrepareOutOfFight(ctx, choices)
+            ?? RefusalBetweenFights(RoundsNeeded(ctx))
+            ?? InReach(ctx, () => RefusalThisRound(ctx, choices, out _));
+
     /// <summary>The rounds of an action that is no long casting, until it is done or refused.</summary>
     private void PlayRounds(OutOfFightAction action, CastChoices choices)
     {
@@ -208,7 +217,7 @@ public partial class GameManager
         // A spell on its caster alone works on the item's user, without the cast core.
         SpellData spell = SpellCastBy(ctx);
         if (spell == null || !ItemUseOpensCast(item))
-            return forAnother ? $"{item.Name} works on its user only." : null;
+            return WhyChoiceIsLost(item) ?? (forAnother ? $"{item.Name} works on its user only." : null);
         string missing = SpellCampRules.MissingChoice(spell, choices);
         if (missing != null)
             return $"{item.Name} needs {missing}.";
@@ -228,10 +237,26 @@ public partial class GameManager
     {
         if (ctx.CoreRequest is SpellCastRequest request)
             return request.Spell;
-        ItemData item = ctx.Definition.Id == ActionIds.UseItem ? ctx.Item : null;
+        return ctx.Definition.Id == ActionIds.UseItem ? SpellOfItem(ctx.Item) : null;
+    }
+
+    /// <summary>The spell of a scroll or wand, or null for any other item.</summary>
+    internal static SpellData SpellOfItem(ItemData item)
+    {
         if (item == null || item.ConsumableEffect != ConsumableEffectType.SpellEffect)
             return null;
         return item.IsScroll ? ResolveScrollSpell(item) : item.IsWand ? ResolveWandSpell(item) : null;
+    }
+
+    /// <summary>
+    /// Why <paramref name="item"/> cannot be used outside a fight though its user may, or null: a scroll or wand of a spell on its user
+    /// alone acts without the cast core, which has no way to take a choice (Fire Shield's kind, a form, a race, a summoned creature;
+    /// ITM-487, ITM-536), and the item would be spent for nothing.
+    /// </summary>
+    internal static string WhyChoiceIsLost(ItemData item)
+    {
+        SpellData spell = SpellOfItem(item);
+        return spell != null && !ItemUseOpensCast(item) && SpellCampRules.MissingChoice(spell, null) != null ? "What it needs to know cannot be chosen for an item yet." : null;
     }
 
     /// <summary>The casting time in rounds of a spell that takes more than one, from an item too (DMG p.213: the same time); 0 for anything else.</summary>

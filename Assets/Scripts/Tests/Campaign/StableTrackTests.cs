@@ -677,7 +677,7 @@ public static class StableTrackTests
     }
 
     /// <summary>Ends the fight that is placed as a won one, without the full rest, and goes on to the break.</summary>
-    private sealed class DayModeDecider : IPostFightDecider
+    internal sealed class DayModeDecider : IPostFightDecider
     {
         public IAftermathDecider Aftermath => AftermathPolicy.Instance;
         public bool IsSynchronous => true;
@@ -718,7 +718,7 @@ public static class StableTrackTests
             "The two hours begin when the minute after the fight is over (R15)", $"({clock.Now - end} rounds, {days.Context.TimeLeft} left)");
         Is(rogue, "Stable at -3, helped", "The rogue lies there still");
         Func<int> rolls = Force(Wake, 50);
-        gm.WaitInBreak(days.Context, CampaignLoop.BreakRounds);
+        gm.WaitInCamp(days.Context, CampaignLoop.BreakRounds);
         Assert(rolls() == 2, "In a break that is used in full he rolls twice", $"({rolls()})");
 
         int xp = rogue.Stats.ExperiencePoints, others = slots[0].Stats.ExperiencePoints;
@@ -731,7 +731,7 @@ public static class StableTrackTests
         Assert(rogue.gameObject.activeSelf && gm.Grid.GetCell(rogue.GridPosition).ContainsOccupant(rogue) && rogue.Stats.ExperiencePoints == xp && slots[0].Stats.ExperiencePoints > others,
             "After it he is with the party again, and only the others have XP for it", $"({rogue.Stats.ExperiencePoints - xp}, {slots[0].Stats.ExperiencePoints - others})");
         Force(Wake, 1);
-        gm.WaitInBreak(days.Context, Hour);
+        gm.WaitInCamp(days.Context, Hour);
         Is(rogue, "Disabled at -3, helped", "He wakes in the break");
         days.GoOn();
         Assert(rogue.gameObject.activeSelf && gm.GetPartyForXP().Count == 4, "and fights again");

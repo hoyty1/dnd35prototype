@@ -235,8 +235,8 @@ public static class CampaignStartTests
         gm.CharacterCreationUI.CompleteWithParty(new[] { "Cleric", "Druid", "Wizard", "Sorcerer" }.Select(Rolled).ToArray(), "CampaignStartTests");
         Canvas.ForceUpdateCanvases();
         Text box = PartyBox(gm);
-        Assert(box.text.Split('\n').Length == 9 && box.cachedTextGenerator.characterCountVisible >= box.text.Length, "Four casters who all lack something fit into the box",
-            $"({box.cachedTextGenerator.characterCountVisible} of {box.text.Length} characters, size {box.cachedTextGenerator.fontSizeUsedForBestFit}) {box.text}");
+        Assert(party.All(c => LineOf(PartyLines(gm), c.Stats.CharacterName).Contains("no ")) && box.GetComponentInParent<ScrollRect>() != null && box.rectTransform.rect.height >= box.preferredHeight - 1f,
+            "Four casters who all lack something are all named, in a box that scrolls and holds the whole text", $"(height {box.rectTransform.rect.height}, needs {box.preferredHeight}) {box.text}");
 
         WithDice(true, () => gm.Harness_SetupPartyFromCreation(new[] { Rolled("Paladin"), Rolled("Ranger") }));
         Assert(party.Take(2).All(c => c.GetInventoryData().GeneralSlots.All(i => i == null) && SpellComponentKit.Missing(c.Stats, c.GetInventoryData()).Count == 0),

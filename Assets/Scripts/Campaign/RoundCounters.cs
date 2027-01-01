@@ -9,7 +9,11 @@ public sealed class RoundCounter
 {
     private readonly Action<int> _skip;
 
+    /// <summary>For tests and records.</summary>
     public string Name { get; }
+
+    /// <summary>What the player reads on a screen between fights; null for what is no running effect to him: a roll to come, or harm that his card names in another way.</summary>
+    public string Label { get; }
 
     /// <summary>In how many rounds its next round matters: the one that ends it, or the very next one when it acts each round. At least 1.</summary>
     public int RoundsLeft { get; }
@@ -21,9 +25,10 @@ public sealed class RoundCounter
     public bool Recurs { get; }
 
     /// <param name="skip">Takes this many rounds off the count and does nothing else; null for one that acts each round.</param>
-    public RoundCounter(string name, int roundsLeft, Action<int> skip, bool recurs = false)
+    public RoundCounter(string name, int roundsLeft, Action<int> skip, string label = null, bool recurs = false)
     {
         Name = name;
+        Label = label;
         Recurs = recurs;
         RoundsLeft = skip == null ? 1 : Math.Max(1, roundsLeft);
         _skip = skip;
@@ -55,40 +60,40 @@ public static class RoundCounters
         CharacterStats stats = creature.Stats;
         StatusEffectManager effects = creature.StatusEffectManager;
 
-        void Count(string name, int left, Action<int> skip) { if (left > 0) counters.Add(new RoundCounter(name, left, skip)); }
+        void Count(string name, int left, Action<int> skip, string label) { if (left > 0) counters.Add(new RoundCounter(name, left, skip, label)); }
         void EachRound(string name, bool runs) { if (runs) counters.Add(new RoundCounter(name, 1, null)); }
 
         // Tracked spells and conditions. 0 rounds left is over at the next tick.
         foreach (ActiveSpellEffect effect in effects != null ? effects.ActiveEffects : new List<ActiveSpellEffect>())
             if (effect != null && effect.RemainingRounds >= 0)
-                counters.Add(new RoundCounter("spell " + effect.SpellId, effect.RemainingRounds, n => effect.RemainingRounds -= n));
+                counters.Add(new RoundCounter("spell " + effect.SpellId, effect.RemainingRounds, n => effect.RemainingRounds -= n, effect.SpellName));
         foreach (StatusEffect condition in stats.ActiveConditions)
             if (condition != null && condition.RemainingRounds >= 0)
-                counters.Add(new RoundCounter("condition " + condition.Type, condition.RemainingRounds, n => condition.RemainingRounds -= n));
+                counters.Add(new RoundCounter("condition " + condition.Type, condition.RemainingRounds, n => condition.RemainingRounds -= n, ConditionRules.GetDefinition(condition.Type).DisplayName));
 
         // What spells keep apart from the tracked effects (EffectService).
         foreach (ResistEnergyEffectData resist in stats.ActiveResistEnergyEffects ?? new List<ResistEnergyEffectData>())
             if (resist != null)
-                counters.Add(new RoundCounter("resist energy " + resist.ToDamageType(), resist.DurationRemainingRounds, n => resist.DurationRemainingRounds -= n));
+                counters.Add(new RoundCounter("resist energy " + resist.ToDamageType(), resist.DurationRemainingRounds, n => resist.DurationRemainingRounds -= n, $"Resist Energy ({resist.ToDamageType()})"));
         foreach (ProtectionFromEnergyEffectData ward in stats.ActiveProtectionFromEnergyEffects ?? new List<ProtectionFromEnergyEffectData>())
             if (ward != null)
-                counters.Add(new RoundCounter("protection from energy " + ward.GetDisplayLabel(), ward.DurationRemainingRounds, n => ward.DurationRemainingRounds -= n));
+                counters.Add(new RoundCounter("protection from energy " + ward.GetDisplayLabel(), ward.DurationRemainingRounds, n => ward.DurationRemainingRounds -= n, $"Protection from Energy ({ward.GetDisplayLabel()})"));
         if (creature.ActiveEnfeeblementEffect is EnfeebledConditionData weak)
-            counters.Add(new RoundCounter("enfeeblement", weak.RemainingRounds, n => weak.RemainingRounds -= n));
+            counters.Add(new RoundCounter("enfeeblement", weak.RemainingRounds, n => weak.RemainingRounds -= n, "Ray of Enfeeblement"));
         if (creature.ActiveTouchOfIdiocyEffect is TouchOfIdiocyConditionData dull)
-            counters.Add(new RoundCounter("touch of idiocy", dull.RemainingRounds, n => dull.RemainingRounds -= n));
+            counters.Add(new RoundCounter("touch of idiocy", dull.RemainingRounds, n => dull.RemainingRounds -= n, "Touch of Idiocy"));
         if (EffectService.RunsOutAlone(creature, creature.ActiveFalseLifeEffect))
-            Count("temporary hit points of " + creature.ActiveFalseLifeEffect.SourceSpellId, creature.ActiveFalseLifeEffect.DurationRemainingRounds, n => creature.ActiveFalseLifeEffect.DurationRemainingRounds -= n);
+            Count("temporary hit points of " + creature.ActiveFalseLifeEffect.SourceSpellId, creature.ActiveFalseLifeEffect.DurationRemainingRounds, n => creature.ActiveFalseLifeEffect.DurationRemainingRounds -= n, SpellName(creature.ActiveFalseLifeEffect.SourceSpellId));
         CommandUndeadEffectData link = creature.ActiveCommandUndeadEffect;
         if (link != null && link.IsActive)
-            Count("control " + link.SourceSpellId, link.DurationRemainingRounds, n => link.DurationRemainingRounds -= n);
+            Count("control " + link.SourceSpellId, link.DurationRemainingRounds, n => link.DurationRemainingRounds -= n, SpellName(link.SourceSpellId));
 
         // The cleric's flags without a tracked effect (EffectService.TickClericSpell2/3/4Durations). The first three end at 0,
         // the others do not run out without a count (a worn ring of freedom of movement).
         void Flag(string spellId, bool active, int left, Action<int> skip, bool endsAtZero = false)
         {
             if (active && (left > 0 || endsAtZero) && EffectService.FlagCopy(effects, spellId) == null)
-                counters.Add(new RoundCounter("flag " + spellId, left, skip));
+                counters.Add(new RoundCounter("flag " + spellId, left, skip, SpellName(spellId)));
         }
         Flag(SpellNames.DEATH_KNELL, stats.DeathKnellActive, stats.DeathKnellRoundsRemaining, n => stats.DeathKnellRoundsRemaining -= n, endsAtZero: true);
         Flag(SpellNames.SILENCE, stats.SilenceActive, stats.SilenceRoundsRemaining, n => stats.SilenceRoundsRemaining -= n, endsAtZero: true);
@@ -103,11 +108,11 @@ public static class RoundCounters
 
         // Class and domain powers.
         if (stats.IsRaging)
-            counters.Add(new RoundCounter("rage", stats.RageRoundsRemaining, n => stats.RageRoundsRemaining -= n));
-        Count("strength domain", stats.StrengthDomainBonusRounds, n => stats.StrengthDomainBonusRounds -= n);
-        Count("travel domain", stats.TravelDomainFreedomRounds, n => stats.TravelDomainFreedomRounds -= n);
+            counters.Add(new RoundCounter("rage", stats.RageRoundsRemaining, n => stats.RageRoundsRemaining -= n, "Rage"));
+        Count("strength domain", stats.StrengthDomainBonusRounds, n => stats.StrengthDomainBonusRounds -= n, "Strength domain power");
+        Count("travel domain", stats.TravelDomainFreedomRounds, n => stats.TravelDomainFreedomRounds -= n, "Travel domain power");
         if (WildShapeRules.IsWildShaped(stats))
-            Count("wild shape", stats.ActiveWildShape.DurationRounds, n => stats.ActiveWildShape.DurationRounds -= n);
+            Count("wild shape", stats.ActiveWildShape.DurationRounds, n => stats.ActiveWildShape.DurationRounds -= n, "Wild shape");
         BardicMusicData song = stats.BardBardicMusic;
         EachRound("bardic music", song != null && (song.IsEffectActive || song.InspiredAllies.Count > 0)); // each ally's own count of rounds since he heard it
 
@@ -126,6 +131,8 @@ public static class RoundCounters
         return counters;
     }
 
+    private static string SpellName(string spellId) => SpellDatabase.GetSpell(spellId)?.Name ?? spellId;
+
     /// <summary>The spells on <paramref name="items"/>, each item once.</summary>
     public static List<RoundCounter> OfItems(IEnumerable<ItemData> items)
     {
@@ -133,7 +140,7 @@ public static class RoundCounters
         foreach (ItemData item in items.Where(i => i != null && i.ActiveSpellEffects != null).Distinct())
             foreach (ItemSpellEffect effect in item.ActiveSpellEffects)
                 if (effect != null && effect.RemainingRounds >= 0)
-                    counters.Add(new RoundCounter("item spell " + effect.SpellId + " on " + item.Name, effect.RemainingRounds, n => effect.RemainingRounds -= n));
+                    counters.Add(new RoundCounter("item spell " + effect.SpellId + " on " + item.Name, effect.RemainingRounds, n => effect.RemainingRounds -= n, $"{effect.SpellName} on {item.Name}"));
         return counters;
     }
 

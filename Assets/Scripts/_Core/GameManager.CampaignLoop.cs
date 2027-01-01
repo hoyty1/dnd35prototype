@@ -101,8 +101,9 @@ public partial class GameManager
         };
     }
 
-    /// <summary>Time passes in a break, for the player's "Wait" and for a policy alike; never more than is left.</summary>
-    internal void WaitInBreak(CampContext c, long rounds) => Campaign.Clock.Advance(Math.Min(rounds, c.TimeLeft), TimeReason.Break);
+    /// <summary>Time passes in a morning or a break, for the player's "Wait" and for a policy alike; never more than is left.</summary>
+    internal void WaitInCamp(CampContext c, long rounds)
+        => Campaign.Clock.Advance(Math.Min(rounds, c.TimeLeft), c.Kind == CampKind.Morning ? TimeReason.Preparation : TimeReason.Break);
 
     /// <summary>
     /// The next held encounter takes the field and the fight begins, all in one call: until then nothing of the foes is on the

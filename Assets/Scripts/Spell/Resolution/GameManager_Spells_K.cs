@@ -44,22 +44,7 @@ public partial class GameManager
         TryGetKeenEdgeWeaponOptions(target, out List<ItemData> weaponOptions, out List<string> weaponLabels);
 
         // Also check for ammunition in the CASTER's inventory (like Flame Arrow)
-        bool hasAmmo = false;
-        if (caster != null)
-        {
-            var casterInv = Combat_GetCharacterInventory(caster);
-            if (casterInv != null && casterInv.GeneralSlots != null)
-            {
-                foreach (var item in casterInv.GeneralSlots)
-                {
-                    if (item != null && item.Type == ItemType.Ammunition && item.HasAmmoRemaining && !item.IsThrown)
-                    {
-                        hasAmmo = true;
-                        break;
-                    }
-                }
-            }
-        }
+        bool hasAmmo = CarriesAmmunition(caster);
 
         if (weaponOptions.Count == 0 && !hasAmmo)
         {
@@ -125,6 +110,14 @@ public partial class GameManager
             bodyOverride: $"Choose a weapon or ammunition to enchant with Keen Edge.",
             optionButtonColorOverride: new Color(0.24f, 0.34f, 0.56f, 1f));
         return CastChoiceFill.Suspended;
+    }
+
+    /// <summary>Whether <paramref name="caster"/> has ammunition in his pack that Keen Edge can affect.</summary>
+    internal static bool CarriesAmmunition(CharacterController caster)
+    {
+        Inventory pack = caster != null && caster.InventoryComp != null ? caster.InventoryComp.CharacterInventory : null;
+        return pack != null && pack.GeneralSlots != null
+            && System.Array.Exists(pack.GeneralSlots, item => item != null && item.Type == ItemType.Ammunition && item.HasAmmoRemaining && !item.IsThrown);
     }
 
     private static bool TryGetKeenEdgeWeaponOptions(CharacterController target, out List<ItemData> weapons, out List<string> labels)

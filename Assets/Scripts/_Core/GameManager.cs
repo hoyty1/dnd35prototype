@@ -890,7 +890,8 @@ public partial class GameManager : MonoBehaviour
         Debug.Log($"[BattlefieldReset] Battlefield cleared | context={safeContext}");
     }
 
-    private void ResetCombatStateForNextEncounter(string context)
+    /// <param name="keepLog">The combat log stays to be read; else it is emptied.</param>
+    private void ResetCombatStateForNextEncounter(string context, bool keepLog = false)
     {
         string safeContext = string.IsNullOrWhiteSpace(context) ? "unspecified" : context;
         int turnOrderCount = _turnService != null && _turnService.InitiativeOrder != null ? _turnService.InitiativeOrder.Count : 0;
@@ -1077,7 +1078,7 @@ public partial class GameManager : MonoBehaviour
         TurnControl.CombatEnded(); // presentation only (grouped AI turns): the pacing kind
         CurrentSubPhase = PlayerSubPhase.ChoosingAction;
 
-        CombatUI?.ResetAllUI(clearCombatLog: true);
+        CombatUI?.ResetAllUI(clearCombatLog: !keepLog);
         CloseDefeatScreen();
         ClearCombatSidesSeen();
 
@@ -1109,7 +1110,8 @@ public partial class GameManager : MonoBehaviour
         PartyStash?.Unlock();
 
         Debug.Log($"[CombatReset] EndPostFight PRE reset | waitingLoot={WaitingForLootCollection} | lootTriggered={_postCombatLootCollectionTriggered} | lootUiAssigned={LootCollectionUI != null} | lootUiOpen={(LootCollectionUI != null && LootCollectionUI.IsOpen)}");
-        ResetCombatStateForNextEncounter("EndPostFight");
+        // A campaign's screen between fights shows the fight's log (gameplay loop step 32); the next StartCombat empties it.
+        ResetCombatStateForNextEncounter("EndPostFight", keepLog: Mode == SessionMode.Campaign);
         Debug.Log($"[CombatReset] EndPostFight POST reset | waitingLoot={WaitingForLootCollection} | lootTriggered={_postCombatLootCollectionTriggered} | phase={CurrentPhase} | subPhase={CurrentSubPhase}");
 
         WaitingForLootCollection = false;
@@ -1424,10 +1426,10 @@ public partial class GameManager : MonoBehaviour
     /// Goes on at once when every caster has prepared his spells. Else it asks: prepare them now, which leads back to the
     /// screen it was asked from, or <paramref name="proceed"/> all the same.
     /// </summary>
-    private void ConfirmUnpreparedCasters(System.Action proceed, string proceedLabel = "Fight Anyway")
+    /// <param name="whom">Of these only; null: the living party.</param>
+    private void ConfirmUnpreparedCasters(System.Action proceed, string proceedLabel = "Fight Anyway", List<CharacterController> whom = null)
     {
-        List<CharacterController> partyMembers = GetActivePartyMembersForPreCombat();
-        List<CharacterController> unpreparedCasters = GetUnpreparedPreparedCasters(partyMembers);
+        List<CharacterController> unpreparedCasters = GetUnpreparedPreparedCasters(whom ?? GetActivePartyMembersForPreCombat());
 
         if (unpreparedCasters.Count > 0)
         {
@@ -10654,6 +10656,13 @@ public partial class GameManager : MonoBehaviour
             optionButtonColorOverride: new Color(0.24f, 0.34f, 0.56f, 1f));
 
         return CastChoiceFill.Suspended;
+    }
+
+    /// <summary>The weapons <paramref name="target"/> holds and carries, as Magic Weapon's picker lists them.</summary>
+    internal static List<(ItemData Item, string Label)> WeaponsToEnchant(CharacterController target)
+    {
+        TryGetMagicWeaponInventoryOptions(target, out List<ItemData> weapons, out List<string> labels);
+        return weapons.Select((w, i) => (w, labels[i])).ToList();
     }
 
     private static bool TryGetMagicWeaponInventoryOptions(CharacterController target, out List<ItemData> weapons, out List<string> labels)

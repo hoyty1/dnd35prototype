@@ -58,9 +58,10 @@ The 9 PHB metamagic feats work when applied at rest preparation, in the crafting
 - A custom builder (up to 8 creatures).
 
 Cancelling selection loads the `goblin_raiders` preset. A campaign rolls its fights on the DMG dungeon tables instead. The pre-combat hub, and in a campaign the screen between fights, has:
+- In a campaign, on a morning and between two fights: casting spells, using potions, scrolls and wands, and between two fights first aid and lay on hands, each by the rules and by the clock.
 - A store: items sell at 50%. A campaign's party starts with the gold of its starting packages or its rolled gold, a skirmish party with 1000 gp and a stocked stash.
 - The party stash.
-- Spell preparation.
+- Spell preparation (in a campaign on the morning and the day off).
 - A crafting workshop with 8 item creation feats (in a campaign on the day off only). Crafting and priced spell components are paid from the party's one purse, the same gold the store uses.
 
 After a victory you get DMG treasure by EL (coins go straight to party gold; gems and art are valued with the party's best Appraise check), a loot window (treasure plus enemy equipment) into the stash, XP, any level-ups, and an automatic full rest. Planar travel, creature traps and the DMG NPC-by-level templates have code but no gameplay entry point.
@@ -93,7 +94,7 @@ To update, run `git pull` and reopen Unity.
 | Input | Effect |
 |---|---|
 | Left click | Select actions, cells and targets |
-| **To the fight**, **Wait** (campaign, between two fights) | Start the next fight now, or let 10 minutes, an hour or all but the last minute of the two hours pass |
+| **To the fight**, **Wait** (campaign) | Between two fights: start the next fight now, or let 10 minutes, an hour or all but the last minute of the two hours pass. On a morning: pass the hour until 8:00, or go to its last minute |
 | **End campaign** button (screen between fights, campaign only) | After a question, ends the campaign for good (party, gold and stash) and opens the start menu, from which a skirmish can be started |
 | Right click or Esc | Cancel targeting, movement, area or summon placement (`InputService.HandleCancelInput`) |
 | C | Character sheet (stats, skills, feats, spells, and the inventory embedded in it) for the active PC on the player's turn |

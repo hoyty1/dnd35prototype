@@ -31,8 +31,9 @@ public static class CampaignLoop
     }
 
     /// <summary>
-    /// How long the party can wait in a break with <paramref name="timeLeft"/> rounds left: always these three, in this order.
-    /// One of no rounds, or of more than are left, cannot be chosen.
+    /// How long the party can wait with <paramref name="timeLeft"/> rounds left: always these three, in this order. One of no
+    /// rounds, or of more than are left, cannot be chosen. A break offers all of them, a morning, whose hour passes in any case
+    /// (R3), only the last.
     /// </summary>
     public static IReadOnlyList<(string Label, long Rounds)> Waits(long timeLeft) => new[]
     {
@@ -54,7 +55,7 @@ public interface IDayDecider
     /// <summary>The hour before the day's first fight. Going on passes what is left of it.</summary>
     void Morning(GameManager gm, CampContext c, Action goOn);
 
-    /// <summary>Between two fights of a day, two hours at most: GameManager.WaitInBreak lets time pass, going on starts the fight in the next round.</summary>
+    /// <summary>Between two fights of a day, two hours at most: GameManager.WaitInCamp lets time pass, going on starts the fight in the next round.</summary>
     void Break(GameManager gm, CampContext c, Action goOn);
 
     /// <summary>After the day's last fight; the next fight day is rolled. Going on passes two nights and the free day between them.</summary>

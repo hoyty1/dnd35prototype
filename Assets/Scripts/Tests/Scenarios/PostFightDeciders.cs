@@ -65,6 +65,7 @@ namespace Tests.Scenarios
         public void OnFinished(GameManager gm, PostFightContext ctx)
         {
             BeforeWhatFollows?.Invoke();
+            _days?.RememberLog(gm);
             FightDay day = _days != null ? gm.Campaign.NextDay : null;
             // The next day is rolled only after a day's last fight. GoOnAfterFight counts this one, so it is not in Fought yet.
             if (day == null || day.Fought + 1 < day.Fights.Count)

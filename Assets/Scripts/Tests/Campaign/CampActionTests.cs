@@ -129,16 +129,16 @@ public static class CampActionTests
             });
         });
 
-    private static ItemData Give(CharacterController c, string id)
+    internal static ItemData Give(CharacterController c, string id)
     {
         Scenarios.CastPipelineScenarios.GiveItem(c, id);
         return c.InventoryComp.CharacterInventory.GeneralSlots.Last(i => i != null && i.Id == id);
     }
 
-    private static int IndexOf(CharacterController c, ItemData item) => Array.IndexOf(c.InventoryComp.CharacterInventory.GeneralSlots, item);
+    internal static int IndexOf(CharacterController c, ItemData item) => Array.IndexOf(c.InventoryComp.CharacterInventory.GeneralSlots, item);
 
     /// <summary>Every slot of the spell's level that is no domain slot holds it, ready.</summary>
-    private static SpellData Prepare(CharacterController c, string spellId)
+    internal static SpellData Prepare(CharacterController c, string spellId)
     {
         SpellData spell = AftermathSplitTests.Spell(spellId);
         int level = c.Spellcasting.GetCastingSpellLevel(spell);
@@ -148,7 +148,7 @@ public static class CampActionTests
         return spell;
     }
 
-    private static int SlotsLeft(CharacterController c) => c.Spellcasting.SpellSlots.Count(s => s != null && !s.IsUsed);
+    internal static int SlotsLeft(CharacterController c) => c.Spellcasting.SpellSlots.Count(s => s != null && !s.IsUsed);
 
     private static ActionContext Cast(CharacterController caster, CharacterController target, SpellData spell)
     {
@@ -433,6 +433,9 @@ public static class CampActionTests
             Refused("a summoning", Cast(wizard, null, Prepare(wizard, SpellNames.SUMMON_MONSTER_1)));
             Refused("an area that helps nobody", Cast(wizard, null, Prepare(wizard, SpellNames.FIREBALL)));
             Refused("a scroll of Grease, whatever its mode", Use(wizard, Give(wizard, ScrollFactory.GenerateScrollId(SpellNames.GREASE, "Arcane")), fighter), new CastChoices { GreaseMode = GreaseCastMode.Armor });
+            ItemData shield = Give(wizard, ScrollFactory.GenerateScrollId(SpellNames.FIRE_SHIELD, "Arcane"));
+            Refused("a scroll of Fire Shield, which acts without the choice it is given", Use(wizard, shield), new CastChoices { FireShieldWarm = true });
+            Assert(IndexOf(wizard, shield) >= 0 && !wizard.StatusEffectManager.HasEffect(SpellNames.FIRE_SHIELD), "and the scroll is in the pack still");
             Refused("an attack", ActionContext.For(ActionIds.Attack, fighter, ActorSource.AI, wizard));
             Refused("first aid for one who is not dying", ActionContext.For(ActionIds.FirstAid, fighter, ActorSource.AI, wizard));
             Refused("lay on hands without the power", ActionContext.For(ActionIds.LayOnHands, fighter, ActorSource.AI, wizard));
