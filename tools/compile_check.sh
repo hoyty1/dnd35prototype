@@ -26,7 +26,9 @@ SRC_RSP=$(ls -t Library/Bee/artifacts/*/Assembly-CSharp.rsp 2>/dev/null | head -
 [ -f "$CSC" ]    || { echo "csc.dll not found at $CSC (set UNITY_DIR)"; exit 2; }
 [ -n "$SRC_RSP" ] || { echo "No Library/Bee/artifacts/*/Assembly-CSharp.rsp. Open the project in Unity once."; exit 2; }
 
-OUT_DIR="${TMPDIR:-${TEMP:-/tmp}}/dnd_compile_check"
+# One output folder per checkout (named by a checksum of its path), so two checkouts of the repository that are
+# compiled at the same time never read each other's log.
+OUT_DIR="${TMPDIR:-${TEMP:-/tmp}}/dnd_compile_check_$(pwd | cksum | cut -d' ' -f1)"
 command -v cygpath >/dev/null && OUT_DIR=$(cygpath -m "$OUT_DIR")  # Git Bash: give csc a Windows path
 mkdir -p "$OUT_DIR"
 RSP="$OUT_DIR/check.rsp"
