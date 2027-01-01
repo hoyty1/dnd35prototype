@@ -1,0 +1,53 @@
+# The scenario runs that the next step's results are compared with (docs/TESTING.md 3.5, "Cleaning up old runs").
+# tools/clean_scenario_runs.ps1 never deletes a run named here, and refuses to work while a line names nothing on disk.
+#
+# One full ID a line (YYYYMMDD-HHMMSS, never "-HHMMSS"), then what it is. A run ID keeps that run folder; the batch ID
+# of a soak or campaign batch keeps every run its report names (Logs/Scenarios/soak-<id>.json or campaign-<id>.json).
+# A rules or smoke batch has no report: name its run.
+#
+# A full set replaces the lines of the calls it repeated, in the same commit as its record in docs/TESTING.md 3.2. A
+# call it did not repeat keeps its line: that run is still the newest to compare with.
+
+# Gameplay loop step 33 on its final code (1891afe8)
+20270101-070111  rules/* seeds 1-5
+20270101-071915  smoke/* seeds 1-5
+20270101-071941  batch: soak/dmg-random-encounters seeds 1-50
+20270101-072228  batch: soak/dmg-casters seeds 1-49
+20270101-072626  batch: soak/dmg-specials seeds 1-48
+20270101-073019  batch: campaign/dmg-dungeon seeds 1-20
+20270101-073809  batch: campaign/dmg-dungeon-3rd seeds 1-20
+20270101-074443  batch: campaign/dmg-dungeon seeds 1-4, legs=40
+20270101-074747  batch: campaign/owner-day seeds 1-20, carry=day
+20270101-075735  campaign/smoke* seeds 1-5
+20270101-075847  campaign/chain-smoke* seeds 1-5
+
+# Gameplay loop step 33 before its review, calls with other options that were not repeated after it
+20270101-054758  rules/* seed 1, info=fair;probe=on
+20270101-055244  smoke/* seeds 1-5, group=pair
+20270101-055303  batch: soak/dmg-random-encounters seeds 1-50, info=fair
+20270101-055505  batch: soak/dmg-casters seeds 1-49, info=fair
+20270101-055818  batch: soak/dmg-specials seeds 1-48, info=fair
+20270101-062545  batch: campaign/owner-day seeds 1-20, break=full;carry=day
+20270101-063200  batch: campaign/owner-day-3 seeds 1-10, carry=day
+20270101-063426  batch: campaign/owner-day-3 seeds 1-10, break=full;carry=day
+20270101-063835  campaign/smoke-fallen seeds 1-3, repeat=2;postfight=policy
+20270101-063855  campaign/smoke-levelup seeds 1-3, repeat=2;postfight=policy
+20270101-063917  campaign/smoke-minute* seeds 1-3, repeat=2;postfight=policy
+
+# The newest run of calls that step 33 did not repeat
+20261226-205255  smoke/* seeds 1-5, info=fair (for batch 17)
+20261226-205724  smoke/* seeds 1-5, group=pair;info=fair (for batch 17)
+20261227-190307  campaign/smoke-day seeds 1-5, repeat=2;postfight=policy
+20261228-154316  campaign/owner-day seeds 1-5
+20261228-154439  campaign/owner-day seeds 6-10
+20261228-154656  campaign/owner-day seeds 11-15
+20261228-154810  campaign/owner-day seeds 16-20
+20261228-155555  campaign/owner-day-3 seeds 1-5
+20261228-155642  campaign/owner-day-3 seeds 6-10
+20261231-014819  campaign/smoke* seeds 1-3, carry=day
+20261231-014840  campaign/chain-smoke* seeds 1-3, carry=day
+20261231-015621  campaign/owner-day-3 seeds 1-3
+20261231-022221  campaign/smoke-day seeds 1-3, repeat=2;postfight=policy
+20261231-042155  campaign/smoke-camp seeds 1-3, repeat=2;postfight=policy
+20270101-030016  campaign/owner-day seeds 1-3
+20270101-031321  campaign/chain-smoke* seeds 1-3, repeat=2;postfight=policy
