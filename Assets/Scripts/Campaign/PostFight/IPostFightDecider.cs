@@ -17,6 +17,9 @@ public interface IPostFightDecider
     /// </summary>
     void AskAftermath(GameManager gm, PostFightContext ctx, Action<bool> run);
 
+    /// <summary>Who decides in the minute after the fight, which a campaign plays when the gate was answered with yes (GameManager.PassMinute).</summary>
+    IAftermathDecider Aftermath { get; }
+
     /// <summary>What of <see cref="PostFightContext.Loot"/> goes into the stash, item by item through GameManager.TakeLoot.</summary>
     void ChooseLoot(GameManager gm, PostFightContext ctx, Action done);
 

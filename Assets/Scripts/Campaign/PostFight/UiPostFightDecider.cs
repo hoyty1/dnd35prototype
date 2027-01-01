@@ -15,7 +15,10 @@ public sealed class UiPostFightDecider : IPostFightDecider
 
     public bool IsSynchronous => false;
 
-    public void AskAftermath(GameManager gm, PostFightContext ctx, Action<bool> run) => run(true);
+    /// <summary>Yes, once a group's playback has shown the fight's end: no window of the minute may open over it. The game waits for the loot meanwhile, so the map takes no input.</summary>
+    public void AskAftermath(GameManager gm, PostFightContext ctx, Action<bool> run) => CombatPresentation.WhenDrained(() => run(true));
+
+    public IAftermathDecider Aftermath => UiAftermathDecider.Instance;
 
     // ── Loot ────────────────────────────────────────────────────────────
 

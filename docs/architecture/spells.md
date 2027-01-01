@@ -269,6 +269,8 @@ Durations are real time (PHB p.176), so what the campaign's clock passes outside
 | Strength and travel domain | `StrengthDomainBonusRounds`, `TravelDomainFreedomRounds` | the creature's turn start |
 | Recharge of a breath or a ranged special attack, a terrain power | `CharacterController.TickTurnCooldowns` | the creature's turn start |
 | Acid arrow, bleeding, regeneration | no round is jumped over | the creature's turn start |
+| The dying roll (gameplay loop step 31) | no round is jumped over | the end of the creature's turn |
+| A stable creature's hour until it rolls to wake (step 31) | `CharacterController.WakingRollRounds`; it starts anew after each roll (`RoundCounter.Recurs`) | round boundary |
 | Detections | no round is jumped over (SPL-174) | round boundary |
 | True Strike | `TrueStrikeEffect`; one round outside a fight ends it (SPL-585) | the end of the caster's turn |
 

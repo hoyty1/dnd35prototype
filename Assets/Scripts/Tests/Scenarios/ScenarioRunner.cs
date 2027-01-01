@@ -1601,6 +1601,7 @@ namespace Tests.Scenarios
                 record.LevelAtRoll = day.PartyLevelAtRoll;
                 record.DaysOff = job.Campaign.Days.DaysOff;
             }
+            record.StayedBehind.AddRange(PartyControllers(job).Where(p => !p.Value.gameObject.activeSelf).Select(p => p.Key));
             record.Members = gm.Campaign.Members.Select(m => m.Id).ToList();
             List<CharacterController> party = job.Def.Actors.Where(a => a.Source.IsPcSlot).Select(a => job.Ctx.Actors[a.Key]).ToList();
             if (gm.Campaign.Members.Count != party.Count || party.Any(c => gm.Campaign.MemberOf(c) == null))
@@ -1756,6 +1757,11 @@ namespace Tests.Scenarios
                 LootCollectionUI loot = gm.LootCollectionUI;
                 if (!opened)
                     stop = CampaignRun.Fault;
+                else if (gm.WaitingForDefeatChoice && record.AfterLoot.Count == 0) // the minute after the fight (gameplay loop step 31)
+                {
+                    stop = CampaignRun.LostInAftermath;
+                    record.AfterLoot = PartyNow(job);
+                }
                 else if (job.Options.PostFight == PostFightMode.Policy)
                 {
                     // Its answers came at once: the game is at the encounter list, or in front of the next fight, already.
@@ -1789,7 +1795,9 @@ namespace Tests.Scenarios
                     IEnumerator wait = WaitForGameAfterFight(gm, job);
                     while (wait.MoveNext())
                         yield return wait.Current;
-                    if (campaign.Days != null)
+                    if (gm.WaitingForDefeatChoice)
+                        stop = CampaignRun.LostInAftermath; // nobody could go on at the end of the break or of the day off
+                    else if (campaign.Days != null)
                         Press("the look between the fights", () => record.Errors.AddRange(campaign.Days.ShownBetweenFights(gm)));
                     record.AfterRest = PartyNow(job);
                     foreach (HeroRecord hero in record.AfterRest)
@@ -1867,7 +1875,7 @@ namespace Tests.Scenarios
             for (int frames = 0; frames < PhaseFrameTimeout; frames++)
             {
                 yield return null; // one at least: what the rest destroys goes at the end of the frame
-                if (job.Campaign.Days != null ? job.Campaign.Days.Waits : gm.WaitingForEncounterSelection)
+                if (gm.WaitingForDefeatChoice || (job.Campaign.Days != null ? job.Campaign.Days.Waits : gm.WaitingForEncounterSelection))
                     yield break;
                 WriteStatus(false); // a run that waits here is alive
             }

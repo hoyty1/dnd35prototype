@@ -76,8 +76,10 @@ public static class PresentationHoldTests
         int barrier = confirm.IndexOf("BeatKind.Interactive", StringComparison.Ordinal);
         // Step 10 replaced step 9's stand-in (close, catch up, show at once) with the S3 barrier (CombatPresentationTests).
         Assert(prompt >= 0 && barrier > prompt, "A prompt while holding closes the group, and while behind it waits in the queue as an interactive barrier (S3)");
-        Assert(Src("Campaign/PostFight/UiPostFightDecider.cs")
-               .Contains("CombatPresentation.WhenDrained("), "The loot window opens when the playback drains (S4)");
+        string postFight = Src("Campaign/PostFight/UiPostFightDecider.cs");
+        Assert((SourceScan.MethodBody(postFight, "ChooseLoot") ?? "").Contains("CombatPresentation.WhenDrained("), "The loot window opens when the playback drains (S4)");
+        Assert(Regex.IsMatch(postFight, @"void AskAftermath\([^)]*\) => CombatPresentation\.WhenDrained\("),
+            "So does the minute after the fight begin, whose window could lie over the playback else (gameplay loop step 31)");
         Assert((SourceScan.MethodBody(gm, "ResetCombatStateForNextEncounter") ?? "").Contains("CombatPresentation.Clear()"),
             "ResetCombatStateForNextEncounter clears the presentation");
         string harness = Src("_Core/GameManager.ScenarioHarness.cs");

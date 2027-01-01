@@ -770,7 +770,7 @@
       "needs": "play",
       "skip": "",
       "expectThrow": "",
-      "passed": 102,
+      "passed": 107,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
@@ -786,6 +786,17 @@
       "flakyFailures": 0,
       "knownFailures": [],
       "notes": "Gameplay loop step 30 (2026-12-31, SPL-567): one action outside a fight (GameManager.RunOutOfFight, CampCastDecider, SpellCampRules, CampTasks). Which entries of the catalog can be used there and which spells a screen offers, with a reason for the others. A cure for a friend three squares away, a conversion, Bless over the party, Mass Enlarge Person with room to grow; the casting time of a minute, and a long casting's effect that begins at its end; potions for oneself and for an unconscious friend, scrolls for a friend and over the party, a scroll without its choice, store wands that cure a friend or take something away from him (ITM-442, ITM-445), a rogue with a wand and a scroll (ITM-541); nine refusals that cost nothing; the time left in a break; long tasks side by side, a member with two of them and a busy helper; first aid, lay on hands, wild shape; the strain of a disabled caster; an NPC with the same dice gives the same result. A sweep casts every offered spell that a 9th-level cleric, wizard or druid has, once, on somebody with many ills, and none is refused or changes nothing. Needs a scene GameManager and grid; the party list holds the suite's own heroes."
+    },
+    {
+      "type": "Tests.Campaign.StableTrackTests",
+      "needs": "play",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 84,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Gameplay loop step 31 (2027-01-01; CORE-015): the minute after a won fight and the way back of those it leaves lying (GameManager.Aftermath.cs, RecoveryRules, AftermathPolicy, UiAftermathDecider), with forced dice. Tended and untended by the hour and by the day, death on the way, the hour that runs from the round in which he became stable, what healing, a new wound and a refresh do to the state, first aid for the stable and the awake who have had no help, Diehard and stone, the same rolls for an enemy, a ring of regeneration on a hero without help; the dying roll in each round that passes outside a fight, for the one who acted last in the fight too. The minute in campaign mode: first aid, a cure at -9, a potion taken out at -8, nobody who would be dying of the strain, who fell on his own turn, an overcome foe that still stands, a helper who is confused or panicked, a deafened healer's lost cure, a wind left on the field, a casting begun in the fight, none in the skirmish; everybody down: the hours until the first one wakes, the defeat when nobody comes back, a hero of stone, one with Strength 0 from damage and one from drain, a paralysis waited out. Through three fights of a day: the two hours begin after the minute, a member who cannot fight has no square and no XP, is back after the fight and fights again once awake, and a fight waits by the hour when nobody can act. The player's window: opens for the dying only, one action a round, both of its ways on, and again in the next fight's minute. Needs the scene's GameManager, grid and screens."
     },
     {
       "type": "Tests.Campaign.RoundCounterLintTests",
@@ -3096,7 +3107,7 @@
       "needs": "play",
       "skip": "",
       "expectThrow": "",
-      "passed": 33,
+      "passed": 34,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],

@@ -502,6 +502,15 @@ public partial class GameManager
     /// <summary>The aftermath of a won fight alone (RunAftermath, gameplay loop step 28), with nothing to loot.</summary>
     internal void Harness_RunAftermath() => RunAftermath(new PostFightContext());
 
+    /// <summary>What the end of a stage does when nobody of the party can act (WaitForSomebody, gameplay loop step 31), the defeat included. False: the campaign is lost.</summary>
+    internal bool Harness_WaitForSomebody()
+    {
+        if (WaitForSomebody(TimeReason.Break))
+            return true;
+        LoseWithoutFight();
+        return false;
+    }
+
     /// <summary>The durations that a fight's round boundary ticks (OnNewRound), without the rest of a new round.</summary>
     internal void Harness_TickRoundBoundary()
     {

@@ -122,6 +122,7 @@ public static class LastingEffectsTests
         public Action<PostFightContext> AtEnd;
         public bool IsSynchronous => true;
         public void AskAftermath(GameManager gm, PostFightContext ctx, Action<bool> run) => run(Gate);
+        public IAftermathDecider Aftermath => AftermathPolicy.Instance;
         public void ChooseLoot(GameManager gm, PostFightContext ctx, Action done) { Look?.Invoke(ctx); done(); }
         public void ShowExperience(GameManager gm, PostFightContext ctx, Action done) => done();
         public void RunLevelUps(GameManager gm, PostFightContext ctx, Action done) => done();

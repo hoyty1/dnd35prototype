@@ -12,6 +12,9 @@ public partial class GameManager
     /// <summary>The choices of the action that runs outside a fight, for the scroll or wand it may use; null while none runs.</summary>
     private CastChoices _campChoices;
 
+    /// <summary>Whoever takes his round outside a fight right now, or null: if the strain leaves him dying, he fell on his own turn (PHB p.145).</summary>
+    internal CharacterController ActorOutOfFight { get; private set; }
+
     /// <summary>
     /// Takes the action of <paramref name="ctx"/>, a new context for each action, outside a fight: an entry that the catalog allows there
     /// (ActionDefinition.OutOfFight). A cast is the context's Spell at its Target from an ordinary slot, or its CoreRequest
@@ -114,6 +117,13 @@ public partial class GameManager
     }
 
     /// <summary>
+    /// Why <paramref name="c"/> can do nothing of his own choice, or null: he can take no action (<see cref="WhyCannotAct"/>), or he is
+    /// confused or flees in panic (ConditionRules.ActsUnderCompulsion). The one test for who acts, or lends a hand, outside a fight.
+    /// </summary>
+    internal string WhyCannotChoose(CharacterController c)
+        => WhyCannotAct(c) ?? (ConditionRules.ActsUnderCompulsion(c) ? $"{c.Stats.CharacterName} is {(c.HasCondition(CombatConditionType.Confused) ? "confused" : "in flight")} and does not choose what he does." : null);
+
+    /// <summary>
     /// Why nothing that takes <paramref name="rounds"/> can be done now, or null: a fight is running, or it does not fit in what is left
     /// of the morning or the break. The day off has time for everything, and so has whoever plays no campaign.
     /// </summary>
@@ -140,7 +150,7 @@ public partial class GameManager
             return "Nobody acts.";
         if (ctx.Definition.OutOfFight == null || !ctx.Definition.OutOfFight(ctx))
             return $"{ctx.Definition.Name} is of use in a fight only.";
-        string unable = WhyCannotAct(ctx.Actor);
+        string unable = WhyCannotChoose(ctx.Actor);
         if (unable != null)
             return unable;
 
@@ -270,6 +280,7 @@ public partial class GameManager
         TurnPhase phase = CurrentPhase;
         CurrentPhase = TurnPhase.CombatOver;
         _campChoices = choices ?? new CastChoices();
+        ActorOutOfFight = ctx.Actor;
         try
         {
             using TurnDurations.AnchorScope noCount = TurnDurations.AtRoundBoundary(); // there is no turn order to count by
@@ -291,6 +302,7 @@ public partial class GameManager
         finally
         {
             _campChoices = null;
+            ActorOutOfFight = null;
             CurrentPhase = phase;
         }
         return o;

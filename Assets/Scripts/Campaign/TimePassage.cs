@@ -54,7 +54,8 @@ public static class TimePassage
 
     /// <summary>
     /// An hour is full: nonlethal damage heals by 1 for each character level (PHB p.146), twelve times that with a ring of
-    /// regeneration, which also heals 1 hit point for each level (DMG p.232).
+    /// regeneration, which also heals 1 hit point for each level (DMG p.232). The ring speeds up natural healing, so it mends no
+    /// wound of one whom nobody has tended and who has not begun to heal by himself (<see cref="RecoveryRules.IsUntended"/>; PHB p.146).
     /// </summary>
     public static void PassHour(GameManager gm, IReadOnlyList<CampaignMember> living)
     {
@@ -65,14 +66,18 @@ public static class TimePassage
             int healed = stats.HealNonlethalDamage(Math.Max(1, stats.GetHitDice()) * (ring ? 12 : 1));
             if (healed > 0)
                 gm.CombatUI?.ShowCombatLog(CombatLogHelper.Success("💤", $"{PartyLog.Who(creature)} recovers from {healed} nonlethal damage{PartyLog.Hp(creature, $" ({stats.NonlethalDamage} left)")}."));
-            int regenerated = ring ? creature.GetComponent<RegenerationEffect>().ApplyHourlyRegeneration() : 0;
+            int regenerated = ring && !RecoveryRules.IsUntended(creature) ? creature.GetComponent<RegenerationEffect>().ApplyHourlyRegeneration() : 0;
             if (regenerated > 0)
                 gm.CombatUI?.ShowCombatLog(CombatLogHelper.Success("💍", $"{PartyLog.Who(creature)}'s Ring of Regeneration heals {regenerated} HP."));
         }
     }
 
-    /// <summary>It is dawn. Nothing yet: gameplay loop step 37 renews the day's uses here.</summary>
-    public static void PassDawn(IReadOnlyList<CampaignMember> living) { }
+    /// <summary>It is dawn: who is awake below 0 hit points without help may begin to heal. Gameplay loop step 37 renews the day's uses here.</summary>
+    public static void PassDawn(GameManager gm, IReadOnlyList<CampaignMember> living)
+    {
+        foreach (CharacterController creature in Creatures(living))
+            RecoveryRules.PassDay(gm, creature);
+    }
 
     private static List<CharacterController> Creatures(IReadOnlyList<CampaignMember> living)
         => living.Select(m => m.Controller).Where(c => c != null && c.Stats != null && !c.Stats.IsDead).ToList();

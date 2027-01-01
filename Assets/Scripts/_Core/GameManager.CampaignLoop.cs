@@ -93,7 +93,11 @@ public partial class GameManager
             }
             gone = true;
             end?.Invoke();
-            EnterStage(CampaignLoop.Next(stage, Campaign.NextDay));
+            // Nobody can go on: it lasts until somebody can (R27).
+            if (WaitForSomebody(TimeReason.Break))
+                EnterStage(CampaignLoop.Next(stage, Campaign.NextDay));
+            else
+                LoseWithoutFight();
         };
     }
 
@@ -123,7 +127,9 @@ public partial class GameManager
     /// <summary>The first line of a held fight's log. It names nobody.</summary>
     private void AnnounceHeldFight()
     {
-        if (Campaign.Stage == LoopStage.Fight)
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("⚔", $"Fight {Campaign.NextDay.Fought + 1} of {Campaign.NextDay.Fights.Count} of the day begins."));
+        if (Campaign.Stage != LoopStage.Fight)
+            return;
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("⚔", $"Fight {Campaign.NextDay.Fought + 1} of {Campaign.NextDay.Fights.Count} of the day begins."));
+        AnnounceStayedBehind();
     }
 }

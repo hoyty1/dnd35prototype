@@ -44,6 +44,8 @@ namespace Tests.Scenarios
                 run(false);
         }
 
+        public IAftermathDecider Aftermath => AftermathPolicy.Instance;
+
         /// <summary>Lets the after-fight stages go on, aftermath and all; false when none wait (no victory, or a second call).</summary>
         public bool OpenGate()
         {

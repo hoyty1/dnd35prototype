@@ -883,7 +883,7 @@ public class ActionButtonPanel : MonoBehaviour
         states.Set(TotalDefenseButton, new ActionButtonState(true, canTotalDefense, totalDefenseLabel));
 
         // First aid (PHB p.75-76, Table 8-2; combat basics step 12, CMB-224): shown while there is a patient
-        // (GameManager.GetFirstAidPatients: a dying or bleeding creature) or the action can be taken; enabled by the catalog executor's CanStart, the gate the AI's runner checks too.
+        // (GameManager.GetFirstAidPatients: a dying, untended or bleeding creature) or the action can be taken; enabled by the catalog executor's CanStart, the gate the AI's runner checks too.
         ActionDefinition firstAid = ActionCatalog.Get(ActionIds.FirstAid);
         Legality firstAidStart = firstAid != null && firstAid.Executor != null
             ? firstAid.Executor.CanStart(pc)
@@ -892,7 +892,7 @@ public class ActionButtonPanel : MonoBehaviour
         // The patients the character knows of (PartyView.Picks, batch 17 step 22): one it does not see is not offered.
         List<CharacterController> patients = firstAidGm != null ? PartyView.Picks(pc, firstAidGm.GetFirstAidPatients(pc)) : new List<CharacterController>();
         bool firstAidOffered = firstAidStart.Ok && (!PartyView.InForce || patients.Count > 0);
-        int firstAidDc = patients.Exists(p => p.CurrentHPState == HPState.Dying) ? GameManager.FirstAidDc : BleedingRules.HealCheckDc;
+        int firstAidDc = patients.Exists(RecoveryRules.NeedsFirstAid) ? GameManager.FirstAidDc : BleedingRules.HealCheckDc;
         string firstAidLabel;
         if (firstAidOffered) firstAidLabel = $"First Aid (Std, Heal DC {firstAidDc})";
         else if (firstAidStart.Bar == LegalityBar.Action && !context.Actions.HasStandardAction) firstAidLabel = "First Aid (Std) [Used]";

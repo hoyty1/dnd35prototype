@@ -20,6 +20,9 @@ namespace Tests.Scenarios
         private readonly int _campaignSeed;
         private readonly Dictionary<string, (string Names, string Blocks)> _seenAtTheRoll = new Dictionary<string, (string, string)>();
         private Action _goOn, _begin;
+        /// <summary>When the last break began, and whether it was longer than the party wanted, because nobody could act at its end (R27).</summary>
+        private long _breakBegan;
+        private bool _waitedForSomebody;
         private DungeonEncounterSpawner.SpawnResult _who;
 
         /// <param name="waitsOutBreaks">Waits all but the last minute of every break; else it sets out at once (the owner's decision W10).</param>
@@ -59,9 +62,14 @@ namespace Tests.Scenarios
         public void Break(GameManager gm, CampContext c, Action goOn)
         {
             Note(gm, c);
+            _breakBegan = gm.Campaign.Clock.Now;
             Tend(gm);
             if (WaitsOutBreaks)
                 gm.WaitInBreak(c, CampaignLoop.Waits(c.TimeLeft).Last().Rounds);
+            long left = gm.Campaign.Clock.Now;
+            if (!gm.Harness_WaitForSomebody()) // now and not in SetOut: the hours it takes belong to the time between the legs
+                return; // the defeat screen is open
+            _waitedForSomebody = gm.Campaign.Clock.Now > left;
             _goOn = goOn;
         }
 
@@ -83,41 +91,9 @@ namespace Tests.Scenarios
             CharacterController patient;
             do
                 patient = party.Where(p => !p.Stats.IsDead && p.Stats.CurrentHP * 2 < p.Stats.TotalMaxHP).OrderBy(p => (float)p.Stats.CurrentHP / p.Stats.TotalMaxHP).FirstOrDefault();
-            while (patient != null && (CureBySpell(gm, party, patient) || CureByPotion(gm, party, patient)));
-        }
-
-        private static bool CureBySpell(GameManager gm, List<CharacterController> party, CharacterController patient)
-        {
-            foreach (CharacterController healer in party.Where(p => p.Spellcasting != null))
-            {
-                List<SpellData> ready = healer.Spellcasting.GetCastablePreparedSpells();
-                foreach (SpellData cure in ready.Concat(AiConversionPlanner.Candidates(healer, ready))
-                             .Where(s => s.EffectType == SpellEffectType.Healing && s.Energy == SpellEnergy.Positive).OrderBy(s => s.SpellLevel))
-                {
-                    ActionContext ctx = ActionContext.For(ActionIds.CastSpell, healer, global::ActorSource.AI, patient);
-                    ctx.CoreRequest = SpellCastRequest.ForCamp(healer, patient, cure, SpellCastRequest.AiMetamagicFor(cure), SpellCastRequest.AiSourceFor(healer, cure), null);
-                    if (gm.RunOutOfFight(ctx).Refusal == null)
-                        return true;
-                }
-            }
-            return false;
-        }
-
-        private static bool CureByPotion(GameManager gm, List<CharacterController> party, CharacterController patient)
-        {
-            foreach (CharacterController giver in patient.IsUnconscious ? party.Where(p => p != patient) : new[] { patient })
-            {
-                ItemData[] pack = giver.InventoryComp.CharacterInventory.GeneralSlots;
-                int at = Array.FindIndex(pack, i => i != null && i.IsConsumable && i.ConsumableEffect == ConsumableEffectType.HealHP && ItemUseRules.KindOf(i) == ItemUseKind.Potion);
-                if (at < 0)
-                    continue;
-                ActionContext ctx = ActionContext.For(ActionIds.UseItem, giver, global::ActorSource.AI, patient);
-                ctx.Item = pack[at];
-                ctx.InventoryIndex = at;
-                if (gm.RunOutOfFight(ctx).Refusal == null)
-                    return true;
-            }
-            return false;
+            while (patient != null && (AftermathPolicy.CureBySpell(party, patient, Act)
+                       || AftermathPolicy.CureByPotion(patient.IsUnconscious ? party.Where(p => p != patient) : new[] { patient }, patient, Act)));
+            string Act(ActionContext ctx) => gm.RunOutOfFight(ctx).Refusal;
         }
 
         private void Note(GameManager gm, CampContext c)
@@ -170,7 +146,7 @@ namespace Tests.Scenarios
         /// <summary>
         /// What is wrong with the fight just placed: another day or fight than <paramref name="leg"/>, a day of three fights where
         /// four belong or the reverse, one that is not what its dice give, others on the field than a look told when the day
-        /// was rolled, or a break that was longer than two hours or ran back.
+        /// was rolled, or a break that began before the minute after the fight was over, was longer than two hours or ran back.
         /// </summary>
         public IEnumerable<string> ProblemsAtTheStart(GameManager gm, CampaignLeg leg, LegRecord last)
         {
@@ -197,8 +173,12 @@ namespace Tests.Scenarios
                 yield return "the stat blocks of " + names + " are not those of the roll: " + FirstDifference(placed, blocks);
             if (last == null)
                 yield break;
-            long pause = gm.Campaign.Clock.Now - last.ClockEnd;
-            if (leg.FightOfDay > 1 && (pause < 0 || pause > CampaignLoop.BreakRounds))
+            if (leg.FightOfDay == 1)
+                yield break;
+            if (_breakBegan - last.ClockEnd < SpellDurationRules.RoundsPerMinute)
+                yield return "the break began " + (_breakBegan - last.ClockEnd) + " rounds after the fight: the minute after it is not over (R11, R15)";
+            long pause = gm.Campaign.Clock.Now - _breakBegan;
+            if (pause < 0 || (pause > CampaignLoop.BreakRounds && !_waitedForSomebody))
                 yield return "the break took " + pause + " rounds";
         }
 

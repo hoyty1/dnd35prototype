@@ -99,6 +99,7 @@ public static class PostFightFlowTests
         }
 
         public void AskAftermath(GameManager gm, PostFightContext ctx, Action<bool> run) => Ask("gate", OnGate, ctx, () => run(Gate));
+        public IAftermathDecider Aftermath => AftermathPolicy.Instance;
         public void ChooseLoot(GameManager gm, PostFightContext ctx, Action done) => Ask("loot", OnLoot, ctx, done);
         public void ShowExperience(GameManager gm, PostFightContext ctx, Action done) => Ask("XP", OnExperience, ctx, done);
         public void RunLevelUps(GameManager gm, PostFightContext ctx, Action done) => Ask("level-ups", OnLevelUps, ctx, done);

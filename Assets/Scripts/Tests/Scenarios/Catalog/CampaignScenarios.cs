@@ -22,6 +22,8 @@ namespace Tests.Scenarios
             yield return ScenarioCatalog.Safe("CampaignScenarios campaign/smoke-day", SmokeDay);
             yield return ScenarioCatalog.Safe("CampaignScenarios campaign/smoke-purse", SmokePurse);
             yield return ScenarioCatalog.Safe("CampaignScenarios campaign/smoke-camp", SmokeCamp);
+            yield return ScenarioCatalog.Safe("CampaignScenarios campaign/smoke-minute", SmokeMinute);
+            yield return ScenarioCatalog.Safe("CampaignScenarios campaign/smoke-minute-lost", SmokeMinuteLost);
             yield return ScenarioCatalog.Safe("CampaignScenarios campaign/chain-smoke", () => ChainSmoke("campaign/chain-smoke", waits: false));
             yield return ScenarioCatalog.Safe("CampaignScenarios campaign/chain-smoke-wait", () => ChainSmoke("campaign/chain-smoke-wait", waits: true));
             yield return ScenarioCatalog.Safe("CampaignScenarios campaign/dmg-dungeon", () => DmgDungeon("campaign/dmg-dungeon", 1));
@@ -388,6 +390,115 @@ namespace Tests.Scenarios
                 .Build();
         }
 
+        // ── campaign/smoke-minute ───────────────────────────────────────
+
+        /// <summary>
+        /// A fight day of three fights in campaign and Day mode (gameplay loop step 31), nobody with a spell or a potion left. Every foe falls on the
+        /// first turn of the fight. In the first one the rogue lies dying at -5 with three friends on their feet: they save him in the minute after it,
+        /// and he stays behind in the second. There the three others go down in the same moment as the foes, and each becomes
+        /// stable by his own roll: after two hours the fighter wakes, and he alone is in the third fight.
+        /// </summary>
+        private static ScenarioDef SmokeMinute()
+        {
+            const int down = -5, minute = SpellDurationRules.RoundsPerMinute, hour = SpellDurationRules.RoundsPerHour;
+            // After the minute, the hours and the loot. A hero on his feet without his hit points.
+            string States(LegRecord leg) => string.Join(", ", leg.AfterLoot.Select(h => h.Key + " " + h.State + (h.State == "Healthy" ? "" : " " + h.Hp)));
+            var spec = new CampaignSpec { Mode = SessionMode.Campaign, MaxLegs = 3, Carry = LegCarry.Day, KeepStartingStash = false }
+            .Check("The dying rogue lives: his friends make him stable", run => States(run.Legs[0]) == "fighter Healthy, rogue Stable -5, cleric Healthy, wizard Healthy" ? null : States(run.Legs[0]))
+            .Check("He stays behind in the second fight and has no XP for it", run =>
+            {
+                LegRecord second = run.Legs[1];
+                return string.Join(",", second.StayedBehind) == "rogue" && second.XpOf("rogue") == 0 && second.XpOf("fighter") > 0 && second.XpOf("cleric") > 0 && second.XpOf("wizard") > 0
+                    ? null : "stayed behind: " + string.Join(",", second.StayedBehind) + "; XP " + string.Join(", ", second.AfterLoot.Select(h => h.Key + " " + second.XpOf(h.Key)));
+            })
+            .Check("The second fight begins a minute after the first one's end (R11, W10), the third one as soon as somebody can act: two hours after he became stable", run =>
+            {
+                long twoHours = run.Legs[1].ClockEnd + 2 * hour;
+                return run.Legs[1].ClockStart == run.Legs[0].ClockEnd + minute && run.Legs[2].ClockStart >= twoHours && run.Legs[2].ClockStart <= twoHours + minute
+                    ? null : string.Join(", ", run.Legs.Select(l => l.ClockStart + " -> " + l.ClockEnd));
+            })
+            .Check("Each hour costs a hit point those whom nobody tended, but not the rogue; the fighter wakes in the second one (PHB p.146)", run =>
+                States(run.Legs[1]) == "fighter Disabled -2, rogue Stable -5, cleric Stable -3, wizard Stable -3" ? null : States(run.Legs[1]))
+            .Check("Only the fighter is in the third fight, and after the day everybody is well", run =>
+                string.Join(",", run.Legs[2].StayedBehind) == "rogue,cleric,wizard" && run.Legs[2].AfterRest.All(h => h.Hp == h.MaxHp) && run.StopReason == CampaignRun.AllPlayed
+                    ? null : "stayed behind: " + string.Join(",", run.Legs[2].StayedBehind) + "; " + run.StopReason);
+
+            return Scenario.Define("campaign/smoke-minute", "The minute after the fight saves a dying hero, who stays behind in the next one; then everybody is down, and the hours decide")
+                .Tags("campaign")
+                .Covers("CORE-015", "PHB p.145", "PHB p.146", "PHB p.75")
+                .MaxRounds(3)
+                .Campaign(spec)
+                .PcPlacedByGame("fighter", ActorSource.QuickStart("Fighter", 1), Control.Scripted)
+                .PcPlacedByGame("rogue", ActorSource.QuickStart("Rogue", 1), Control.Idle)
+                .PcPlacedByGame("cleric", ActorSource.QuickStart("Cleric", 1), Control.Idle)
+                .PcPlacedByGame("wizard", ActorSource.QuickStart("Wizard", 1), Control.Idle)
+                .Initiative("fighter")
+                .Force(100, 5, CharacterController.StabilizationCheckContext, -1)
+                .Force(20, 20, GameManager.FirstAidCheckContext, -1)
+                .Force(100, 50, RecoveryRules.WakeContext, 5) // the four of them in the first hour; the rogue, stable since the first fight, again
+                .Force(100, 5, RecoveryRules.WakeContext, 1)
+                .Force(100, 50, RecoveryRules.WakeContext, -1)
+                .Turn("fighter", 1, Step.Assert("the foes fall, and heroes with them", ctx =>
+                {
+                    foreach (string key in new[] { "cleric", "wizard" })
+                    {
+                        SpellcastingComponent spells = ctx.Get(key).Spellcasting;
+                        foreach (SpellSlot slot in spells.SpellSlots)
+                            slot.IsUsed = true;
+                        spells.SyncPreparedSpellsFromSlots();
+                    }
+                    List<CharacterController> foes = ctx.Gm.NPCs.Where(n => n != null && n.gameObject.activeSelf).ToList();
+                    if (ctx.Leg.Number == 1)
+                        ctx.Get("rogue").Stats.CurrentHP = down;
+                    if (ctx.Leg.Number == 2)
+                        foreach (string key in new[] { "fighter", "cleric", "wizard" })
+                            ctx.Get(key).Stats.CurrentHP = -1;
+                    foreach (CharacterController foe in foes)
+                        foe.Stats.CurrentHP = -10;
+                    return foes.Count > 0;
+                }))
+                .Expect("The game detects the victory", Expect.All(Expect.GameDetectedEnd(), Expect.Outcome(Outcome.Victory)))
+                .Build();
+        }
+
+        /// <summary>
+        /// Everybody goes down in the first fight, with the foes, and becomes stable by his own roll at -1; nobody ever wakes. After nine hours the
+        /// last one is dead: the won fight ends in the defeat, and there is no second one (gameplay loop step 31).
+        /// </summary>
+        private static ScenarioDef SmokeMinuteLost()
+        {
+            var spec = new CampaignSpec { Mode = SessionMode.Campaign, MaxLegs = 2, Carry = LegCarry.Day, KeepStartingStash = false }
+            .Check("One won fight, then the defeat: nobody lives through the ninth hour (PHB p.146), and nobody loots", run =>
+            {
+                LegRecord only = run.Legs[0];
+                return run.Legs.Count == 1 && run.StopReason == CampaignRun.LostInAftermath && !only.Won && only.AfterLoot.All(h => h.Dead) && only.Looted.Count == 0 && only.XpOf("fighter") == 0
+                    ? null : run.Legs.Count + " legs, " + run.StopReason + "; " + string.Join(", ", only.AfterLoot.Select(h => h.Key + " " + h.State + " " + h.Hp));
+            });
+
+            return Scenario.Define("campaign/smoke-minute-lost", "A won fight after which nobody of the party comes round is a defeat")
+                .Tags("campaign")
+                .Covers("CORE-015", "PHB p.146")
+                .MaxRounds(3)
+                .Campaign(spec)
+                .PcPlacedByGame("fighter", ActorSource.QuickStart("Fighter", 1), Control.Scripted)
+                .PcPlacedByGame("rogue", ActorSource.QuickStart("Rogue", 1), Control.Idle)
+                .PcPlacedByGame("cleric", ActorSource.QuickStart("Cleric", 1), Control.Idle)
+                .PcPlacedByGame("wizard", ActorSource.QuickStart("Wizard", 1), Control.Idle)
+                .Initiative("fighter")
+                .Force(100, 5, CharacterController.StabilizationCheckContext, -1)
+                .Force(100, 50, RecoveryRules.WakeContext, -1)
+                .Turn("fighter", 1, Step.Assert("everybody falls", ctx =>
+                {
+                    foreach (string key in new[] { "fighter", "rogue", "cleric", "wizard" })
+                        ctx.Get(key).Stats.CurrentHP = -1;
+                    foreach (CharacterController foe in ctx.Gm.NPCs.Where(n => n != null && n.gameObject.activeSelf))
+                        foe.Stats.CurrentHP = -10;
+                    return true;
+                }))
+                .Expect("The game detects the victory", Expect.All(Expect.GameDetectedEnd(), Expect.Outcome(Outcome.Victory)))
+                .Build();
+        }
+
         // ── campaign/chain-smoke, campaign/chain-smoke-wait ─────────────
 
         /// <summary>
@@ -398,7 +509,8 @@ namespace Tests.Scenarios
         /// </summary>
         private static ScenarioDef ChainSmoke(string id, bool waits)
         {
-            long Pause(CampaignRun run) => run.Days.WaitsOutBreaks ? CampaignLoop.BreakRounds - SpellDurationRules.RoundsPerMinute : 0; // break=full waits too
+            // The minute after the fight, then the break; break=full waits too.
+            long Pause(CampaignRun run) => SpellDurationRules.RoundsPerMinute + (run.Days.WaitsOutBreaks ? CampaignLoop.BreakRounds - SpellDurationRules.RoundsPerMinute : 0);
             const long firstFight = SpellDurationRules.RoundsPerHour, dayOne = 2 * SpellDurationRules.RoundsPerDay; // from 7:00 on day 1
             var spec = new CampaignSpec { Mode = SessionMode.Campaign, WaitsOutBreaks = waits, MaxLegs = 6, KeepStartingStash = false }
             .Check("Six won fights, three a day", run => First(run, l =>
@@ -407,7 +519,7 @@ namespace Tests.Scenarios
                 l => run.Legs.Count + " legs, " + run.StopReason + "; day " + l.Leg.Day + ", fight " + l.Leg.FightOfDay + " of " + l.Leg.FightsToday + ", " + l.Outcome))
             .Check("The first fight of a day begins at 8:00, that of day 2 after two nights and a whole free day (R3, R10)", run => First(run, l =>
                 l.Leg.FightOfDay > 1 || l.ClockStart == firstFight + (l.Leg.Day - 1) * dayOne, l => "at " + l.ClockStart))
-            .Check("A party that sets out at once starts the next fight in the round after the last one's end, one that waits a minute before the two hours are over (W10)",
+            .Check("A party that sets out at once starts the next fight a minute after the last one's end (R11), one that waits a minute before the two hours after that are over (W10, R15)",
                 run => First(run, l => l.Leg.FightOfDay == 1 || l.ClockStart == run.Legs[l.Leg.Number - 2].ClockEnd + Pause(run),
                     l => run.Legs[l.Leg.Number - 2].ClockEnd + " -> " + l.ClockStart))
             .Check("The player is asked once for each stage, and the second day is rolled before the day off is shown", run =>

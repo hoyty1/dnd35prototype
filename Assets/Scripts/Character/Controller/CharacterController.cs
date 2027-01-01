@@ -5866,6 +5866,9 @@ public class CharacterController : MonoBehaviour
         StopAllCoroutines();
         StrenuousDamagePending = false;
         FellDyingOnOwnTurn = false; // combat basics step 12 (CMB-291, CRE-046)
+        if (Stats != null)
+            Stats.StabilizedWithHelp = Stats.NaturalHealingStarted = false; // gameplay loop step 31 (CRE-046)
+        WakingRollRounds = 0;
         RunTracker.Clear(); // combat basics step 13 (CMB-202, CRE-046)
         ActiveTumble = null; // combat basics step 14 (CMB-027, CRE-046)
         Hiding = null; // batch 17 step 10 (CRE-046)
@@ -6753,6 +6756,13 @@ public class CharacterController : MonoBehaviour
                 return HPState.Disabled;
             }
 
+            if (_losesHitPointAlone)
+                return _currentHPState;
+
+            // Awake again though still below 0 (WakeFromStable; PHB p.146): he stays so until he takes damage.
+            if (_currentHPState == HPState.Disabled && newHP >= oldHP)
+                return HPState.Disabled;
+
             if (newHP > oldHP)
                 return HPState.Stable; // Healing while still negative stabilizes.
 
@@ -6803,7 +6813,7 @@ public class CharacterController : MonoBehaviour
         {
             GameManager turnGm = GameManager.Instance;
             FellDyingOnOwnTurn = ReferenceEquals(TurnDurations.CurrentAnchor, this)
-                || (turnGm != null && ReferenceEquals(turnGm.CurrentCharacter, this));
+                || (turnGm != null && (ReferenceEquals(turnGm.CurrentCharacter, this) || ReferenceEquals(turnGm.ActorOutOfFight, this)));
         }
 
         if (newState == HPState.Unconscious || newState == HPState.Dying || newState == HPState.Stable)
@@ -6818,6 +6828,11 @@ public class CharacterController : MonoBehaviour
             if (spellComp != null && spellComp.HasHeldTouchCharge)
                 spellComp.ClearHeldTouchCharge("caster incapacitated");
         }
+
+        if (Stats != null && (newState == HPState.Dying || newState == HPState.Healthy || newState == HPState.Dead))
+            Stats.StabilizedWithHelp = Stats.NaturalHealingStarted = false;
+        if (newState == HPState.Stable)
+            WakingRollRounds = SpellDurationRules.RoundsPerHour;
 
         if (newState != HPState.Dead)
             _hasProcessedDeath = false;
@@ -6907,8 +6922,8 @@ public class CharacterController : MonoBehaviour
     /// the next turn after the creature was reduced to -1..-9 (PHB p.145), so the end of the turn on which it fell rolls
     /// nothing (<see cref="ProcessEndOfTurnHPState"/>). Set on the change to Dying while this creature's initiative
     /// count is current (TurnDurations.CurrentAnchor: the duration and poison ticks at its count, its turn-start damage,
-    /// its turn and its end-of-turn strenuous damage) or it is GameManager.CurrentCharacter; cleared when its count comes
-    /// up again (GameManager.OnInitiativeCountReached, before that count's ticks) and by
+    /// its turn and its end-of-turn strenuous damage), it is GameManager.CurrentCharacter or it acts outside a fight; cleared when its count comes
+    /// up again (GameManager.OnInitiativeCountReached, before that count's ticks), when a round has passed outside a fight and by
     /// <see cref="ResetForNewCreature"/> (CRE-046). A creature that falls on another creature's turn rolls first at the
     /// end of its own next turn, as before. Combat basics step 12, CMB-291; reading the book's next turn as the turn after
     /// the one on which it fell is a delegated RAW reading of 2026-12-20 (RULES_COVERAGE 4.1).
@@ -7000,9 +7015,47 @@ public class CharacterController : MonoBehaviour
 
         if (Stats.CurrentHP >= -9 && Stats.CurrentHP <= -1 && _currentHPState != HPState.Dead)
         {
-            SetHPState(HPState.Stable, emitLog: true);
+            if (_currentHPState != HPState.Disabled) // one who is awake stays awake
+                SetHPState(HPState.Stable, emitLog: true);
+            Stats.StabilizedWithHelp = true;
             if (GameManager.Instance != null && GameManager.Instance.CombatUI != null)
                 GameManager.Instance.CombatUI.ShowCombatLog(CombatLogHelper.Success("🩹", $"{PartyLog.Who(this)} is stabilized by {sourceName}."));
+        }
+    }
+
+    /// <summary>
+    /// The rounds until a stable creature rolls to wake: an hour after it became stable, and each hour from then on (PHB p.146).
+    /// <see cref="RecoveryRules.TickRound"/> counts them; in any other state the number means nothing.
+    /// </summary>
+    internal int WakingRollRounds;
+
+    /// <summary>True while the hit point is lost that an untended creature loses by the hour or the day (<see cref="LoseHitPointAlone"/>).</summary>
+    private bool _losesHitPointAlone;
+
+    /// <summary>
+    /// A stable creature comes to and is disabled, whatever its hit points below 0 (PHB p.146; <see cref="RecoveryRules"/>). Without
+    /// the state's own log line, which speaks of 0 hit points.
+    /// </summary>
+    internal void WakeFromStable()
+    {
+        if (_currentHPState == HPState.Stable)
+            SetHPState(HPState.Disabled, emitLog: false);
+    }
+
+    /// <summary>
+    /// The hit point that a creature without help loses by the hour or the day (PHB p.146). It is as stable, or as awake, as
+    /// before, unless this one was its last; any other loss makes it dying again.
+    /// </summary>
+    internal void LoseHitPointAlone()
+    {
+        _losesHitPointAlone = true;
+        try
+        {
+            Stats.TakeDamage(1);
+        }
+        finally
+        {
+            _losesHitPointAlone = false;
         }
     }
 

@@ -289,6 +289,7 @@ public static class TimePassageTests
     {
         yield return new Kind { Name = "an acid arrow", Counter = "acid arrow", Start = (gm, c, n) => c.ApplyMelfsAcidArrowEffect(4, null) };
         yield return new Kind { Name = "a bleeding wound", Counter = "bleeding", Start = (gm, c, n) => gm.ApplyCondition(c, CombatConditionType.Bleeding, -1, null) };
+        yield return new Kind { Name = "a dying hero", Counter = "dying", Start = (gm, c, n) => c.Stats.CurrentHP = -1 };
         yield return new Kind { Name = "regeneration held up for a round", Counter = "regeneration", Start = (gm, c, n) =>
         {
             c.ConfigureRegeneration(2, DamageBypassTag.None);
@@ -402,8 +403,13 @@ public static class TimePassageTests
             bleeding.Stats.CurrentHP = -5;
             gm.ApplyCondition(bleeding, CombatConditionType.Bleeding, -1, null);
             other.StatusEffectManager.AddEffect(AftermathSplitTests.Spell(SpellNames.BLESS), "Hero", 5, durationRounds: 200);
-            ElapseReport report = Pass(gm, 100, bleeding, other);
-            Assert(bleeding.IsDead && report.Ticks == 6 && other.StatusEffectManager.GetRemainingRounds(SpellNames.BLESS) == 100,
+            Func<int, string, int, int> filter = ScenarioHooks.RollFilter;
+            ScenarioHooks.RollFilter = (sides, context, natural) => context == CharacterController.StabilizationCheckContext ? 50 : natural;
+            ElapseReport report;
+            try { report = Pass(gm, 100, bleeding, other); }
+            finally { ScenarioHooks.RollFilter = filter; }
+            // From -5 by 2 a round, the wound and the failed dying roll: dead in the third, then one stretch for the rest.
+            Assert(bleeding.IsDead && report.Ticks == 4 && other.StatusEffectManager.GetRemainingRounds(SpellNames.BLESS) == 100,
                 "Who bleeds to death on the way is left out from there on, and time goes on for the others", $"dead {bleeding.IsDead}, {report.Ticks} played");
         });
 

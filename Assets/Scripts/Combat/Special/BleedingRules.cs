@@ -6,7 +6,8 @@
 /// at its death, in the full rest and on slot reuse. Delegated RAW reading 2026-12-23 (RULES_COVERAGE 4.1): the hit
 /// point is lost at the start of the victim's own turn, whether or not it can act (<see cref="AtTurnStart"/>, from
 /// GameManager.BeginCombatantTurn). After the fight the wound bleeds on, a hit point in each round that passes, until it is
-/// tended (GameManager.TickRoundOutsideFight; LastingEffects); that somebody tends it then comes with gameplay loop step 31.
+/// tended (GameManager.TickRoundOutsideFight; LastingEffects); in a campaign the party tends it in the minute after the fight
+/// (GameManager.PassMinute, gameplay loop step 31).
 /// </summary>
 public static class BleedingRules
 {

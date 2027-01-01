@@ -19,7 +19,8 @@ public partial class GameManager
     /// one only the way off the field, <see cref="PostFightContext.FullRest"/>), the reset and what comes next. Each question
     /// goes to <paramref name="decider"/>, whose answer runs the next stage, at once or later. The stages from the gate on may
     /// touch creatures, the spoils stage may not: a scenario job takes its last snapshot between the two. A lost fight never
-    /// gets here (HandleCombatDefeatDetected).
+    /// gets here (HandleCombatDefeatDetected); in a campaign a won one can still end in a defeat, when nobody of the party comes
+    /// back from it (PassMinute, step 31).
     /// </summary>
     private void RunPostFight(PostFightContext ctx, IPostFightDecider decider)
     {
@@ -27,9 +28,13 @@ public partial class GameManager
         bool aftermath = false;
         AskPostFight(decider, "aftermath", answer => decider.AskAftermath(this, ctx, run => { aftermath = run; answer(); }), () =>
         {
+            void Loot() => AskPostFight(decider, "loot", answer => decider.ChooseLoot(this, ctx, answer), () => RunPostFightExperience(ctx, decider));
             if (aftermath)
                 RunAftermath(ctx);
-            AskPostFight(decider, "loot", answer => decider.ChooseLoot(this, ctx, answer), () => RunPostFightExperience(ctx, decider));
+            if (aftermath && Mode == SessionMode.Campaign)
+                PassMinute(decider.Aftermath, Loot);
+            else
+                Loot();
         });
     }
 
@@ -180,14 +185,17 @@ public partial class GameManager
     }
 
     /// <summary>
-    /// What happens to the party between the last blow and the looting (gameplay loop step 28; the minute after the fight comes
-    /// with step 31): the hours it crossed are worked off (step 29), the states of the fight end, the links to the creatures of this fight are cut, crossbows are loaded and
-    /// the party's own gear is picked up. The enemies stay as they are, but for a grapple or a feint they shared.
+    /// What happens to the party between the last blow and the looting (gameplay loop step 28), before the minute after the fight in a
+    /// campaign (<see cref="PassMinute"/>, step 31): the hours the fight crossed are worked off (step 29), the party leaves the spells
+    /// that lie on the field, whoever stayed behind is back, the states of the fight end, the links to the creatures of this fight are
+    /// cut, crossbows are loaded and the party's own gear is picked up. The enemies stay as they are, but for a grapple or a feint they shared.
     /// </summary>
     private void RunAftermath(PostFightContext ctx)
     {
         ctx.AftermathRan = true;
         Campaign.Clock.ReportFightTime(); // the hours and the dawn that fell inside the fight; its rounds the fight has ticked itself
+        ClearFieldEffects(); // a web or a cloud must not work on the party any longer
+        RejoinParty();
         List<CharacterController> party = PCs.Where(IsMemberOnField).ToList();
         BardicMusicRules.EndAllPerformances(party); // the songs, and what lingers of them in the party (PHB p.29)
         foreach (CharacterController member in party)

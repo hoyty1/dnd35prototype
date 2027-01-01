@@ -552,8 +552,8 @@ public partial class GameManager
 
     /// <summary>
     /// The creatures <paramref name="actor"/> could give first aid to now: the bleeding ones it may tend (itself too, else
-    /// adjacent and no enemy; <see cref="FirstAidStopsBleedingOf"/>) and the dying: alive, dying (HPState.Dying: below 0 hp
-    /// and losing hit points, PHB p.145) and adjacent to it (IsAdjacent: the 3D distance between the nearest squares,
+    /// adjacent and no enemy; <see cref="FirstAidStopsBleedingOf"/>) and those who lose hit points below 0, by the round
+    /// (HPState.Dying) or, stable but untended, by the hour or day (PHB p.75, p.145-146; RecoveryRules.NeedsFirstAid), and adjacent to it (IsAdjacent: the 3D distance between the nearest squares,
     /// GetMinimumDistanceToTarget; touch range, delegated RAW reading 2026-12-20). Any creature, an enemy too (the
     /// skill names no side; delegated RAW reading 2026-12-20, RULES_COVERAGE 4.1); the AI healer picks among its allies.
     /// </summary>
@@ -599,7 +599,7 @@ public partial class GameManager
         return null;
     }
 
-    /// <summary>Why <paramref name="actor"/> cannot give first aid to <paramref name="patient"/>, or null: a living creature that is dying (another one) or bleeding (<see cref="FirstAidStopsBleedingOf"/>), adjacent.</summary>
+    /// <summary>Why <paramref name="actor"/> cannot give first aid to <paramref name="patient"/>, or null: a living creature that loses hit points below 0 (another one; RecoveryRules.NeedsFirstAid) or bleeding (<see cref="FirstAidStopsBleedingOf"/>), adjacent.</summary>
     internal string GetFirstAidTargetRefusal(CharacterController actor, CharacterController patient)
     {
         if (patient == null || patient.Stats == null || patient.Stats.IsDead || patient.IsDead)
@@ -607,7 +607,7 @@ public partial class GameManager
         bool bleeding = FirstAidStopsBleedingOf(actor, patient);
         if (patient == actor)
             return bleeding ? null : "no creature to give first aid to";
-        if (patient.CurrentHPState != HPState.Dying && !bleeding)
+        if (!RecoveryRules.NeedsFirstAid(patient) && !bleeding)
             return patient.Stats.CharacterName + " is not dying or bleeding";
         if (!IsAdjacent(actor, patient))
             return patient.Stats.CharacterName + " is not adjacent to " + actor.Stats.CharacterName;
@@ -656,7 +656,7 @@ public partial class GameManager
 
         string actorName = actor.Stats.CharacterName;
         string patientName = patient.Stats.CharacterName;
-        bool dying = patient.CurrentHPState == HPState.Dying;
+        bool dying = RecoveryRules.NeedsFirstAid(patient); // or stable but untended
         bool bleeding = FirstAidStopsBleedingOf(actor, patient);
         if (patient.IsDead || patient.Stats.IsDead || (!dying && !bleeding))
         {
@@ -697,7 +697,7 @@ public partial class GameManager
         }
         else
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Failure("🩹", $"{PartyLog.Who(actor, actorName)} gives first aid to {PartyLog.Who(patient, patientName)}: Heal {total} vs DC {FirstAidDc}, failure; {PartyLog.Who(patient, patientName)} is still dying."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Failure("🩹", $"{PartyLog.Who(actor, actorName)} gives first aid to {PartyLog.Who(patient, patientName)}: Heal {total} vs DC {FirstAidDc}, failure; {PartyLog.Who(patient, patientName)} is still {(patient.CurrentHPState == HPState.Dying ? "dying" : "in danger")}."));
         }
         if (stopsBleeding)
             BleedingRules.Stop(patient, "first aid");

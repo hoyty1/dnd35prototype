@@ -67,6 +67,7 @@ public static class RoundCounterLintTests
         ("CharacterStats.cs RageRoundsRemaining", 1, Counted + "rage"),
         ("BardicMusicData.cs LingerRoundsRemaining", 1, Counted + "bardic music, each round"),
         ("WildShapeRules.cs DurationRounds", 1, Counted + "wild shape"),
+        ("RecoveryRules.cs WakingRollRounds", 1, Counted + "a stable creature's hour"),
         ("CharacterController.cs _breathWeaponCooldownRemaining", 2, Counted + "a breath's recharge (its tick, and the line for RoundCounters)"),
         ("CharacterController.cs _rangedSpecialAttackCooldownRounds", 2, Counted + "a ranged special attack's recharge (the same)"),
         ("CharacterController.cs _terrainManipulationDurationRemaining", 2, Counted + "a terrain power (the same)"),

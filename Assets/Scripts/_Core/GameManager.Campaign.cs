@@ -26,6 +26,7 @@ public partial class GameManager
         PartyGold = Campaign.StartingGold;
         Campaign.NewStash(stayEmpty: mode == SessionMode.Campaign);
         Campaign.ClearHistory();
+        _stayedBehind.Clear();
         RingUseTracker.Instance.Reset();
         CraftingTimeTracker.Reset();
         Debug.Log($"[Campaign] New session | mode={mode} | startingGold={Campaign.StartingGold}");

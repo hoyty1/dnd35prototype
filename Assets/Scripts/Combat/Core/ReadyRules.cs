@@ -313,7 +313,7 @@ public static class ReadyRules
     {
         if (c == null || c.Stats == null || TriggerActorStopped(c))
             return false;
-        if (c.HasCondition(CombatConditionType.Confused) || c.HasCondition(CombatConditionType.Panicked) || c.HasCondition(CombatConditionType.Turned))
+        if (ConditionRules.ActsUnderCompulsion(c))
             return false;
         return kind == ReadiedActionKind.Attack ? c.CanAttack() : c.CanCastSpells();
     }

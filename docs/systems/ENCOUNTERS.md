@@ -29,6 +29,7 @@ GameManager.PromptEncounterSelection                       _Core/GameManager.cs
   BeginPostCombatLootCollection -> RunPostFight             _Core/GameManager.PostFight.cs
     RollSpoils: GeneratePostCombatTreasure (EL -> DMG Table 3-5), coins auto-collected, loot list -> loot window
     RunAftermath (before the loot window): states of the fight end, links are cut, own gear comes back
+      a campaign: PassMinute, the minute in which the party helps its dying (gameplay loop step 31)
     AwardExperience -> ExperienceCalculator.CalculateXPForCombat -> XP window -> level-ups
     RestorePartyAfterCombat (full rest, CORE-015) -> EndPostFight
       -> IPostFightDecider.OnFinished -> GoOnAfterFight: the skirmish PromptEncounterSelection, a campaign its next stage
@@ -51,6 +52,7 @@ BeginPlay -> FightDayRoller.Roll(1, party level) -> EnterStage(Morning)     _Cor
 - Until a held fight begins nothing of its foes is on the map, in `NPCDatabase` or in the combat log, whose first line then says only which fight of the day begins (`AnnounceHeldFight`). The fight's time runs from the end of the last one: a party that sets out at once fights again in the next round (the owner's decision W10).
 - A lost fight ends the campaign (`LoopStage.Over`): the defeat screen, then the start menu. "End campaign" on the screen between fights goes there after a question.
 - The time that passes is lived through since step 29 (2026-12-31): every spell, condition and other count of rounds on the party runs by the clock (`TimePassage`, [PARTY_MANAGEMENT.md](PARTY_MANAGEMENT.md) 2.6). The full rest still follows every fight until step 33 and ends most of it first. What a member does between two fights takes its rounds since step 30 (the same day; `GameManager.RunOutOfFight`) and is refused when it does not fit in the time left of the morning or the break.
+- Since step 31 (2027-01-01) the two hours of a break begin when the minute after the fight is over. A member who is down, asleep, petrified or helpless when a fight begins stays behind: no square, no turn, no XP; he is with the party again after it. If nobody can act at the end of a stage, the next one waits until somebody can (`GameManager.WaitForSomebody`), and the campaign is lost when nobody ever will. In play the free rest hides most of this until step 33 ([PARTY_MANAGEMENT.md](PARTY_MANAGEMENT.md) 2.1).
 
 ## 2. The four encounter sources
 

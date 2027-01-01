@@ -139,6 +139,11 @@ public class TurnService : MonoBehaviour
     public int CurrentRound => _currentRound;
     public CharacterController CurrentCharacter => _currentCharacter;
 
+#if UNITY_EDITOR
+    /// <summary>For a static test that needs a creature whose turn it is (or was, when the fight ended) without a fight.</summary>
+    internal void Harness_SetCurrentCharacter(CharacterController c) => _currentCharacter = c;
+#endif
+
     /// <summary>
     /// The creature whose turn is still running after it left the initiative order during that turn (a summon slain by
     /// an AoO on its own move, by a reaction to its own attack, or in its end-of-turn check; grouped AI turns step 4,

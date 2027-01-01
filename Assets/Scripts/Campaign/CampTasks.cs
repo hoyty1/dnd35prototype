@@ -62,5 +62,5 @@ public static class CampTasks
         return passed;
     }
 
-    private static string WhoCannotAct(GameManager gm, CampTask task) => task.Hands.Select(gm.WhyCannotAct).FirstOrDefault(why => why != null);
+    private static string WhoCannotAct(GameManager gm, CampTask task) => task.Hands.Select(gm.WhyCannotChoose).FirstOrDefault(why => why != null);
 }

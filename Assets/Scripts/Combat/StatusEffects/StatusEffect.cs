@@ -977,6 +977,14 @@ public static class ConditionRules
         }
         return false;
     }
+
+    /// <summary>
+    /// True when <paramref name="c"/> may act, but not as it chooses: confused, its d% roll says what it does (DMG p.300); panicked
+    /// or turned, it flees and does nothing else (DMG p.301, PHB p.159). Not a frightened one, which flees from the source of its
+    /// fear only. Such a creature takes no readied action (ReadyRules) and helps nobody outside a fight (GameManager.WhyCannotChoose).
+    /// </summary>
+    public static bool ActsUnderCompulsion(CharacterController c)
+        => c != null && (c.HasCondition(CombatConditionType.Confused) || c.HasCondition(CombatConditionType.Panicked) || c.HasCondition(CombatConditionType.Turned));
 }
 
 /// <summary>

@@ -118,7 +118,7 @@ public sealed class WakeAllyActionExecutor : IActionExecutor
 /// First aid (status New; combat basics step 12, CMB-224): a DC 15 Heal check on an adjacent dying creature, a standard
 /// action that provokes (PHB p.75-76, Table 8-2 p.141, p.145); success makes it stable; or DC 10 to stop a bleeding wound,
 /// an ally's or its own (MM p.238, CRE-352). CanStart is GameManager.GetFirstAidDisabledReason (a standard action, not
-/// grappling, a patient); CanExecute adds GetFirstAidTargetRefusal (the patient: dying or bleeding, adjacent). The PC's First Aid button, the AI healer
+/// grappling, a patient); CanExecute adds GetFirstAidTargetRefusal (the patient: dying, stable but untended (PHB p.75, RecoveryRules.NeedsFirstAid) or bleeding, adjacent). The PC's First Aid button, the AI healer
 /// (AIService) and the harness's Step.FirstAid run it alike, through GameManager.ActionCore_FirstAid.
 /// </summary>
 public sealed class FirstAidActionExecutor : IActionExecutor

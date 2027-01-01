@@ -203,7 +203,7 @@ namespace Tests.Scenarios
         /// <summary>
         /// The counts that did not follow the clock: one that is still there longer than its rounds, one that ended before its time,
         /// one with other rounds left than it had less the time that passed. One of a name that was not there before is no problem
-        /// (an effect may leave another), nor is a hero who has died in between.
+        /// (an effect may leave another), nor is one that starts anew when it is over, nor a hero who has died in between.
         /// </summary>
         public static IEnumerable<string> Problems(CounterRecord before, CounterRecord after)
         {
@@ -214,7 +214,7 @@ namespace Tests.Scenarios
             {
                 if (!after.Heroes.TryGetValue(hero.Key, out List<RoundCounter> now))
                     continue;
-                foreach (IGrouping<string, RoundCounter> had in hero.Value.Where(c => !c.EachRound).GroupBy(c => c.Name))
+                foreach (IGrouping<string, RoundCounter> had in hero.Value.Where(c => !c.EachRound && !c.Recurs).GroupBy(c => c.Name))
                 {
                     string expected = string.Join(", ", had.Select(c => c.RoundsLeft - passed).Where(left => left > 0).OrderBy(left => left));
                     string found = string.Join(", ", now.Where(c => c.Name == had.Key).Select(c => (long)c.RoundsLeft).OrderBy(left => left));
@@ -249,6 +249,8 @@ namespace Tests.Scenarios
         /// the record's lines too.
         /// </summary>
         public int? GameDay, GameFight, FightsPlanned, LevelAtRoll, DaysOff;
+        /// <summary>The heroes who could not fight when the leg began and stayed behind (gameplay loop step 31), by key. In the record's lines when there are any.</summary>
+        public readonly List<string> StayedBehind = new List<string>();
         /// <summary>The ids of the party's members at the start. They are random, so they stay out of the record's lines.</summary>
         public List<string> Members = new List<string>();
         public readonly List<string> Looted = new List<string>();
@@ -267,7 +269,7 @@ namespace Tests.Scenarios
         /// <summary>The choices of the level-ups after the fight, one line each (<see cref="CampaignPolicy"/>).</summary>
         public readonly List<string> LevelUps = new List<string>();
         /// <summary>The fight was won and nobody's death afterwards turned it into a defeat.</summary>
-        public bool Won => Outcome == Outcome.Victory && StopReason != CampaignRun.LostAfterVictory;
+        public bool Won => Outcome == Outcome.Victory && StopReason != CampaignRun.LostAfterVictory && StopReason != CampaignRun.LostInAftermath;
         /// <summary>What <c>LegCheck</c> found that a clean world would not hold: a report, no failure.</summary>
         public readonly List<string> CheckNotes = new List<string>();
         /// <summary>
@@ -297,6 +299,8 @@ namespace Tests.Scenarios
                 "gold " + GoldStart + " -> " + GoldEnd + " (" + Coins + " in coins), stash " + StashStart + " -> " + StashEnd,
                 "looted: " + string.Join(", ", Looted)
             };
+            if (StayedBehind.Count > 0)
+                lines.Add("stayed behind: " + string.Join(", ", StayedBehind));
             Add(lines, "start", Start);
             Add(lines, "fight end", FightEnd);
             Add(lines, "after loot", AfterLoot);
@@ -324,7 +328,7 @@ namespace Tests.Scenarios
                 .Set("goldStart", GoldStart).Set("coins", Coins).Set("goldEnd", GoldEnd)
                 .Set("stashStart", StashStart).Set("stashEnd", StashEnd).Set("looted", Looted)
                 .Set("xpEach", FightEnd.Select(h => h.Key + " +" + XpOf(h.Key)).ToList())
-                .Set("levelsGained", AfterLoot.Sum(h => h.PendingLevelUps)).Set("heroesDead", FightEnd.Count(h => h.Dead)).Set("legCheck", CheckNotes).Set("betweenErrors", Errors).Set("stop", StopReason)
+                .Set("levelsGained", AfterLoot.Sum(h => h.PendingLevelUps)).Set("heroesDead", FightEnd.Count(h => h.Dead)).Set("deadAfterMinute", AfterLoot.Count(h => h.Dead)).Set("downAfterMinute", AfterLoot.Count(h => h.Down && !h.Dead)).Set("stayedBehind", StayedBehind).Set("legCheck", CheckNotes).Set("betweenErrors", Errors).Set("stop", StopReason)
                 .Set("recordHash", RecordHash);
     }
 
@@ -354,12 +358,12 @@ namespace Tests.Scenarios
         public readonly DayPolicy Days;
         public IEnumerable<string> Errors => Legs.SelectMany(l => l.Errors);
 
-        public const string Lost = "lost", LostAfterVictory = "lost after the victory (poison)", Stalemate = "stalemate",
+        public const string Lost = "lost", LostAfterVictory = "lost after the victory (poison)", LostInAftermath = "lost after the victory (nobody came back)", Stalemate = "stalemate",
             AllPlayed = "all legs played", Fault = "a fault between fights",
             Aborted = "aborted", Interrupted = "interrupted";
 
         /// <summary>True for an end that is a result of the campaign, false for a fault, an abort or a leg that ended as an error.</summary>
-        public static bool IsResult(string stop) => stop == Lost || stop == LostAfterVictory || stop == Stalemate || stop == AllPlayed;
+        public static bool IsResult(string stop) => stop == Lost || stop == LostAfterVictory || stop == LostInAftermath || stop == Stalemate || stop == AllPlayed;
 
         /// <param name="fullBreaks">The run's break=full.</param>
         /// <param name="carry">The run's carry=, or null.</param>

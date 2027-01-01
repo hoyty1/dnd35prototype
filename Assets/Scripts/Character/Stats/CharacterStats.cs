@@ -3886,6 +3886,18 @@ public class CharacterStats
             || IsAbilityReducedToZero(AbilityType.CHA);
     }
 
+    /// <summary>
+    /// Whether some score would be 0 without any ability damage: drain took it, which no time gives back, while damage heals by
+    /// itself (PHB p.146, DMG p.289).
+    /// </summary>
+    public bool HasScoreDrainedToZero()
+    {
+        for (AbilityType ability = AbilityType.STR; ability <= AbilityType.CHA; ability++)
+            if (HasAbilityScore(ability) && GetBaseAbilityScore(ability) <= GetAbilityDrain(ability))
+                return true;
+        return false;
+    }
+
     public bool IsComatoseFromAbilityScore()
     {
         return IsAbilityReducedToZero(AbilityType.INT)
@@ -4177,6 +4189,13 @@ public class CharacterStats
             NonlethalDamageChanged?.Invoke(old, _nonlethalDamage);
         }
     }
+
+    /// <summary>
+    /// How a creature below 0 hit points came through (PHB p.146; <see cref="RecoveryRules"/>): first aid or healing magic made it
+    /// stable, else it did so alone; and, for one that did so alone, whether it has begun to heal by itself. Both are false again
+    /// when it is dying anew, well or dead (CharacterController.OnHPStateChanged) and in ResetForNewCreature.
+    /// </summary>
+    public bool StabilizedWithHelp, NaturalHealingStarted;
 
     /// <summary>
     /// Fired whenever CurrentHP changes.
@@ -6421,6 +6440,8 @@ public class CharacterStats
         int hpBefore = CurrentHP;
         if (remaining > 0 && CurrentHP < TotalMaxHP)
             CurrentHP = Mathf.Min(TotalMaxHP, CurrentHP + remaining);
+        if (magical && CurrentHP > hpBefore && CurrentHP < 0)
+            StabilizedWithHelp = true;
 
         return Mathf.Max(0, CurrentHP - hpBefore);
     }

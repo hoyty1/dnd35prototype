@@ -6575,7 +6575,7 @@ public partial class GameManager
     /// <summary>
     /// Tick the spell durations of a single character whose duration anchor passes <paramref name="ticksForAnchor"/>.
     /// The spell trackers kept outside StatusEffectManager (EffectService energy and debuff effects, item spells, a cleric
-    /// spell's flag that has no tracked effect, a wild shape) have no anchor and tick only at the round boundary
+    /// spell's flag that has no tracked effect, a wild shape, a stable creature's hour) have no anchor and tick only at the round boundary
     /// (<paramref name="roundBoundary"/>; SPL-032). Returns true when an effect expired. Whether the creature is in the fight
     /// is the caller's question: time passes for a party member who is not on the field too (TickRoundOutsideFight).
     /// </summary>
@@ -6728,6 +6728,7 @@ public partial class GameManager
         EffectService.TickDebuffEffects(character, logCb);
         EffectService.TickFalseLifeRecord(character, logCb); // Vampiric Touch's (SPL-484)
         WildShapeRules.TickRound(character, logCb);
+        RecoveryRules.TickRound(this, character);
 
         TickCharacterItemSpellDurations(character);
 

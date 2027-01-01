@@ -17,10 +17,14 @@ public sealed class RoundCounter
     /// <summary>It does something in every round (a burn, a bleeding wound), so no round may be left out.</summary>
     public bool EachRound => _skip == null;
 
+    /// <summary>It starts anew when it is over (a roll by the hour), and what stops it is not the time.</summary>
+    public bool Recurs { get; }
+
     /// <param name="skip">Takes this many rounds off the count and does nothing else; null for one that acts each round.</param>
-    public RoundCounter(string name, int roundsLeft, Action<int> skip)
+    public RoundCounter(string name, int roundsLeft, Action<int> skip, bool recurs = false)
     {
         Name = name;
+        Recurs = recurs;
         RoundsLeft = skip == null ? 1 : Math.Max(1, roundsLeft);
         _skip = skip;
     }
@@ -107,10 +111,14 @@ public static class RoundCounters
         BardicMusicData song = stats.BardBardicMusic;
         EachRound("bardic music", song != null && (song.IsEffectActive || song.InspiredAllies.Count > 0)); // each ally's own count of rounds since he heard it
 
+        if (RecoveryRules.RollsToWake(creature))
+            counters.Add(new RoundCounter("waking roll", creature.WakingRollRounds, n => creature.WakingRollRounds -= n, recurs: true));
+
         // What acts each round.
         EachRound("detection", creature.HasActiveAlignmentDetection); // it looks again
         EachRound("acid arrow", creature.ActiveMelfsAcidArrowEffect != null && creature.ActiveMelfsAcidArrowEffect.IsActive && creature.ActiveMelfsAcidArrowEffect.RemainingDamageRounds > 0);
         EachRound("bleeding", BleedingRules.IsBleeding(creature));
+        EachRound("dying", creature.CurrentHPState == HPState.Dying); // the roll to become stable
         TrueStrikeEffect insight = creature.GetComponent<TrueStrikeEffect>();
         EachRound("true strike", insight != null && insight.IsActive()); // the next round is its last
 

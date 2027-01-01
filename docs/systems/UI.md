@@ -1,4 +1,4 @@
-> Status (2026-12-26): written for batch 17 step 22b, brought up to step 22d; covers what the combat log tells of a creature (its numbers, its name and what a check found) and, since gameplay loop steps 17 and 23 (2026-12-28), the start menu and the screen between fights. How the screen as a whole works: [architecture/ai-encounters-ui.md](../architecture/ai-encounters-ui.md); what the party may see on it: [architecture/combat-and-grid.md](../architecture/combat-and-grid.md#combat-log) and "The party's view" there. Lines read in the code, not in Play mode, except the tagged ones, which `Tests.UI.PartyLogTests` covers in part.
+> Status (2026-12-26): written for batch 17 step 22b, brought up to step 22d; covers what the combat log tells of a creature (its numbers, its name and what a check found) and, since gameplay loop steps 17 and 23 (2026-12-28), the start menu and the screen between fights, and since step 31 (2027-01-01) the window of the minute after a fight. How the screen as a whole works: [architecture/ai-encounters-ui.md](../architecture/ai-encounters-ui.md); what the party may see on it: [architecture/combat-and-grid.md](../architecture/combat-and-grid.md#combat-log) and "The party's view" there. Lines read in the code, not in Play mode, except the tagged ones, which `Tests.UI.PartyLogTests` covers in part.
 
 # UI
 
@@ -18,6 +18,16 @@ It is the only door from a campaign to a skirmish. In a campaign the screen betw
 - **Below:** the one fixed button that goes on: "Go on" in the morning, "To the fight" in a break, "Rest until the next fight day" on the day off. It asks about casters without prepared spells (`ConfirmUnpreparedCasters`, the hub's question too; not on the day off, for the next morning asks), then shuts the screen and goes on. In a break there is also "Wait", which shows three lengths: 10 minutes, an hour, all but the last minute (`CampaignLoop.Waits`); one that is longer than the time left is grey, and so is "Wait" when none is left.
 
 **A window that opens from here never starts the fight.** The four windows are the hub's own. `GameManager._subWindowHome` says where they lead back to: to this screen, or, when it is null, to the hub. Only the hub hands them a start callback (`StartFrom`), and without one the store, the inventory and the spell window hide their start button. The crafting workshop has none. The inventory's X in the corner leads back too; from the hub it used to leave an empty map with no way on (UI-078, fixed with this step). World input waits while `WaitingForCamp` is set. `OpenCamp` lifts the "End campaign" button above the screen (`StartMenuUI.RaiseEndCampaignButton`), for one such screen may follow another within a frame. Covered by `Tests.UI.CampFrameTests` and `Tests.Campaign.CampaignLoopTests`; the layout was looked at in Play mode at 1606x882 (2026-12-28), the break with its "Wait" row too.
+
+## The window of the minute after a fight
+
+`AftermathUI` (`UI/Encounter/AftermathUI.cs`, gameplay loop step 31, 2027-01-01) opens in a campaign after a won fight, before the loot window, in a round in which a member is dying and another can act. It waits until a group's playback has shown the fight's end (`CombatPresentation.WhenDrained`), and the map takes no input meanwhile, because the game waits for the loot already (`WaitingForLootCollection`; there is no flag of its own).
+
+- **Above:** the round of the minute, and who is dying, bleeding or stable without having been tended, with his hit points, the worst off first.
+- **In the middle:** a button for each thing that a member can do for one of them in this round: first aid with his Heal bonus and the DC, each cure he can cast, a healing potion out of his own pack (one round to take it out, one to give it). Whoever has acted has no button left in this round. What is refused says why below the list.
+- **Below:** "Next round", and "Help until everyone is stable", which leaves the rest of the minute to the party: first aid by the best healer first, a cure or a potion only for somebody who would else be dead (`AftermathPolicy`).
+
+With nobody dying no window opens; a bleeding wound or a stable friend is tended without a question. The window decides nothing: the buttons come from `UiAftermathDecider.Choices`. Covered by `Tests.Campaign.StableTrackTests`. The layout was looked at once in Play mode at 1812x1021 (2027-01-01), with two dying heroes and opened by hand over the morning screen, not after a real fight.
 
 ## Numbers in the combat log
 

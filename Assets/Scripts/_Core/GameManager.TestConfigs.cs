@@ -1888,12 +1888,18 @@ public partial class GameManager
 
     /// <summary>
     /// Shows every slot that holds a member of the party, also one that a test preset hid, and hides the others: a party of
-    /// two stays a party of two (CORE-044).
+    /// two stays a party of two (CORE-044). In a campaign a member who cannot fight stays hidden and out of the fight (R27).
     /// </summary>
     private void RestoreStandardPartyLayout()
     {
+        _stayedBehind.Clear();
         foreach ((CharacterController pc, GameObject panel) in PartySlots())
-            SetPCActiveState(pc, Campaign.MemberOf(pc) != null, panel);
+        {
+            bool member = Campaign.MemberOf(pc) != null;
+            if (member && StaysBehind(pc))
+                _stayedBehind.Add(pc);
+            SetPCActiveState(pc, member && !_stayedBehind.Contains(pc), panel);
+        }
     }
 
     /// <summary>

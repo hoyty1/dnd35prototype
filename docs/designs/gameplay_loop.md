@@ -2,7 +2,7 @@
 
 ## 1. Status
 
-> Status (2026-12-27): **being built. Launched by the owner on 2026-12-27; re-anchored on 15a8ba42 the same day; steps 1 to 14 are built and step 15, the midpoint regression, closed block 1 on 2026-12-28 (everything passes, no old hash moved, baseline B equal; `docs/TESTING.md` 3.2); of block 2 steps 16 to 25 are built (2026-12-28), and step 25 closed the block with the full set (0 Fail, no old hash moved since step 21; the owner's day with the mouse is open); of block 3 steps 26 and 27 are built (2026-12-30; part 2 of step 27 ran the full set for both, 0 Fail), and so is step 28 (part 1 on 2026-12-30, part 2, the curse, on 2026-12-31, with the full set for both, 0 Fail), step 29 and step 30 (all 2026-12-31; part 2 of step 30, the store wands, ran the full set for both, 0 Fail, no old hash moved); the others are not built.** The code was read on master 92865c31, and since then only documents changed (this plan and the lines that point to it), so the line numbers still hold: every file, line, member and issue named here was looked up again at 15a8ba42 (that it is there, not every statement about it). Corrected in the re-anchoring: the reflection list and the input pin (8.0), the counter list of step 29, the callers in step 36, the death sites of step 45, and the launch baseline (section 10). The compile check gives 0 errors and 464 warnings. Nothing here is verified in Play mode until its step is built. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
+> Status (2026-12-27): **being built. Launched by the owner on 2026-12-27; re-anchored on 15a8ba42 the same day; steps 1 to 14 are built and step 15, the midpoint regression, closed block 1 on 2026-12-28 (everything passes, no old hash moved, baseline B equal; `docs/TESTING.md` 3.2); of block 2 steps 16 to 25 are built (2026-12-28), and step 25 closed the block with the full set (0 Fail, no old hash moved since step 21; the owner's day with the mouse is open); of block 3 steps 26 and 27 are built (2026-12-30; part 2 of step 27 ran the full set for both, 0 Fail), and so is step 28 (part 1 on 2026-12-30, part 2, the curse, on 2026-12-31, with the full set for both, 0 Fail), step 29 and step 30 (all 2026-12-31; part 2 of step 30, the store wands, ran the full set for both, 0 Fail, no old hash moved), and step 31 (2027-01-01, a light step, no old hash moved); the others are not built.** The code was read on master 92865c31, and since then only documents changed (this plan and the lines that point to it), so the line numbers still hold: every file, line, member and issue named here was looked up again at 15a8ba42 (that it is there, not every statement about it). Corrected in the re-anchoring: the reflection list and the input pin (8.0), the counter list of step 29, the callers in step 36, the death sites of step 45, and the launch baseline (section 10). The compile check gives 0 errors and 464 warnings. Nothing here is verified in Play mode until its step is built. The loop is the owner's definition of 2026-12-27. The plan joins several step plans that were written separately; section 11 lists what the merge decided.
 
 58 steps in six blocks. When they are built, the loop can be played as the owner defined it: a 1st-level party of four, days of three or four hidden fights with up to two hours between them, and a day off in town where everything costs what the books say.
 
@@ -2165,6 +2165,25 @@ public interface IRoundCounter { int RoundsLeft { get; } void Skip(int rounds); 
 
 ### 31. The minute after the fight (`day-minute`)
 
+> **Built 2027-01-01,** whole, as a light step (begun on 2026-12-31). The runs are in `docs/TESTING.md` 3.2: no old hash of a single fight and no fight of the campaign yardstick moved. Where it differs from the text below, and what the later steps need:
+>
+> - *Where:* `_Core/GameManager.Aftermath.cs` (`PassMinute`, `ActInAftermath`, `WaitForSomebody`, `LoseWithoutFight`, `StaysBehind`, `RejoinParty`), not `FightAftermath.RunMinute`, because it needs the private parts of step 30's runner; `Campaign/RecoveryRules.cs` (the rolls by the hour and the day, who needs first aid, who cannot fight); `IAftermathDecider` with `AftermathRound`, `AftermathPolicy`, `UiAftermathDecider`; `UI/Encounter/AftermathUI.cs`.
+> - *The hour is the creature's own.* PHB p.146 puts the first roll an hour after the creature became stable. The text below rolls it for each full hour that passes, which by the clock could come after minutes. `CharacterController.WakingRollRounds` counts it, a fight's rounds included; `TimePassage.PassHour` has no part in it.
+> - *The states of the fight end before the minute,* not after it: a hero who falls when his rage ends is helped then, and nobody helps out of a grapple.
+> - *The minute goes on past the tenth round while somebody is dying,* so nobody is dying when the loot window opens. A dying hero, a bleeding one, and one who is stable without help count as in need; the window opens for a dying one only.
+> - *Campaign mode only.* The skirmish has its free rest at once, and `campaign/dmg-dungeon`, which plays the skirmish, keeps its yardstick.
+> - *No flag `WaitingForAftermath`:* the game waits for the loot since the victory, and that flag stops the map's input already.
+> - *First aid is for the stable and the awake too* who still lose hit points (PHB p.75), in a fight as well. The AI healer still goes to the dying only.
+> - *A foe who was overcome and still stands* (a charmed one) does not strike at the helpers in the minute.
+> - *When nobody can act,* `WaitForSomebody` waits minute by minute, after the minute and at the end of the morning, the break and the day off. Who is petrified or has a score drained to 0 is not waited for: when nobody else is left, that is the defeat. A score at 0 from ability damage is waited for, and `WaitForSomebody` itself heals the damage at the dawns that pass meanwhile (`RecoveryRules.HealAbilitiesAtDawn`), because no rest does yet.
+> - *Who is confused or panicked* helps nobody and takes no action outside a fight until it is over (`WhyCannotChoose`); what the confused do meanwhile is not played (CMB-451).
+> - *Open technical point 1* (11.4) is built as (a): the recorded reading stays.
+> - **For step 32:** the two hours begin after the minute, and `CampContext.TimeLeft` is the whole of them then. `RecoveryRules.NeedsFirstAid` says whom to offer first aid for; `RoundCounter.Recurs` marks the one count that starts anew.
+> - **For step 33:** who stays behind is hidden by `RestoreStandardPartyLayout` already; the dead are not, and are still on the field. Who died in the minute, or in the hours after it, is dead before the loot stage begins. An ability score of 0 takes a hero out of a whole campaign until step 35, as long as somebody else can act.
+> - **For step 35:** natural healing asks `RecoveryRules.IsUntended`: who has had no help does not heal by rest (PHB p.146), by a ring of regeneration neither (`TimePassage.PassHour`). Put the night's healing of ability damage in place of `HealAbilitiesAtDawn` in `WaitForSomebody`, or a wait heals twice; `RecoveryRules.ComesRoundAlone` already counts such a hero as one who comes round.
+> - **For step 46:** a member who stays behind misses the rounds of the fight, his hour included (SPL-586).
+> - *For the owner before step 33:* the numbers of the owner's day in Day mode, seeds 1-20, are in `docs/TESTING.md` 3.2: 2 of 20 campaigns play all 15 fights, 16 are lost, 9 of them in a day's second fight, and 63 heroes die in 130 fights. Nobody who lay dying after a won fight was lost.
+
 **Goal.** Before anyone loots, one minute passes round by round: the dying roll, those standing help them, bleeding and short effects run out. Whoever nobody can help follows the book's lonely track.
 
 **Rule.** PHB p.145-146 (section 5). R11: the minute is already recorded for poison; this step applies the same minute to everything else.
@@ -3282,7 +3301,7 @@ One more: time passes for running effects in **one** step, number 29 (it carries
 They are the builder's, not the owner's, except that the first would change a recorded reading.
 
 1. **A late poison save that drops the last hero after the last foe has fallen.** Today that victory becomes a defeat (`TurnVictoryIntoDefeatIfPartyOut`, End:394; reading of 2026-11-24), while two sides that fall at once are a victory if any hero survives (End:114). With the lonely track of step 31 a hero knocked out by poison could wake.
-   - (a) Keep the recorded reading. No handler changes, no hash moves. *The plan is written this way.*
+   - (a) Keep the recorded reading. No handler changes, no hash moves. *The plan is written this way, and step 31 built it so (2027-01-01).*
    - (b) Treat it as the tie: the party wins if anybody is alive. That changes End:394 and a recorded reading.
 2. **Which field holds the lasting Intelligence** (step 10).
    - (a) `BaseINT`, raised by the ability step, less drain, if it holds the racial adjustment.
@@ -3311,7 +3330,7 @@ They are the builder's, not the owner's, except that the first would change a re
 
 ### Not confirmed
 
-- Nothing was compiled, run or played. Run times are estimates from the soaks of 2026-12-26. That a 1st-level party survives three fights often enough to be fun is unknown until the run after step 31; the old soaks play a 3rd-level party (`SoakScenarios.cs:41`) and say nothing about it.
+- Nothing was compiled, run or played. Run times are estimates from the soaks of 2026-12-26. How often a 1st-level party survives three fights a day is known since step 31 (2027-01-01: 30 of 48 fight days won whole, `docs/TESTING.md` 3.2); whether that is fun is the owner's to say; the old soaks play a 3rd-level party (`SoakScenarios.cs:41`) and say nothing about it.
 - For the merge every `path:line` of the sources was looked up: the files exist and the line numbers lie inside them, and most of the lines were compared with what the text says about them. Hash statements are from reading.
 - The rules pages: each step looks up the pages it names before it builds. They were not looked up again for the merge.
 - That every offered spell works outside a fight (step 30's sweep), and that every handler accepts a caster who is destroyed afterwards (step 53).
