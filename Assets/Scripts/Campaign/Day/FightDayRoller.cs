@@ -14,10 +14,10 @@ public static class FightDayRoller
     private const int MaxRolls = 20;
 
     /// <summary>
-    /// The party's level: the average of its members' levels (DMG p.48), rounded down like every fraction (PHB p.304; delegated
-    /// RAW reading R30), at least 1. The caller names who counts.
+    /// The party's level: the average of its living members' levels (DMG p.48), rounded down like every fraction (PHB p.304; delegated
+    /// RAW reading R30), at least 1. The dead among <paramref name="party"/> do not count.
     /// </summary>
-    public static int PartyLevel(IEnumerable<CharacterStats> living) => PartyLevel(living.Select(member => member.Level));
+    public static int PartyLevel(IEnumerable<CharacterStats> party) => PartyLevel(party.Where(member => !member.IsDead).Select(member => member.Level));
 
     /// <summary>The same from the members' levels. The one place that rounds a party's level, for the skirmish too.</summary>
     public static int PartyLevel(IEnumerable<int> levels)

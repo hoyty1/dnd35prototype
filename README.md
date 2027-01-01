@@ -64,7 +64,7 @@ Cancelling selection loads the `goblin_raiders` preset. A campaign rolls its fig
 - Spell preparation (in a campaign on the morning and the day off).
 - A crafting workshop with 8 item creation feats (in a campaign on the day off only). Crafting and priced spell components are paid from the party's one purse, the same gold the store uses.
 
-After a victory you get DMG treasure by EL (coins go straight to party gold; gems and art are valued with the party's best Appraise check), a loot window (treasure plus enemy equipment) into the stash, XP, any level-ups, and an automatic full rest. Planar travel, creature traps and the DMG NPC-by-level templates have code but no gameplay entry point.
+After a victory you get DMG treasure by EL (coins go straight to party gold; gems and art are valued with the best Appraise check of a member who can act), a loot window (treasure plus enemy equipment) into the stash, XP, any level-ups, and, in the skirmish, an automatic full rest. In a campaign nothing is free between two fights of a day: wounds and spent spells stay, and the dead stay dead; only after the day's last fight a full rest still stands in for the day off and brings everybody back. Planar travel, creature traps and the DMG NPC-by-level templates have code but no gameplay entry point.
 
 ## Requirements
 
@@ -79,7 +79,7 @@ After a victory you get DMG treasure by EL (coins go straight to party gold; gem
 2. In Unity Hub, choose Add, select the clone folder, and open it with 6000.4.0f1. The first import takes a while.
 3. Open `Assets/Scenes/MainScene.unity`. It contains only `Main Camera` and `GameBootstrap`.
 4. Press Play. `SceneBootstrap.Awake` (`Assets/Scripts/_Core/SceneBootstrap.cs`) builds the grid, characters, UI and `GameManager` at runtime.
-5. In the start menu, choose **New campaign** (four heroes of 1st level, from fight to fight) or **Skirmish** (practice and test fights, with a 3rd-level party). The campaign's rules of the day (wounds that last, time that counts, a town) are still being built: until then everybody is fully rested after each fight.
+5. In the start menu, choose **New campaign** (four heroes of 1st level, from fight to fight) or **Skirmish** (practice and test fights, with a 3rd-level party). The campaign's rules of the day (wounds that last, time that counts, a town) are still being built: wounds, spent spells and death last through a fight day, and until the day off has its rules everybody is fully rested, the dead too, after the day's last fight.
 6. On the character creation screen, do one of the following:
    - **Play Now!** gives an instant Fighter/Rogue/Cleric/Wizard party.
    - **Quick Start** lets you pick pre-made characters from all eleven classes: four in a campaign, one to four in a skirmish.

@@ -348,6 +348,8 @@ public class CombatEndXPUI : MonoBehaviour
         bool leveledUp = xpResult.CharacterLeveledUp.TryGetValue(character, out bool up) && up;
 
         string charName = character != null && character.Stats != null ? character.Stats.CharacterName : "Unknown";
+        if (xpResult.Held.Contains(character))
+            return $"• {charName} (level {level}): {baseXp} / {Mathf.Max(1, xpResult.PartySize)} = {share} XP, held for a return from the dead";
         string penalty = gained + lost != share ? ", multiclass XP penalty" : string.Empty;
         string lostText = lost > 0 ? $" ({lost} XP lost: one level at a time)" : string.Empty;
         string levelUpTag = leveledUp ? " ⭐ LEVEL UP! ⭐" : string.Empty;

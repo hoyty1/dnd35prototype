@@ -13,7 +13,7 @@ It is the only door from a campaign to a skirmish. In a campaign the screen betw
 `CampUI` (`UI/Encounter/CampUI.cs`, gameplay loop steps 23 and 32) is a campaign's screen on the morning of a fight day, between two fights and on a day off (`CampKind`); since step 24 the campaign's stages open it (`UiDayDecider`, `GameManager.CampaignLoop.cs`; [ENCOUNTERS.md](ENCOUNTERS.md) 1). The skirmish keeps the pre-combat hub (`PreCombatHubUI`). The screen has no rule and decides nothing: `GameManager.OpenCamp(context, goOn)` (`_Core/GameManager.Camp.cs`) hands it all it shows.
 
 - **Above:** the clock and the time left, which is read off the clock each time the screen is shown (`CampContext.TimeLeft`: `EndsAt` less now); then the next fight ("fight 2 of 3") with what the party knows of it, a `PartyIntel`, so far always "Nothing is known." The held encounter itself is not handed to the screen.
-- **Left, above:** a card for each member (`PartyCards.Of`, step 32): class, hit points, nonlethal damage and state; conditions; harm to his scores and a disease that shows; spells left by class and level; daily uses left, a gnome's spell-like abilities among them; and what runs on him and on his gear with the time it still has. On a morning whatever will be over at 8:00 is marked; in a break everything that runs is up if the party leaves now. Who cannot fight is told to stay behind. Then the hub's lines about the casters. The counts are those of `RoundCounters`, whose `Label` is the player's name for each.
+- **Left, above:** a card for each member (`PartyCards.Of`, step 32): class, hit points, nonlethal damage and state; conditions; harm to his scores and a disease that shows; spells left by class and level; daily uses left, a gnome's spell-like abilities among them; and what runs on him and on his gear with the time it still has. On a morning whatever will be over at 8:00 is marked; in a break everything that runs is up if the party leaves now. Who cannot fight is told to stay behind. A dead member's card stands last, in grey: since which day he is dead, and of what (`PartyCards.OfFallen`, step 33). Then the hub's lines about the casters. The counts are those of `RoundCounters`, whose `Label` is the player's name for each.
 - **Left, below:** the end of the combat log (`GameManager.CampLogText`): its last 60 messages, or fewer when they are long, for one text object draws some 16,000 letters at most. In a campaign the log is not emptied after a fight, so what came of it can be read there; the next `StartCombat` empties it. The skirmish empties it after the fight as before.
 - **Right:** a button for each `ICampEntry`. An entry that cannot be used now is grey and says why on its button.
 
@@ -21,6 +21,7 @@ It is the only door from a campaign to a skirmish. In a campaign the screen betw
 |---|---|---|---|
 | Cast a spell, use an item | yes | yes | no, until step 42 |
 | Tend somebody (first aid, lay on hands) | no | yes | no |
+| Take the gear of the dead (all a dead member has on him, into the stash, in no time; step 33) | yes | yes | yes |
 | Inventory and stash, store (no time, R26) | yes | yes | yes |
 | Prepare spells | who has spent no slot yet | no, until step 36 | yes |
 | Crafting workshop (an item takes at least a day, DMG p.283) | no | no | yes |

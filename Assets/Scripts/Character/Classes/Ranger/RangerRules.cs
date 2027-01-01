@@ -421,9 +421,9 @@ public static class RangerRules
         if (level <= 0)
             return;
         if (!stats.HasOwnFeat("Track"))
-            stats.Feats.Add("Track");
+            stats.AddOwnFeatName("Track");
         if (level >= 3 && !stats.HasOwnFeat("Endurance"))
-            stats.Feats.Add("Endurance");
+            stats.AddOwnFeatName("Endurance");
     }
 
     /// <summary>

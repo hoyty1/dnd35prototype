@@ -989,6 +989,8 @@ public class SpellcastingComponent : MonoBehaviour
     /// This updates MaxSpellsKnownByLevel and spell slots without clearing
     /// already-learned spells (SpellsKnownByLevel is preserved by Initialize).
     /// Call after a level-up so the new level's spell caps are reflected.
+    /// Spells already cast today stay cast, as a prepared caster's used slots do (RestoreSlotStateFromSnapshot): only the
+    /// day's rest gives them back (PHB p.179; gameplay loop step 33).
     /// </summary>
     public void RefreshSpontaneousSlots()
     {
@@ -1018,7 +1020,12 @@ public class SpellcastingComponent : MonoBehaviour
 
             // Re-initialize updates SlotsMax, SlotsRemaining, MaxSpellsKnownByLevel
             // but does NOT clear SpellsKnownByLevel, so existing known spells are preserved.
+            int[] cast = new int[data.SlotsMax.Length]; // new data has cast nothing
+            for (int i = 0; i < cast.Length; i++)
+                cast[i] = Mathf.Max(0, data.SlotsMax[i] - data.SlotsRemaining[i]);
             data.Initialize(className, classLevel, keyScore);
+            for (int i = 0; i < cast.Length; i++)
+                data.SlotsRemaining[i] = Mathf.Max(0, data.SlotsMax[i] - cast[i]);
 
             Debug.Log($"[Spellcasting] RefreshSpontaneousSlots: {Stats.CharacterName} {className} L{classLevel} — " +
                 $"MaxKnown={string.Join(",", data.MaxSpellsKnownByLevel)}");

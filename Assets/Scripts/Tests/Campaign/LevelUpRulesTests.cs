@@ -46,6 +46,10 @@ public static class LevelUpRulesTests
             Run(TestSkills);
             Run(TestSkillPointsOfNewClass);
             Run(TestSkillPointsByLastingIntelligence);
+            Run(TestUnderRunningSpells);
+            Run(TestInWolfForm);
+            Run(TestFeatsOfAForm);
+            Run(TestSpentSpells);
             Run(TestWizardChoices);
             Run(TestDomains);
             Run(TestSpellcasting);
@@ -445,6 +449,112 @@ public static class LevelUpRulesTests
         AssertEq(CharacterStats.NO_SCORE, NoIntelligence(), "No Intelligence stays none");
     }
 
+    /// <summary>A level gained while spells run counts what stays: the increase is of the own score, the hit points by the lasting Constitution (PHB p.58; CHR-195).</summary>
+    private static void TestUnderRunningSpells()
+    {
+        CharacterController control = NewCharacter("Fighter", 3, pending: 1), hero = NewCharacter("Fighter", 3, pending: 1);
+        CharacterStats s = hero.Stats;
+        int own = s.STR, constitution = s.CON;
+        StatusEffectManager effects = hero.gameObject.AddComponent<StatusEffectManager>();
+        effects.Init(s);
+        effects.AddEffect(SpellDatabase.GetSpell(SpellNames.BULLS_STRENGTH).Clone(), "Test", 5);
+        effects.AddEffect(SpellDatabase.GetSpell(SpellNames.BEARS_ENDURANCE).Clone(), "Test", 5);
+        Assert(s.STR == own + 4 && s.CON == constitution + 4, "Control: bull's strength and bear's endurance are on", $"(Str {s.STR}, Con {s.CON})");
+        AssertEq((s.OwnAbilityScore(AbilityType.STR), s.LastingAbilityScore(AbilityType.CON)), (own, constitution), "His own Strength and his lasting Constitution are without them");
+
+        AssertEq(LevelUpUI.AbilityLabel(s, "Strength", AbilityType.STR), "Strength: 15 (+2) → 16 (+3)", "and the window offers it so");
+
+        int estimate = LevelUpRules.Open(hero).Data.HPGained;
+        LevelUpSession session = Applied(hero, "Fighter");
+        Applied(control, "Fighter");
+        AssertEq((s.LastLevelUpHPGain, estimate), (control.Stats.LastLevelUpHPGain, control.Stats.LastLevelUpHPGain), "The level gives the hit points it gives without bear's endurance, and the summary says so");
+        LevelUpRules.ApplyAbility(session, AbilityType.STR);
+        AssertEq((s.OwnAbilityScore(AbilityType.STR), s.STR), (own + 1, own + 5), "The increase is his own");
+        effects.RemoveAllEffects();
+        AssertEq((s.STR, s.CON, s.MaxHP), (own + 1, constitution, control.Stats.MaxHP), "When the spells end he is as one who had none");
+
+        CharacterController frail = NewCharacter("Fighter", 3, pending: 1);
+        frail.Stats.AbilityScoreDamage.ApplyDamage(AbilityType.CON, 6);
+        Applied(frail, "Fighter");
+        AssertEq(frail.Stats.LastLevelUpHPGain, control.Stats.LastLevelUpHPGain, "Ability damage, which heals, takes no hit point of the level");
+    }
+
+    /// <summary>A druid who gains a level as a wolf: her own scores, her own race (PHB p.13, p.15, p.58; CHR-195).</summary>
+    private static void TestInWolfForm()
+    {
+        CharacterController Druid(string race) => NewCharacter("Druid", 7, pending: 1, str: 10, dex: 11, wis: 16, race: race);
+        CharacterController control = Druid("Human"), druid = Druid("Human");
+        CharacterStats s = druid.Stats;
+        druid.StartNewTurn();
+        WildShapeRules.Assume(druid, "wolf_pack_hunter");
+        Assert(WildShapeRules.IsWildShaped(s) && s.STR != 10 && s.DEX != 11 && s.Race == null, "Control: she is a wolf", $"(Str {s.STR}, Dex {s.DEX})");
+        AssertEq((s.OwnAbilityScore(AbilityType.STR), s.OwnAbilityScore(AbilityType.DEX), s.LastingAbilityScore(AbilityType.CON)), (10, 11, 12), "Her own scores are those of her own body");
+        AssertEq(s.OwnRace.RaceName, "Human", "and her race is her own");
+        AssertEq(LevelUpUI.AbilityLabel(s, "Dexterity", AbilityType.DEX), "Dexterity: 11 (+0) → 12 (+1)", "The window offers her own Dexterity, not the wolf's");
+
+        LevelUpSession session = Applied(druid, "Druid");
+        LevelUpSession other = Applied(control, "Druid");
+        AssertEq(LevelUpRules.SkillPoints(session), LevelUpRules.SkillPoints(other), "The level has the human's extra skill point (PHB p.13)");
+        AssertEq(s.LastLevelUpHPGain, control.Stats.LastLevelUpHPGain, "and the hit points of her own Constitution");
+        int wolf = s.DEX;
+        LevelUpRules.ApplyAbility(session, AbilityType.DEX);
+        LevelUpRules.ApplyAbility(other, AbilityType.DEX);
+        AssertEq((s.DEX, s.OwnAbilityScore(AbilityType.DEX)), (wolf, 12), "The increase is her own: the wolf has the wolf's Dexterity as before");
+        WildShapeRules.EndWithoutAction(druid, slain: false);
+        AssertEq((s.STR, s.DEX, s.CON, s.MaxHP), (control.Stats.STR, control.Stats.DEX, control.Stats.CON, control.Stats.MaxHP), "Back in her own form she is as one who was no wolf");
+
+        CharacterController elf = Druid("Elf");
+        bool before = elf.Stats.HasRacialWeaponProficiency("longsword");
+        elf.StartNewTurn();
+        WildShapeRules.Assume(elf, "wolf_pack_hunter");
+        Assert(before && elf.Stats.HasRacialWeaponProficiency("longsword"), "An elf knows the longsword as a wolf too, so no feat offers it to her (PHB p.15-16)");
+    }
+
+    /// <summary>A form lends its bonus feats (PHB p.197): they are not her own, and one she gains meanwhile is hers when the form ends.</summary>
+    private static void TestFeatsOfAForm()
+    {
+        CharacterController druid = NewCharacter("Druid", 5, pending: 2, wis: 16, race: "Human");
+        CharacterStats s = druid.Stats;
+        druid.StartNewTurn();
+        WildShapeRules.Assume(druid, "wolf_pack_hunter");
+        Assert(s.HasFeat("Track") && !s.HasOwnFeat("Track"), "As a wolf she has Track, but not as her own", $"({string.Join(", ", s.Feats)})");
+        Assert(Offers(s, LevelUpFeatSource.General, "Track"), "so she may choose it");
+        Applied(druid, "Druid");
+        Assert(!s.HasOwnFeat("Track"), "A druid's level does not give it");
+        Applied(druid, "Ranger");
+        Assert(s.HasOwnFeat("Track"), "The first ranger level does (PHB p.47)");
+        WildShapeRules.EndWithoutAction(druid, slain: false);
+        Assert(s.HasFeat("Track") && s.HasOwnFeat("Track"), "and it stays when the form ends");
+
+        CharacterController chooser = NewCharacter("Druid", 5, pending: 1, wis: 16, race: "Human");
+        chooser.StartNewTurn();
+        WildShapeRules.Assume(chooser, "wolf_pack_hunter");
+        Applied(chooser, "Druid");
+        LevelUpRules.ApplyFeats(chooser.Stats, new[] { "Track" });
+        WildShapeRules.EndWithoutAction(chooser, slain: false);
+        Assert(chooser.Stats.HasOwnFeat("Track") && chooser.Stats.GetFeatCount("Track") == 1, "Chosen in the form it stays too, once");
+    }
+
+    /// <summary>A level gives no spell back that was cast today (PHB p.179; gameplay loop step 33), to a caster who prepares none either.</summary>
+    private static void TestSpentSpells()
+    {
+        foreach ((string first, string next) in new[] { ("Sorcerer", "Sorcerer"), ("Bard", "Bard"), ("Sorcerer", "Fighter") })
+        {
+            CharacterController caster = NewCharacter(first, 3, pending: 1, cha: 16);
+            SpontaneousCastingData day = GiveSpells(caster, SpellIds(first, 1).Take(2)).SpontaneousData;
+            int all = day.SlotsMax[1], cantrips = day.SlotsMax[0];
+            Assert(all > 1 && day.SpendSlot(1) && day.SpendSlot(1) && day.SpendSlot(0), $"Control: the {first} casts two of {all} 1st-level spells and a cantrip");
+            LevelUpSession session = Applied(caster, next);
+            LevelUpRules.EnsureSpellcasting(session);
+            LevelUpRules.Finish(session);
+            day = caster.Spellcasting.SpontaneousData;
+            AssertEq((day.SlotsMax[1] - day.SlotsRemaining[1], day.SlotsMax[0] - day.SlotsRemaining[0]), (2, 1), $"{first} 3 takes a level as {next}: what he cast stays cast");
+            Assert(day.SlotsMax[1] >= all && day.SlotsMax[0] >= cantrips, "and his spells a day are those of his level", $"({day.SlotsMax[1]} after {all})");
+            caster.Spellcasting.RestoreAllSlots();
+            AssertEq((day.SlotsRemaining[1], day.SlotsRemaining[0]), (day.SlotsMax[1], day.SlotsMax[0]), "until he has rested");
+        }
+    }
+
     private static int NoIntelligence()
     {
         CharacterStats s = NewCharacter("Fighter", 1).Stats;
@@ -532,6 +642,17 @@ public static class LevelUpRulesTests
         LevelUpSpellOffer offer = LevelUpRules.SpellOffer(fresh);
         Assert(offer.FirstSpellbook && offer.Count == 5 && offer.Spells.Count > 5 && offer.Spells.All(s => offer.LevelOf(s) == 1), "A new wizard with Int 14 picks five 1st-level spells",
             $"first {offer.FirstSpellbook}, {offer.Count} of {offer.Spells.Count}");
+
+        // By the lasting Intelligence, as the skill points: the spells stay in the book (PHB p.57).
+        fresh.Stats.WondrousEnhancementINT = 4;
+        AssertEq((fresh.Stats.EffectiveINTScore, LevelUpRules.WizardSpellCount(fresh.Stats)), (18, 5), "A headband adds no spell to the first book");
+        fresh.Stats.WondrousEnhancementINT = 0;
+        fresh.Stats.AbilityScoreDamage.ApplyDamage(AbilityType.INT, 4);
+        AssertEq((fresh.Stats.EffectiveINTScore, LevelUpRules.WizardSpellCount(fresh.Stats)), (10, 5), "And ability damage takes none");
+        fresh.Stats.AbilityScoreDamage.ApplyDrain(AbilityType.INT, 2);
+        AssertEq(LevelUpRules.WizardSpellCount(fresh.Stats), 4, "Drain does");
+        fresh.Stats.AbilityScoreDamage.HealDamage(AbilityType.INT, 4);
+        fresh.Stats.AbilityScoreDamage.RemoveDrain(AbilityType.INT, 2);
 
         LevelUpRules.ApplySpecialization(fresh, new WizardSpecialization { isSpecialist = true, specializationSchool = "Evocation", prohibitedSchools = new List<string> { "Enchantment", "Conjuration" } });
         LevelUpSpellOffer special = LevelUpRules.SpellOffer(fresh);

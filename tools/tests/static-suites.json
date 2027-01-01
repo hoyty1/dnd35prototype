@@ -887,6 +887,17 @@
       "notes": "Gameplay loop step 17 (2026-12-28): campaign and skirmish (SessionMode, GameManager.BeginSession, StartMenuUI). The skirmish is the default and what a party plays that is made without a choice, as the scenario harness makes it; each button of the start menu begins its own clean session; New Party after a defeat ends at the menu; a campaign that waits on its first morning (at the encounter list until step 24) is ended only after a question, and a skirmish has no such button. A party of two after one of four has two members, by slot, by the average level and on the grid, also in the next encounter, after a won fight with its rest and after a test preset (CORE-044), and the encounter list is opened for two (CORE-046); the next party of four has all four places again. Quick Start offers sizes 1 to 4 (CORE-045). Goes through the buttons and CharacterCreationUI.CompleteWithParty. Needs the scene's GameManager, grid and canvas: the party slots hold the suite's own characters (CampaignStateTests.WithParty), and session, creation screen and start menu are put back."
     },
     {
+      "type": "Tests.Campaign.FallenTests",
+      "needs": "play",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 43,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Gameplay loop step 33 (2027-01-01; CORE-041, ITM-559): the dead of a campaign (GameManager.Fallen.cs, CampaignState.EnterFallen; PHB p.67, p.145, DMG p.37, p.41). The division of the XP when all live, when one has died in the fight (his share is held) and when one was dead before it; who appraises: nobody dead, dying, stable, unconscious or helpless, hidden or not; the party's level without the dead; the cause, time and level noted of a death. A fight day of the ready-made party through the game's own stages: the dead wizard loses place, panel and square after the XP stage, the next fight is for three, no hit point, slot or use comes back in a break, and after the last fight the one full rest gives everything back, raises him and pays what was held. A death in the minute after the fight, in a break and just before the party sets out; a level gained by the held share; his gear taken; none of it in the skirmish. Needs the scene's GameManager, grid and screens."
+    },
+    {
       "type": "Tests.Campaign.FightDayTests",
       "needs": "play",
       "skip": "",
@@ -913,11 +924,11 @@
       "needs": "play",
       "skip": "",
       "expectThrow": "",
-      "passed": 181,
+      "passed": 196,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "Gameplay loop step 6 (2026-12-27): the rules of a level-up without a window (LevelUpRules; PHB p.12-13, p.32, p.41, p.54, p.57-61, p.87-102): the session of the next level with one or two waiting, the classes offered and looked at, one score raised with its base, the feat lists in their order and what may be picked from each with the feats already picked, a pick that lost its prerequisite, feats that name a weapon, Toughness, the skill points lent and given back with the class's pool, a new wizard's school and familiar, a new cleric's domains, the spellcasting of a first caster level, the spells offered to a wizard, a specialist and a sorcerer (also where the list is shorter than the open places), and the slots at the end of a level. Tests.UI.LevelUpGoldenTests has the same rules class by class through the windows. Average hit points, no dice. Gameplay loop step 10 (2026-12-27; PHB p.38, p.41, p.57-59, p.62, DMG p.258): the class levels with a bonus feat for a fighter, wizard and monk to 8th level and for a rogue who becomes a monk or a fighter, the same in the summary and once the level is applied; the skill points of a new class; the points by the lasting Intelligence (the increase of the same level, headband, fox's cunning, ability damage, drain, inherent bonus, race, no score; a curse, since step 28 part 2)."
+      "notes": "Gameplay loop step 6 (2026-12-27): the rules of a level-up without a window (LevelUpRules; PHB p.12-13, p.32, p.41, p.54, p.57-61, p.87-102): the session of the next level with one or two waiting, the classes offered and looked at, one score raised with its base, the feat lists in their order and what may be picked from each with the feats already picked, a pick that lost its prerequisite, feats that name a weapon, Toughness, the skill points lent and given back with the class's pool, a new wizard's school and familiar, a new cleric's domains, the spellcasting of a first caster level, the spells offered to a wizard, a specialist and a sorcerer (also where the list is shorter than the open places), and the slots at the end of a level. Tests.UI.LevelUpGoldenTests has the same rules class by class through the windows. Average hit points, no dice. Gameplay loop step 10 (2026-12-27; PHB p.38, p.41, p.57-59, p.62, DMG p.258): the class levels with a bonus feat for a fighter, wizard and monk to 8th level and for a rogue who becomes a monk or a fighter, the same in the summary and once the level is applied; the skill points of a new class; the points by the lasting Intelligence (the increase of the same level, headband, fox's cunning, ability damage, drain, inherent bonus, race, no score; a curse, since step 28 part 2). Gameplay loop step 33 (2027-01-01, CHR-195; PHB p.13, p.15-16, p.58): a level under bull's strength and bear's endurance and one in wolf form give what they give without: the own score is raised and shown, hit points by the lasting Constitution, the human's extra skill point, an elf's weapons; the wolf's Dexterity stays, her Track is not the druid's own until a ranger level or a pick gives it, and then it stays; a sorcerer and a bard keep their spent spells as spent through a level, one in another class too (PHB p.179); a new wizard's first book by the lasting Intelligence (PHB p.57)."
     },
     {
       "type": "Tests.Classes.BardClassRulesTests",
@@ -3041,11 +3052,11 @@
       "needs": "play",
       "skip": "",
       "expectThrow": "",
-      "passed": 73,
+      "passed": 91,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "Gameplay loop step 32 (2027-01-01, SPL-567, UI-008): what the player can do on the screen between fights, through its buttons. The picker's rows for who, what and on whom: a cure for a friend costs a slot and a round; the unconscious, the confused and the dead are no actors, the dead and whoever the cast's own test refuses no targets; a spell that is of use in a fight only, one that takes longer than is left and a store wand say why they cannot be chosen; an energy, a weapon and the spell a cleric gives up are chosen on the way; potions, first aid. No preparation in a break, and on a morning none for who has spent a slot. The cards (harm, slots, daily uses, running effects with their time and what will be over before the fight) and the log, which a campaign keeps after its fight and the skirmish does not. Setting out: a spell of a minute cast in the break is up when the fight begins, one of ten minutes per level reaches the second fight or not by the party's wait, harm runs on, a morning and a wait first list what will be over, ten rounds of casting fill the last minute and no break is longer than two hours. Needs the scene's GameManager, grid and canvas: the party slots hold the suite's own characters, and session and screens are put back."
+      "notes": "Gameplay loop step 32 (2027-01-01, SPL-567, UI-008): what the player can do on the screen between fights, through its buttons. The picker's rows for who, what and on whom: a cure for a friend costs a slot and a round; the unconscious, the confused and the dead are no actors, the dead and whoever the cast's own test refuses no targets; a spell that is of use in a fight only, one that takes longer than is left and a store wand say why they cannot be chosen; an energy, a weapon and the spell a cleric gives up are chosen on the way; potions, first aid. No preparation in a break, and on a morning none for who has spent a slot. The cards (harm, slots, daily uses, running effects with their time and what will be over before the fight) and the log, which a campaign keeps after its fight and the skirmish does not. Setting out: a spell of a minute cast in the break is up when the fight begins, one of ten minutes per level reaches the second fight or not by the party's wait, harm runs on, a morning and a wait first list what will be over, ten rounds of casting fill the last minute and no break is longer than two hours. Needs the scene's GameManager, grid and canvas: the party slots hold the suite's own characters, and session and screens are put back. Gameplay loop step 33 (2027-01-01): a dead member's grey card with the day, and the entry that takes his gear."
     },
     {
       "type": "Tests.UI.CombatPresentationTests",

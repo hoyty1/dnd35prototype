@@ -29,11 +29,14 @@ public sealed class CampaignClock
     [NonSerialized] private List<(long Rounds, TimeReason Reason)> _asked;
 
     /// <summary>The calendar day, from midnight to midnight; the campaign begins on day 1.</summary>
-    public int Day => (int)(SinceMidnightOfDayOne / DayLength) + 1;
+    public int Day => DayAt(Now);
     public int HourOfDay => HourAt(Now);
     public int MinuteOfHour => (int)(SinceMidnightOfDayOne % Hour) / SpellDurationRules.RoundsPerMinute;
 
     private long SinceMidnightOfDayOne => Now + StartHour * Hour;
+
+    /// <summary>The calendar day of a time of this clock.</summary>
+    public static int DayAt(long time) => (int)((time + StartHour * Hour) / DayLength) + 1;
 
     private static int HourAt(long time) => (int)((time / Hour + StartHour) % 24);
 

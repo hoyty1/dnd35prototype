@@ -73,6 +73,10 @@ public static class PartyCards
         return string.Join("\n", lines);
     }
 
+    /// <summary>The card of a dead member, in grey: since which day, and of what.</summary>
+    public static string OfFallen(CampaignMember member)
+        => $"<color=#8C8C8C><b>{member.Name}</b>, {member.Controller.Stats.ClassSummary}: dead since day {CampaignClock.DayAt(member.Fallen.DiedAt)} ({member.Fallen.Cause})</color>";
+
     private static IEnumerable<string> Harm(CharacterController c)
     {
         CharacterStats stats = c.Stats;

@@ -1601,7 +1601,7 @@ namespace Tests.Scenarios
                 record.LevelAtRoll = day.PartyLevelAtRoll;
                 record.DaysOff = job.Campaign.Days.DaysOff;
             }
-            record.StayedBehind.AddRange(PartyControllers(job).Where(p => !p.Value.gameObject.activeSelf).Select(p => p.Key));
+            record.StayedBehind.AddRange(PartyControllers(job).Where(p => !p.Value.gameObject.activeSelf && !p.Value.IsDead).Select(p => p.Key));
             record.Members = gm.Campaign.Members.Select(m => m.Id).ToList();
             List<CharacterController> party = job.Def.Actors.Where(a => a.Source.IsPcSlot).Select(a => job.Ctx.Actors[a.Key]).ToList();
             if (gm.Campaign.Members.Count != party.Count || party.Any(c => gm.Campaign.MemberOf(c) == null))
@@ -1860,7 +1860,7 @@ namespace Tests.Scenarios
                 Information = job.Information, Index = job.Index, MaxRounds = job.MaxRounds, WallCapSeconds = job.WallCapSeconds,
                 Options = job.Options, Runner = this
             };
-            campaign.Enter(next, campaign.NextLeg(job.Leg, FightDayRoller.PartyLevel(record.HandedOver.Select(h => h.Level))));
+            campaign.Enter(next, campaign.NextLeg(job.Leg, FightDayRoller.PartyLevel(record.HandedOver.Where(h => !h.Dead).Select(h => h.Level))));
             Jobs.Insert(JobIndex + 1, next);
             job.CampaignGoesOn = true;
             _watched = next; // this leg's record is written: what comes until the next fight starts is the next leg's

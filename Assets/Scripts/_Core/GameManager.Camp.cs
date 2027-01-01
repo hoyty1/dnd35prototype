@@ -118,6 +118,7 @@ public partial class GameManager
         }
         if (kind == CampKind.Break)
             yield return new PickEntry("tend", "Tend somebody", c => CampPicker.CanTend(this) ? c.RefusalForTime(1) : "Nobody needs first aid, and nobody can heal by touch.", () => CampPicker.Tend(this), this);
+        yield return new PickEntry("gear", "Take the gear of the dead", _ => !Campaign.Dead().Any() ? "Nobody of the party is dead." : CampPicker.HasGearOfTheDead(this) ? null : "The dead have nothing left on them.", () => CampPicker.GearOfTheDead(this), this);
         yield return new WindowEntry("inventory", "Inventory and stash", () => null, OpenInventoryFromPreCombat, this);
         yield return new WindowEntry("store", "Store", () => null, OpenStoreFromPreCombat, this);
         if (kind != CampKind.Break)
@@ -189,10 +190,10 @@ public partial class GameManager
         }
     }
 
-    /// <summary>A card for each member, then the lines of the casters as in the pre-combat hub.</summary>
+    /// <summary>A card for each member, the dead last, then the lines of the casters as in the pre-combat hub.</summary>
     private string CampPartyText(CampContext context)
         => string.Join("\n", MembersOnField().Select(pc => PartyCards.Of(pc, context.Kind == CampKind.Morning ? context.TimeLeft : 0))
-            .Append("").Concat(BuildSpellPreparationStatusLines(GetActivePartyMembersForPreCombat())));
+            .Concat(Campaign.Dead().Select(PartyCards.OfFallen)).Append("").Concat(BuildSpellPreparationStatusLines(GetActivePartyMembersForPreCombat())));
 
     /// <summary>The end of the combat log: what came of the last fight and what was done since.</summary>
     private string CampLogText()

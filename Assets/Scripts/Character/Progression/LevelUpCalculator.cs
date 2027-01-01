@@ -73,7 +73,7 @@ public static class LevelUpCalculator
         string selected = data.SelectedClassName;
         int projectedClassLevel = stats.GetClassLevel(selected) + 1;
 
-        data.HPGained = EstimateHpGain(selected, stats.CONMod, stats.AveragedHalfPointHitDice);
+        data.HPGained = EstimateHpGain(selected, CharacterStats.GetAbilityModifier(stats.LastingAbilityScore(AbilityType.CON)), stats.AveragedHalfPointHitDice);
         data.NewBAB = stats.BaseAttackBonus + EstimateBabGain(selected, projectedClassLevel);
         data.NewFortSave = stats.CONMod + EstimateProjectedBestSave(stats, selected, projectedClassLevel, SaveKind.Fort)
             + stats.FeatFortitudeBonus + stats.EffectSaveBonus(SavingThrowType.Fortitude) + stats.ConditionFortitudeModifier;

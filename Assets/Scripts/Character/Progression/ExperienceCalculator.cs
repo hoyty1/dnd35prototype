@@ -85,10 +85,15 @@ public class ExperienceCalculator : MonoBehaviour
         /// <summary>The XP lost because an award raises a character by one level at most (PHB p.58); mostly 0.</summary>
         public Dictionary<CharacterController, int> CharacterXPLost = new Dictionary<CharacterController, int>();
         public Dictionary<CharacterController, bool> CharacterLeveledUp = new Dictionary<CharacterController, bool>();
+        /// <summary>Who died in the encounter: his share counts in the division and waits for his return (DMG p.37, p.41), so he gains nothing now.</summary>
+        public HashSet<CharacterController> Held = new HashSet<CharacterController>();
     }
 
-    /// <summary>Computes the encounter's XP (PreviewXPForCombat) and awards each party member its share.</summary>
-    public CombatXPResult CalculateXPForCombat(List<CharacterController> party, List<CharacterController> defeatedEnemies)
+    /// <summary>
+    /// Computes the encounter's XP (PreviewXPForCombat) and awards each party member its share, but for those in
+    /// <paramref name="held"/>, who get nothing now (<see cref="CombatXPResult.Held"/>).
+    /// </summary>
+    public CombatXPResult CalculateXPForCombat(List<CharacterController> party, List<CharacterController> defeatedEnemies, ICollection<CharacterController> held = null)
     {
         CombatXPResult result = PreviewXPForCombat(party, defeatedEnemies);
 
@@ -97,6 +102,14 @@ public class ExperienceCalculator : MonoBehaviour
             CharacterController character = kvp.Key;
             int award = kvp.Value;
             string charName = !string.IsNullOrWhiteSpace(character.Stats.CharacterName) ? character.Stats.CharacterName : "Unknown";
+            if (held != null && held.Contains(character))
+            {
+                result.Held.Add(character);
+                result.CharacterXPGained[character] = result.CharacterXPLost[character] = 0;
+                result.CharacterLeveledUp[character] = false;
+                Debug.Log($"[XP] {charName} is dead: {award} XP are held for him");
+                continue;
+            }
             int oldLevel = Mathf.Max(1, character.Stats.Level);
             int oldXp = character.Stats.ExperiencePoints;
             int effectiveXpGain = character.Stats.GetEffectiveXpGain(award);

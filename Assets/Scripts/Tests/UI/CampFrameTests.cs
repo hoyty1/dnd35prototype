@@ -149,9 +149,9 @@ public static class CampFrameTests
         NewParty(gm, SessionMode.Campaign, Casters);
         foreach ((CampKind kind, string title, string entries) in new[]
         {
-            (CampKind.Morning, "MORNING", "cast, items, inventory, store, spells"),
-            (CampKind.Break, "BETWEEN TWO FIGHTS", "cast, items, tend (refused), inventory, store"),
-            (CampKind.DayOff, "DAY OFF", "inventory, store, spells, crafting"),
+            (CampKind.Morning, "MORNING", "cast, items, gear (refused), inventory, store, spells"),
+            (CampKind.Break, "BETWEEN TWO FIGHTS", "cast, items, tend (refused), gear (refused), inventory, store"),
+            (CampKind.DayOff, "DAY OFF", "gear (refused), inventory, store, spells, crafting"),
         })
         {
             Func<int> gone = OpenCamp(gm, kind);
@@ -170,7 +170,7 @@ public static class CampFrameTests
     {
         NewParty(gm, SessionMode.Campaign, NoCasters);
         OpenCamp(gm, CampKind.DayOff);
-        Assert(Entries(gm) == "inventory, store, spells (refused), crafting (refused)", "Without casters neither spells nor crafting can be opened", Entries(gm));
+        Assert(Entries(gm) == "gear (refused), inventory, store, spells (refused), crafting (refused)", "Without casters neither spells nor crafting can be opened", Entries(gm));
         string Reason(string id) => Shown(gm).Last(b => b.name == "Camp_" + id).GetComponentInChildren<Text>().text;
         Assert(Reason("spells").Contains("Nobody in the party prepares spells.") && Reason("crafting").Contains("Nobody in the party has an item creation feat."),
             "and each says why", Reason("spells") + "; " + Reason("crafting"));

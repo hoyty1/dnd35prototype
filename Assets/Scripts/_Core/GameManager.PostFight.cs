@@ -14,6 +14,13 @@ public partial class GameManager
     /// <summary>What each fighter had with him when the fight began, and whose it is (<see cref="ReturnOwnGear"/>).</summary>
     private readonly Dictionary<ItemData, CharacterController> _gearAtStart = new Dictionary<ItemData, CharacterController>();
 
+    /// <summary>What a won fight hands to <see cref="RunPostFight"/>: who fought it, and whether the full rest follows.</summary>
+    private PostFightContext NewPostFightContext() => new PostFightContext
+    {
+        Fighters = new List<CharacterController>(_fightersThisCombat),
+        FullRest = Mode == SessionMode.Skirmish || Campaign.NextDay.Fought + 1 >= Campaign.NextDay.Fights.Count // this one is not counted yet
+    };
+
     /// <summary>
     /// The stages after a won fight, in order: spoils, the gate and the aftermath, loot, XP, level-ups, the rest (or without
     /// one only the way off the field, <see cref="PostFightContext.FullRest"/>), the reset and what comes next. Each question
@@ -65,18 +72,30 @@ public partial class GameManager
 
     private void FinishPostFight(PostFightContext ctx, IPostFightDecider decider)
     {
-        if (ctx.FullRest)
+        void End()
         {
-            Debug.Log("[LootFlow] Continuing to rest");
-            RestorePartyAfterCombat();
+            EndPostFight();
+            decider.OnFinished(this, ctx);
         }
-        else
+
+        TakeFallenOffField(); // after the XP stage
+        if (!ctx.FullRest)
         {
             Debug.Log("[LootFlow] Continuing without a rest");
             LeaveFieldWithoutRest();
+            End();
+            return;
         }
-        EndPostFight();
-        decider.OnFinished(this, ctx);
+
+        Debug.Log("[LootFlow] Continuing to rest");
+        List<CampaignMember> fallen = PutFallenBack();
+        RestorePartyAfterCombat();
+        ctx.LevelledUp.Clear(); // theirs are done
+        ctx.LevelledUp.AddRange(WelcomeBack(fallen));
+        if (ctx.LevelledUp.Count == 0)
+            End();
+        else
+            AskPostFight(decider, "level-ups", answer => decider.RunLevelUps(this, ctx, answer), End);
     }
 
     /// <summary>
@@ -153,11 +172,17 @@ public partial class GameManager
         WaitingForLootCollection = true;
     }
 
+    /// <summary>
+    /// The party members who can appraise: it takes a minute of full-round actions (PHB p.67), so nobody who is dead, dying, stable,
+    /// unconscious or helpless (ITM-559).
+    /// </summary>
+    internal List<CharacterController> Appraisers()
+        => PCs != null ? PCs.Where(pc => pc != null && pc.Stats != null && !CombatEndRules.IsOutOfFight(pc) && !pc.IsHelplessLikeConditionState()).ToList() : new List<CharacterController>();
+
     /// <summary>Turns the treasure's gems, art and items into ItemData; the best appraiser of the party checks the gems and art.</summary>
     private void AppraiseTreasure(PostFightContext ctx)
     {
-        List<CharacterController> appraisers = PCs != null ? PCs.Where(pc => pc != null && pc.Stats != null).ToList() : new List<CharacterController>();
-        ctx.Converted = TreasureItemConverter.ConvertAll(ctx.Treasure, appraisers);
+        ctx.Converted = TreasureItemConverter.ConvertAll(ctx.Treasure, Appraisers());
 
         if (ctx.Converted.AppraiseLog.Count > 0)
         {
@@ -284,7 +309,8 @@ public partial class GameManager
 
     /// <summary>
     /// Credits the fight's XP to the ones who fought it (ExperienceCalculator, DMG p.37-38). It looks at the enemies once
-    /// more first: one that died since the victory counts too. No award without fighters or without a defeated enemy.
+    /// more first: one that died since the victory counts too. No award without fighters or without a defeated enemy. In a campaign the
+    /// share of a fighter who is dead now is held for his return (R6; DMG p.41): the division is the same.
     /// </summary>
     private void AwardExperience(PostFightContext ctx)
     {
@@ -303,7 +329,10 @@ public partial class GameManager
             return;
         }
 
-        ctx.Experience = ExperienceCalculator.Instance.CalculateXPForCombat(fighters, defeatedEnemies);
+        Dictionary<CharacterController, Fallen> fallen = Campaign.Dead().Where(m => fighters.Contains(m.Controller)).ToDictionary(m => m.Controller, m => m.Fallen);
+        ctx.Experience = ExperienceCalculator.Instance.CalculateXPForCombat(fighters, defeatedEnemies, fallen.Keys);
+        foreach (KeyValuePair<CharacterController, Fallen> dead in fallen)
+            dead.Value.HeldXp = ctx.Experience.CharacterXPAward[dead.Key];
         Debug.Log($"[LootFlow] XP calculated for {ctx.Experience.CharacterXPAward.Count} characters");
     }
 }

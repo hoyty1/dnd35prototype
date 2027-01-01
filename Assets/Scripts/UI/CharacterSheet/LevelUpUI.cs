@@ -431,25 +431,29 @@ public class LevelUpUI : MonoBehaviour
 
         CreateSeparator();
 
-        CharacterStats stats = _session.Stats;
-        CreateAbilityButton("Strength", AbilityType.STR, stats.STR);
-        CreateAbilityButton("Dexterity", AbilityType.DEX, stats.DEX);
-        CreateAbilityButton("Constitution", AbilityType.CON, stats.CON);
-        CreateAbilityButton("Intelligence", AbilityType.INT, stats.INT);
-        CreateAbilityButton("Wisdom", AbilityType.WIS, stats.WIS);
-        CreateAbilityButton("Charisma", AbilityType.CHA, stats.CHA);
+        CreateAbilityButton("Strength", AbilityType.STR);
+        CreateAbilityButton("Dexterity", AbilityType.DEX);
+        CreateAbilityButton("Constitution", AbilityType.CON);
+        CreateAbilityButton("Intelligence", AbilityType.INT);
+        CreateAbilityButton("Wisdom", AbilityType.WIS);
+        CreateAbilityButton("Charisma", AbilityType.CHA);
     }
 
-    private void CreateAbilityButton(string abilityName, AbilityType ability, int currentValue)
+    /// <summary>"Strength: 15 (+2) → 16 (+3)": the level raises the character's own score, so that is shown, without a spell or a wild shape that still runs (PHB p.58).</summary>
+    internal static string AbilityLabel(CharacterStats stats, string abilityName, AbilityType ability)
     {
+        int currentValue = stats.OwnAbilityScore(ability);
         int oldModifier = GetModifier(currentValue);
         int newModifier = GetModifier(currentValue + 1);
         string oldModText = oldModifier >= 0 ? $"+{oldModifier}" : oldModifier.ToString();
         string newModText = newModifier >= 0 ? $"+{newModifier}" : newModifier.ToString();
 
-        string label = $"{abilityName}: {currentValue} ({oldModText}) → {currentValue + 1} ({newModText})";
+        return $"{abilityName}: {currentValue} ({oldModText}) → {currentValue + 1} ({newModText})";
+    }
 
-        CreateButton(label, () =>
+    private void CreateAbilityButton(string abilityName, AbilityType ability)
+    {
+        CreateButton(AbilityLabel(_session.Stats, abilityName, ability), () =>
         {
             Close();
             _abilityAnswer(ability);

@@ -1887,15 +1887,17 @@ public partial class GameManager
     }
 
     /// <summary>
-    /// Shows every slot that holds a member of the party, also one that a test preset hid, and hides the others: a party of
-    /// two stays a party of two (CORE-044). In a campaign a member who cannot fight stays hidden and out of the fight (R27).
+    /// Shows every slot that holds a living member of the party (<see cref="CampaignState.Fighters"/>), also one that a test preset hid,
+    /// and hides the others: a party of two stays a party of two (CORE-044). In a campaign a member who cannot fight stays hidden
+    /// and out of the fight (R27), and so do the dead (gameplay loop step 33).
     /// </summary>
     private void RestoreStandardPartyLayout()
     {
+        EnterTheFallen(); // whoever died since the clock last moved
         _stayedBehind.Clear();
         foreach ((CharacterController pc, GameObject panel) in PartySlots())
         {
-            bool member = Campaign.MemberOf(pc) != null;
+            bool member = Campaign.Fighters().Contains(Campaign.MemberOf(pc));
             if (member && StaysBehind(pc))
                 _stayedBehind.Add(pc);
             SetPCActiveState(pc, member && !_stayedBehind.Contains(pc), panel);

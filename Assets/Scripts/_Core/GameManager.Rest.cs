@@ -2,8 +2,8 @@ using UnityEngine;
 
 // The way off the battlefield after a won fight, in three groups of named parts (gameplay loop steps 8 and 26):
 // EndBattlefield is no rest and stays; MakePartyFresh is the full rest, which the rules of the day take over piece by piece
-// (docs/designs/gameplay_loop.md, steps 27 to 57); ReadyForNextFight comes last. The order of the groups, of the parts and of
-// the lines in them is behaviour.
+// (docs/designs/gameplay_loop.md, steps 27 to 57): in a campaign it follows only the last fight of a day, in place of the day off
+// (step 33). ReadyForNextFight comes last. The order of the groups, of the parts and of the lines in them is behaviour.
 public partial class GameManager
 {
     /// <summary>Where the party stands at the start of a fight, by place in the party.</summary>
@@ -29,10 +29,18 @@ public partial class GameManager
         if (PCs == null || PCs.Count == 0)
             return;
 
-        CombatUI?.SetTurnIndicator("Party Rested and Restored!");
-        CombatUI?.ShowCombatLog(CombatLogHelper.Success("✅", "Party Rested and Restored!"));
-        CombatUI?.ShowCombatLog(CombatLogHelper.Success("💖", "HP and abilities fully recovered."));
-        CombatUI?.ShowCombatLog(CombatLogHelper.Buff("⚔", "Ready for next encounter."));
+        if (Mode == SessionMode.Campaign)
+        {
+            CombatUI?.SetTurnIndicator("The fight day is over.");
+            CombatUI?.ShowCombatLog(CombatLogHelper.Success("💖", "The fight day is over. Until the day off has its own rules a full rest stands in for it: everybody has all hit points, spells and uses again, every effect is over, and the dead live."));
+        }
+        else
+        {
+            CombatUI?.SetTurnIndicator("Party Rested and Restored!");
+            CombatUI?.ShowCombatLog(CombatLogHelper.Success("✅", "Party Rested and Restored!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Success("💖", "HP and abilities fully recovered."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Buff("⚔", "Ready for next encounter."));
+        }
 
         UpdateAllStatsUI();
     }
@@ -40,7 +48,7 @@ public partial class GameManager
     /// <summary>
     /// The way to the next fight when the party does not rest (<see cref="PostFightContext.FullRest"/> false): the field is
     /// cleared and everybody stands on his start square with a fresh turn; hit points, slots, uses, effects and conditions
-    /// stay as the fight left them. Only the scenario harness asks for it until step 33.
+    /// stay as the fight left them. So it is between two fights of a campaign's day.
     /// </summary>
     private void LeaveFieldWithoutRest()
     {

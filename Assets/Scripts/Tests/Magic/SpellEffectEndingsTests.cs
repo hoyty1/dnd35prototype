@@ -70,6 +70,7 @@ public static class SpellEffectEndingsTests
         ["SpellRageACPenalty"] = Effect, ["FlySpellActive"] = Effect, ["DisguiseCompetenceBonus"] = Effect,
         ["STR"] = Lasting, ["DEX"] = Lasting, ["CON"] = Lasting, ["INT"] = Lasting, ["WIS"] = Lasting, ["CHA"] = Lasting,
         ["CurrentHP"] = Lasting, ["BonusMaxHP"] = Lasting, ["TempHP"] = Lasting, ["ExperiencePoints"] = Lasting, ["CharacterAlignment"] = Lasting,
+        ["DeathCause"] = "a note beside a death, which goes when the creature lives again (CharacterController.OnHPStateChanged)",
         ["StrengthDomainBonusRounds"] = Domain, ["TemporarySTRBonus"] = Domain, ["DestructionSmiteActive"] = Domain, ["GreaterTurningActive"] = Domain,
         ["TravelDomainFreedomRounds"] = Domain, ["LuckRerollPending"] = Domain,
         ["NaturalArmorBonus"] = Form, ["BaseSpeed"] = Form, ["FlySpeedFeet"] = Form, ["FlyManeuverability"] = Form, ["IsTallCreature"] = Form, ["IsQuadruped"] = Form, ["IsExceptionallyStable"] = Form,

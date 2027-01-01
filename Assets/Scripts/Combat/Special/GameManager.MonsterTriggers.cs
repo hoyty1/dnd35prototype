@@ -389,6 +389,7 @@ public partial class GameManager
     {
         if (target == null || target.Stats == null || target.Stats.IsDead)
             return;
+        target.Stats.DeathCause = "a death effect";
         target.Stats.CurrentHP = Mathf.Min(target.Stats.CurrentHP, -10);
         target.SyncHPStateFromCurrentHP(emitLog: false);
         target.OnDeath();

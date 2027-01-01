@@ -249,7 +249,7 @@ namespace Tests.Scenarios
         /// the record's lines too.
         /// </summary>
         public int? GameDay, GameFight, FightsPlanned, LevelAtRoll, DaysOff;
-        /// <summary>The heroes who could not fight when the leg began and stayed behind (gameplay loop step 31), by key. In the record's lines when there are any.</summary>
+        /// <summary>The living heroes who could not fight when the leg began and stayed behind (gameplay loop step 31), by key. In the record's lines when there are any.</summary>
         public readonly List<string> StayedBehind = new List<string>();
         /// <summary>The ids of the party's members at the start. They are random, so they stay out of the record's lines.</summary>
         public List<string> Members = new List<string>();

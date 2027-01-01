@@ -10,7 +10,7 @@ using UnityEngine;
 /// the ranger's choices (<see cref="RangerRules"/>; his style feats count as prerequisites), feats
 /// (<see cref="FeatOffers"/>), skills, a new wizard's school and familiar, spells (a new cleric's domains first),
 /// <see cref="Finish"/>.
-/// Known faults moved here as they were: CHR-007, CHR-116, CHR-155, CHR-195, CHR-216, CHR-245, SPL-579, SPL-580.
+/// Known faults moved here as they were: CHR-007, CHR-116, CHR-155, CHR-216, CHR-245, SPL-579, SPL-580.
 /// </summary>
 public static class LevelUpRules
 {
@@ -125,7 +125,11 @@ public static class LevelUpRules
 
     // ========== ABILITY SCORE ==========
 
-    /// <summary>Raises one score by 1 at every fourth character level (PHB p.58), when <see cref="LevelUpData.NeedsAbilityIncrease"/>. The level's skill points follow a raised Intelligence.</summary>
+    /// <summary>
+    /// Raises one score by 1 at every fourth character level (PHB p.58), when <see cref="LevelUpData.NeedsAbilityIncrease"/>. The level's
+    /// skill points follow a raised Intelligence. In a wild shape the druid's own Strength, Dexterity or Constitution rises and the form's
+    /// stays what it is: the difference the form makes is 1 smaller.
+    /// </summary>
     public static void ApplyAbility(LevelUpSession session, AbilityType ability)
     {
         CharacterStats stats = session?.Stats;
@@ -133,11 +137,12 @@ public static class LevelUpRules
             return;
 
         session.Data.SelectedAbility = ability.ToString();
+        WildShapeState form = stats.ActiveWildShape;
         switch (ability)
         {
-            case AbilityType.STR: stats.BaseSTR++; stats.STR++; break;
-            case AbilityType.DEX: stats.BaseDEX++; stats.DEX++; break;
-            case AbilityType.CON: stats.BaseCON++; stats.CON++; break;
+            case AbilityType.STR: stats.BaseSTR++; if (form != null) form.StrengthDelta--; else stats.STR++; break;
+            case AbilityType.DEX: stats.BaseDEX++; if (form != null) form.DexterityDelta--; else stats.DEX++; break;
+            case AbilityType.CON: stats.BaseCON++; if (form != null) form.ConstitutionDelta--; else stats.CON++; break;
             case AbilityType.INT: stats.BaseINT++; stats.INT++; break;
             case AbilityType.WIS: stats.BaseWIS++; stats.WIS++; break;
             case AbilityType.CHA: stats.BaseCHA++; stats.CHA++; break;
@@ -587,12 +592,15 @@ public static class LevelUpRules
     /// <summary>The 1st-level spells of a new wizard's book: 3 and the Intelligence modifier (PHB p.57).</summary>
     public static int FirstSpellbookCount(int intModifier) => Mathf.Max(1, 3 + intModifier);
 
-    /// <summary>The spells a wizard level adds to the book: the first ones, then two at each level (PHB p.57).</summary>
+    /// <summary>
+    /// The spells a wizard level adds to the book: the first ones, then two at each level (PHB p.57). The first ones count by the lasting
+    /// Intelligence, as the level's skill points do: they stay in the book when a spell, an item or ability damage has ended.
+    /// </summary>
     public static int WizardSpellCount(CharacterStats stats)
     {
         if (stats == null)
             return 0;
-        return IsFirstWizardLevel(stats) ? FirstSpellbookCount(stats.INTMod) : 2;
+        return IsFirstWizardLevel(stats) ? FirstSpellbookCount(CharacterStats.GetAbilityModifier(stats.LastingAbilityScore(AbilityType.INT))) : 2;
     }
 
     /// <summary>Whether a wizard of this specialization may not learn the spell. Null is a generalist.</summary>

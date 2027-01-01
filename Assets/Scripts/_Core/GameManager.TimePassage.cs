@@ -15,16 +15,19 @@ public partial class GameManager
         {
             if (TimePassage.PassRounds(this, Campaign.Living().ToList(), rounds).Ticks > 0)
                 UpdateAllStatsUI();
+            EnterTheFallen();
         };
         Campaign.Clock.HourPassed += _ =>
         {
             TimePassage.PassHour(this, Campaign.Living().ToList());
             UpdateAllStatsUI();
+            EnterTheFallen();
         };
         Campaign.Clock.DawnPassed += at =>
         {
             TimePassage.PassDawn(this, Campaign.Living().ToList());
             Campaign.LastDawn = at;
+            EnterTheFallen();
         };
     }
 

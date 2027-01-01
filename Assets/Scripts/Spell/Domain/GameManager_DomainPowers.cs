@@ -372,6 +372,7 @@ public partial class GameManager
         {
             // Instant death — no save
             int hpBefore = target.Stats.CurrentHP;
+            target.Stats.DeathCause = "a death effect";
             target.Stats.CurrentHP = -10;
             sb.AppendLine($"<color=#FF0000>   {PartyLog.Who(target)} is slain! ({PartyLog.Hp(target, $"{totalRoll} ≥ {hpBefore} HP — ")}no save)</color>");
         }

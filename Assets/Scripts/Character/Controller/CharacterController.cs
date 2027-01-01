@@ -4818,6 +4818,9 @@ public class CharacterController : MonoBehaviour
         ClearIncomingFeintIndicators();
         ReleaseGrappleState(reason);
     }
+    /// <summary>The living or the dead sprite, as the creature is: the living one again for one who has come back (OnDeath put the other one on).</summary>
+    internal void ShowSpriteOfState() => _sr.sprite = (_currentHPState == HPState.Dead && DeadSprite != null) ? DeadSprite : AliveSprite;
+
     /// <summary>
     /// Initialize the character with stats and place on grid.
     /// </summary>
@@ -4857,7 +4860,7 @@ public class CharacterController : MonoBehaviour
         EnsureConditions();
 
         SyncHPStateFromCurrentHP(emitLog: false);
-        _sr.sprite = (_currentHPState == HPState.Dead && DeadSprite != null) ? DeadSprite : AliveSprite;
+        ShowSpriteOfState();
         _sr.sortingOrder = 10;
 
         RefreshGridOccupancy();
@@ -6526,6 +6529,7 @@ public class CharacterController : MonoBehaviour
         if (constitutionZero && _currentHPState != HPState.Dead)
         {
             LogAbilityScoreMessage($"☠ {PartyLog.Who(this)} dies (Constitution reduced to 0).");
+            Stats.DeathCause = "Constitution 0";
             Stats.CurrentHP = Mathf.Min(Stats.CurrentHP, -10);
             SyncHPStateFromCurrentHP(emitLog: true);
         }
@@ -6835,7 +6839,11 @@ public class CharacterController : MonoBehaviour
             WakingRollRounds = SpellDurationRules.RoundsPerHour;
 
         if (newState != HPState.Dead)
+        {
             _hasProcessedDeath = false;
+            if (Stats != null)
+                Stats.DeathCause = null;
+        }
 
         if (newState == HPState.Dead)
             OnDeath();

@@ -40,6 +40,21 @@ public static class CampPicker
 
     public static List<CampPick> Tend(GameManager gm) => Who(gm, _ => "can help nobody.", CareOf);
 
+    public static bool HasGearOfTheDead(GameManager gm) => gm.Campaign.Dead().Any(m => gm.GearOf(m).Count > 0);
+
+    /// <summary>A row for each dead member who still has something: all he has on him goes into the stash, and it takes no time.</summary>
+    public static List<CampPick> GearOfTheDead(GameManager gm)
+        => gm.Campaign.Dead().Where(m => gm.GearOf(m).Count > 0).Select(m => new CampPick
+        {
+            Label = $"All that {m.Name} has",
+            Note = string.Join(", ", gm.GearOf(m).Select(i => i.Name)),
+            Do = () =>
+            {
+                gm.TakeGearOf(m);
+                return new OutOfFightAction();
+            }
+        }).ToList();
+
     // ── Who ─────────────────────────────────────────────────────────────
 
     private static List<CampPick> Who(GameManager gm, Func<CharacterController, string> nothing, Func<GameManager, CharacterController, List<CampPick>> what)

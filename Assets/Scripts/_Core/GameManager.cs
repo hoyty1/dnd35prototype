@@ -1532,6 +1532,7 @@ public partial class GameManager : MonoBehaviour
         return levels.Count == 0 ? 3 : FightDayRoller.PartyLevel(levels);
     }
 
+    /// <summary>The levels of the living: a dead hero would pull the encounter table up (gameplay loop step 33).</summary>
     private List<int> GetCurrentPartyLevels()
     {
         List<int> levels = new List<int>();
@@ -1541,7 +1542,7 @@ public partial class GameManager : MonoBehaviour
         for (int i = 0; i < PCs.Count; i++)
         {
             CharacterController pc = PCs[i];
-            if (pc == null || pc.Stats == null)
+            if (pc == null || pc.Stats == null || pc.Stats.IsDead)
                 continue;
 
             levels.Add(Mathf.Max(1, pc.Stats.Level));

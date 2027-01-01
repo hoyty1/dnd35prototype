@@ -36,7 +36,7 @@ public partial class GameManager
 
         _postCombatLootCollectionTriggered = true;
 
-        RunPostFight(new PostFightContext { Fighters = new List<CharacterController>(_fightersThisCombat) },
+        RunPostFight(NewPostFightContext(),
             ScenarioHooks.PostFightDecider ?? UiPostFightDecider.Instance);
     }
 

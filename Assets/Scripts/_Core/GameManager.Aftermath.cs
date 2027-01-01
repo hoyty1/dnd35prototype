@@ -29,6 +29,7 @@ public partial class GameManager
     /// </summary>
     private void PassMinute(IAftermathDecider decider, Action goOn)
     {
+        EnterTheFallen(); // who died in the fight; who dies in the minute is entered as the clock moves
         foreach (CharacterController member in MembersOnField())
         {
             DropStartedAction(member); // before a helper's fresh turn, whose rule would spend its slot

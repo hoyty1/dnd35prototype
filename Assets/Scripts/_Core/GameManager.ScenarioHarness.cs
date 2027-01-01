@@ -496,8 +496,13 @@ public partial class GameManager
     /// </summary>
     internal void Harness_RestorePartyAfterCombat()
     {
+        List<CampaignMember> fallen = PutFallenBack(); // a campaign's dead are hidden, and the rest reaches only who is not
         RestorePartyAfterCombat();
+        WelcomeBack(fallen);
     }
+
+    /// <summary>What the game itself hands to the stages after a won fight (NewPostFightContext), for the fighters that StartCombat or <see cref="Harness_NoteGearAtStart"/> noted.</summary>
+    internal PostFightContext Harness_NewPostFightContext() => NewPostFightContext();
 
     /// <summary>The aftermath of a won fight alone (RunAftermath, gameplay loop step 28), with nothing to loot.</summary>
     internal void Harness_RunAftermath() => RunAftermath(new PostFightContext());

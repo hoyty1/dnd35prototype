@@ -62,6 +62,7 @@ public static class CampUiTests
                     TestTooLong(gm, party);
                     TestPreparing(gm, party);
                     TestCards(gm, party);
+                    TestTheDead(gm, party);
                     TestMorning(gm, party);
                     TestShieldInTheBreak(gm, party);
                     TestTenMinutesALevel(gm, party);
@@ -114,7 +115,7 @@ public static class CampUiTests
         WinFight(gm);
     }
 
-    /// <summary>The fight that is placed ends as a won one, without the full rest, which goes from between the fights with step 33.</summary>
+    /// <summary>The fight that is placed ends as a won one, without the full rest, also when it is the last one of its day.</summary>
     private static void WinFight(GameManager gm)
     {
         foreach (CharacterController foe in gm.NPCs.Where(n => n != null && n.gameObject.activeSelf))
@@ -480,6 +481,29 @@ public static class CampUiTests
         Assert(PartyCards.Of(cleric, 0).Contains($"turn undead {most - 1}/{most}"), "The cleric's has his turning attempts", PartyCards.Of(cleric, 0));
         gm.CampUI.Show();
         Assert(party.All(c => TextOf(gm, "CampParty").Contains(PartyCards.Of(c, Hour))), "The screen has the four cards, a morning's with its hour");
+    }
+
+    /// <summary>A hero dies in a fight: his card is grey with the day, and a button takes what he has on him (gameplay loop step 33).</summary>
+    private static void TestTheDead(GameManager gm, CharacterController[] party)
+    {
+        NewCampaign(gm);
+        Click(gm, "CampGoOn");
+        CharacterController fighter = party[0];
+        ItemData armor = fighter.InventoryComp.CharacterInventory.ArmorRobeSlot;
+        fighter.Stats.CurrentHP = -10;
+        WinFight(gm);
+        string cards = TextOf(gm, "CampParty");
+        Assert(cards.Contains($"<color=#8C8C8C><b>{Name(fighter)}</b>, {fighter.Stats.ClassSummary}: dead since day 1 (wounds)</color>") && cards.Split('\n').Count(line => line.Contains(Name(fighter))) == 1 && cards.Contains(PartyCards.Of(party[1], 0)),
+            "The dead fighter's card is grey and says since when", cards);
+        long now = Now(gm);
+        int stash = gm.PartyStash.Count;
+        Click(gm, "Camp_gear");
+        Assert(Rows(gm).Count == 1 && Rows(gm)[0].StartsWith($"All that {Name(fighter)} has", StringComparison.Ordinal) && Rows(gm)[0].Contains(armor.Name), "\"Take the gear of the dead\" shows what he has on him", All(gm));
+        Pick(gm, $"All that {Name(fighter)} has");
+        Assert(gm.PartyStash.Count > stash && gm.PartyStash.GetItems().Contains(armor) && Rows(gm).Count == 0 && Now(gm) == now, "It goes into the stash in no time", $"({gm.PartyStash.Count - stash} things; {TextOf(gm, "CampMessage")})");
+        Click(gm, "CampPickBack");
+        Button entry = Shown(gm).Last(b => b.name == "Camp_gear");
+        Assert(!entry.interactable && Words(entry).Contains("nothing left on them"), "Then there is nothing more to take", Words(entry));
     }
 
     // ── Setting out ─────────────────────────────────────────────────────

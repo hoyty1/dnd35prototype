@@ -29,18 +29,18 @@ Entries per section:
 | Section | Prefix | High | Med | Low | Total | Next ID |
 |---|---|---|---|---|---|---|
 | [Build, repo and tooling](issues/REPO.md) | REPO | 0 | 4 | 8 | 12 | REPO-019 |
-| [Runtime loop and core](issues/CORE.md) | CORE | 0 | 5 | 28 | 33 | CORE-047 |
+| [Runtime loop and core](issues/CORE.md) | CORE | 0 | 5 | 27 | 32 | CORE-047 |
 | [Combat](issues/CMB.md) | CMB | 0 | 51 | 219 | 270 | CMB-452 |
 | [Grid and movement](issues/GRID.md) | GRID | 0 | 12 | 30 | 42 | GRID-063 |
 | [Spells and metamagic](issues/SPL.md) | SPL | 0 | 127 | 322 | 449 | SPL-587 |
-| [Characters, feats and classes](issues/CHR.md) | CHR | 0 | 58 | 139 | 197 | CHR-270 |
+| [Characters, feats and classes](issues/CHR.md) | CHR | 0 | 58 | 138 | 196 | CHR-270 |
 | [Creatures, templates and summoning](issues/CRE.md) | CRE | 0 | 223 | 168 | 391 | CRE-487 |
 | [Encounters](issues/ENC.md) | ENC | 0 | 16 | 40 | 56 | ENC-068 |
-| [Items, store, crafting and treasure](issues/ITM.md) | ITM | 0 | 107 | 331 | 438 | ITM-562 |
+| [Items, store, crafting and treasure](issues/ITM.md) | ITM | 0 | 107 | 330 | 437 | ITM-562 |
 | [AI](issues/AI.md) | AI | 0 | 6 | 74 | 80 | AI-134 |
 | [UI](issues/UI.md) | UI | 0 | 3 | 69 | 72 | UI-080 |
 | [Tests](issues/TST.md) | TST | 0 | 1 | 40 | 41 | TST-065 |
-| **All** | | 0 | 613 | 1468 | 2081 | |
+| **All** | | 0 | 613 | 1465 | 2078 | |
 
 ## Top issues
 
@@ -48,7 +48,7 @@ The entries that matter most in fights of levels 1-8, at most 25: the High ones 
 
 | ID | Severity | Area | Summary | Player-visible |
 |---|---|---|---|---|
-| [CORE-015](issues/CORE.md) | Med | CORE | Every victory gives a free full rest that revives the dead and renews every spell | Yes |
+| [CORE-015](issues/CORE.md) | Med | CORE | A free full rest revives the dead and renews every spell: after every victory in the skirmish, after the last fight of a day in a campaign | Yes |
 | [ENC-061](issues/ENC.md) | Med | ENC | No marching order: every fight starts with the party in the same four squares, the wizard as exposed as the fighter | Yes |
 | [AI-124](issues/AI.md) | Med | AI | AI-run creatures never wake a comrade put to sleep | Yes |
 | [AI-059](issues/AI.md) | Med | AI | AI-run creatures neither leave a swarm that weapons cannot hurt nor take up a torch: the campaign soaks lost all 21 such fights | Yes |

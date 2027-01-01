@@ -24,6 +24,7 @@ namespace Tests.Scenarios
             yield return ScenarioCatalog.Safe("CampaignScenarios campaign/smoke-camp", SmokeCamp);
             yield return ScenarioCatalog.Safe("CampaignScenarios campaign/smoke-minute", SmokeMinute);
             yield return ScenarioCatalog.Safe("CampaignScenarios campaign/smoke-minute-lost", SmokeMinuteLost);
+            yield return ScenarioCatalog.Safe("CampaignScenarios campaign/smoke-fallen", SmokeFallen);
             yield return ScenarioCatalog.Safe("CampaignScenarios campaign/chain-smoke", () => ChainSmoke("campaign/chain-smoke", waits: false));
             yield return ScenarioCatalog.Safe("CampaignScenarios campaign/chain-smoke-wait", () => ChainSmoke("campaign/chain-smoke-wait", waits: true));
             yield return ScenarioCatalog.Safe("CampaignScenarios campaign/dmg-dungeon", () => DmgDungeon("campaign/dmg-dungeon", 1));
@@ -496,6 +497,76 @@ namespace Tests.Scenarios
                     return true;
                 }))
                 .Expect("The game detects the victory", Expect.All(Expect.GameDetectedEnd(), Expect.Outcome(Outcome.Victory)))
+                .Build();
+        }
+
+        // ── campaign/smoke-fallen ───────────────────────────────────────
+
+        /// <summary>
+        /// A fight day in campaign and Day mode in which a hero dies (gameplay loop step 33), and the first fight of the next one. Every foe falls
+        /// on the fighter's first turn. In the first fight the wizard dies and the cleric casts a spell: the second and the third are
+        /// fought by three, and the slot stays spent. The stand-in for the day off gives both back, and the wizard his share of the
+        /// first fight's XP.
+        /// </summary>
+        private static ScenarioDef SmokeFallen()
+        {
+            var shares = new Dictionary<int, int>(); // by leg, worked out from Table 2-6 when the fight begins
+            string Xp(LegRecord leg) => string.Join(", ", leg.AfterLoot.Select(h => h.Key + " " + leg.XpOf(h.Key)));
+            bool Gained(LegRecord leg, int share) => new[] { "fighter", "rogue", "cleric" }.All(key => leg.XpOf(key) == share);
+            var spec = new CampaignSpec { Mode = SessionMode.Campaign, MaxLegs = 4, Carry = LegCarry.Day, KeepStartingStash = false }
+            .Check("Four won fights, the last one on the next day", run => run.Legs.Count == 4 && run.StopReason == CampaignRun.AllPlayed && run.Legs[3].Leg.Day == 2 ? null : run.Legs.Count + " legs, " + run.StopReason)
+            .Check("The XP of the first fight is divided by four and the dead wizard has nothing yet (DMG p.37, p.41)", run =>
+                shares[1] > 0 && Gained(run.Legs[0], shares[1]) && run.Legs[0].XpOf("wizard") == 0 ? null : Xp(run.Legs[0]) + ", a fourth is " + shares[1])
+            .Check("That of the second and the third by three", run =>
+                Gained(run.Legs[1], shares[2]) && Gained(run.Legs[2], shares[3]) ? null : Xp(run.Legs[1]) + " / " + Xp(run.Legs[2]) + ", a third is " + shares[2] + " / " + shares[3])
+            .Check("He is dead until the day is over, and nobody stayed behind alive", run =>
+                run.Legs.Take(3).All(l => l.Hero(l.AfterLoot, "wizard").Dead && l.StayedBehind.Count == 0) && run.Legs.Skip(1).Take(2).All(l => l.Hero(l.Start, "wizard").Dead)
+                    ? null : string.Join("; ", run.Legs.Select(l => l.Hero(l.AfterLoot, "wizard").State + ", stayed behind: " + string.Join(",", l.StayedBehind))))
+            .Check("The cleric's slot stays spent through the day", run =>
+            {
+                string spent = string.Join(",", run.Legs.Select(l => l.Hero(l.Start, "cleric").SlotsSpent));
+                return spent == "0,1,1,0" ? null : spent;
+            })
+            .Check("After the day the wizard lives, with all hit points and the XP held for him", run =>
+            {
+                HeroRecord wizard = run.Legs[3].Hero(run.Legs[3].Start, "wizard");
+                return !wizard.Dead && wizard.Hp == wizard.MaxHp && wizard.Xp == run.Legs[0].Hero(run.Legs[0].Start, "wizard").Xp + shares[1] ? null : wizard.Line();
+            })
+            .Check("and has his share of the fourth fight", run => run.Legs[3].XpOf("wizard") == shares[4] && Gained(run.Legs[3], shares[4]) ? null : Xp(run.Legs[3]) + ", a fourth is " + shares[4]);
+
+            return Scenario.Define("campaign/smoke-fallen", "A hero dies in the first fight of a day: three fight the rest of it, and the stand-in for the day off brings him back")
+                .Tags("campaign")
+                .Covers("CORE-041", "CORE-015", "DMG p.37", "DMG p.41", "PHB p.145")
+                .MaxRounds(3)
+                .Campaign(spec)
+                .PcPlacedByGame("fighter", ActorSource.QuickStart("Fighter", 1), Control.Scripted)
+                .PcPlacedByGame("rogue", ActorSource.QuickStart("Rogue", 1), Control.Idle)
+                .PcPlacedByGame("cleric", ActorSource.QuickStart("Cleric", 1), Control.Idle)
+                .PcPlacedByGame("wizard", ActorSource.QuickStart("Wizard", 1), Control.Idle)
+                .Initiative("fighter")
+                .Turn("fighter", 1, Step.Assert("the foes fall, a dead hero has no place in the fight, and in the first one the wizard falls too", ctx =>
+                {
+                    CharacterController wizard = ctx.Get("wizard");
+                    bool early = ctx.Leg.Day == 1 && ctx.Leg.FightOfDay > 1;
+                    int fighters = early ? 3 : 4;
+                    List<CharacterController> party = ctx.Gm.GetPartyForXP(), foes = ctx.Gm.NPCs.Where(n => n != null && n.gameObject.activeSelf).ToList();
+                    shares[ctx.Leg.Number] = (int)(foes.Sum(f => ExperienceCalculator.GetBaseXPAward(1, ExperienceCalculator.GetChallengeRating(f))) / fighters + 0.001f);
+                    bool right = party.Count == fighters && party.Contains(wizard) == !early && wizard.gameObject.activeSelf == !early
+                                 && (ctx.Gm.Campaign.MemberOf(wizard).Fallen != null) == early && ctx.Gm.Campaign.Fighters().Count() == fighters
+                                 && ctx.Gm.GetCurrentPartyAverageLevel() == 1
+                                 && (!early || !ctx.Gm.Grid.Cells.Values.Any(cell => cell.ContainsOccupant(wizard)));
+                    if (ctx.Leg.Number == 1)
+                    {
+                        SpellcastingComponent spells = ctx.Get("cleric").Spellcasting;
+                        spells.SpellSlots.First(s => s.Level == 1 && !s.IsUsed).IsUsed = true;
+                        spells.SyncPreparedSpellsFromSlots();
+                        wizard.Stats.CurrentHP = -10;
+                    }
+                    foreach (CharacterController foe in foes)
+                        foe.Stats.CurrentHP = -10;
+                    return right && foes.Count > 0;
+                }))
+                .Expect("The game detects the victory", Expect.All(Expect.GameDetectedEnd(), Expect.Outcome(Outcome.Victory), Expect.AssertsPass()))
                 .Build();
         }
 

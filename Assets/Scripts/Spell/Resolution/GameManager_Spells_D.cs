@@ -371,6 +371,7 @@ public partial class GameManager
         }
 
         // Kill the target
+        target.Stats.DeathCause = "a death effect";
         target.Stats.CurrentHP = -10;
         Debug.Log($"[DeathKnell] {target.Stats.CharacterName} killed by Death Knell (HP set to -10)");
 

@@ -2160,6 +2160,7 @@ public class CharacterStats
         if (NegativeLevelCount < hitDiceForDeath)
             return false;
 
+        DeathCause ??= "negative levels";
         if (CurrentHP <= -10)
             return true;
 
@@ -2562,8 +2563,22 @@ public class CharacterStats
         return RangerRules.CombatStyleTreatsAsHavingFeat(this, featName);
     }
 
-    /// <summary>Whether this creature took <paramref name="featName"/> (it is in <see cref="Feats"/>), ignoring feats a class only treats it as having.</summary>
-    public bool HasOwnFeat(string featName) => Feats.Contains(featName);
+    /// <summary>
+    /// Whether this creature took <paramref name="featName"/> (it is in <see cref="Feats"/>), ignoring feats a class only treats it as
+    /// having and those the form of a wild shape or an Alter Self lends it while it lasts (PHB p.197).
+    /// </summary>
+    public bool HasOwnFeat(string featName)
+        => Feats.Contains(featName)
+           && !(ActiveWildShape != null && ActiveWildShape.GainedFeats.Contains(featName))
+           && !(ActiveAlterSelf != null && ActiveAlterSelf.GainedFeats.Contains(featName));
+
+    /// <summary>Puts a feat's bare name among the creature's own: one its form lent it until now stays when the form ends.</summary>
+    public void AddOwnFeatName(string featName)
+    {
+        Feats.Add(featName);
+        ActiveWildShape?.GainedFeats.Remove(featName);
+        ActiveAlterSelf?.GainedFeats.Remove(featName);
+    }
 
     /// <summary>
     /// Each feat taking with its parameter and count, beside the bare names in <see cref="Feats"/> (combat basics step 4,
@@ -2590,9 +2605,9 @@ public class CharacterStats
         bool stacks = def != null && def.CanTakeMultiple && string.IsNullOrWhiteSpace(param)
             && !FeatManager.RequiresFeatChoice(def);
         // A feat already in Feats with no instance (added by name) counts as one taking already.
-        bool takenByNameOnly = Feats.Contains(name) && !FeatInstances.Exists(f => f != null && f.Name == name);
+        bool takenByNameOnly = HasOwnFeat(name) && !FeatInstances.Exists(f => f != null && f.Name == name);
 
-        Feats.Add(name);
+        AddOwnFeatName(name);
         if (name == "Weapon Focus" && !string.IsNullOrWhiteSpace(param) && !HasWeaponFocus(param))
             WeaponFocusWeapons.Add(param);
 
@@ -3031,6 +3046,9 @@ public class CharacterStats
     // ========== RACE ==========
     /// <summary>The character's race data (Dwarf, Elf, Human, etc.).</summary>
     public RaceData Race;
+
+    /// <summary>The race she was born with, in a wild shape too, where <see cref="Race"/> is none: what a level-up asks (CHR-195).</summary>
+    public RaceData OwnRace => ActiveWildShape != null ? ActiveWildShape.Race : Race;
 
     /// <summary>
     /// The creature's spell-like abilities and their uses left (batch 16 step 15; MM p.315): its race's
@@ -4041,14 +4059,32 @@ public class CharacterStats
     }
 
     /// <summary>
+    /// <see cref="NaturalAbilityScore"/> of the creature's own body: in a wild shape the score the druid has without it. This is the
+    /// score a level's increase raises (PHB p.58).
+    /// </summary>
+    public int OwnAbilityScore(AbilityType ability)
+    {
+        int score = NaturalAbilityScore(ability);
+        if (score == NO_SCORE || ActiveWildShape == null)
+            return score;
+        switch (ability)
+        {
+            case AbilityType.STR: return score - ActiveWildShape.StrengthDelta;
+            case AbilityType.DEX: return score - ActiveWildShape.DexterityDelta;
+            case AbilityType.CON: return score - ActiveWildShape.ConstitutionDelta;
+            default: return score;
+        }
+    }
+
+    /// <summary>
     /// The creature's score with its lasting changes only: race, increases, inherent bonuses, drain and a curse, which is
-    /// permanent too (PHB p.203), without ability damage and without the enhancement bonus of a spell or an item. Skill points
-    /// count by this Intelligence (PHB p.58; CHR-133, ITM-401). <see cref="BaseINT"/> and its like are no substitute: they hold
+    /// permanent too (PHB p.203), without ability damage, the enhancement bonus of a spell or an item and the form of a wild shape.
+    /// A level's skill points count by this Intelligence and its hit points by this Constitution (PHB p.58; CHR-133, CHR-195, ITM-401). <see cref="BaseINT"/> and its like are no substitute: they hold
     /// neither the race nor an inherent bonus.
     /// </summary>
     public int LastingAbilityScore(AbilityType ability)
     {
-        int score = NaturalAbilityScore(ability);
+        int score = OwnAbilityScore(ability);
         return score == NO_SCORE ? NO_SCORE : Cursed(ability, Mathf.Max(0, score - AbilityScoreDamage.GetDrain(ability)));
     }
 
@@ -4878,6 +4914,13 @@ public class CharacterStats
     public bool IsDead => CurrentHP <= -10;
 
     /// <summary>
+    /// What kills the creature when it is not lost hit points, in words, where the cause is easy to note: Constitution 0, negative
+    /// levels, a death effect. The one who kills it notes it before the hit points fall; it goes when the creature lives (CharacterController.OnHPStateChanged).
+    /// Gameplay loop step 45 makes it exact (CRE-467).
+    /// </summary>
+    public string DeathCause;
+
+    /// <summary>
     /// Unconscious/down state (D&D 3.5): 0 to -9 HP.
     /// Includes disabled (0 HP) and dying (-1 to -9 HP).
     /// </summary>
@@ -5153,7 +5196,9 @@ public class CharacterStats
         int oldMaxHp = MaxHP;
         // The class definition's hit die (PHB ch.3; CHR-002): Rogue and Bard d6, Ranger d8.
         int hitDieSize = ClassProgression.GetHitDie(selectedClass);
-        int hpGain = CalculateHPGainForSingleLevel(hitDieSize, CONMod, out int hitDieResult);
+        // By the lasting Constitution: what a spell, an item, ability damage or a wild shape changes for a while would stay in MaxHP (CHR-195).
+        int constitutionBonus = GetAbilityModifier(LastingAbilityScore(AbilityType.CON));
+        int hpGain = CalculateHPGainForSingleLevel(hitDieSize, constitutionBonus, out int hitDieResult);
 
         MaxHP += hpGain;
         CurrentHP = Mathf.Min(TotalMaxHP, CurrentHP + hpGain);
@@ -5169,7 +5214,7 @@ public class CharacterStats
             CharacterLevel = Mathf.Max(1, Level - PendingLevelUps),
             HitDie = hitDieSize,
             Roll = hitDieResult,
-            ConstitutionBonus = CONMod,
+            ConstitutionBonus = constitutionBonus,
             TotalGain = hpGain
         });
 
@@ -6888,8 +6933,8 @@ public class CharacterStats
     /// </summary>
     public bool HasRacialWeaponProficiency(string weaponId)
     {
-        if (Race == null || string.IsNullOrEmpty(weaponId)) return false;
-        return Race.HasRacialProficiency(WeaponKindKey(weaponId));
+        if (OwnRace == null || string.IsNullOrEmpty(weaponId)) return false;
+        return OwnRace.HasRacialProficiency(WeaponKindKey(weaponId));
     }
 
     private static readonly HashSet<string> BardSpecificWeaponProficiencies = new HashSet<string>
@@ -7090,8 +7135,8 @@ public class CharacterStats
                 return true;
             // Weapon familiarity lets some races treat specific exotic weapons as martial (PHB p.15), so a Martial Weapon
             // Proficiency naming it counts too.
-            bool hasFamiliarity = Race != null && Race.WeaponFamiliarity != null
-                && Race.WeaponFamiliarity.Contains(weaponId);
+            bool hasFamiliarity = OwnRace != null && OwnRace.WeaponFamiliarity != null
+                && OwnRace.WeaponFamiliarity.Contains(weaponId);
             if (hasFamiliarity)
                 return HasMartialWeaponProficiency() || HasWeaponProficiencyFeatFor(FeatDefinitions.MartialWeaponProficiency, weapon);
         }
@@ -7532,7 +7577,7 @@ public class CharacterStats
     /// </summary>
     public int RacialExtraSkillPoints(int characterLevel)
     {
-        int perLevel = Race != null ? Mathf.Max(0, Race.ExtraSkillPointsPerLevel) : 0;
+        int perLevel = OwnRace != null ? Mathf.Max(0, OwnRace.ExtraSkillPointsPerLevel) : 0;
         return characterLevel <= 1 ? perLevel * 4 : perLevel;
     }
 

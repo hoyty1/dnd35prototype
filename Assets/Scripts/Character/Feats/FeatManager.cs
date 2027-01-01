@@ -397,8 +397,8 @@ public static class FeatManager
                 continue;
             if (item.IsMasterwork || item.Enchantment != null || item.IsSpecificItem)
                 continue; // the base weapon names the type; a masterwork or magic copy is the same weapon (PHB p.94, p.97)
-            bool familiar = stats.Race != null && stats.Race.WeaponFamiliarity != null
-                && stats.Race.WeaponFamiliarity.Contains(item.KindId);
+            bool familiar = stats.OwnRace != null && stats.OwnRace.WeaponFamiliarity != null
+                && stats.OwnRace.WeaponFamiliarity.Contains(item.KindId);
             bool kind = exotic
                 ? item.Proficiency == WeaponProficiency.Exotic && !familiar
                 : item.Proficiency == WeaponProficiency.Martial || (item.Proficiency == WeaponProficiency.Exotic && familiar);

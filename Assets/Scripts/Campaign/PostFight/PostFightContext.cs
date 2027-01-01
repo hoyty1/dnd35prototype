@@ -28,7 +28,7 @@ public sealed class PostFightContext
     /// <summary>The XP award, already credited, or null when there was nobody or nothing to award.</summary>
     public ExperienceCalculator.CombatXPResult Experience;
 
-    /// <summary>Who gained a level by it; filled after the XP was shown.</summary>
+    /// <summary>Who goes through a new level now: whoever gained one by it, and later those who came back from the dead and gained one by what was held for them.</summary>
     public List<CharacterController> LevelledUp = new List<CharacterController>();
 
     /// <summary>The gate was answered with yes and the aftermath stage ran.</summary>
@@ -36,7 +36,9 @@ public sealed class PostFightContext
 
     /// <summary>
     /// The party gets the full rest (GameManager.RestorePartyAfterCombat). False: it only leaves the field and carries on as it
-    /// is. A decider may set it until the rest stage; in play it is always true until gameplay loop step 33.
+    /// is. The game sets it (GameManager.NewPostFightContext): true after every fight of the skirmish, in a campaign only after
+    /// the last fight of a day, where it stands in for the day off until gameplay loop step 57. A test's decider may change it
+    /// until the rest stage.
     /// </summary>
     public bool FullRest = true;
 }

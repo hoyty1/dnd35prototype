@@ -88,6 +88,19 @@ public sealed class CampaignState
             Members.RemoveAll(m => ReferenceEquals(m.Controller, controller));
     }
 
+    /// <summary>
+    /// Enters <paramref name="member"/>, who is dead, in the list of the dead: when, of what and at which level he died. Call it before
+    /// anybody takes his gear. His share of the fight's XP is added when it is known (<see cref="Fallen.HeldXp"/>), and he keeps his
+    /// place until he is taken off the field (GameManager.TakeFallenOffField). Once is enough: a second call changes nothing.
+    /// </summary>
+    public Fallen EnterFallen(CampaignMember member)
+        => member.Fallen ??= new Fallen
+        {
+            DiedAt = Clock.Now,
+            Cause = member.Controller.Stats.DeathCause ?? "wounds",
+            Level = Math.Max(1, member.Controller.Stats.Level)
+        };
+
     /// <summary>An empty stash. <see cref="EnsureStash"/> gives it the default items, unless it is to stay empty.</summary>
     public void NewStash(bool stayEmpty = false)
     {
@@ -137,7 +150,7 @@ public sealed class CampaignMember
     public int Slot = -1;
     /// <summary>The hour of day at which each divine class prays (step 36 fills it).</summary>
     public Dictionary<string, int> PrayerHour = new Dictionary<string, int>();
-    /// <summary>Null while alive (step 33 fills it).</summary>
+    /// <summary>Null while alive (<see cref="CampaignState.EnterFallen"/>).</summary>
     public Fallen Fallen;
     [NonSerialized] public CharacterController Controller;
 }
@@ -148,7 +161,9 @@ public sealed class Fallen
 {
     /// <summary>The time of the campaign's clock.</summary>
     public long DiedAt;
+    /// <summary>In words: "wounds", or what else is noted in <see cref="CharacterStats.DeathCause"/>.</summary>
     public string Cause;
+    /// <summary>His share of the fight he died in, before a multiclass penalty: he receives it when he lives again (DMG p.41), else never.</summary>
     public int HeldXp;
     public int Level;
 }
