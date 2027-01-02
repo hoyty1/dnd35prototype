@@ -4,7 +4,7 @@ using UnityEngine;
 /// <summary>
 /// How a creature below 0 hit points comes round when time passes, PC or NPC (gameplay loop step 31; PHB p.145-146). One who is
 /// dying rolls each round (CharacterController.ProcessEndOfTurnHPState, in a fight and outside one). One who is stable has a 10%
-/// chance to wake an hour after he became so, and each hour from then on, and is disabled then, still below 0. Whom first aid or healing magic made stable
+/// chance to wake an hour after he became so, and each hour from then on, and is disabled then, still below 0. Whom first aid, long-term care or healing magic made stable
 /// (<see cref="CharacterStats.StabilizedWithHelp"/>) loses nothing on the way. Whoever did it alone loses 1 hit point each hour he
 /// does not wake; once awake he has a 10% chance each day to begin to heal
 /// (<see cref="CharacterStats.NaturalHealingStarted"/>), and loses 1 hit point on each day he does not.
@@ -37,7 +37,7 @@ public static class RecoveryRules
     /// <summary>
     /// Whether time alone can bring him back to his feet: he is alive, and nothing keeps him from acting that somebody else must cure, as
     /// petrification does or an ability score drained to 0 (<see cref="LastingEffects"/>). A score that damage took to 0 comes back
-    /// (<see cref="HealAbilitiesAtDawn"/>).
+    /// (<see cref="RestRules.Heal"/>).
     /// </summary>
     public static bool ComesRoundAlone(CharacterController c)
         => c != null && c.Stats != null && !c.IsDead && !c.Stats.IsDead
@@ -49,20 +49,6 @@ public static class RecoveryRules
         type = ConditionRules.Normalize(type);
         return !c.Stats.HasScoreDrainedToZero()
             && ((type == CombatConditionType.Helpless && c.Stats.IsHelplessFromAbilityScore()) || (type == CombatConditionType.Unconscious && c.Stats.IsComatoseFromAbilityScore()));
-    }
-
-    /// <summary>
-    /// It is dawn for a creature that has lain still for <paramref name="rounds"/>: each damaged ability score has 1 point back after a
-    /// night of 8 hours, 2 after a whole day (PHB p.146). Stone heals nothing. Only GameManager.WaitForSomebody calls it, until gameplay
-    /// loop step 35 gives every night its rest. True when it was long enough to count.
-    /// </summary>
-    public static bool HealAbilitiesAtDawn(CharacterController c, long rounds)
-    {
-        if (rounds < 8 * SpellDurationRules.RoundsPerHour)
-            return false;
-        if (!c.IsDead && !c.Stats.IsDead && !c.HasConditionDirect(CombatConditionType.Petrified))
-            c.HealAbilityDamageDaily(rounds < SpellDurationRules.RoundsPerDay ? 1 : 2, "Natural healing");
-        return true;
     }
 
     /// <summary>He lies there and rolls by the hour to wake. Stone does not (no time counts for him).</summary>

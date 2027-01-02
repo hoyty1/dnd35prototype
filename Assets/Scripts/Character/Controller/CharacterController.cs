@@ -5636,18 +5636,20 @@ public class CharacterController : MonoBehaviour
         return removed;
     }
 
-    public void HealAbilityDamageDaily(int amountPerAbility = 1, string source = "Daily recovery")
+    /// <summary>Each damaged ability score has <paramref name="amountPerAbility"/> back. Returns the points of all scores together.</summary>
+    public int HealAbilityDamageDaily(int amountPerAbility = 1, string source = "Daily recovery")
     {
         if (Stats == null || amountPerAbility <= 0)
-            return;
+            return 0;
 
         int totalHealed = Stats.HealAllAbilityDamage(amountPerAbility);
         if (totalHealed <= 0)
-            return;
+            return 0;
 
         LogAbilityScoreMessage($"🌅 {PartyLog.Who(this)} naturally recovers {totalHealed} total ability damage{FormatSource(source)}.");
         RecalculateStatsFromAbilityScoreChange();
         CheckAbilityScoreZeroEffects();
+        return totalHealed;
     }
 
     /// <summary>

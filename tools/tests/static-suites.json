@@ -572,7 +572,7 @@
       "needs": "either",
       "skip": "",
       "expectThrow": "",
-      "passed": 17,
+      "passed": 18,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
@@ -792,7 +792,7 @@
       "needs": "play",
       "skip": "",
       "expectThrow": "",
-      "passed": 84,
+      "passed": 87,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
@@ -896,6 +896,17 @@
       "flakyFailures": 0,
       "knownFailures": [],
       "notes": "Gameplay loop step 34 (2027-01-02; ITM-095, ITM-458): armor and care between fights (DonArmorRules, GameManager.ChangeWornItem and ChangeArmorTogether, HealSkillRules, CharacterStats.TakeTen; PHB p.65, p.75-76, p.123, p.130). Every armor of the database has its group and each group its times; plate alone in haste only, 1 worse in bonus and check penalty until it is put on again; a helper serves two and nobody who is busy; several changes cost the longest; what does not fit in the time left is refused at no cost; other worn items a round each; a friend takes a worn item off whoever cannot act; no creature has the entry in a fight, and nothing is changed while a won fight's stages run; treasure armor by its name; the full rest ends the haste; the character sheet. Long-term care: after three fights, not after four, nor in a break; a disease is treated once for each save; the healer's kit, its uses and its price. Needs the scene's GameManager and grid."
+    },
+    {
+      "type": "Tests.Campaign.RestRulesTests",
+      "needs": "play",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 59,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Gameplay loop step 35 (2027-01-02; CORE-035, CRE-292): the night's rest (RestRules; PHB p.75-76, p.146, p.308; DMG p.289, p.293). Hit points and ability damage by kind of rest, care, level and negative levels; the maximum, drain, a curse's penalty, nonlethal damage; stone and the dead; a stable hero with and without help, with long-term care, and the dawn on which one begins to heal by himself; the ring of regeneration; five members, one without a place, who rest differently on one night; eight hours of the clock, each once; nonlethal damage and the ring of regeneration with negative levels; exhaustion and fatigue by the hour; a death in the night; the armor put on in haste, plate without a helper and on a petrified wearer included; whose care counts for which night; the shortest day off and seven days. Needs the scene's GameManager and grid."
     },
     {
       "type": "Tests.Campaign.FallenTests",

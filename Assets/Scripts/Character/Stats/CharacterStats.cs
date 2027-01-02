@@ -2234,31 +2234,6 @@ public class CharacterStats
         }
     }
 
-    /// <summary>
-    /// Apply out-of-combat complete rest to fatigue/exhaustion states.
-    /// D&D 3.5:
-    /// - 1 hour rest: exhausted becomes fatigued.
-    /// - 8 hours complete rest: fatigued ends.
-    /// </summary>
-    public void ApplyCompleteRest(int hours)
-    {
-        if (hours <= 0)
-            return;
-
-        if (IsExhaustedState && hours >= 1)
-        {
-            RemoveCondition(CombatConditionType.Exhausted);
-            ApplyCondition(CombatConditionType.Fatigued, -1, "Rest");
-        }
-
-        if (hours >= 8)
-        {
-            IsFatigued = false;
-            RemoveCondition(CombatConditionType.Fatigued);
-            HealAllAbilityDamage(1);
-        }
-    }
-
     public int ApplyAbilityDamage(AbilityType ability, int amount)
     {
         if (!HasAbilityScore(ability))
@@ -6448,6 +6423,25 @@ public class CharacterStats
         int healed = HasNormalizedCondition(CombatConditionType.Petrified) ? 0 : Mathf.Clamp(amount, 0, NonlethalDamage);
         NonlethalDamage -= healed;
         return healed;
+    }
+
+    /// <summary>
+    /// The level that natural healing counts by, of wounds by the night and of nonlethal damage by the hour (PHB p.146): the Hit Dice, each
+    /// negative level one less (DMG p.293), and never less than 1. A level not taken yet does not count.
+    /// </summary>
+    public int NaturalHealingLevel => Mathf.Max(1, GetHitDice() - NegativeLevelCount);
+
+    /// <summary>
+    /// Heals wounds alone, up to the maximum, as natural healing does: no nonlethal damage first, no bleeding stopped. Returns how
+    /// much; none for a petrified creature, as in <see cref="HealDamage"/>.
+    /// </summary>
+    public int HealLethalDamage(int amount)
+    {
+        int before = CurrentHP;
+        if (amount <= 0 || before >= TotalMaxHP || HasNormalizedCondition(CombatConditionType.Petrified))
+            return 0;
+        CurrentHP = Mathf.Min(TotalMaxHP, before + amount);
+        return CurrentHP - before;
     }
 
     /// <summary>

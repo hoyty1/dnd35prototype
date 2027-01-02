@@ -21,6 +21,9 @@
 20270101-075735  campaign/smoke* seeds 1-5
 20270101-075847  campaign/chain-smoke* seeds 1-5
 
+# A call that is new since step 33 (gameplay loop step 35)
+20270102-074917  campaign/smoke-rest* seeds 1-5
+
 # Gameplay loop step 33 before its review, calls with other options that were not repeated after it
 20270101-054758  rules/* seed 1, info=fair;probe=on
 20270101-055244  smoke/* seeds 1-5, group=pair

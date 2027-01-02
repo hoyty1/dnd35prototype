@@ -252,8 +252,8 @@ namespace Tests.Scenarios
     /// every fight (today's game). Day: the party carries on between the fights of one day and the full rest stands in for
     /// the day off. CarryOn: nothing is given; breaks and days off run the real rules. The time that passes between two fights is
     /// the campaign clock's (gameplay loop step 29): in campaign mode the breaks pass it, in the skirmish only a
-    /// <see cref="CampaignSpec.Break"/> that advances it. The run's carry= wins over the definition. Until step 36 CarryOn means
-    /// nothing: no rest renews a slot or a daily use.
+    /// <see cref="CampaignSpec.Break"/> that advances it. The run's carry= wins over the definition. Under CarryOn wounds heal
+    /// by the nights that <see cref="CampaignSpec.DayOff"/> gives (RestRules; step 35); until step 36 no rest renews a slot or a daily use.
     /// </summary>
     public enum LegCarry { Fresh, Day, CarryOn }
 

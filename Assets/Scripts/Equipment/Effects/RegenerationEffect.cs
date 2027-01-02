@@ -33,8 +33,8 @@ public class RegenerationEffect : MonoBehaviour
 
     /// <summary>
     /// Apply hourly regeneration healing (TimePassage.PassHour).
-    /// Heals 1 HP per character level, counted by Hit Dice as the hour's nonlethal healing is: a level not taken yet does not count.
-    /// A petrified wearer heals nothing, as in <see cref="CharacterStats.HealDamage"/>. The ring speeds up natural healing (DMG p.232),
+    /// Heals 1 HP per character level, counted as the hour's nonlethal healing is (<see cref="CharacterStats.NaturalHealingLevel"/>).
+    /// A petrified wearer heals nothing (<see cref="CharacterStats.HealLethalDamage"/>). The ring speeds up natural healing (DMG p.232),
     /// so it does not stop a bleeding wound as healing magic does (delegated RAW reading 2026-12-31, RULES_COVERAGE 4.1).
     /// </summary>
     public int ApplyHourlyRegeneration()
@@ -42,18 +42,10 @@ public class RegenerationEffect : MonoBehaviour
         if (!IsActive) return 0;
         if (_owner == null) _owner = GetComponent<CharacterController>();
         if (_owner == null || _owner.Stats == null) return 0;
-        if (_owner.Stats.IsDead || _owner.HasCondition(CombatConditionType.Petrified)) return 0;
+        if (_owner.Stats.IsDead) return 0;
 
-        // Heal 1 HP per character level
-        int charLevel = Mathf.Max(1, _owner.Stats.GetHitDice());
-        int healAmount = charLevel;
-
-        // Only heal if damaged
-        if (_owner.Stats.CurrentHP >= _owner.Stats.TotalMaxHP) return 0;
-
-        int hpBefore = _owner.Stats.CurrentHP;
-        _owner.Stats.CurrentHP = Mathf.Min(_owner.Stats.TotalMaxHP, _owner.Stats.CurrentHP + healAmount);
-        int actualHealed = _owner.Stats.CurrentHP - hpBefore;
+        int charLevel = _owner.Stats.NaturalHealingLevel;
+        int actualHealed = _owner.Stats.HealLethalDamage(charLevel);
 
         if (actualHealed > 0)
         {

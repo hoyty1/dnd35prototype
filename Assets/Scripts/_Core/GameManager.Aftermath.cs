@@ -102,7 +102,8 @@ public partial class GameManager
 
     /// <summary>
     /// Lets time pass, minute by minute, until a living member can act: none when one can now, and hours, by the rolls of RecoveryRules, when
-    /// all of them lie unconscious; days when ability damage has taken a score to 0, which heals meanwhile (RecoveryRules.HealAbilitiesAtDawn).
+    /// all of them lie unconscious; days when ability damage has taken a score to 0, which heals meanwhile. They lie still, which
+    /// is rest: a night that eight hours or more of it fill heals as any other, and a whole day and night of it as a day in bed (RestRules.Heal).
     /// False when nobody is left whom time alone could bring back (delegated RAW reading 2026-12-31, RULES_COVERAGE 4.1: with nobody
     /// to cure them, the petrified and those with a score drained to 0 are lost).
     /// </summary>
@@ -123,8 +124,16 @@ public partial class GameManager
             }
             long dawn = Campaign.LastDawn;
             Campaign.Clock.Advance(SpellDurationRules.RoundsPerMinute, reason);
-            if (Campaign.LastDawn != dawn && living.FindAll(c => RecoveryRules.HealAbilitiesAtDawn(c, Campaign.LastDawn - restedFrom)).Count > 0)
+            long rested = Campaign.Clock.Now - restedFrom;
+            if (rested % SpellDurationRules.RoundsPerHour == 0)
+                living.ForEach(c => RestRules.AfterHours(c, rested / SpellDurationRules.RoundsPerHour));
+            if (Campaign.LastDawn != dawn && Campaign.LastDawn - restedFrom >= RestRules.NightRounds)
+            {
+                RestKind kind = Campaign.LastDawn - restedFrom < SpellDurationRules.RoundsPerDay ? RestKind.Night : RestKind.BedRest;
+                living.ForEach(c => RestRules.Heal(this, c, kind, RestRules.HadCare(c, Campaign.LastDawn - 1)));
                 restedFrom = Campaign.LastDawn;
+                UpdateAllStatsUI(); // the clock's hour drew the panels before the healing
+            }
             if (!living.Exists(c => WhyCannotAct(c) == null))
                 continue;
             if (Campaign.NextDay != null) // the fight does not come before somebody can fight (R27)

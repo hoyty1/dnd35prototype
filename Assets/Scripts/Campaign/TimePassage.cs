@@ -63,7 +63,7 @@ public static class TimePassage
         {
             bool ring = RegenerationEffect.HasActiveRegeneration(creature);
             CharacterStats stats = creature.Stats;
-            int healed = stats.HealNonlethalDamage(Math.Max(1, stats.GetHitDice()) * (ring ? 12 : 1));
+            int healed = stats.HealNonlethalDamage(stats.NaturalHealingLevel * (ring ? 12 : 1));
             if (healed > 0)
                 gm.CombatUI?.ShowCombatLog(CombatLogHelper.Success("💤", $"{PartyLog.Who(creature)} recovers from {healed} nonlethal damage{PartyLog.Hp(creature, $" ({stats.NonlethalDamage} left)")}."));
             int regenerated = ring && !RecoveryRules.IsUntended(creature) ? creature.GetComponent<RegenerationEffect>().ApplyHourlyRegeneration() : 0;

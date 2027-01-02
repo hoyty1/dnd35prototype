@@ -93,6 +93,7 @@ public static class HealSkillRules
     /// <summary>
     /// The care as a task of the healer's (CampTasks.Start). Whoever it helps has the day of it in
     /// <see cref="CharacterController.LongTermCareDay"/>: that day's bed rest and the night after it heal twice as much (R28).
+    /// One who became stable below 0 alone has been tended now: he loses nothing more and heals as others do (PHB p.146).
     /// </summary>
     public static CampTask CareTask(GameManager gm, CharacterController healer, IReadOnlyList<CharacterController> patients)
     {
@@ -106,7 +107,11 @@ public static class HealSkillRules
             {
                 List<CharacterController> cared = LongTermCare(healer, patients);
                 foreach (CharacterController patient in cared)
+                {
                     patient.LongTermCareDay = day;
+                    if (RecoveryRules.NeedsFirstAid(patient))
+                        patient.Stabilize($"{PartyLog.Who(healer)}'s long-term care");
+                }
                 gm.CombatUI?.ShowCombatLog(CombatLogHelper.Info("🩹", $"{PartyLog.Who(healer)} gives long-term care: "
                     + (cared.Count == 0 ? "it helps nobody." : string.Join(", ", cared.Select(c => PartyLog.Who(c))) + " will heal twice as fast.")));
                 return null;

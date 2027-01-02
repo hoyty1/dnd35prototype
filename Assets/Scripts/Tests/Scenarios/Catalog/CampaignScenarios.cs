@@ -25,6 +25,8 @@ namespace Tests.Scenarios
             yield return ScenarioCatalog.Safe("CampaignScenarios campaign/smoke-minute", SmokeMinute);
             yield return ScenarioCatalog.Safe("CampaignScenarios campaign/smoke-minute-lost", SmokeMinuteLost);
             yield return ScenarioCatalog.Safe("CampaignScenarios campaign/smoke-fallen", SmokeFallen);
+            yield return ScenarioCatalog.Safe("CampaignScenarios campaign/smoke-rest", () => SmokeRest("campaign/smoke-rest", 1));
+            yield return ScenarioCatalog.Safe("CampaignScenarios campaign/smoke-rest-week", () => SmokeRest("campaign/smoke-rest-week", 7));
             yield return ScenarioCatalog.Safe("CampaignScenarios campaign/chain-smoke", () => ChainSmoke("campaign/chain-smoke", waits: false));
             yield return ScenarioCatalog.Safe("CampaignScenarios campaign/chain-smoke-wait", () => ChainSmoke("campaign/chain-smoke-wait", waits: true));
             yield return ScenarioCatalog.Safe("CampaignScenarios campaign/dmg-dungeon", () => DmgDungeon("campaign/dmg-dungeon", 1));
@@ -624,6 +626,90 @@ namespace Tests.Scenarios
                     string first = v.Of("log").First().Str("text") ?? "";
                     return first.Contains("Fight " + fight + " of 3 of the day begins.") ? ExpectResult.Pass(first) : ExpectResult.Fail(first);
                 })
+                .Build();
+        }
+
+        // ── campaign/smoke-rest, campaign/smoke-rest-week ───────────────
+
+        /// <summary>
+        /// Two fight days of one fight each, with nothing given between them but the nights (gameplay loop step 35; CarryOn). The party of
+        /// 3rd level leaves the first fight hurt. That day the cleric tends the fighter, on each day off the rogue too, while the fighter
+        /// stays in bed; the wizard has no care. So with the shortest day off the fighter has 6 and 12 hit points back, the rogue 3 and
+        /// 6, the wizard 3 and 3, and of each damaged score a third of that.
+        /// </summary>
+        private static ScenarioDef SmokeRest(string id, int daysOff)
+        {
+            const int level = 3;
+            (string key, AbilityType ability, int hp, int points, int healed)[] harm = // healed: of a score, in the first night and one day off
+            {
+                ("fighter", AbilityType.STR, 25, 9, 2 + 4), ("rogue", AbilityType.DEX, 11, 5, 1 + 2), ("wizard", AbilityType.WIS, 8, 3, 1 + 1), ("cleric", AbilityType.CHA, 1, 1, 1)
+            };
+            (int hp, int points) Left(int i) => daysOff > 1 ? (0, 0) : (Mathf.Max(0, harm[i].hp - level * harm[i].healed), harm[i].points - harm[i].healed);
+            string Harm(HeroRecord h) => h.MaxHp - h.Hp + " hp, " + (h.AbilityHarm.Length > 0 ? h.AbilityHarm : "no score");
+            string Text(int i, (int hp, int points) left) => left.hp + " hp, " + (left.points > 0 ? harm[i].ability + " " + left.points + " damage 0 drain" : "no score");
+            bool All(List<HeroRecord> heroes, LegRecord leg, Func<int, (int, int)> want) => Enumerable.Range(0, harm.Length).All(i => Harm(leg.Hero(heroes, harm[i].key)) == Text(i, want(i)));
+            string Show(List<HeroRecord> heroes) => string.Join("; ", heroes.Select(h => h.Key + " " + Harm(h)));
+
+            var spec = new CampaignSpec
+            {
+                MaxLegs = 2, StartLevel = level, FightsPerDay = _ => 1, Carry = LegCarry.CarryOn,
+                DayOff = leg =>
+                {
+                    GameManager gm = leg.Gm;
+                    CharacterController fighter = gm.PC1, rogue = gm.PC2, cleric = gm.PC3;
+                    void Tend(params CharacterController[] patients)
+                    {
+                        string refusal = gm.RunTask(HealSkillRules.CareTask(gm, cleric, patients), TimeReason.Care).Refusal;
+                        if (refusal != null)
+                            throw new InvalidOperationException(refusal);
+                    }
+                    for (int day = 0; day <= daysOff; day++)
+                    {
+                        Tend(day == 0 ? new[] { fighter } : new[] { fighter, rogue });
+                        gm.Campaign.Clock.AdvanceTo(CampaignClock.NightHour, TimeReason.DayOff);
+                        RestRequest request = RestRequest.Tonight(gm.Campaign);
+                        if (day > 0)
+                            request.Kind[gm.Campaign.MemberOf(fighter)] = RestKind.BedRest;
+                        RestRules.Night(gm, request);
+                    }
+                    gm.Campaign.Clock.AdvanceTo(CampaignClock.StartHour, TimeReason.Preparation);
+                }
+            }
+            .Check("Two won fights", run => run.Legs.Count == 2 && run.StopReason == CampaignRun.AllPlayed && run.Legs.All(l => l.Outcome == Outcome.Victory) ? null : run.Legs.Count + " legs, " + run.StopReason)
+            .Check("The fight leaves the harm, and nothing is given after it", run => All(run.Legs[0].AfterRest, run.Legs[0], i => (harm[i].hp, harm[i].points)) ? null : Show(run.Legs[0].AfterRest))
+            .Check("The next fight day begins with what the nights have healed and no more (PHB p.76, p.146)", run => All(run.Legs[1].Start, run.Legs[1], Left) ? null : Show(run.Legs[1].Start))
+            .Check("The wizard goes to bed exhausted and gets up rested (PHB p.308)", run =>
+                run.Legs[0].Hero(run.Legs[0].AfterRest, "wizard").Conditions.Contains("Exhausted") && run.Legs[1].Hero(run.Legs[1].Start, "wizard").Conditions.Length == 0
+                    ? null : run.Legs[0].Hero(run.Legs[0].AfterRest, "wizard").Conditions + " -> " + run.Legs[1].Hero(run.Legs[1].Start, "wizard").Conditions)
+            .Check("It begins at 7:00 on the day after the last day off", run => run.Legs[1].ClockStart == (1 + daysOff) * (long)SpellDurationRules.RoundsPerDay ? null : run.Legs[1].ClockStart.ToString());
+
+            return Scenario.Define(id, "Two fight days with " + (daysOff == 1 ? "one day off" : daysOff + " days off") + " between them, by the real nights: asleep or in bed, with care or without")
+                .Tags("campaign")
+                .Covers("CORE-035", "CRE-292", "PHB p.76", "PHB p.146", "PHB p.308")
+                .MaxRounds(3)
+                .Campaign(spec)
+                .Pc("fighter", ActorSource.QuickStart("Fighter", level), 6, 9, Control.Scripted)
+                .Pc("rogue", ActorSource.QuickStart("Rogue", level), 6, 11, Control.Scripted)
+                .Pc("cleric", ActorSource.QuickStart("Cleric", level), 5, 10, Control.Idle)
+                .Pc("wizard", ActorSource.QuickStart("Wizard", level), 4, 11, Control.Idle)
+                .Npc("goblin", "goblin", 9, 9, Control.Idle)
+                .Hp("goblin", 1)
+                .Initiative("fighter", "cleric", "rogue", "wizard", "goblin")
+                .Force(20, 19, null, -1)
+                .Turn("fighter", 1, Step.Assert("the party is hurt in the first fight", ctx =>
+                {
+                    if (ctx.Leg.Number > 1)
+                        return true;
+                    foreach ((string key, AbilityType ability, int hp, int points, int _) in harm)
+                    {
+                        ctx.Get(key).ApplyAbilityDamage(ability, points, "Test");
+                        ctx.Get(key).Stats.CurrentHP -= hp;
+                    }
+                    ctx.Gm.ApplyCondition(ctx.Get("wizard"), CombatConditionType.Exhausted, -1);
+                    return harm.All(h => ctx.Get(h.key).Stats.CurrentHP > 0);
+                }))
+                .Turn("rogue", 1, Step.Move(8, 10), Step.Attack("goblin"))
+                .Expect("The game detects the victory", Expect.All(Expect.GameDetectedEnd(), Expect.Outcome(Outcome.Victory), Expect.AssertsPass()))
                 .Build();
         }
 

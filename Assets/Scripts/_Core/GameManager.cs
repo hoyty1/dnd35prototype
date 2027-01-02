@@ -2863,7 +2863,7 @@ public partial class GameManager : MonoBehaviour
     };
 
     /// <summary>Helper to update all stat UI panels using 4-PC multi-NPC system.</summary>
-    private void UpdateAllStatsUI()
+    internal void UpdateAllStatsUI()
     {
         RefreshFlankedConditions();
 

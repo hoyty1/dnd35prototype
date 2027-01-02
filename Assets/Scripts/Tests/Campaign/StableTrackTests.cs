@@ -67,6 +67,7 @@ public static class StableTrackTests
                     TestNobodyOnHisFeet(gm);
                     TestNobodyComesBack(gm);
                     TestScoreOfZero(gm);
+                    TestRestInTheWait(gm);
                     TestWindow(gm);
                     TestWindowInTheNextMinute(gm);
                     gm.Harness_KeepSession(() => CampaignStateTests.WithParty(gm, party => TestStaysBehind(gm, party)));
@@ -634,6 +635,29 @@ public static class StableTrackTests
             Decider decider = AfterFight(gm, () => { state = gm.WhyCannotAct(party[0]) ?? "can act"; when = gm.Campaign.Clock.Now; });
             Assert(state == "can act" && when == 2 * Minute && decider.Asked.Contains("loot"), "A paralysis with rounds left is waited out, and no longer than it lasts", $"{state}, clock {when}");
         }, "Fighter");
+    }
+
+    /// <summary>A hero who lies unconscious until he heals rests (gameplay loop step 35): a night at the first dawn, a whole day and night in bed at the second, with the care of the day before.</summary>
+    private static void TestRestInTheWait(GameManager gm)
+    {
+        void Wait(int hp, int careDay, string want, int hours, string testName)
+            => With(gm, party =>
+            {
+                CharacterController hero = party[1];
+                party[0].Stats.CurrentHP = -10;
+                StableAlone(hero, hp);
+                hero.Stats.StabilizedWithHelp = true;
+                hero.LongTermCareDay = careDay;
+                gm.ApplyCondition(hero, CombatConditionType.Exhausted, -1);
+                Force(Wake, 50);
+                string state = "";
+                long when = 0;
+                AfterFight(gm, () => { state = Of(hero) + (hero.Stats.IsExhaustedState || hero.Stats.IsFatiguedState ? ", tired" : ""); when = gm.Campaign.Clock.Now; });
+                Assert(state == want && when == hours * Hour, testName, $"({state}, clock {when / (float)Hour} hours; expected {want}, {hours})");
+            }, "Fighter", "Rogue");
+        Wait(-4, 0, "Healthy at 1", 23, "Unconscious at -4 after first aid a 5th-level hero has 5 hit points back at the first dawn, and is rested");
+        Wait(-9, 0, "Healthy at 6", 47, "From -9 he has 5 at the first dawn and 10 at the second");
+        Wait(-9, 1, "Healthy at 1", 23, "With the care of that day 10 at the first");
     }
 
     /// <summary>A score that ability damage took to 0 comes back with time (PHB p.146), one that is drained does not (DMG p.289).</summary>

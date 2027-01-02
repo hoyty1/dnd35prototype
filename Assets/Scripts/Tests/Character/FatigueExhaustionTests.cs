@@ -1,3 +1,4 @@
+using Tests.Utilities;
 using UnityEngine;
 
 namespace Tests.Character
@@ -125,16 +126,30 @@ public static class FatigueExhaustionTests
 
     private static void TestRestRecoveryFromExhaustedToFatiguedToClear()
     {
-        CharacterStats stats = MakeChar("RestTarget", str: 16, dex: 14);
-        stats.ApplyCondition(CombatConditionType.Exhausted, -1, "Test");
+        CharacterController target = TestHelpers.CreateCharacter("RestTarget");
+        try
+        {
+            CharacterStats stats = target.Stats;
+            stats.ApplyCondition(CombatConditionType.Exhausted, -1, "Test");
 
-        stats.ApplyCompleteRest(1);
-        Assert(!stats.IsExhaustedState && stats.IsFatiguedState,
-            "1 hour rest converts exhausted to fatigued");
+            RestRules.AfterHours(target, 1);
+            Assert(!stats.IsExhaustedState && stats.IsFatiguedState,
+                "1 hour rest converts exhausted to fatigued");
 
-        stats.ApplyCompleteRest(8);
-        Assert(!stats.IsFatiguedState && !stats.IsExhaustedState,
-            "8 hours complete rest clears fatigued state");
+            stats.IsFatigued = true; // what a rage leaves is the same fatigue
+            for (int hour = 2; hour < RestRules.NightHours; hour++)
+                RestRules.AfterHours(target, hour);
+            Assert(stats.IsFatiguedState && stats.IsFatigued,
+                "7 hours leave it");
+
+            RestRules.AfterHours(target, RestRules.NightHours);
+            Assert(!stats.IsFatiguedState && !stats.IsExhaustedState && !stats.IsFatigued,
+                "8 hours complete rest clears fatigued state");
+        }
+        finally
+        {
+            TestHelpers.DestroyCharacters(target);
+        }
     }
 }
 

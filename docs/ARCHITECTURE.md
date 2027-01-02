@@ -362,6 +362,9 @@ Assets/Scripts/
                          the grey one of a dead member (step 33)
     CampTasks.cs         tasks of more than a round, side by side: the clock moves once, by the longest (R21)
     HealSkillRules.cs    the Heal check with its kit, long-term care and treating a disease (step 34)
+    RestRules.cs         natural healing: a night or a day in bed, with care or without (Night, Heal), and fatigue by the
+                         hours rested (AfterHours); step 35. Only the wait for a party in which nobody can act uses it in
+                         play until the day off does (steps 41, 42)
     Purse.cs             money in copper (Purse), and whose purse pays (PurseOf: the party's one, Campaign.Purse, for a
                          member, else CharacterStats.OwnPurse; step 16)
     PostFight/ (8)       PostFightContext, IPostFightDecider, UiPostFightDecider (step 5: the after-fight stages' data and
