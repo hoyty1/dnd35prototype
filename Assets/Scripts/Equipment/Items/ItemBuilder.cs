@@ -438,6 +438,9 @@ public class ItemBuilder
         return this;
     }
 
+    /// <summary>Set the armor's row of PHB Table 7-7: how long it takes to put on.</summary>
+    public ItemBuilder Dons(ArmorDonGroup group) { _item.DonGroup = group; return this; }
+
     /// <summary>Set armor category to Light.</summary>
     public ItemBuilder LightArmor() { _item.ArmorCat = ArmorCategory.Light; return this; }
 
@@ -936,6 +939,7 @@ public class ItemBuilder
         _item.ArmorBonus = src.ArmorBonus;
         _item.ShieldBonus = src.ShieldBonus;
         _item.ArmorCat = src.ArmorCat;
+        _item.DonGroup = src.DonGroup;
         _item.ArmorMaterial = src.ArmorMaterial;
         _item.MaxDexBonus = src.MaxDexBonus;
         _item.ArmorCheckPenalty = src.ArmorCheckPenalty;

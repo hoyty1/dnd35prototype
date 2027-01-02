@@ -278,7 +278,7 @@ public static class ActionCatalogTests
     /// The equipment entries (batch 13 step 15, D8): drawing (a move action that does not provoke, free with Quick Draw or
     /// a regular move at base attack bonus +1), sheathing (a move action that provokes) and readying or loosing a shield (a
     /// move action that does not provoke) are New; picking up (a move action that provokes) and dropping (free, no
-    /// provocation) are Extracted; donning armor is out of scope in combat (ITM-095). Their rules: the free draw's credit
+    /// provocation) are Extracted; donning armor is done outside a fight only (ITM-095). Their rules: the free draw's credit
     /// clears with the turn, the costs map to the action economy, a wand is drawable and a two-handed weapon is not paired,
     /// the hand slots are the only ones that change in combat; each pre-check refuses an empty context.
     /// </summary>
@@ -306,9 +306,9 @@ public static class ActionCatalogTests
             }
         }
         ActionDefinition armor = ActionCatalog.Get(ActionIds.DonArmor);
-        Assert(armor != null && armor.Status == ImplStatus.OutOfScope && armor.Executor == null && armor.IssueIds != null
-               && Array.IndexOf(armor.IssueIds, "ITM-095") >= 0,
-            "Donning armor is out of scope in combat (PHB Table 7-7 p.123; ITM-095)", armor != null ? armor.ToString() : "null");
+        Assert(armor != null && armor.Status == ImplStatus.New && armor.Executor is DonArmorActionExecutor && armor.OutOfFight != null && !armor.IsAvailableTo(null)
+               && Array.IndexOf(armor.IssueIds, "ITM-095") >= 0 && !armor.Executor.CanExecute(null).Ok && !armor.Executor.CanExecute(new ActionContext { Definition = armor }).Ok,
+            "Donning armor is done outside a fight only: no creature has it in one (PHB Table 7-7 p.123; ITM-095)", armor != null ? armor.ToString() : "null");
         Assert(ActionCatalog.Get(ActionIds.DrawWeapon).CostFor(null, null) == ActionCostType.Move
                && ActionCatalog.Get(ActionIds.ReadyShield).CostFor(null, null) == ActionCostType.Move,
             "With no actor the draw and the shield cost a move action (their table cost)");
@@ -985,7 +985,7 @@ public static class ActionCatalogTests
         new object[] { ActionIds.DrawWeapon, ActionCostType.Move, ProvokeRule.No, ImplStatus.New, "" },
         new object[] { ActionIds.SheatheWeapon, ActionCostType.Move, ProvokeRule.Yes, ImplStatus.New, "" },
         new object[] { ActionIds.ReadyShield, ActionCostType.Move, ProvokeRule.No, ImplStatus.New, "" },
-        new object[] { ActionIds.DonArmor, ActionCostType.FullRound, ProvokeRule.No, ImplStatus.OutOfScope, "ITM-095" },
+        new object[] { ActionIds.DonArmor, ActionCostType.FullRound, ProvokeRule.No, ImplStatus.New, "ITM-095" },
         new object[] { ActionIds.PickUpItem, ActionCostType.Move, ProvokeRule.Yes, ImplStatus.Extracted, "" },
         new object[] { ActionIds.DropItem, ActionCostType.Free, ProvokeRule.No, ImplStatus.Extracted, "" },
         new object[] { ActionIds.BreathWeapon, ActionCostType.Standard, ProvokeRule.No, ImplStatus.Extracted, "" },

@@ -149,8 +149,8 @@ public static class CampFrameTests
         NewParty(gm, SessionMode.Campaign, Casters);
         foreach ((CampKind kind, string title, string entries) in new[]
         {
-            (CampKind.Morning, "MORNING", "cast, items, gear (refused), inventory, store, spells"),
-            (CampKind.Break, "BETWEEN TWO FIGHTS", "cast, items, tend (refused), gear (refused), inventory, store"),
+            (CampKind.Morning, "MORNING", "cast, items, treat (refused), armor, gear (refused), inventory, store, spells"),
+            (CampKind.Break, "BETWEEN TWO FIGHTS", "cast, items, tend (refused), armor, gear (refused), inventory, store"),
             (CampKind.DayOff, "DAY OFF", "gear (refused), inventory, store, spells, crafting"),
         })
         {
@@ -326,6 +326,8 @@ public static class CampFrameTests
             gm.PartyStash.AddItem(ItemDatabase.CloneItem(id.ToItemID()));
             Click(gm, "Camp_inventory");
             Drag(gm, "Equip_" + slot);
+            if (slot == EquipSlot.ArmorRobe)
+                Click(gm, "EquipButton"); // armor asks: in the ordinary time or in haste
             Assert(inv.GetEquipped(slot)?.Id == id && gm.PartyStash.Count == 0, $"The gnome puts on the {id} from the stash (UI-051)", $"({inv.GetEquipped(slot)?.Id ?? "nothing"}, {gm.PartyStash.Count} in the stash)");
             Click(gm, "Footer_Back to Hub");
         }

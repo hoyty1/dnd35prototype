@@ -779,7 +779,7 @@ Checked entry by entry against `docs/issues` at b67ab746 by step 23 (2026-12-21)
 | GRID-009 | line of sight (batch 17), Wall of Fire's opacity included |
 | CHR-022 | Leadership, Improved Counterspell |
 | CHR-067 | the other MM skills (batch 19) |
-| CHR-190 | the skill entries other than first aid (treat poison, treat disease, long-term care, Intimidate, Knowledge, Hide, Climb, Swim, Jump, Search); narrowed by step 12 |
+| CHR-190 | the skill entries other than first aid (treat poison, treat disease, long-term care, Intimidate, Knowledge, Hide, Climb, Swim, Jump, Search); narrowed by step 12, and by gameplay loop step 34 (care and disease) |
 | AI-044 | the cornered creature's attack and the choice to retreat (batch 18) |
 | AI-104 | drawing a bow against a flier, retreating |
 

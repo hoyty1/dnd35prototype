@@ -64,8 +64,8 @@ public static class StoreSelling
 {
     /// <summary>
     /// Unrounded sell value of <paramref name="units"/> units of <paramref name="item"/> listed at
-    /// <paramref name="listedPriceGp"/> gp each: half the listed price per unit (PHB p.112), and for a wand times
-    /// current / max charges (DMG p.214; a wand with no maximum is worth nothing).
+    /// <paramref name="listedPriceGp"/> gp each: half the listed price per unit (PHB p.112), and for a wand or a
+    /// healer's kit times current / max charges (DMG p.214; a wand with no maximum is worth nothing).
     /// </summary>
     public static decimal SellValue(int listedPriceGp, ItemData item, int units = 1)
     {
@@ -73,7 +73,7 @@ public static class StoreSelling
             return 0m;
 
         decimal value = (decimal)listedPriceGp * units;
-        if (item.IsWand)
+        if (item.IsWand || HealSkillRules.IsKit(item))
         {
             int maxCharges = item.Wand != null ? item.Wand.MaxCharges : item.MaxCharges;
             int currentCharges = item.Wand != null ? item.Wand.CurrentCharges : item.CurrentCharges;
@@ -120,7 +120,7 @@ public static class StoreSelling
 
         string key = (item.FullNameWithEnhancement ?? string.Empty).Trim() + "|"
             + unitSellValue.ToString("0.##########", CultureInfo.InvariantCulture);
-        if (item.IsWand)
+        if (item.IsWand || HealSkillRules.IsKit(item))
         {
             int current = item.Wand != null ? item.Wand.CurrentCharges : item.CurrentCharges;
             int max = item.Wand != null ? item.Wand.MaxCharges : item.MaxCharges;

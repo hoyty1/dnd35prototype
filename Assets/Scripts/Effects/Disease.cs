@@ -78,6 +78,10 @@ public class ActiveDisease
     // D&D 3.5e: 2 consecutive successful saves cures a disease.
     public int ConsecutiveSuccessfulSaves;
 
+    /// <summary>A healer has treated it since its last save, and with which check (PHB p.76; HealSkillRules.TreatDisease).</summary>
+    public bool Treated;
+    public int HealCheck;
+
     public ActiveDisease(DiseaseData data)
     {
         DiseaseData = data;

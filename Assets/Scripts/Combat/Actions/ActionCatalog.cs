@@ -468,7 +468,10 @@ public static class ActionCatalog
             .Run(new ReadyShieldActionExecutor(), ActionUiAfter.ShowChoices)
             .Costs((c, ctx) => EquipmentActionRules.ShieldCost(c)));
         l.Add(Def(ActionIds.DonArmor, "Don Armor", E, ActionCostType.FullRound, ProvokeRule.No, ActionTargetKind.Item, ActionRoles.Equip | ActionRoles.Defend,
-                "PHB p.123 Table 7-7 (rounds to minutes; not a Table 8-2 row): no action spans rounds, so armor is locked in combat; D8", ImplStatus.OutOfScope, "ITM-095"));
+                "PHB p.123 Table 7-7 (rounds to minutes; not a Table 8-2 row): no action spans rounds, so armor is locked in combat; D8", ImplStatus.New, "ITM-095")
+            .Run(new DonArmorActionExecutor())
+            .For(_ => false) // nobody has it in a fight; GameManager.ChangeWornItem runs it outside one
+            .InCamp());
         l.Add(Def(ActionIds.PickUpItem, "Pick Up an Item", E, ActionCostType.Move, ProvokeRule.Yes, ActionTargetKind.Item, ActionRoles.Equip | ActionRoles.Item,
                 "PHB p.142, Table 8-2 (move, Yes); D8 (a weapon into a free hand)", ImplStatus.Extracted)
             .Run(new PickUpItemActionExecutor(), ActionUiAfter.ShowChoices));

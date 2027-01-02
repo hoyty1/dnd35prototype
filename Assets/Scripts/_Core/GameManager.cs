@@ -4371,7 +4371,7 @@ public partial class GameManager : MonoBehaviour
         LogMenuFlow("ShowActionChoices:EXIT", pc, $"hasAnyActionLeft={pc.Actions.HasAnyActionLeft}");
     }
 
-    private bool IsCombatEncounterRunning()
+    internal bool IsCombatEncounterRunning()
     {
         return _turnService != null && _turnService.HasInitiativeEntries() && CurrentPhase != TurnPhase.CombatOver;
     }
@@ -4491,7 +4491,7 @@ public partial class GameManager : MonoBehaviour
 
     /// <summary>
     /// The character sheet's inventory puts the pack item at <paramref name="generalIndex"/> in <paramref name="slot"/>
-    /// (InventoryUI.OnEquipSlotClicked). Outside combat it is equipped at once (Inventory.EquipFromInventory). In combat
+    /// (InventoryUI.OnEquipSlotClicked). Outside combat it takes its time (<see cref="ChangeWornItem"/>; armor in the ordinary way, plate that nobody helps with in haste). In combat
     /// (batch 13 step 15, owner question Q5's default) it is a catalog action at its RAW cost through
     /// <see cref="RunPlayerAction"/>, the same entry every creature uses (ITM-069): a weapon is drawn (DrawWeapon: a move
     /// action, free with Quick Draw or with a regular move at base attack bonus +1), a shield readied (ReadyShield); armor
@@ -4513,7 +4513,10 @@ public partial class GameManager : MonoBehaviour
             return false;
         }
         if (!IsCombatEncounterRunning())
-            return inv.EquipFromInventory(generalIndex, slot);
+        {
+            CharacterController helper = FreeHelperOf(actor);
+            return (feedback = ChangeWornItem(actor, slot, item, helper, DonArmorRules.HastyOnly(item, helper != null)).Refusal) == null;
+        }
 
         if (!CanChangeEquipmentFromInventoryNow(actor, out feedback))
             return false;
@@ -4553,7 +4556,7 @@ public partial class GameManager : MonoBehaviour
 
     /// <summary>
     /// The character sheet's inventory takes the item in <paramref name="slot"/> off (InventoryUI.OnEquipSlotClicked).
-    /// Outside combat it goes to the pack at once. In combat (batch 13 step 15, Q5 default) a held weapon is sheathed
+    /// Outside combat it goes to the pack (<see cref="ChangeWornItem"/>). In combat (batch 13 step 15, Q5 default) a held weapon is sheathed
     /// (SheatheWeapon: a move action that provokes) and a readied shield loosed (ReadyShield "loose": a move action, the
     /// shield dropped, PHB p.143), through <see cref="RunPlayerAction"/>; armor and the other worn slots are locked
     /// (ITM-095). True when the change was made or the action started.
@@ -4569,7 +4572,7 @@ public partial class GameManager : MonoBehaviour
             return false;
         }
         if (!IsCombatEncounterRunning())
-            return inv.Unequip(slot);
+            return (feedback = ChangeWornItem(actor, slot, null, FreeHelperOf(actor)).Refusal) == null;
 
         if (!CanChangeEquipmentFromInventoryNow(actor, out feedback))
             return false;

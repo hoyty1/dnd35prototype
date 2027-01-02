@@ -329,13 +329,19 @@ public static class TreasureItemConverter
             IsTreasureItem = true,
             IsAppraised = false,
             TrueValueGp = mundane.Value,
-            AppraisedValueGp = mundane.Value // Mundane items have known market prices
+            AppraisedValueGp = mundane.Value, // Mundane items have known market prices
+            DonGroup = type == ItemType.Armor ? DonArmorRules.GroupOfName(mundane.Name) : ArmorDonGroup.None
         };
         if (nameLower == "everburning torch") // the one light source of DMG Table 3-8 (batch 17 step 5b)
         {
             item.BaseItemId = DND35e.Identifiers.ItemIDs.EVERBURNING_TORCH;
             item.Slot = EquipSlot.EitherHand;
             item.Light = LightEmission.EverburningTorch;
+        }
+        else if (nameLower == "healer's kit") // ten uses (PHB p.130)
+        {
+            item.BaseItemId = DND35e.Identifiers.ItemIDs.HEALERS_KIT;
+            item.CurrentCharges = item.MaxCharges = HealSkillRules.KitUses;
         }
 
         return item;
@@ -424,7 +430,8 @@ public static class TreasureItemConverter
             IsTreasureItem = true,
             IsAppraised = false,
             TrueValueGp = magic.Price,
-            AppraisedValueGp = magic.Price // Magic items have known market prices via Identify/Detect Magic
+            AppraisedValueGp = magic.Price, // Magic items have known market prices via Identify/Detect Magic
+            DonGroup = type == ItemType.Armor ? DonArmorRules.GroupOfName(magic.Name) : ArmorDonGroup.None
         };
 
         return item;

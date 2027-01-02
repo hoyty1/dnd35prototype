@@ -31,6 +31,7 @@ public partial class GameManager
     /// </summary>
     private void RunPostFight(PostFightContext ctx, IPostFightDecider decider)
     {
+        CloseInventoryIfOpen(); // the player's window, left open during the last attack; it touches no creature
         RollSpoils(ctx);
         bool aftermath = false;
         AskPostFight(decider, "aftermath", answer => decider.AskAftermath(this, ctx, run => { aftermath = run; answer(); }), () =>

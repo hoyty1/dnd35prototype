@@ -106,7 +106,8 @@ public partial class GameManager
 
     /// <summary>
     /// What can be done between fights. What takes time says so in its refusal when too little is left. Not in a break: preparing
-    /// spells, which would fill a spent slot again (until gameplay loop step 36 gives it its time and its rule). Nowhere but on the day off:
+    /// spells, which would fill a spent slot again (until gameplay loop step 36 gives it its time and its rule), and treating a disease,
+    /// whose patient must come from eight hours of rest (DMG p.293). Nowhere but on the day off:
     /// crafting, for an item takes at least a day (DMG p.283). On the day off nothing that costs time, until step 42.
     /// </summary>
     private IEnumerable<ICampEntry> CampEntries(CampKind kind)
@@ -118,6 +119,13 @@ public partial class GameManager
         }
         if (kind == CampKind.Break)
             yield return new PickEntry("tend", "Tend somebody", c => CampPicker.CanTend(this) ? c.RefusalForTime(1) : "Nobody needs first aid, and nobody can heal by touch.", () => CampPicker.Tend(this), this);
+        if (kind == CampKind.Morning)
+            yield return new PickEntry("treat", "Treat a disease", c => CampPicker.IsAnybodyIll(this) ? c.RefusalForTime(HealSkillRules.DiseaseRounds) : "Nobody has a disease that can be treated.", () => CampPicker.Treat(this), this);
+        if (kind != CampKind.DayOff)
+        {
+            var plan = new Dictionary<CharacterController, ArmorChange>();
+            yield return new PickEntry("armor", "Change armor", c => CampPicker.HasArmor(this) ? c.RefusalForTime(1) : "Nobody has any armor.", () => CampPicker.ChangeArmor(this, plan), this);
+        }
         yield return new PickEntry("gear", "Take the gear of the dead", _ => !Campaign.Dead().Any() ? "Nobody of the party is dead." : CampPicker.HasGearOfTheDead(this) ? null : "The dead have nothing left on them.", () => CampPicker.GearOfTheDead(this), this);
         yield return new WindowEntry("inventory", "Inventory and stash", () => null, OpenInventoryFromPreCombat, this);
         yield return new WindowEntry("store", "Store", () => null, OpenStoreFromPreCombat, this);

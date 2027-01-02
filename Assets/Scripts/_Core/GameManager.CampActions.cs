@@ -29,6 +29,13 @@ public partial class GameManager
         action.Refusal = PrepareOutOfFight(ctx, choices);
         if (action.Refusal != null)
             return action;
+        if (ctx.Definition.Id == ActionIds.DonArmor)
+        {
+            CampTask change = ArmorTask(action);
+            CampTasks.Start(this, new[] { change }, TimeReason.Gear);
+            action.Refusal = change.Refusal;
+            return action;
+        }
         if (LongCastingRounds(ctx) > 0)
         {
             CampTask task = LongCasting(action, choices);
@@ -55,7 +62,7 @@ public partial class GameManager
     internal string RefusalOutOfFight(ActionContext ctx, CastChoices choices = null)
         => PrepareOutOfFight(ctx, choices)
             ?? RefusalBetweenFights(RoundsNeeded(ctx))
-            ?? InReach(ctx, () => RefusalThisRound(ctx, choices, out _));
+            ?? (ctx.Definition.Id == ActionIds.DonArmor ? null : InReach(ctx, () => RefusalThisRound(ctx, choices, out _)));
 
     /// <summary>The rounds of an action that is no long casting, until it is done or refused.</summary>
     private void PlayRounds(OutOfFightAction action, CastChoices choices)
@@ -114,6 +121,10 @@ public partial class GameManager
         return task;
     }
 
+    /// <summary>One long task that is no catalog action, run by itself: care.</summary>
+    internal OutOfFightAction RunTask(CampTask task, TimeReason reason)
+        => new OutOfFightAction { RoundsTaken = (int)CampTasks.Start(this, new[] { task }, reason), Refusal = task.Refusal };
+
     /// <summary>
     /// Why <paramref name="c"/> can take no action at all, or null: the test that skips a creature's turn in a fight
     /// (ConditionRules.DeniesAllActions: down, asleep, paralyzed, stunned and the others).
@@ -167,6 +178,11 @@ public partial class GameManager
         ctx.Decider = AiActionDecider.Instance;
         if (ctx.Definition.Id == ActionIds.CastSpell)
             return PrepareCast(ctx, choices);
+        if (ctx.Definition.Id == ActionIds.DonArmor)
+        {
+            Legality legal = ctx.Definition.Executor.CanExecute(ctx);
+            return legal.Ok ? null : Sentence(legal.Reason);
+        }
         return ctx.Definition.Id == ActionIds.UseItem ? PrepareItem(ctx, choices) : null;
     }
 
@@ -282,6 +298,8 @@ public partial class GameManager
     /// </summary>
     private int RoundsNeeded(ActionContext ctx)
     {
+        if (ctx.CoreRequest is ArmorChange change)
+            return DonArmorRules.ChangeRounds(WornArmor(ctx.Actor), change);
         int rounds = Mathf.Max(1, LongCastingRounds(ctx));
         bool stored = ctx.Definition.Id == ActionIds.UseItem && ItemUseRules.MustBeInHand(ItemUseRules.KindOf(ctx.Item)) && !ctx.Actor.IsHoldingRetrievedItem(ctx.Item);
         if (!stored)

@@ -76,7 +76,7 @@ Several forks key on controllability (`IsControllable`) where allegiance or the 
 | Stat derivation | Divergent by origin (BAB and base saves shared since 2026-10-08, CRE-004; averaged hit dice and creature HP totals shared since 2026-10-14, CRE-041; elite and nonelite arrays for class levels on creatures, the elite DMG chapter 4 arrangement PCs' NPC counterparts use, since 2026-10-14, CRE-058) | CHR-070, CHR-067, CRE-058 |
 | Equipment-derived stats | Shared | - |
 | Ammo, thrown weapons | Shared since batch 12 steps 14 and 17: every shot spends ammunition and every thrown weapon is dropped by the post-attack hook; since batch 13 step 15 (D8) the next is drawn for free only with Quick Draw, else through the draw entry; the mode is each side's own intent (the PC's selection, the NPC's `AttackIntent.ChooseAiMode`: a melee throwable thrown at a target beyond reach unless it is the last weapon, AI-074 fixed; CMB-096 fixed) | |
-| Equipment changes, pick up | Shared since batch 13 step 15 (D8): draw, sheathe, ready or loose a shield, pick up and drop are catalog entries both sides run (the PC buttons and inventory through `RunPlayerAction`, the AI through `RunAIAction`); armor and worn slots locked in combat for everyone | ITM-095 |
+| Equipment changes, pick up | Shared since batch 13 step 15 (D8): draw, sheathe, ready or loose a shield, pick up and drop are catalog entries both sides run (the PC buttons and inventory through `RunPlayerAction`, the AI through `RunAIAction`); armor and worn slots locked in combat for everyone; outside a fight one way for whoever changes them, `GameManager.ChangeWornItem` (gameplay loop step 34, 2027-01-02) | ITM-095 |
 | Combat end | Shared (2026-10-08) | - |
 
 ## 4. Confirmed divergences (by impact)

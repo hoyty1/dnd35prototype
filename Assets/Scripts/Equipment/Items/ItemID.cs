@@ -214,6 +214,7 @@ namespace DND35e.Identifiers
         GearMapCase = 6019,
         GearParchment = 6020,
         GearSack = 6021,
-        GearThievesTools = 6022
+        GearThievesTools = 6022,
+        GearHealersKit = 6023
     }
 }

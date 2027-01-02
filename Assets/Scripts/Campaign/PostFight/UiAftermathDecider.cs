@@ -50,7 +50,7 @@ public sealed class UiAftermathDecider : IAftermathDecider
                 string who = helper.Stats.CharacterName, whom = patient.Stats.CharacterName;
                 if (helper == patient && !BleedingRules.IsBleeding(helper))
                     continue;
-                int bonus = helper.Stats.GetSkillBonus("Heal"), dc = RecoveryRules.NeedsFirstAid(patient) ? GameManager.FirstAidDc : BleedingRules.HealCheckDc;
+                int dc = HealSkillRules.FirstAidDcFor(patient), bonus = HealSkillRules.BonusAgainst(helper, dc);
                 choices.Add(($"{who}: first aid for {whom} (Heal {bonus:+0;-0;+0} against {dc})", () => AftermathPolicy.FirstAid(helper, patient)));
                 foreach (SpellData cure in AftermathPolicy.CuresOf(helper).GroupBy(s => s.SpellId).Select(g => g.First()))
                     choices.Add(($"{who}: {cure.Name} on {whom}", () => AftermathPolicy.CastCure(helper, cure, patient)));

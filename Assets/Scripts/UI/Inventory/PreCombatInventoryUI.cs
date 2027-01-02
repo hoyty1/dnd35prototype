@@ -1564,6 +1564,7 @@ public class PreCombatInventoryUI : MonoBehaviour
             _equipOrStashEquipButton.onClick.AddListener(() =>
             {
                 Debug.Log($"[EquipPrompt] Equip clicked for {item.Name} (selectedQty={clampedQuantity})");
+                HideEquipOrStashPrompt(); // armor asks its own question here
                 HandleEquipFromInventoryStackClick(stackSlot, item);
 
                 if (clampedQuantity > 1)
@@ -1571,12 +1572,11 @@ public class PreCombatInventoryUI : MonoBehaviour
                     int remainderToStash = clampedQuantity - 1;
                     if (remainderToStash > 0)
                     {
+                        stackSlot.ItemGroup.Instances.Remove(item); // it goes on, or its question is still open
                         Debug.Log($"[EquipPrompt] Moving remainder to stash: {remainderToStash}");
                         TransferStackFromInventoryToStash(stackSlot.Character, stackSlot.ItemGroup, remainderToStash);
                     }
                 }
-
-                HideEquipOrStashPrompt();
             });
         }
 
@@ -1601,8 +1601,73 @@ public class PreCombatInventoryUI : MonoBehaviour
             });
         }
 
+        LabelPrompt("Equip", "Move to Stash", true);
         _equipOrStashPromptRoot.SetActive(true);
         Debug.Log($"[Prompt] Showing equip-or-stash prompt for {item.Name} (qty={clampedQuantity})");
+    }
+
+    private void LabelPrompt(string first, string second, bool firstCanBeChosen)
+    {
+        _equipOrStashEquipButton.GetComponentInChildren<Text>().text = first;
+        _equipOrStashStashButton.GetComponentInChildren<Text>().text = second;
+        _equipOrStashEquipButton.interactable = firstCanBeChosen;
+    }
+
+    // ── What is worn takes its time (GameManager.ChangeWornItem; gameplay loop step 34) ─────────────────────
+
+    /// <summary>The player's answer for the armor that goes on now; null: he has not been asked.</summary>
+    private bool? _inHaste;
+
+    /// <summary>That question is open: a refresh of the window leaves it there.</summary>
+    private bool _askingHow;
+
+    /// <summary>The rounds that the transfer took.</summary>
+    private int _roundsWorn;
+
+    private string TimeTaken => _roundsWorn > 0 ? $" It took {PartyCards.Time(_roundsWorn)}." : "";
+
+    /// <summary>
+    /// Asks how the armor is to be put on, in the ordinary time, with help where somebody is free, or in haste (PHB p.123), and then makes
+    /// the transfer.
+    /// </summary>
+    private void AskHowToPutOn(SlotRef source, SlotRef destination, ItemData item)
+    {
+        HideContextMenu();
+        HideStackQuantityPrompt();
+        CharacterController wearer = destination.Character, helper = GameManager.Instance.FreeHelperOf(wearer);
+        string Time(bool hasty) => PartyCards.Time(DonArmorRules.ChangeRounds(GetInventory(wearer).ArmorRobeSlot, new ArmorChange { Item = item, Helper = helper, Hasty = hasty }));
+        bool properly = !DonArmorRules.HastyOnly(item, helper != null);
+        _equipOrStashPromptText.text = $"{item.FullNameWithEnhancement} for {wearer.Stats.CharacterName}: {(helper != null ? $"{helper.Stats.CharacterName} helps" : "nobody is free to help")}. In haste its bonus and its check penalty are 1 worse until it is put on again.";
+        LabelPrompt(properly ? $"Put on ({Time(false)})" : "Needs a helper", $"In haste ({Time(true)})", properly);
+        void Answer(Button button, bool hasty)
+        {
+            button.onClick.RemoveAllListeners();
+            button.onClick.AddListener(() =>
+            {
+                HideEquipOrStashPrompt();
+                _inHaste = hasty;
+                bool done = TryExecuteTransfer(source, destination, item, out string feedback);
+                _inHaste = null;
+                ShowMessage(feedback, done);
+                RefreshAll();
+            });
+        }
+        Answer(_equipOrStashEquipButton, false);
+        Answer(_equipOrStashStashButton, true);
+        _equipOrStashCancelButton.onClick.RemoveAllListeners();
+        _equipOrStashCancelButton.onClick.AddListener(HideEquipOrStashPrompt);
+        _askingHow = true;
+        _equipOrStashPromptRoot.SetActive(true);
+    }
+
+    /// <summary>Puts <paramref name="item"/> in <paramref name="slot"/> or, null, takes off what is there; on a refusal, <paramref name="refusal"/> says why.</summary>
+    private bool Wear(CharacterController who, EquipSlot slot, ItemData item, out string refusal)
+    {
+        GameManager gm = GameManager.Instance;
+        OutOfFightAction done = gm.ChangeWornItem(who, slot, item, gm.FreeHelperOf(who), _inHaste == true);
+        _roundsWorn += done.RoundsTaken;
+        refusal = done.Refusal;
+        return refusal == null;
     }
 
     private void ShowStackQuantityPrompt(ItemStackGroup stack, Action<int> onConfirm)
@@ -1638,6 +1703,7 @@ public class PreCombatInventoryUI : MonoBehaviour
 
     private void HideEquipOrStashPrompt()
     {
+        _askingHow = false;
         if (_equipOrStashPromptRoot != null)
             _equipOrStashPromptRoot.SetActive(false);
     }
@@ -1778,7 +1844,8 @@ public class PreCombatInventoryUI : MonoBehaviour
 
         _dropTargets.Clear();
         HideContextMenu();
-        HideEquipOrStashPrompt();
+        if (!_askingHow)
+            HideEquipOrStashPrompt();
         HideDragPreview();
 
         ReflowResponsiveLayout();
@@ -2800,9 +2867,9 @@ public class PreCombatInventoryUI : MonoBehaviour
         if (TryExecuteTransfer(source, destination, item, out string feedback))
         {
             Debug.Log($"[Transfer] Success: {item.Name} | {source.Container} -> {destination.Container}");
-            ShowMessage(string.IsNullOrWhiteSpace(validation.Message) ? feedback : validation.Message, true);
+            ShowMessage(string.IsNullOrWhiteSpace(validation.Message) ? feedback : validation.Message + TimeTaken, true);
         }
-        else
+        else if (!_askingHow)
         {
             Debug.LogWarning($"[Transfer] Failed: {item.Name} | {source.Container} -> {destination.Container} | reason={feedback}");
             ShowMessage(string.IsNullOrWhiteSpace(feedback) ? "Transfer failed." : feedback, false);
@@ -2811,7 +2878,27 @@ public class PreCombatInventoryUI : MonoBehaviour
         RefreshAll();
     }
 
+#if UNITY_EDITOR
+    /// <summary>A test's drag and drop: <paramref name="item"/> out of the pack into <paramref name="slot"/>, or, null, what is there into the pack.</summary>
+    internal void Harness_Transfer(CharacterController who, ItemData item, EquipSlot slot)
+    {
+        var worn = new SlotRef { Container = SlotContainerType.Equipment, Character = who, EquipSlot = slot };
+        if (item == null)
+            HandleEquipmentLeftClick(worn, GetInventory(who).GetEquipped(slot));
+        else
+            HandleEquipFromInventoryStackClick(new SlotRef { Container = SlotContainerType.InventoryStack, Character = who, ItemGroup = new ItemStackGroup { Prototype = item, Instances = { item } } }, item);
+    }
+#endif
+
     private bool TryExecuteTransfer(SlotRef source, SlotRef destination, ItemData dragItem, out string feedback)
+    {
+        _roundsWorn = 0;
+        bool done = Transfer(source, destination, dragItem, out feedback);
+        feedback += TimeTaken;
+        return done;
+    }
+
+    private bool Transfer(SlotRef source, SlotRef destination, ItemData dragItem, out string feedback)
     {
         feedback = "";
 
@@ -2834,7 +2921,15 @@ public class PreCombatInventoryUI : MonoBehaviour
             return MoveItemToInventorySlot(source, destination, dragItem, out feedback);
 
         if (destination.Container == SlotContainerType.Equipment)
+        {
+            if (dragItem.IsArmor && _inHaste == null && GameManager.Instance.RefusalBetweenFights(0) == null)
+            {
+                AskHowToPutOn(source, destination, dragItem);
+                feedback = "How is it to be put on?";
+                return false;
+            }
             return MoveItemToEquipmentSlot(source, destination, dragItem, out feedback);
+        }
 
         feedback = "Unsupported destination.";
         return false;
@@ -2926,11 +3021,8 @@ public class PreCombatInventoryUI : MonoBehaviour
                     return false;
                 }
 
-                if (!inv.Unequip(source.EquipSlot))
-                {
-                    feedback = "Cannot unequip item (backpack full).";
+                if (!Wear(source.Character, source.EquipSlot, null, out feedback))
                     return false;
-                }
 
                 int movedIndex = FindFirstIndexOfReference(inv.GeneralSlots, item);
                 if (movedIndex < 0)
@@ -3096,11 +3188,8 @@ public class PreCombatInventoryUI : MonoBehaviour
                 return false;
             }
 
-            if (!sourceInv.Unequip(source.EquipSlot))
-            {
-                feedback = "Cannot unequip item.";
+            if (!Wear(source.Character, source.EquipSlot, null, out feedback))
                 return false;
-            }
 
             int sourceIndex = FindFirstIndexOfReference(sourceInv.GeneralSlots, item);
             if (sourceIndex < 0)
@@ -3177,11 +3266,8 @@ public class PreCombatInventoryUI : MonoBehaviour
 
         if (source.Container == SlotContainerType.Inventory && source.Character == destination.Character)
         {
-            if (!inv.EquipFromInventory(source.InventoryIndex, targetSlot))
-            {
-                feedback = "Cannot equip item into that slot.";
+            if (!Wear(destination.Character, targetSlot, item, out feedback))
                 return false;
-            }
 
             feedback = $"Equipped {item.Name} to {GetEquipSlotLabel(targetSlot)}.";
             return true;
@@ -3201,11 +3287,8 @@ public class PreCombatInventoryUI : MonoBehaviour
             {
                 int localSourceIndex = FindFirstIndexOfReference(inv.GeneralSlots, item);
                 Debug.Log($"[EquipDrop] Same inventory stack equip attempt | item={item.Name} | slot={targetSlot} | index={localSourceIndex}");
-                if (localSourceIndex < 0 || !inv.EquipFromInventory(localSourceIndex, targetSlot))
-                {
-                    feedback = "Cannot equip item into that slot.";
+                if (!Wear(destination.Character, targetSlot, item, out feedback))
                     return false;
-                }
 
                 feedback = $"Equipped {item.Name} to {GetEquipSlotLabel(targetSlot)}.";
                 return true;
@@ -3227,11 +3310,10 @@ public class PreCombatInventoryUI : MonoBehaviour
 
             int sourceIndex = FindFirstIndexOfReference(inv.GeneralSlots, item);
             Debug.Log($"[EquipDrop] Cross inventory stack equip | item={item.Name} | slot={targetSlot} | index={sourceIndex}");
-            if (sourceIndex < 0 || !inv.EquipFromInventory(sourceIndex, targetSlot))
+            if (!Wear(destination.Character, targetSlot, item, out feedback))
             {
                 inv.RemoveItem(item);
                 sourceInv.AddItem(item);
-                feedback = "Cannot equip item into that slot.";
                 return false;
             }
 
@@ -3260,12 +3342,10 @@ public class PreCombatInventoryUI : MonoBehaviour
                 return false;
             }
 
-            int idx = FindFirstIndexOfReference(inv.GeneralSlots, item);
-            if (idx < 0 || !inv.EquipFromInventory(idx, targetSlot))
+            if (!Wear(destination.Character, targetSlot, item, out feedback))
             {
                 inv.RemoveItem(item);
                 _stash.AddItem(item);
-                feedback = "Failed to equip item.";
                 return false;
             }
 
@@ -3281,32 +3361,8 @@ public class PreCombatInventoryUI : MonoBehaviour
                 return false;
             }
 
-            ItemData targetItem = inv.GetEquipped(targetSlot);
-            if (!inv.Unequip(source.EquipSlot))
-            {
-                feedback = "Could not unequip source item.";
+            if (!Wear(destination.Character, targetSlot, item, out feedback))
                 return false;
-            }
-
-            int srcIndex = FindFirstIndexOfReference(inv.GeneralSlots, item);
-            if (srcIndex < 0)
-            {
-                feedback = "Failed to locate source item after unequip.";
-                return false;
-            }
-
-            if (!inv.EquipFromInventory(srcIndex, targetSlot))
-            {
-                feedback = "Could not equip source item to target slot.";
-                return false;
-            }
-
-            if (targetItem != null)
-            {
-                int movedTargetIndex = FindFirstIndexOfReference(inv.GeneralSlots, targetItem);
-                if (movedTargetIndex >= 0 && targetItem.CanEquipIn(source.EquipSlot))
-                    inv.EquipFromInventory(movedTargetIndex, source.EquipSlot);
-            }
 
             feedback = "Swapped equipment slots.";
             return true;
@@ -3577,13 +3633,7 @@ public class PreCombatInventoryUI : MonoBehaviour
         {
             actions.Add((null, "Unequip to Backpack", () =>
             {
-                Inventory inv = GetInventory(slot.Character);
-                if (inv != null && inv.Unequip(slot.EquipSlot))
-                    ShowMessage($"Unequipped {item.Name}.", true);
-                else
-                    ShowMessage("Cannot unequip (backpack full).", false);
-
-                RefreshAll();
+                HandleEquipmentLeftClick(slot, item);
             }));
 
             actions.Add((null, "Move to Stash", () =>

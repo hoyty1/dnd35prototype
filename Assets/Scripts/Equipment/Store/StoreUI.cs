@@ -1954,7 +1954,7 @@ public class StoreUI : MonoBehaviour
         // Add charge info for wands (sell value is proportional to remaining charges)
         string chargeNote = "";
         ItemData repItem = stack.RepresentativeItem;
-        if (repItem != null && repItem.IsWand)
+        if (repItem != null && (repItem.IsWand || HealSkillRules.IsKit(repItem)))
         {
             int curCharges = repItem.Wand != null ? repItem.Wand.CurrentCharges : repItem.CurrentCharges;
             int maxCharges = repItem.Wand != null ? repItem.Wand.MaxCharges : repItem.MaxCharges;

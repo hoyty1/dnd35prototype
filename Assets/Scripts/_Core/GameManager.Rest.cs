@@ -349,7 +349,7 @@ public partial class GameManager
             pc.ActivePoisons.Clear();
     }
 
-    /// <summary>Spells on worn and carried items end, and the gear's bonuses are counted anew.</summary>
+    /// <summary>Spells on worn and carried items end, armor sits as it should after the night without it (DonArmorRules), and the gear's bonuses are counted anew.</summary>
     private static void EndItemSpells(CharacterController pc)
     {
         Inventory inventory = pc.InventoryComp?.CharacterInventory;
@@ -364,6 +364,8 @@ public partial class GameManager
         ClearTemporaryItemSpellEffects(inventory.NeckSlot);
         ClearTemporaryItemSpellEffects(inventory.TorsoSlot);
         ClearTemporaryItemSpellEffects(inventory.ArmorRobeSlot);
+        if (inventory.ArmorRobeSlot != null)
+            inventory.ArmorRobeSlot.DonnedHastily = false;
         ClearTemporaryItemSpellEffects(inventory.WaistSlot);
         ClearTemporaryItemSpellEffects(inventory.BackSlot);
         ClearTemporaryItemSpellEffects(inventory.WristsSlot);

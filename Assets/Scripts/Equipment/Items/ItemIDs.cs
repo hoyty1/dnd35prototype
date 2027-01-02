@@ -304,6 +304,7 @@ namespace DND35e.Identifiers
         public const string RATIONS = "rations";
         public const string SACK = "sack";
         public const string THIEVES_TOOLS = "thieves_tools";
+        public const string HEALERS_KIT = "healers_kit";
         public const string WATERSKIN = "waterskin";
 
         /// <summary>Item id: torch</summary>

@@ -2,12 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-/// <summary>Something between two fights that takes one member more than a round: a long casting, later armor, a preparation or care (gameplay loop step 30).</summary>
+/// <summary>Something between two fights that takes one member more than a round: a long casting, armor, care, later a preparation (gameplay loop step 30).</summary>
 public sealed class CampTask
 {
     public CharacterController Actor;
     /// <summary>Whoever helps is busy as long as the actor is.</summary>
     public CharacterController[] Helpers = Array.Empty<CharacterController>();
+    /// <summary>How many tasks a helper has hands for at once; he never has one of his own beside them.</summary>
+    public int HelperServes = 1;
     public long Rounds;
 
     /// <summary>Why it cannot be begun, or null; it spends nothing. Null: nothing stands in its way.</summary>
@@ -37,17 +39,20 @@ public static class CampTasks
     public static long Start(GameManager gm, IReadOnlyList<CampTask> tasks, TimeReason reason = TimeReason.Action)
     {
         var busy = new HashSet<CharacterController>();
+        var helping = new Dictionary<CharacterController, int>(); // how many more each of them can help
         var begun = new List<CampTask>();
         foreach (CampTask task in tasks)
         {
-            CharacterController taken = task.Hands.FirstOrDefault(busy.Contains);
+            CharacterController taken = task.Hands.FirstOrDefault(c => busy.Contains(c) || (helping.TryGetValue(c, out int more) && (c == task.Actor || more <= 0)));
             task.Refusal = gm.RefusalBetweenFights(task.Rounds)
                 ?? (taken != null ? taken.Stats.CharacterName + " is busy with something else." : null)
                 ?? WhoCannotAct(gm, task)
                 ?? task.Begin?.Invoke();
             if (task.Refusal != null)
                 continue;
-            busy.UnionWith(task.Hands);
+            busy.Add(task.Actor);
+            foreach (CharacterController helper in task.Helpers)
+                helping[helper] = Math.Min(helping.TryGetValue(helper, out int more) ? more : int.MaxValue, task.HelperServes) - 1;
             begun.Add(task);
         }
 

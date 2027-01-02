@@ -220,6 +220,12 @@ public sealed class CampUI : MonoBehaviour
             return;
         }
         OutOfFightAction done = pick.Do();
+        if (done == null)
+        {
+            _levels.RemoveRange(1, _levels.Count - 1); // only a plan, for somebody else may join in
+            Show();
+            return;
+        }
         string took = done.RoundsTaken > 0 ? "It took " + PartyCards.Time(done.RoundsTaken) + "." : "It took no time.";
         _message.text = done.Refusal == null ? took : done.RoundsTaken > 0 ? done.Refusal + " " + took : done.Refusal;
         while (_levels.Count > 2)

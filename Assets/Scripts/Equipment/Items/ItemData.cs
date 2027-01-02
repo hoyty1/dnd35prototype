@@ -109,6 +109,12 @@ public enum DamageModifierType
 }
 
 /// <summary>
+/// The rows of PHB Table 7-7 (p.123), how long an armor takes to put on (<see cref="DonArmorRules"/>): padded, leather, hide, studded
+/// leather and chain shirt; breastplate, scale, chain, banded and splint mail; half-plate and full plate. None: no body armor.
+/// </summary>
+public enum ArmorDonGroup { None, Light, Mail, Plate }
+
+/// <summary>
 /// Armor weight category from D&D 3.5 PHB.
 /// </summary>
 public enum ArmorCategory
@@ -293,6 +299,13 @@ public class ItemData
     public int ArmorBonus;          // AC bonus when equipped as armor
     public int ShieldBonus;         // AC bonus when equipped as shield
     public ArmorCategory ArmorCat;  // Light, Medium, Heavy, Shield
+    /// <summary>Its row of PHB Table 7-7 (p.123): how long it takes to put on and off (<see cref="DonArmorRules"/>).</summary>
+    public ArmorDonGroup DonGroup;
+    /// <summary>
+    /// Worn armor that was put on in haste (PHB p.123): its armor bonus and its check penalty are each 1 worse until it is taken off or
+    /// put on again in the ordinary time. Set by GameManager.ArmorTask's executor alone; <see cref="Inventory"/> clears it with the slot.
+    /// </summary>
+    public bool DonnedHastily;
     public ArmorMaterialType ArmorMaterial = ArmorMaterialType.Unknown;
     public int MaxDexBonus;         // Maximum DEX bonus to AC while wearing (-1 = no limit)
     public int ArmorCheckPenalty;   // Penalty to STR/DEX skills (stored as positive, applied as negative)
@@ -1582,7 +1595,7 @@ public class ItemData
 
     public int GetTotalArmorBonus()
     {
-        return Mathf.Max(0, ArmorBonus) + (IsArmor ? ClampedEnhancementBonus : 0);
+        return Mathf.Max(0, Mathf.Max(0, ArmorBonus) + (IsArmor ? ClampedEnhancementBonus : 0) - (DonnedHastily ? 1 : 0));
     }
 
     public int GetTotalShieldBonus()
@@ -1727,7 +1740,7 @@ public class ItemData
     /// Effective armor check penalty after masterwork and material reductions.
     /// Minimum 0 (ACP cannot become a bonus).
     /// </summary>
-    public int EffectiveArmorCheckPenalty => Mathf.Max(0, ArmorCheckPenalty - TotalACPReduction);
+    public int EffectiveArmorCheckPenalty => Mathf.Max(0, ArmorCheckPenalty - TotalACPReduction) + (DonnedHastily ? 1 : 0);
 
     /// <summary>
     /// Effective Max Dex Bonus after material increases (mithral +2).
@@ -2269,6 +2282,8 @@ public class ItemData
             if (effMaxDex >= 0) stats += $"\nMax Dex: +{effMaxDex}";
             if (effACP > 0) stats += $" | Check: -{effACP}";
             if (effASF > 0) stats += $"\nSpell Fail: {effASF}%";
+            if (DonnedHastily)
+                stats += "\nPut on in haste: bonus and check penalty 1 worse";
             // Show material/masterwork notes
             if (IsMasterwork && MasterworkACPReduction > 0)
                 stats += "\n✦ Masterwork (-1 ACP)";
@@ -3100,6 +3115,9 @@ public class ItemData
                 : $"{WeightLbs:0.##} lbs";
             stats = string.IsNullOrEmpty(stats) ? $"Weight: {weightLabel}" : $"{stats}\nWeight: {weightLabel}";
         }
+
+        if (HealSkillRules.IsKit(this))
+            stats += $"\nUses left: {CurrentCharges}";
 
         // Stack info for stackable consumables
         if (IsStackable && MaxStackSize > 1)

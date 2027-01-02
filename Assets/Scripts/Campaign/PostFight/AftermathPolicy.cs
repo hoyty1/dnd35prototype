@@ -35,7 +35,7 @@ public sealed class AftermathPolicy : IAftermathDecider
         if (RoundsToLive(patient) <= 2 && patient.IsUnconscious && !Helpers(round, patient).Any(h => CuresOf(h).Any())
             && CureByPotion(Helpers(round, patient), patient, ctx => round.Act(ctx)) && !AftermathRound.NeedsHelp(patient))
             return;
-        foreach (CharacterController helper in Helpers(round, patient).OrderByDescending(h => h.Stats.GetSkillBonus("Heal")))
+        foreach (CharacterController helper in Helpers(round, patient).OrderByDescending(h => HealSkillRules.BonusAgainst(h, HealSkillRules.FirstAidDcFor(patient))))
         {
             if (!AftermathRound.NeedsHelp(patient))
                 return;

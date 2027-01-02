@@ -582,7 +582,7 @@ public class InventoryUI : MonoBehaviour
 
         // In combat both go through the catalog's equipment entries at their RAW costs (GameManager.TryInventoryEquip and
         // TryInventoryUnequip; batch 13 step 15, owner question Q5's default, ITM-069): draw, sheathe, ready or loose a
-        // shield; armor and the other worn slots are locked (ITM-095). Outside combat they change at once.
+        // shield; armor and the other worn slots are locked (ITM-095). Outside combat they take their time.
         GameManager gm = GameManager.Instance;
         if (_hasSelection && _selectedGeneralSlot >= 0)
         {

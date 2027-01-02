@@ -115,7 +115,8 @@ namespace DND35e.Identifiers
             { ItemID.GearMapCase, ItemIDs.MAP_CASE },
             { ItemID.GearParchment, ItemIDs.PARCHMENT },
             { ItemID.GearSack, ItemIDs.SACK },
-            { ItemID.GearThievesTools, ItemIDs.THIEVES_TOOLS }
+            { ItemID.GearThievesTools, ItemIDs.THIEVES_TOOLS },
+            { ItemID.GearHealersKit, ItemIDs.HEALERS_KIT }
         };
 
         private static readonly Dictionary<string, ItemID> StringToItemId = new Dictionary<string, ItemID>(StringComparer.OrdinalIgnoreCase);

@@ -15,7 +15,7 @@ public sealed class CampPick
     public string Refusal;
     /// <summary>The rows it leads to; null for an action.</summary>
     public Func<List<CampPick>> Next;
-    /// <summary>Takes the action.</summary>
+    /// <summary>Takes the action; null when it was only written down for later.</summary>
     public Func<OutOfFightAction> Do;
 }
 
@@ -40,6 +40,19 @@ public static class CampPicker
 
     public static List<CampPick> Tend(GameManager gm) => Who(gm, _ => "can help nobody.", CareOf);
 
+    /// <summary>A morning's work, for a patient must have rested for eight hours (DMG p.293): who can, whom, and whether he takes 10 or rolls (PHB p.65).</summary>
+    public static List<CampPick> Treat(GameManager gm) => Who(gm, _ => "cannot make a Heal check.", (_, healer) => !healer.Stats.CanAttemptSkill("Heal") ? new List<CampPick>()
+        : Ill(gm).SelectMany(c => new[] { false, true }.Select(roll => new CampPick
+        {
+            Label = $"{c.Stats.CharacterName}: {string.Join(", ", HealSkillRules.Treatable(c).Select(d => d.DiseaseData.Name))}, {(roll ? "rolling the die" : "taking 10")}",
+            Refusal = gm.RefusalBetweenFights(HealSkillRules.DiseaseRounds),
+            Do = () => gm.RunTask(HealSkillRules.DiseaseTask(healer, c, roll), TimeReason.Care)
+        })).ToList());
+
+    private static List<CharacterController> Ill(GameManager gm) => Living(gm).Where(c => HealSkillRules.Treatable(c).Any()).ToList();
+
+    public static bool IsAnybodyIll(GameManager gm) => Ill(gm).Count > 0;
+
     public static bool HasGearOfTheDead(GameManager gm) => gm.Campaign.Dead().Any(m => gm.GearOf(m).Count > 0);
 
     /// <summary>A row for each dead member who still has something: all he has on him goes into the stash, and it takes no time.</summary>
@@ -54,6 +67,97 @@ public static class CampPicker
                 return new OutOfFightAction();
             }
         }).ToList();
+
+    // ── Armor ───────────────────────────────────────────────────────────
+
+    /// <summary>Somebody wears armor or has one with him.</summary>
+    public static bool HasArmor(GameManager gm) => gm.MembersOnField().Exists(c => ArmorOf(c).Any());
+
+    private static IEnumerable<ItemData> ArmorOf(CharacterController c)
+    {
+        Inventory inv = EquipmentActionRules.InventoryOf(c);
+        return inv == null ? Enumerable.Empty<ItemData>() : inv.GeneralSlots.Append(inv.ArmorRobeSlot).Where(i => DonArmorRules.Group(i) != ArmorDonGroup.None);
+    }
+
+    /// <summary>
+    /// Several members can change their armor at once: each row writes one change into <paramref name="plan"/>, and the first row begins
+    /// them together. Whoever changes nothing helps, where help is of use (DonArmorRules.AssignHelpers).
+    /// </summary>
+    public static List<CampPick> ChangeArmor(GameManager gm, Dictionary<CharacterController, ArmorChange> plan)
+    {
+        List<CampPick> rows = Who(gm, _ => "has no armor.", (_, c) => ArmorRows(gm, c, plan));
+        List<(CharacterController Actor, ArmorChange Change)> changes = plan.Select(e => (e.Key, e.Value)).ToList();
+        DonArmorRules.AssignHelpers(changes, gm.FreeHelpers());
+        // Who was chosen later may have been the other's only help, so the plan is asked as a whole.
+        string WhyNot(CharacterController c, ArmorChange change) => gm.WhyCannotChoose(c) ?? DonArmorRules.Refusal(c, change);
+        foreach ((CampPick row, CharacterController c) in rows.Zip(gm.MembersOnField(), (row, c) => (row, c)))
+            row.Note = plan.TryGetValue(c, out ArmorChange planned) ? "Will " + Words(c, planned) + (WhyNot(c, planned) is string why ? $", but {why}" : "")
+                : WornArmorOf(c) is ItemData worn ? "Wears " + NameOf(worn) : row.Note;
+        if (plan.Count == 0)
+            return rows;
+
+        int longest = changes.Max(c => DonArmorRules.ChangeRounds(EquipmentActionRules.InventoryOf(c.Actor).ArmorRobeSlot, c.Change));
+        rows.Insert(0, new CampPick
+        {
+            Label = $"Begin: {string.Join(", ", changes.Select(c => c.Actor.Stats.CharacterName))} ({PartyCards.Time(longest)})",
+            Note = string.Join("; ", changes.Where(c => c.Change.Helper != null).Select(c => $"{c.Change.Helper.Stats.CharacterName} helps {c.Actor.Stats.CharacterName}")),
+            Refusal = changes.Where(c => WhyNot(c.Actor, c.Change) != null).Select(c => $"{c.Actor.Stats.CharacterName}: {WhyNot(c.Actor, c.Change)}.").FirstOrDefault()
+                ?? gm.RefusalBetweenFights(longest),
+            Do = () =>
+            {
+                plan.Clear();
+                List<OutOfFightAction> done = gm.ChangeArmorTogether(changes);
+                string refused = string.Join(" ", done.Where(a => a.Refusal != null).Select(a => a.Refusal));
+                return new OutOfFightAction { RoundsTaken = done.Max(a => a.RoundsTaken), Refusal = refused.Length > 0 ? refused : null };
+            }
+        });
+        return rows;
+    }
+
+    private static ItemData WornArmorOf(CharacterController c) => EquipmentActionRules.InventoryOf(c)?.ArmorRobeSlot is ItemData item && item.IsArmor ? item : null;
+
+    private static string NameOf(ItemData armor) => armor.Name + (armor.DonnedHastily ? ", put on in haste" : "");
+
+    private static string Words(CharacterController c, ArmorChange change)
+        => change.Item == null ? "take " + WornArmorOf(c)?.Name + " off" : $"put {change.Item.Name} on" + (change.Hasty ? " in haste" : "");
+
+    private static List<CampPick> ArmorRows(GameManager gm, CharacterController c, Dictionary<CharacterController, ArmorChange> plan)
+    {
+        ItemData worn = WornArmorOf(c);
+        CampPick Row(ItemData item, bool hasty)
+        {
+            var change = new ArmorChange { Item = item, Hasty = hasty };
+            int alone = DonArmorRules.ChangeRounds(EquipmentActionRules.InventoryOf(c).ArmorRobeSlot, change);
+            change.Helper = gm.FreeHelpers().FirstOrDefault(h => h != c && !plan.ContainsKey(h));
+            int helped = DonArmorRules.ChangeRounds(EquipmentActionRules.InventoryOf(c).ArmorRobeSlot, change);
+            string refusal = gm.RefusalOutOfFight(GameManager.ArmorContext(c, change));
+            string words = Words(c, change);
+            bool neverAlone = item != null && !hasty && DonArmorRules.NeedsHelper(item);
+            return new CampPick
+            {
+                Label = char.ToUpperInvariant(words[0]) + words.Substring(1) + $" ({(neverAlone ? PartyCards.Time(helped) + " with help" : PartyCards.Time(alone) + (helped < alone ? $", {PartyCards.Time(helped)} with help" : ""))})",
+                Note = hasty ? "Its armor bonus and check penalty are 1 worse until it is put on again in the ordinary time." : null,
+                Refusal = refusal,
+                Do = () =>
+                {
+                    plan[c] = change;
+                    return null;
+                }
+            };
+        }
+        var rows = new List<CampPick>();
+        if (plan.ContainsKey(c))
+            rows.Add(new CampPick { Label = "Leave it as it is", Do = () => { plan.Remove(c); return null; } });
+        foreach (ItemData item in ArmorOf(c).Where(i => i != worn || i.DonnedHastily))
+        {
+            rows.Add(Row(item, false));
+            if (item != worn)
+                rows.Add(Row(item, true));
+        }
+        if (worn != null)
+            rows.Add(Row(null, false));
+        return rows;
+    }
 
     // ── Who ─────────────────────────────────────────────────────────────
 
@@ -252,8 +356,8 @@ public static class CampPicker
         if (inNeed.Count > 0)
             rows.Add(new CampPick
             {
-                Label = $"First aid (Heal {helper.Stats.GetSkillBonus("Heal"):+0;-0;+0})",
-                Next = () => inNeed.Select(c => Deed(gm, $"{Describe(c)}, against {(RecoveryRules.NeedsFirstAid(c) ? GameManager.FirstAidDc : BleedingRules.HealCheckDc)}",
+                Label = $"First aid (Heal {inNeed.Max(c => HealSkillRules.BonusAgainst(helper, HealSkillRules.FirstAidDcFor(c))):+0;-0;+0})",
+                Next = () => inNeed.Select(c => Deed(gm, $"{Describe(c)}, against {HealSkillRules.FirstAidDcFor(c)}",
                     () => AftermathPolicy.FirstAid(helper, c))).ToList()
             });
         int pool = LayOnHandsRules.RemainingPool(helper.Stats);

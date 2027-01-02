@@ -59,6 +59,10 @@ public static class CampUiTests
                     TestItems(gm, party);
                     TestItemsOfOneName(gm, party);
                     TestTend(gm, party);
+                    TestArmor(gm, party);
+                    TestArmorInTheInventory(gm, party);
+                    TestSheetAfterTheFight(gm, party);
+                    TestDisease(gm, party);
                     TestTooLong(gm, party);
                     TestPreparing(gm, party);
                     TestCards(gm, party);
@@ -406,6 +410,114 @@ public static class CampUiTests
             Pick(gm, Name(fighter));
         }
         Assert(tries > 0 && (fighter.IsDead || fighter.Stats.StabilizedWithHelp), "The cleric gives first aid, each try a round", $"({tries} tries, {fighter.CurrentHPState} at {fighter.Stats.CurrentHP})");
+    }
+
+    /// <summary>Two members change their armor at once: one in plate with help, the other in haste (gameplay loop step 34).</summary>
+    private static void TestArmor(GameManager gm, CharacterController[] party)
+    {
+        NewBreak(gm);
+        CharacterController fighter = party[0], rogue = party[1];
+        fighter.InventoryComp.CharacterInventory.Unequip(EquipSlot.Armor);
+        rogue.InventoryComp.CharacterInventory.Unequip(EquipSlot.Armor);
+        ItemData plate = CampActionTests.Give(fighter, ItemIDs.FULL_PLATE), mail = CampActionTests.Give(rogue, ItemIDs.CHAINMAIL);
+        gm.CampUI.Show();
+        long before = Now(gm);
+        Click(gm, "Camp_armor");
+        Pick(gm, Name(fighter));
+        Assert(Rows(gm).Any(r => r.StartsWith("Put Full Plate on (4 min with help)", StringComparison.Ordinal)) && Rows(gm).Any(r => r.StartsWith("Put Full Plate on in haste (4 min, 2 min with help)", StringComparison.Ordinal)),
+            "Each armor in the pack has two rows, with their times", All(gm));
+        Pick(gm, "Put Full Plate on (4");
+        Assert(TextOf(gm, "CampPickTitle") == "Change armor" && Rows(gm)[0].StartsWith($"Begin: {Name(fighter)} (4 min)", StringComparison.Ordinal) && Rows(gm)[0].Contains("helps " + Name(fighter)) && Now(gm) == before,
+            "It is only written down, and somebody will help him", All(gm));
+        Pick(gm, Name(rogue));
+        Pick(gm, "Put Chainmail on in haste (1 min)");
+        Assert(Rows(gm)[0].StartsWith($"Begin: {Name(fighter)}, {Name(rogue)} (4 min)", StringComparison.Ordinal) && Rows(gm)[2].Contains("Will put Chainmail on in haste"), "The rogue joins in", All(gm));
+        Pick(gm, "Begin");
+        Assert(plate == fighter.InventoryComp.CharacterInventory.ArmorRobeSlot && !plate.DonnedHastily && mail.DonnedHastily && Now(gm) == before + 4 * Minute && TextOf(gm, "CampMessage") == "It took 4 min." && !Rows(gm)[0].StartsWith("Begin", StringComparison.Ordinal),
+            "Both are done in the time of the longer one", TextOf(gm, "CampMessage") + $" {Now(gm) - before} rounds; " + All(gm));
+        Assert(Rows(gm)[1].Contains("Wears Chainmail, put on in haste"), "and the list says who sits badly in his", All(gm));
+        // The fighter plans plate in the ordinary time, and then his only helper plans a change of her own.
+        foreach (CharacterController c in new[] { rogue, party[3] })
+            c.Stats.CurrentHP = -3;
+        foreach (CharacterController c in new[] { rogue, party[3] })
+            c.Stabilize("a friend");
+        CharacterController cleric = party[2];
+        fighter.InventoryComp.CharacterInventory.Unequip(EquipSlot.Armor);
+        cleric.InventoryComp.CharacterInventory.Unequip(EquipSlot.Armor);
+        ItemData leather = CampActionTests.Give(cleric, ItemIDs.LEATHER_ARMOR);
+        before = Now(gm);
+        gm.CampUI.Show();
+        Pick(gm, Name(fighter));
+        Pick(gm, "Put Full Plate on (4");
+        Pick(gm, Name(cleric));
+        Pick(gm, "Put " + leather.Name + " on (1");
+        Assert(Rows(gm)[0].StartsWith("(Begin: ", StringComparison.Ordinal) && Rows(gm)[0].Contains(Name(fighter) + ": Full Plate goes on properly only with somebody's help") && Rows(gm)[1].Contains("Will put Full Plate on, but"),
+            "Without a helper left the plan cannot begin, and says whose change is in the way", All(gm));
+        Assert(Now(gm) == before && fighter.InventoryComp.CharacterInventory.ArmorRobeSlot == null && cleric.InventoryComp.CharacterInventory.ArmorRobeSlot == null, "and nothing of it is done");
+        Pick(gm, Name(fighter));
+        Pick(gm, "Put Full Plate on in haste");
+        Pick(gm, "Begin");
+        Assert(plate == fighter.InventoryComp.CharacterInventory.ArmorRobeSlot && plate.DonnedHastily && leather == cleric.InventoryComp.CharacterInventory.ArmorRobeSlot && Now(gm) == before + 4 * Minute,
+            "In haste it goes on beside hers", $"{Now(gm) - before} rounds; " + All(gm));
+        cleric.Stats.CurrentHP = -3;
+        cleric.Stabilize("a friend");
+        fighter.InventoryComp.CharacterInventory.Unequip(EquipSlot.Armor);
+        gm.CampUI.Show();
+        Pick(gm, Name(fighter));
+        Assert(Rows(gm).Any(r => r.StartsWith("(Put Full Plate on (4 min with help)", StringComparison.Ordinal)) && Rows(gm).Any(r => r.StartsWith("Put Full Plate on in haste (4 min)", StringComparison.Ordinal)),
+            "With nobody to help, plate can be put on in haste only", All(gm));
+    }
+
+    /// <summary>The inventory window asks for the armor how, and for the rest takes its round.</summary>
+    private static void TestArmorInTheInventory(GameManager gm, CharacterController[] party)
+    {
+        NewBreak(gm);
+        CharacterController fighter = party[0];
+        global::Inventory pack = fighter.InventoryComp.CharacterInventory;
+        ItemData worn = pack.ArmorRobeSlot, plate = CampActionTests.Give(fighter, ItemIDs.FULL_PLATE);
+        long before = Now(gm);
+        Click(gm, "Camp_inventory");
+        gm.PreCombatInventoryUI.Harness_Transfer(fighter, plate, EquipSlot.Armor);
+        List<string> asked = Shown(gm).Where(b => b.name == "EquipButton" || b.name == "StashButton").Select(Words).ToList();
+        Assert(asked.Count == 2 && asked[0].StartsWith("Put on (", StringComparison.Ordinal) && asked[1].StartsWith("In haste (", StringComparison.Ordinal) && pack.ArmorRobeSlot == worn && Now(gm) == before, "The window asks how, and nothing has happened yet", string.Join(", ", asked));
+        Click(gm, "CancelButton");
+        Assert(pack.ArmorRobeSlot == worn && !Shown(gm).Any(b => b.name == "EquipButton"), "Cancel leaves it as it is");
+        gm.PreCombatInventoryUI.Harness_Transfer(fighter, plate, EquipSlot.Armor);
+        Click(gm, "StashButton");
+        long inHaste = Now(gm) - before;
+        Assert(pack.ArmorRobeSlot == plate && plate.DonnedHastily && inHaste == (worn != null ? DonArmorRules.RemoveRounds(worn, true) : 0) + 2 * Minute, "In haste, with a friend's help", $"{inHaste} rounds");
+        ItemData sword = pack.RightHandSlot;
+        before = Now(gm);
+        gm.PreCombatInventoryUI.Harness_Transfer(fighter, null, EquipSlot.RightHand);
+        Assert(sword != null && pack.RightHandSlot == null && pack.Holds(sword) && Now(gm) == before + 1, "A weapon put away costs its round", $"{Now(gm) - before} rounds");
+        Click(gm, "CloseButton");
+    }
+
+    /// <summary>The character sheet, left open during the last attack, is shut before the minute after the fight.</summary>
+    private static void TestSheetAfterTheFight(GameManager gm, CharacterController[] party)
+    {
+        NewCampaign(gm);
+        Click(gm, "CampGoOn");
+        gm.CharacterSheetUI.Open(party[0]);
+        bool open = gm.CharacterSheetUI.IsOpen;
+        WinFight(gm);
+        Assert(open && !gm.CharacterSheetUI.IsOpen, "The won fight shuts the character sheet");
+    }
+
+    private static void TestDisease(GameManager gm, CharacterController[] party)
+    {
+        NewCampaign(gm);
+        CharacterController fighter = party[0], cleric = party[2];
+        Assert(Entry(gm, "treat").Contains("Nobody has a disease"), "On a morning nobody is ill", Entry(gm, "treat"));
+        var fever = new ActiveDisease(DiseaseDatabase.GetDisease(DiseaseType.FilthFever)) { IsIncubating = false, DaysUntilActive = 0 };
+        fighter.ActiveDiseases.Add(fever);
+        gm.CampUI.Show();
+        Click(gm, "Camp_treat");
+        Pick(gm, Name(cleric));
+        Assert(Rows(gm).Count == 2 && Rows(gm)[0].EndsWith("taking 10", StringComparison.Ordinal) && Rows(gm)[1].EndsWith("rolling the die", StringComparison.Ordinal), "The healer takes 10 or rolls", All(gm));
+        Pick(gm, Name(fighter));
+        Assert(fever.Treated && TextOf(gm, "CampMessage") == "It took 10 min.", "The cleric treats the fighter's fever for ten minutes", TextOf(gm, "CampMessage") + "; " + All(gm));
+        fighter.ActiveDiseases.Clear();
     }
 
     private static void TestTooLong(GameManager gm, CharacterController[] party)

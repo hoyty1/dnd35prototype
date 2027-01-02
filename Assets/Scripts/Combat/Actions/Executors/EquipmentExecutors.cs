@@ -239,3 +239,45 @@ public sealed class DropItemActionExecutor : IActionExecutor
         yield return gm.ActionCore_DropItem(ctx.Actor, ctx.Item, ctx.Variant, o);
     }
 }
+
+/// <summary>
+/// Put on or take off armor (status New; gameplay loop step 34, ITM-095), outside a fight only: in one the worn slots are locked. The
+/// context's <see cref="ActionContext.CoreRequest"/> is the <see cref="ArmorChange"/>. GameManager.ArmorTask passes the time first
+/// (DonArmorRules, PHB p.123) and runs this at its end, so an interrupted change leaves everything as it was.
+/// </summary>
+public sealed class DonArmorActionExecutor : IActionExecutor
+{
+    public Legality CanStart(CharacterController actor)
+    {
+        Legality alive = ExecutorUtil.Alive(actor);
+        if (!alive.Ok)
+            return alive;
+        GameManager gm = ExecutorUtil.Gm;
+        if (gm == null)
+            return Legality.Refused(LegalityBar.Other, "no game");
+        return gm.IsCombatEncounterRunning() ? Legality.Refused(LegalityBar.Other, EquipmentActionRules.WornSlotLockedReason(EquipSlot.ArmorRobe, null)) : Legality.Allowed();
+    }
+
+    public Legality CanExecute(ActionContext ctx)
+    {
+        if (ctx == null)
+            return Legality.Refused(LegalityBar.Other, "no context");
+        Legality start = CanStart(ctx.Actor);
+        if (!start.Ok)
+            return start;
+        string refusal = DonArmorRules.Refusal(ctx.Actor, ctx.CoreRequest as ArmorChange);
+        return refusal == null ? Legality.Allowed() : Legality.Refused(LegalityBar.Equipment, refusal);
+    }
+
+    public IEnumerator Execute(ActionContext ctx, ActionOutcome o)
+    {
+        Legality legal = CanExecute(ctx);
+        if (legal.Ok && !ExecutorUtil.Gm.PutOnArmor(ctx.Actor, (ArmorChange)ctx.CoreRequest))
+            legal = Legality.Refused(LegalityBar.Equipment, "the armor cannot be changed");
+        if (legal.Ok)
+            o.Performed = true;
+        else
+            o.Refuse(legal);
+        yield break;
+    }
+}

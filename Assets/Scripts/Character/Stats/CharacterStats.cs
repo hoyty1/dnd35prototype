@@ -8024,6 +8024,19 @@ public class CharacterStats
     }
 
     /// <summary>
+    /// A check with this skill when the creature takes 10 (PHB p.65): allowed when nothing threatens or distracts it, which the caller
+    /// knows. -1 where <see cref="RollSkillCheck"/> can make no check either.
+    /// </summary>
+    public int TakeTen(string skillName)
+    {
+        if (!TryGetAttemptableSkill(skillName, out Skill skill))
+            return -1;
+        bool deaf = HasNormalizedCondition(CombatConditionType.Deafened) && string.Equals(skill.SkillName, "Listen", System.StringComparison.OrdinalIgnoreCase);
+        bool blind = ReliesOnSight(skill.SkillName) && (HasNormalizedCondition(CombatConditionType.Blinded) || IsInEffectBlinded || OtherSenses.LacksSight(OwnerCharacter));
+        return deaf || blind ? -1 : 10 + SkillCheckModifier(skill, false, out _);
+    }
+
+    /// <summary>
     /// Get the ability modifier that applies to a skill based on its key ability.
     /// </summary>
     public int GetAbilityModForSkill(Skill skill)

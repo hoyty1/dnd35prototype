@@ -5872,6 +5872,7 @@ public class CharacterController : MonoBehaviour
         if (Stats != null)
             Stats.StabilizedWithHelp = Stats.NaturalHealingStarted = false; // gameplay loop step 31 (CRE-046)
         WakingRollRounds = 0;
+        LongTermCareDay = 0; // gameplay loop step 34 (CRE-046)
         RunTracker.Clear(); // combat basics step 13 (CMB-202, CRE-046)
         ActiveTumble = null; // combat basics step 14 (CMB-027, CRE-046)
         Hiding = null; // batch 17 step 10 (CRE-046)
@@ -6306,8 +6307,16 @@ public class CharacterController : MonoBehaviour
             // The one save roll (SaveRollRules, D13; SPL-018).
             SaveRoll save = SaveRollRules.Roll(Stats, SavingThrowType.Fortitude, dc, SaveContext.Disease(active.DiseaseData.Name), "Disease daily Fort save");
             bool success = save.Succeeded;
+            // A healer's treatment stands in for the save if it is higher (PHB p.76; HealSkillRules.TreatDisease), and for this one only.
+            bool healed = active.Treated && active.HealCheck > save.Total && active.HealCheck >= dc;
+            active.Treated = false;
 
             LogAbilityScoreMessage($"🦠 Daily save vs {active.DiseaseData.Name}:{PartyLog.Save(this, $"d20({save.Roll}) + {save.Modifier} = ", save.Total, save.NaturalSuffix)} vs DC {dc} {SaveRollRules.Outcome(save)}");
+            if (healed && !success)
+            {
+                success = true;
+                LogAbilityScoreMessage($"🩹 The healer's check of {active.HealCheck} counts in its place.");
+            }
 
             if (success)
             {
@@ -7036,6 +7045,9 @@ public class CharacterController : MonoBehaviour
     /// <see cref="RecoveryRules.TickRound"/> counts them; in any other state the number means nothing.
     /// </summary>
     internal int WakingRollRounds;
+
+    /// <summary>The campaign's day on which a healer cared for this creature for eight hours (<see cref="HealSkillRules.CareTask"/>); 0: none yet.</summary>
+    internal int LongTermCareDay;
 
     /// <summary>True while the hit point is lost that an untended creature loses by the hour or the day (<see cref="LoseHitPointAlone"/>).</summary>
     private bool _losesHitPointAlone;

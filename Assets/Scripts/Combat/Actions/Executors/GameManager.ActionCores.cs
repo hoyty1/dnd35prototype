@@ -676,13 +676,14 @@ public partial class GameManager
             UpdateAllStatsUI();
             yield break;
         }
-        int total = actor.Stats.RollSkillCheck("Heal", FirstAidCheckContext);
+        int total = HealSkillRules.Check(actor, HealSkillRules.FirstAidDcFor(patient), false, FirstAidCheckContext, out bool withKit);
+        string heal = $"Heal {total}{(withKit ? " with the healer's kit" : "")}";
         bool stopsBleeding = bleeding && total >= BleedingRules.HealCheckDc;
         if (!dying)
         {
             CombatUI?.ShowCombatLog(stopsBleeding
-                ? CombatLogHelper.Success("🩹", $"{PartyLog.Who(actor, actorName)} tends {(patient == actor ? "its own" : patientName + "'s")} bleeding wound: Heal {total} vs DC {BleedingRules.HealCheckDc}, success.")
-                : CombatLogHelper.Failure("🩹", $"{PartyLog.Who(actor, actorName)} tends {(patient == actor ? "its own" : patientName + "'s")} bleeding wound: Heal {total} vs DC {BleedingRules.HealCheckDc}, failure; it still bleeds."));
+                ? CombatLogHelper.Success("🩹", $"{PartyLog.Who(actor, actorName)} tends {(patient == actor ? "its own" : patientName + "'s")} bleeding wound: {heal} vs DC {BleedingRules.HealCheckDc}, success.")
+                : CombatLogHelper.Failure("🩹", $"{PartyLog.Who(actor, actorName)} tends {(patient == actor ? "its own" : patientName + "'s")} bleeding wound: {heal} vs DC {BleedingRules.HealCheckDc}, failure; it still bleeds."));
             if (stopsBleeding)
                 BleedingRules.Stop(patient, "first aid");
             o.CoreOutcome = stopsBleeding;
@@ -692,12 +693,12 @@ public partial class GameManager
         bool stabilized = total >= FirstAidDc;
         if (stabilized)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Success("🩹", $"{PartyLog.Who(actor, actorName)} gives first aid to {PartyLog.Who(patient, patientName)}: Heal {total} vs DC {FirstAidDc}, success."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Success("🩹", $"{PartyLog.Who(actor, actorName)} gives first aid to {PartyLog.Who(patient, patientName)}: {heal} vs DC {FirstAidDc}, success."));
             patient.Stabilize(actorName + "'s first aid");
         }
         else
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Failure("🩹", $"{PartyLog.Who(actor, actorName)} gives first aid to {PartyLog.Who(patient, patientName)}: Heal {total} vs DC {FirstAidDc}, failure; {PartyLog.Who(patient, patientName)} is still {(patient.CurrentHPState == HPState.Dying ? "dying" : "in danger")}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Failure("🩹", $"{PartyLog.Who(actor, actorName)} gives first aid to {PartyLog.Who(patient, patientName)}: {heal} vs DC {FirstAidDc}, failure; {PartyLog.Who(patient, patientName)} is still {(patient.CurrentHPState == HPState.Dying ? "dying" : "in danger")}."));
         }
         if (stopsBleeding)
             BleedingRules.Stop(patient, "first aid");

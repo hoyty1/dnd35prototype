@@ -111,7 +111,7 @@ public static class CampActionTests
     }
 
     /// <summary>Runs <paramref name="test"/> with the heroes as the whole party and its members, on their start squares, at 7:00 of a skirmish.</summary>
-    private static void With(GameManager gm, Action<CharacterController[]> test, params (string Class, int Level)[] heroes)
+    internal static void With(GameManager gm, Action<CharacterController[]> test, params (string Class, int Level)[] heroes)
         => gm.Harness_KeepSession(() =>
         {
             CharacterController[] party = heroes.Select((h, i) => Make(h.Class + i, h.Class, h.Level)).ToArray();
@@ -189,7 +189,7 @@ public static class CampActionTests
     }
 
     /// <summary>A break in campaign mode with <paramref name="rounds"/> left.</summary>
-    private static void BreakWith(GameManager gm, long rounds)
+    internal static void BreakWith(GameManager gm, long rounds)
     {
         gm.Campaign.Mode = SessionMode.Campaign;
         gm.Campaign.NextDay = new FightDay { Fights = new List<HeldEncounter> { new HeldEncounter() }, NextFightAt = gm.Campaign.Clock.Now + rounds };
@@ -200,9 +200,9 @@ public static class CampActionTests
 
     private static void TestCatalog()
     {
-        string[] allowed = { ActionIds.FirstAid, ActionIds.CastSpell, ActionIds.UseItem, ActionIds.LayOnHands, ActionIds.WildShape, ActionIds.DomainPower };
+        string[] allowed = { ActionIds.FirstAid, ActionIds.CastSpell, ActionIds.UseItem, ActionIds.LayOnHands, ActionIds.WildShape, ActionIds.DomainPower, ActionIds.DonArmor };
         string got = string.Join(", ", ActionCatalog.All.Where(d => d.OutOfFight != null).Select(d => d.Id));
-        Assert(got == string.Join(", ", allowed), "Only magic, items, first aid and the powers that heal or protect can be used outside a fight", got);
+        Assert(got == string.Join(", ", allowed), "Only magic, items, first aid, the powers that heal or protect and a change of armor can be used outside a fight", got);
         Func<ActionContext, bool> power = ActionCatalog.Get(ActionIds.DomainPower).OutOfFight;
         string[] domains = { "Strength", "Destruction", "Death", "Travel", "Plant", "Luck", "Air", "Earth", "Fire", "Water", "Sun" };
         got = string.Join(", ", domains.Where(d => power(new ActionContext { Variant = d })));

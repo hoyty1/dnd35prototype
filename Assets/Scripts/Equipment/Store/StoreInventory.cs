@@ -176,6 +176,7 @@ public class StoreInventory : MonoBehaviour
         Add(ItemID.GearFlintAndSteel, "Gear", 1);
         Add(ItemID.GearFlaskOfOil, "Gear", 0); // 1 sp
         Add(ItemID.GearThievesTools, "Gear", 30);
+        Add(ItemID.GearHealersKit, "Gear", 50);
         Add(ItemID.GearLute, "Gear", 5);
         Add(ItemID.GearMapCase, "Gear", 1);
         Add(ItemID.GearParchment, "Gear", 0); // 2 sp

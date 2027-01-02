@@ -849,7 +849,7 @@ public static class ItemDatabase
         Register(ItemBuilder.Armor(ItemIDs.PADDED_ARMOR)
             .Named("Padded Armor").Desc("Layers of quilted cloth. The lightest armor available.")
             .AC(1).MaxDex(8).CheckPenalty(0).SpellFailure(5)
-            .LightArmor().NonMetal()
+            .LightArmor().Dons(ArmorDonGroup.Light).NonMetal()
             .Weight(10f).Icon("\u26E8", new Color(0.7f, 0.7f, 0.6f))
             .Tags("Light Armor", "Padded Armor")
             .Build());
@@ -858,7 +858,7 @@ public static class ItemDatabase
         Register(ItemBuilder.Armor(ItemIDs.LEATHER_ARMOR)
             .Named("Leather Armor").Desc("Light armor made from hardened leather.")
             .AC(2).MaxDex(6).CheckPenalty(0).SpellFailure(10)
-            .LightArmor().NonMetal()
+            .LightArmor().Dons(ArmorDonGroup.Light).NonMetal()
             .Weight(15f).Icon("\u26E8", new Color(0.6f, 0.4f, 0.2f))
             .Tags("Light Armor", "Leather Armor")
             .Build());
@@ -867,7 +867,7 @@ public static class ItemDatabase
         Register(ItemBuilder.Armor(ItemIDs.STUDDED_LEATHER)
             .Named("Studded Leather").Desc("Leather armor reinforced with metal studs.")
             .AC(3).MaxDex(5).CheckPenalty(1).SpellFailure(15)
-            .LightArmor().MixedMaterial()
+            .LightArmor().Dons(ArmorDonGroup.Light).MixedMaterial()
             .Weight(20f).Icon("\u26E8", new Color(0.5f, 0.35f, 0.2f))
             .Tags("Light Armor", "Studded Leather")
             .Build());
@@ -876,7 +876,7 @@ public static class ItemDatabase
         Register(ItemBuilder.Armor(ItemIDs.CHAIN_SHIRT)
             .Named("Chain Shirt").Desc("A shirt of interlocking metal rings. Best light armor.")
             .AC(4).MaxDex(4).CheckPenalty(2).SpellFailure(20)
-            .LightArmor().Metal()
+            .LightArmor().Dons(ArmorDonGroup.Light).Metal()
             .Weight(25f).Icon("\u26E8", new Color(0.6f, 0.6f, 0.7f))
             .Tags("Light Armor", "Chain Shirt")
             .Build());
@@ -891,7 +891,7 @@ public static class ItemDatabase
         Register(ItemBuilder.Armor(ItemIDs.HIDE_ARMOR)
             .Named("Hide Armor").Desc("Thick furs and pelts of animals, crudely prepared.")
             .AC(3).MaxDex(4).CheckPenalty(3).SpellFailure(20)
-            .MediumArmor().NonMetal()
+            .MediumArmor().Dons(ArmorDonGroup.Light).NonMetal()
             .Weight(25f).Icon("\u26E8", new Color(0.6f, 0.5f, 0.3f))
             .Tags("Medium Armor", "Hide Armor")
             .Build());
@@ -900,7 +900,7 @@ public static class ItemDatabase
         Register(ItemBuilder.Armor(ItemIDs.SCALE_MAIL)
             .Named("Scale Mail").Desc("Overlapping metal scales on a leather coat.")
             .AC(4).MaxDex(3).CheckPenalty(4).SpellFailure(25)
-            .MediumArmor().Metal()
+            .MediumArmor().Dons(ArmorDonGroup.Mail).Metal()
             .Weight(30f).Icon("\u26E8", new Color(0.5f, 0.6f, 0.5f))
             .Tags("Medium Armor", "Scale Mail")
             .Build());
@@ -909,7 +909,7 @@ public static class ItemDatabase
         Register(ItemBuilder.Armor(ItemIDs.CHAINMAIL)
             .Named("Chainmail").Desc("A full suit of interlocking metal rings covering the body.")
             .AC(5).MaxDex(2).CheckPenalty(5).SpellFailure(30)
-            .MediumArmor().Metal()
+            .MediumArmor().Dons(ArmorDonGroup.Mail).Metal()
             .Weight(40f).Icon("\u26E8", new Color(0.5f, 0.5f, 0.6f))
             .Tags("Medium Armor", "Chainmail")
             .Build());
@@ -918,7 +918,7 @@ public static class ItemDatabase
         Register(ItemBuilder.Armor(ItemIDs.BREASTPLATE)
             .Named("Breastplate").Desc("A fitted metal chest plate. Best medium armor for most characters.")
             .AC(5).MaxDex(3).CheckPenalty(4).SpellFailure(25)
-            .MediumArmor().Metal()
+            .MediumArmor().Dons(ArmorDonGroup.Mail).Metal()
             .Weight(30f).Icon("\u26E8", new Color(0.7f, 0.7f, 0.75f))
             .Tags("Medium Armor", "Breastplate")
             .Build());
@@ -933,7 +933,7 @@ public static class ItemDatabase
         Register(ItemBuilder.Armor(ItemIDs.SPLINT_MAIL)
             .Named("Splint Mail").Desc("Strips of metal between layers of leather and chain.")
             .AC(6).MaxDex(0).CheckPenalty(7).SpellFailure(40)
-            .Heavy().Metal()
+            .Heavy().Dons(ArmorDonGroup.Mail).Metal()
             .Weight(45f).Icon("\u26E8", new Color(0.5f, 0.5f, 0.55f))
             .Tags("Heavy Armor", "Splint Mail")
             .Build());
@@ -942,7 +942,7 @@ public static class ItemDatabase
         Register(ItemBuilder.Armor(ItemIDs.BANDED_MAIL)
             .Named("Banded Mail").Desc("Overlapping strips of metal banded over chain and leather.")
             .AC(6).MaxDex(1).CheckPenalty(6).SpellFailure(35)
-            .Heavy().Metal()
+            .Heavy().Dons(ArmorDonGroup.Mail).Metal()
             .Weight(35f).Icon("\u26E8", new Color(0.55f, 0.55f, 0.6f))
             .Tags("Heavy Armor", "Banded Mail")
             .Build());
@@ -951,7 +951,7 @@ public static class ItemDatabase
         Register(ItemBuilder.Armor(ItemIDs.HALF_PLATE)
             .Named("Half-Plate").Desc("Plate armor covering most of the body with chain and leather.")
             .AC(7).MaxDex(0).CheckPenalty(7).SpellFailure(40)
-            .Heavy().Metal()
+            .Heavy().Dons(ArmorDonGroup.Plate).Metal()
             .Weight(50f).Icon("\u26E8", new Color(0.6f, 0.6f, 0.65f))
             .Tags("Heavy Armor", "Half-Plate")
             .Build());
@@ -960,7 +960,7 @@ public static class ItemDatabase
         Register(ItemBuilder.Armor(ItemIDs.FULL_PLATE)
             .Named("Full Plate").Desc("A complete suit of heavy plate armor. The finest protection available.")
             .AC(8).MaxDex(1).CheckPenalty(6).SpellFailure(35)
-            .Heavy().Metal()
+            .Heavy().Dons(ArmorDonGroup.Plate).Metal()
             .Weight(50f).Icon("\u26E8", new Color(0.7f, 0.7f, 0.75f))
             .Tags("Heavy Armor", "Full Plate")
             .Build());
@@ -1701,7 +1701,7 @@ public static class ItemDatabase
 
     /// <summary>
     /// The plain goods of PHB Table 7-8 (p.126-130) that the starting packages name (gameplay loop step 19, StartingKits).
-    /// No rule uses them yet; they have a price and a weight. A price under 1 gp is rounded to whole gp (ITM-155).
+    /// Of these only the healer's kit does something (HealSkillRules); all have a price and a weight. A price under 1 gp is rounded to whole gp (ITM-155).
     /// </summary>
     private static void RegisterPlainGoods()
     {
@@ -1713,6 +1713,7 @@ public static class ItemDatabase
         RegisterGoods(ItemIDs.FLINT_AND_STEEL, "Flint and Steel", 1, 0f, "Strikes sparks to light a fire.");
         RegisterGoods(ItemIDs.FLASK_OF_OIL, "Flask of Oil (1 pint)", 0, 1f, "Fuel for a lamp or lantern."); // 1 sp
         RegisterGoods(ItemIDs.THIEVES_TOOLS, "Thieves' Tools", 30, 1f, "Picks, skeleton keys and small tools for locks and devices.");
+        RegisterGoods(ItemIDs.HEALERS_KIT, "Healer's Kit", 50, 1f, "Herbs, salves and bandages: +2 on Heal checks, and good for ten of them (PHB p.130).", uses: HealSkillRules.KitUses);
         RegisterGoods(ItemIDs.LUTE, "Lute", 5, 3f, "A common musical instrument.", true);
         RegisterGoods(ItemIDs.MAP_CASE, "Map or Scroll Case", 1, 0.5f, "Holds rolled maps and papers.");
         RegisterGoods(ItemIDs.PARCHMENT, "Parchment (1 sheet)", 0, 0f, "A sheet of prepared hide to write on."); // 2 sp
@@ -1720,12 +1721,13 @@ public static class ItemDatabase
         RegisterGoods(ItemIDs.INKPEN, "Inkpen", 0, 0f, "A wooden pen with a tip that draws ink."); // 1 sp
     }
 
-    private static void RegisterGoods(string id, string name, int priceGp, float weightLbs, string description, bool lighterWhenSmall = false)
+    private static void RegisterGoods(string id, string name, int priceGp, float weightLbs, string description, bool lighterWhenSmall = false, int uses = 0)
     {
         Register(new ItemData
         {
             Id = id, Name = name, Type = ItemType.Misc,
             Slot = EquipSlot.None,
+            CurrentCharges = uses, MaxCharges = uses,
             Description = lighterWhenSmall ? description + " Weighs a quarter when made for a Small character." : description,
             BasePriceGp = priceGp,
             WeightLbs = weightLbs,
@@ -2003,6 +2005,8 @@ public static class ItemDatabase
         clone.ArmorBonus = src.ArmorBonus;
         clone.ShieldBonus = src.ShieldBonus;
         clone.ArmorCat = src.ArmorCat;
+        clone.DonGroup = src.DonGroup;
+        clone.DonnedHastily = src.DonnedHastily;
         clone.ArmorMaterial = src.ArmorMaterial;
         clone.MaxDexBonus = src.MaxDexBonus;
         clone.ArmorCheckPenalty = src.ArmorCheckPenalty;

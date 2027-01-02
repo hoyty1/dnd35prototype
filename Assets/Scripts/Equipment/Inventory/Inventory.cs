@@ -187,7 +187,7 @@ public class Inventory
         if (ReferenceEquals(FaceEyesSlot, item)) { FaceEyesSlot = null; removed = true; }
         if (ReferenceEquals(NeckSlot, item)) { NeckSlot = null; removed = true; }
         if (ReferenceEquals(TorsoSlot, item)) { TorsoSlot = null; removed = true; }
-        if (ReferenceEquals(ArmorRobeSlot, item)) { ArmorRobeSlot = null; removed = true; }
+        if (ReferenceEquals(ArmorRobeSlot, item)) { ArmorRobeSlot = null; item.DonnedHastily = false; removed = true; }
         if (ReferenceEquals(WaistSlot, item)) { WaistSlot = null; removed = true; }
         if (ReferenceEquals(BackSlot, item)) { BackSlot = null; removed = true; }
         if (ReferenceEquals(WristsSlot, item)) { WristsSlot = null; removed = true; }
@@ -295,7 +295,10 @@ public class Inventory
         // Get current equipped item in the target slot
         ItemData currentEquipped = GetEquipped(targetSlot);
 
-        // Place the new item in the equipment slot
+        // Place the new item in the equipment slot; haste in putting armor on does not outlast it (DonArmorRules).
+        item.DonnedHastily = false;
+        if (currentEquipped != null)
+            currentEquipped.DonnedHastily = false;
         SetEquipSlot(targetSlot, item);
 
         // Put the old equipped item (if any) into the general slot
@@ -325,6 +328,7 @@ public class Inventory
             return false;
 
         GeneralSlots[emptyIndex] = item;
+        item.DonnedHastily = false;
         SetEquipSlot(slot, null);
 
         RecalculateStats();
@@ -354,6 +358,7 @@ public class Inventory
             Debug.LogWarning($"[Inventory] DirectEquip: {item.Name} ({item.Id}, slot {item.Slot}) cannot be equipped in {slot}; not equipped.");
             return false;
         }
+        item.DonnedHastily = false;
         SetEquipSlot(ItemData.ResolveHandAlias(slot), item);
         if (!_isRecalculating) RecalculateStats();
         return true;
